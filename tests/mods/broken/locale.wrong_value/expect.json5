@@ -1,0 +1,6 @@
+// What this folder must yield when loaded after game/ (tests/tests/broken_mods.rs).
+{
+  expect: [
+    { code: "locale.wrong_value", file: "locale/en.json5", line: 3 },
+  ],
+}

@@ -166,10 +166,13 @@ impl ContentKind for SoundSet {
         if self.zoom.far >= self.zoom.near {
             errors.push(
                 ResolveError::new("zoom.far", self.id.clone(), KindTag::SoundSet)
-                    .with_message(format!(
-                        "zoom.far ({}) must be below zoom.near ({})",
-                        self.zoom.far, self.zoom.near
-                    ))
+                    .with_message(
+                        crate::codes::INCONSISTENT,
+                        format!(
+                            "zoom.far ({}) must be below zoom.near ({})",
+                            self.zoom.far, self.zoom.near
+                        ),
+                    )
                     .with_expected("far < near"),
             );
         }
@@ -181,7 +184,10 @@ impl ContentKind for SoundSet {
                         self.id.clone(),
                         KindTag::SoundSet,
                     )
-                    .with_message("an event needs at least one sample")
+                    .with_message(
+                        crate::codes::INCONSISTENT,
+                        "an event needs at least one sample",
+                    )
                     .with_expected("a non-empty list of paths"),
                 );
             }

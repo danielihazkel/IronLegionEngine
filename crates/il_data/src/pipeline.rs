@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use crate::ability::Ability;
 use crate::ai::{AiActionSet, AiProfile};
+use crate::codes;
 use crate::content_id::ContentId;
 use crate::diagnostic::{Diagnostic, Diagnostics};
 use crate::faction::Faction;
@@ -48,7 +49,11 @@ pub fn merge_kind<T: ContentKind>(
         }
         let mut files = Vec::new();
         if let Err(e) = json5_files(&dir, &mut files) {
-            diags.push(Diagnostic::file_level(&dir, format!("cannot list: {e}")));
+            diags.push(Diagnostic::new(
+                codes::UNREADABLE,
+                &dir,
+                format!("cannot list: {e}"),
+            ));
             continue;
         }
         let mut objects = Vec::new();
@@ -58,7 +63,7 @@ pub fn merge_kind<T: ContentKind>(
             let display = sources.display(file_id);
             match parse_content_file(abs, &display, file_id) {
                 Ok(values) => objects.extend(values),
-                Err(d) => diags.push(d),
+                Err(d) => diags.push(*d),
             }
         }
         let namespaces: Vec<String> = m.namespaces().map(str::to_string).collect();
@@ -101,7 +106,7 @@ pub fn merge_singleton_file(
         let objects = match parse_content_file(&abs, &display, file_id) {
             Ok(v) => v,
             Err(d) => {
-                diags.push(d);
+                diags.push(*d);
                 continue;
             }
         };
@@ -186,20 +191,28 @@ fn resolve_diagnostic(
             )
         }
     };
+    let mut hint = None;
     let expected = match &err.expected {
         Some(e) => e.clone(),
         None => {
             let mut expected = format!("an existing {} ContentId", err.kind.label());
             if let Some(n) = nearest(err.id.as_str(), lookup.ids(err.kind).map(ContentId::as_str)) {
                 expected.push_str(&format!("; nearest: {n:?}"));
+                hint = Some(format!("nearest: {n}"));
             }
             expected
         }
     };
-    Diagnostic::file_level(sources.display(span.file), message)
-        .at(span.line, span.col)
-        .field(err.field.clone())
-        .expected(expected)
+    let mut diag = Diagnostic::new(
+        err.code.unwrap_or(codes::UNKNOWN_REFERENCE),
+        sources.display(span.file),
+        message,
+    )
+    .at(span.line, span.col)
+    .field(err.field.clone())
+    .expected(expected);
+    diag.hint = hint;
+    diag
 }
 
 /// The insertion order of a kind: every slot of the previous registry first
@@ -250,7 +263,8 @@ fn build_registry<T: ContentKind>(
             Err(e) => {
                 let span = item.defined_at;
                 diags.push(
-                    Diagnostic::file_level(
+                    Diagnostic::new(
+                        codes::LOADER_MISMATCH,
                         sources.display(span.file),
                         format!(
                             "internal: the schema accepted {} {id} but the loader cannot read it: {e}",
@@ -289,7 +303,8 @@ fn build_singleton<T: serde::de::DeserializeOwned>(
 ) -> Option<T> {
     let Some(value) = &single.value else {
         let game = set.mods.first().map_or("game", |m| m.manifest.id.as_str());
-        diags.push(Diagnostic::file_level(
+        diags.push(Diagnostic::new(
+            codes::MISSING_FILE,
             format!("{game}/{what}"),
             "missing: no enabled mod ships this file and every field is required".to_string(),
         ));
@@ -303,7 +318,8 @@ fn build_singleton<T: serde::de::DeserializeOwned>(
         Ok(t) => Some(t),
         Err(e) => {
             diags.push(
-                Diagnostic::file_level(
+                Diagnostic::new(
+                    codes::LOADER_MISMATCH,
                     file,
                     format!(
                         "internal: the schema accepted {what} but the loader cannot read it: {e}"
@@ -360,7 +376,8 @@ pub fn discover_set(roots: &[PathBuf]) -> Result<ModSet, Diagnostics> {
             errors
                 .iter()
                 .map(|e| {
-                    Diagnostic::file_level(
+                    Diagnostic::new(
+                        e.code(),
                         roots
                             .first()
                             .map_or(Path::new("."), |p| p.as_path())
@@ -629,7 +646,7 @@ fn load_heightmaps(
         let (cols, rows) = map.heightmap_dims();
         let expected = (cols as usize) * (rows as usize);
         let diag = |message: String| {
-            Diagnostic::file_level(sources.display(span.file), message)
+            Diagnostic::new(codes::BAD_HEIGHTMAP, sources.display(span.file), message)
                 .at(span.line, span.col)
                 .field("heightmap.path")
         };

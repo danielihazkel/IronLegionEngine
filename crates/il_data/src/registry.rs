@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use il_core::StateHasher;
 use serde::de::DeserializeOwned;
 
+use crate::codes::Code;
 use crate::content_id::ContentId;
 use crate::handle::Handle;
 use crate::schema::KindTag;
@@ -17,6 +18,8 @@ pub struct ResolveError {
     pub id: ContentId,
     /// The kind the reference should have named.
     pub kind: KindTag,
+    /// The diagnostic code; `None` is `content.unknown_reference` (T4-010).
+    pub code: Option<Code>,
     /// Overrides the default "unknown reference" wording.
     pub message: Option<String>,
     /// Overrides the default "an existing ... ContentId" expectation.
@@ -29,13 +32,16 @@ impl ResolveError {
             field: field.into(),
             id,
             kind,
+            code: None,
             message: None,
             expected: None,
         }
     }
 
+    /// A rule other than "this id exists": its own code and wording.
     #[must_use]
-    pub fn with_message(mut self, message: impl Into<String>) -> Self {
+    pub fn with_message(mut self, code: Code, message: impl Into<String>) -> Self {
+        self.code = Some(code);
         self.message = Some(message.into());
         self
     }

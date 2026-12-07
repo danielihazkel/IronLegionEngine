@@ -2,28 +2,30 @@
 
 [![ci](https://github.com/danielihazkel/IronLegionEngine/actions/workflows/ci.yml/badge.svg)](https://github.com/danielihazkel/IronLegionEngine/actions/workflows/ci.yml)
 
-Design documents for the Iron Legion Engine, a Rust 2D strategy engine for turn-based grand campaigns with real-time battles of tens of thousands of individually simulated soldiers.
+Design documents for the Iron Legion Engine, a Rust 2D strategy engine for turn-based grand campaigns with real-time battles of tens of thousands of individually simulated soldiers. Since PRD v0.3 (2026-12-07) the engine's main user is an AI agent that builds a whole game from a written brief without human help; humans play the games.
 
 ## Document map
 
 | # | Document | Owns | Status |
 |---|---|---|---|
 | 00 | [Glossary](00-glossary.md) | Every shared term. Other docs link here, never redefine. | v0.2 |
-| 01 | [Product Requirements Document](01-prd.md) | *What* and *why*. All `REQ-*` IDs, priorities, phases, roadmap, risks, open questions. All numbers (tick rate, caps, performance ladder) are stated here once. | v0.2 |
+| 01 | [Product Requirements Document](01-prd.md) | *What* and *why*. All `REQ-*` IDs, priorities, phases, roadmap, risks, open questions. All numbers (tick rate, caps, performance ladder) are stated here once. | v0.3 |
 | 02 | [Software Architecture Document](02-sad.md) | *Shape*. Crates, dependency rules, runtime loops, data flow, concurrency model, determinism rules, decision log. | v0.1 |
 | 03 | [Simulation Design Spec](03-simulation-spec.md) | *Rules*. Every battle and campaign rule as a numbered `SIM-*` item with formulas and named tunables. | v0.1 |
 | 04 | [Technical Design Document](04-tdd.md) | *How*. Rust types, traits, components, systems, schedule, schemas, budgets, tests, per subsystem. | v0.1 |
 | 05 | [Networking Architecture Spec](05-networking-spec.md) | Future lockstep multiplayer and what the single-player code must already do for it. | v0.1 |
-| 06 | [Modding SDK Spec](06-modding-sdk-spec.md) | Mod packages, manifests, override semantics, content reference, Lua API, editors. | v0.1 |
+| 06 | [Modding SDK Spec](06-modding-sdk-spec.md) | Mod packages, manifests, override semantics, diagnostic codes, content reference, events and missions as game Rust, editors. | v0.1 |
 | 07 | [Task List, Phases 0–2](07-tasks-phase-0-2.md) | Implementation tasks with done-criteria, sizes, dependencies, and per-phase exit checklists. | active |
 | 08 | [How to run](08-how-to-run.md) | Building, running the app, controls, the headless tools, mods, hot reload, tests; the manual checkpoints. | active |
-| 09 | [Task List, Phases 3–4](09-tasks-phase-3-4.md) | Phase 3 (scaling) and Phase 4 (campaign layer, MVP) tasks with done-criteria, sizes, dependencies, the Phase 2 carry-over, and per-phase exit checklists. | active |
+| 09 | [Task List, Phases 3–5](09-tasks-phase-3-5.md) | Phase 3 (scaling), Phase 4 (agent interface) and Phase 5 (campaign layer, MVP) tasks with done-criteria, sizes, dependencies, the Phase 2 carry-over, and per-phase exit checklists. | active |
+| 10 | [Agent Interface Spec](10-agent-interface-spec.md) | What an AI agent building a game touches: the decisions of the agent-first revision, the review of what is built, the game folder, the command surface and output contract, the play protocol, captures, the asset pipeline, the guard and acceptance commands, the proof game. | v0.1 draft |
 | — | [schemas/](schemas/) | JSON Schema drafts for content files referenced by the TDD and Modding SDK. | draft |
 
 The original LaTeX PRD (`../iron_legion_engine_prd.tex`) is v0.1 and is kept for history only.
 
 ## Reading order
 
+0. An agent building a game: [Agent Interface Spec](10-agent-interface-spec.md) §3 to §5 → Modding SDK §2 to §4 → schemas → [How to run](08-how-to-run.md) §5. (The agent guide, `docs/11-agent-guide.md`, replaces this line when T4-060 writes it.)
 1. New to the project: [How to run](08-how-to-run.md) → Glossary → PRD §1–3 → SAD §1–6.
 2. Implementing a battle system: PRD section for the area → Simulation Spec section → TDD section.
 3. Writing content or a mod: Modding SDK → schemas.
@@ -43,7 +45,7 @@ The original LaTeX PRD (`../iron_legion_engine_prd.tex`) is v0.1 and is kept for
 | Vision, boundary | VIS | §2, §5 | — | §1 | — | §1 |
 | Platforms | PLAT | §9 | §2 | §1, §2 | §3 | — |
 | Performance | PERF | §2, §10 | §1 | every section's budget | — | — |
-| Technology | TECH | §5, §11 | — | §1 | — | §5 |
+| Technology | TECH | §5, §11 | — | §1 | — | — |
 | Determinism, sim core | SIM 001–009 | §3, §8, §9 | §2 | §2, §4 | §5, §9 | — |
 | World, battle flow, terrain, visibility | SIM 020–053 | §6 | §1, §5, §11, §12 | §4, §6 | — | §4 (maps) |
 | Campaign ↔ battle | SIM 060–064 | §6.4 | §12, §14 | §4, §9 | §6 | — |
@@ -56,7 +58,7 @@ The original LaTeX PRD (`../iron_legion_engine_prd.tex`) is v0.1 and is kept for
 | Campaign | CAMP | §5, §6.3 | §14 | §9 | §6 | §4 |
 | AI | AI | §5 | §13, §14 | §8, §9 | — | §4 |
 | Rendering | RNDR | §5, §6.1 | — | §10 | — | — |
-| UI | UI | §5 | — | §11 | — | §5 |
+| UI | UI | §5 | — | §11 | — | §1.2 |
 | Input | INP | §6.1 | §3 | §11 | — | — |
 | Audio | AUD | §5 | — | §12 | — | §4 |
 | Localisation | LOC | §7 | — | §3 | — | §7 |
@@ -65,6 +67,7 @@ The original LaTeX PRD (`../iron_legion_engine_prd.tex`) is v0.1 and is kept for
 | Networking | NET | §6.1, §11 | §2, §3 | §4 | all | — |
 | Tooling | TOOL | §5 | — | §16, §17 | §5 | §6 |
 | Testing | TEST | §9 | §15 | §17 | §5 | §3 |
+| Agent interface | AGT | §2, §4, §5.2 (game rules crates), §11 (ADR-017, ADR-018) | — | §3.5 (diagnostic codes and the output path), §10.1 (the offscreen target), §12 (the sound log), §13 (event and mission traits), §15 (the offscreen loop, the script engine, the widget record), §17 (the Linux job) | — | §3.6 (the code table), §5 (events and missions), §6 (headless first); the area is owned by the [Agent Interface Spec](10-agent-interface-spec.md), and each Phase 4 task adds the sections it writes |
 
 ## Status legend
 

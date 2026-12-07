@@ -12,6 +12,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::codes;
 use crate::diagnostic::{Diagnostic, Diagnostics};
 use crate::json5::{FileId, SpannedValue, ValueKind, parse_json5};
 use crate::load_order::ModSet;
@@ -187,7 +188,8 @@ fn flatten(
         }
         ValueKind::String(s) => out.push((prefix.to_string(), s.clone())),
         _ => diags.push(
-            Diagnostic::file_level(
+            Diagnostic::new(
+                codes::LOCALE_VALUE,
                 file,
                 format!(
                     "locale values must be strings or nested objects, found {}",
@@ -224,7 +226,8 @@ pub fn load_locales(set: &ModSet, sources: &mut Sources, diags: &mut Diagnostics
             let text = match std::fs::read_to_string(&abs) {
                 Ok(t) => t,
                 Err(e) => {
-                    diags.push(Diagnostic::file_level(
+                    diags.push(Diagnostic::new(
+                        codes::UNREADABLE,
                         &display,
                         format!("cannot read: {e}"),
                     ));
@@ -235,14 +238,16 @@ pub fn load_locales(set: &ModSet, sources: &mut Sources, diags: &mut Diagnostics
                 Ok(v) => v,
                 Err(e) => {
                     diags.push(
-                        Diagnostic::file_level(&display, e.message).at(e.span.line, e.span.col),
+                        Diagnostic::new(codes::SYNTAX, &display, e.message)
+                            .at(e.span.line, e.span.col),
                     );
                     continue;
                 }
             };
             if value.as_object().is_none() {
                 diags.push(
-                    Diagnostic::file_level(
+                    Diagnostic::new(
+                        codes::WRONG_SHAPE,
                         &display,
                         format!("expected an object, found {}", value.type_name()),
                     )

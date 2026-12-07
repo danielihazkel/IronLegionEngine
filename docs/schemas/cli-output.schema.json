@@ -1,0 +1,265 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/cli-output.schema.json",
+  "title": "Iron Legion il_cli output envelope",
+  "description": "The one JSON document every il_cli subcommand prints on standard output when given --json (Agent Interface Spec §5.1, REQ-AGT-002). Human-readable text goes to standard error in that mode.",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ok", "command", "engine_version", "exit_code", "data", "diagnostics"],
+  "properties": {
+    "ok": {
+      "type": "boolean",
+      "description": "True exactly when exit_code is 0."
+    },
+    "command": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*( [a-z][a-z0-9_]*)*$",
+      "description": "The subcommand that ran, as typed (a nested one as 'assets lint'). 'il_cli' when the command line could not be parsed."
+    },
+    "engine_version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+",
+      "description": "The engine's semantic version (the workspace package version)."
+    },
+    "exit_code": {
+      "type": "integer",
+      "enum": [0, 1, 2, 3],
+      "description": "The process exit code: 0 success; 1 a fault in the game's files (a content error, a failed band, a hash mismatch, a bench regression under --strict); 2 anything else that stopped the command (a missing path, a usage error, a tick cap reached, a replay recorded with other content); 3 a capability missing on this machine."
+    },
+    "data": {
+      "description": "The command's result, shaped per command by the conditions below; null when the command stopped before it had one.",
+      "type": ["object", "null"]
+    },
+    "diagnostics": {
+      "type": "array",
+      "description": "Every problem found, in the order the command met them. An entry of severity error means exit_code is not 0.",
+      "items": { "$ref": "#/$defs/diagnostic" }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "ok": { "const": true } } },
+      "then": { "properties": { "exit_code": { "const": 0 } } },
+      "else": {
+        "properties": {
+          "exit_code": { "enum": [1, 2, 3] },
+          "diagnostics": { "contains": { "properties": { "severity": { "const": "error" } } } }
+        }
+      }
+    },
+    { "if": { "properties": { "command": { "const": "run" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/run" }] } } } },
+    { "if": { "properties": { "command": { "const": "validate" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/validate" }] } } } },
+    { "if": { "properties": { "command": { "const": "bench" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/bench" }] } } } },
+    { "if": { "properties": { "command": { "const": "bands" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/bands" }] } } } },
+    { "if": { "properties": { "command": { "const": "autoresolve" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/autoresolve" }] } } } },
+    { "if": { "properties": { "command": { "const": "replay" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/replay" }] } } } },
+    { "if": { "properties": { "command": { "enum": ["genmap", "genart", "gensound"] } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/written" }] } } } },
+    { "if": { "properties": { "command": { "const": "explain" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/explain" }] } } } }
+  ],
+  "$defs": {
+    "code": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*)+$",
+      "description": "A stable diagnostic code, 'area.problem' (content.unknown_reference). Never renamed or reused once shipped; `il_cli explain <code>` prints its paragraph and fix hint."
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$",
+      "description": "A 64-bit hash as sixteen lowercase hexadecimal digits; never a JSON number."
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^\\\\]*$",
+      "description": "A file path with forward slashes, relative to the directory the command was run in when the file lies under it, else absolute."
+    },
+    "diagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "severity", "message"],
+      "properties": {
+        "code": { "$ref": "#/$defs/code" },
+        "severity": { "enum": ["error", "warning"], "description": "A warning never changes the exit code unless the command was asked to deny warnings." },
+        "file": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }], "description": "The file to open to fix the problem; null when the problem is not in a file." },
+        "line": { "type": ["integer", "null"], "minimum": 1, "description": "1-based line in file; null when unknown." },
+        "column": { "type": ["integer", "null"], "minimum": 1, "description": "1-based column in file; null when unknown." },
+        "field": { "type": ["string", "null"], "description": "The JSON path of the offending field inside the file; null for a file-level problem." },
+        "message": { "type": "string", "minLength": 1, "description": "What is wrong, the same sentence the text output prints." },
+        "expected": { "type": ["string", "null"], "description": "What the field should have held, when the check knows it." },
+        "hint": { "type": ["string", "null"], "description": "How to fix it: the code's standing hint, or a more specific one (a nearest-match suggestion)." }
+      }
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scenario", "threads", "hashes", "ended"],
+      "description": "Result of `il_cli run`.",
+      "properties": {
+        "scenario": { "$ref": "#/$defs/path", "description": "The scenario file that ran." },
+        "threads": { "type": "integer", "minimum": 1, "description": "Simulation worker threads used." },
+        "hashes": {
+          "type": "array",
+          "description": "One entry per printed hash line, in tick order.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["tick", "hash"],
+            "properties": {
+              "tick": { "type": "integer", "minimum": 0, "description": "The tick the hash was taken after." },
+              "hash": { "$ref": "#/$defs/hash" }
+            }
+          }
+        },
+        "ended": {
+          "description": "The battle's end, when it ended inside the run; else null.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["tick", "winner"],
+              "properties": {
+                "tick": { "type": "integer", "minimum": 0, "description": "The tick the battle ended on." },
+                "winner": { "type": ["integer", "null"], "minimum": 0, "description": "The winning side's index; null for a draw." }
+              }
+            }
+          ]
+        },
+        "rejected": { "type": "integer", "minimum": 0, "description": "Commands the simulation rejected during the run." },
+        "snapshot": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }], "description": "The snapshot file written by --snapshot-at, if any." }
+      }
+    },
+    "validate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["roots", "mods", "errors", "warnings"],
+      "description": "Result of `il_cli validate`.",
+      "properties": {
+        "roots": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "The mod roots given, in order." },
+        "mods": { "type": "array", "items": { "type": "string" }, "description": "The mod ids in resolved load order." },
+        "errors": { "type": "integer", "minimum": 0, "description": "Diagnostics of severity error." },
+        "warnings": { "type": "integer", "minimum": 0, "description": "Diagnostics of severity warning." },
+        "content_hash": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hash" }], "description": "The content registry hash when the load succeeded." },
+        "mod_list_hash": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hash" }], "description": "The mod list hash when the load succeeded." },
+        "counts": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 }, "description": "Loaded items per registry; empty when the load failed." }
+      }
+    },
+    "bench": {
+      "type": "object",
+      "required": ["report", "regressions"],
+      "description": "Result of `il_cli bench`.",
+      "properties": {
+        "report": { "type": "object", "description": "The bench report: per-stage and whole-tick timings, the profile, the peak memory when asked. The same object --report writes." },
+        "regressions": { "type": "array", "items": { "type": "object" }, "description": "Stages over their baseline by more than the tolerance; they fail the command only under --strict." }
+      }
+    },
+    "bands": {
+      "type": "object",
+      "required": ["files", "passed", "failed", "skipped"],
+      "description": "Result of `il_cli bands`: the band report, the same object --report writes.",
+      "properties": {
+        "files": { "type": "array", "items": { "type": "object" }, "description": "One entry per band file with its seeds' outcomes and its assertions." },
+        "passed": { "type": "integer", "minimum": 0, "description": "Assertions that held." },
+        "failed": { "type": "integer", "minimum": 0, "description": "Assertions that did not hold; any makes exit_code 1." },
+        "skipped": { "type": "integer", "minimum": 0, "description": "Assertions not evaluated (a shortened run)." }
+      }
+    },
+    "autoresolve": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ended", "result"],
+      "description": "Result of `il_cli autoresolve`.",
+      "properties": {
+        "ended": { "type": "boolean", "description": "False when the tick cap was reached first (exit_code 2)." },
+        "result": { "type": ["object", "null"], "description": "The BattleResult (Modding SDK §4.13); null when the battle did not end." },
+        "ai_players": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "description": "The players handed to the engine AI." },
+        "dropped_commands": { "type": "integer", "minimum": 0, "description": "Scripted commands of those players that were ignored." },
+        "replay": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }], "description": "The replay file written by --record-replay, if any." }
+      }
+    },
+    "replay": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["header", "verify"],
+      "description": "Result of `il_cli replay`.",
+      "properties": {
+        "header": { "type": "object", "description": "The file's header: engine and schema versions, mods, content hash, time written, tick count. The one place a timestamp appears in data." },
+        "verify": {
+          "description": "The verification, when --verify was given; else null.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["ticks", "final_hash", "divergence"],
+              "properties": {
+                "ticks": { "type": "integer", "minimum": 0, "description": "Ticks re-simulated." },
+                "final_hash": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hash" }], "description": "The recording's last hash." },
+                "divergence": {
+                  "description": "The first tick whose hash differed (exit_code 1); null when the recording verified.",
+                  "oneOf": [
+                    { "type": "null" },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["tick", "expected", "got"],
+                      "properties": {
+                        "tick": { "type": "integer", "minimum": 0, "description": "The divergent tick." },
+                        "expected": { "$ref": "#/$defs/hash" },
+                        "got": { "$ref": "#/$defs/hash" }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "written": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["written"],
+      "description": "Result of a generator (`genmap`, `genart`, `gensound`).",
+      "properties": {
+        "written": {
+          "type": "array",
+          "description": "The files written, in the order written.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "bytes"],
+            "properties": {
+              "path": { "$ref": "#/$defs/path" },
+              "bytes": { "type": "integer", "minimum": 0, "description": "The file's size." }
+            }
+          }
+        }
+      }
+    },
+    "explain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["codes"],
+      "description": "Result of `il_cli explain <code>` (one entry) or `explain --list` (all of them, sorted by code).",
+      "properties": {
+        "codes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["code", "title", "explain", "hint"],
+            "properties": {
+              "code": { "$ref": "#/$defs/code" },
+              "title": { "type": "string", "minLength": 1, "description": "The problem in a few words." },
+              "explain": { "type": "string", "minLength": 1, "description": "A paragraph: what the check is and why it fails." },
+              "hint": { "type": "string", "minLength": 1, "description": "How to fix it." }
+            }
+          }
+        }
+      }
+    }
+  }
+}

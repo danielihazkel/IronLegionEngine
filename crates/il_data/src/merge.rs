@@ -10,6 +10,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::codes::{self, Code};
 use crate::content_id::ContentId;
 use crate::diagnostic::{Diagnostic, Diagnostics};
 use crate::json5::{Key, Span, SpannedValue, ValueKind};
@@ -78,8 +79,8 @@ struct ParsedObject {
 
 const LIST_OPS: [&str; 3] = ["$replace", "$remove", "$append"];
 
-fn diag_at(ctx: &ApplyCtx<'_>, span: Span, message: impl Into<String>) -> Diagnostic {
-    Diagnostic::file_level(ctx.sources.display(span.file), message).at(span.line, span.col)
+fn diag_at(code: Code, ctx: &ApplyCtx<'_>, span: Span, message: impl Into<String>) -> Diagnostic {
+    Diagnostic::new(code, ctx.sources.display(span.file), message).at(span.line, span.col)
 }
 
 fn location(ctx: &ApplyCtx<'_>, span: Span) -> String {
@@ -96,6 +97,7 @@ fn parse_object(
     let span = obj.span;
     if obj.as_object().is_none() {
         diags.push(diag_at(
+            codes::WRONG_SHAPE,
             ctx,
             span,
             format!("expected an object, found {}", obj.type_name()),
@@ -104,20 +106,33 @@ fn parse_object(
     }
     let (id, id_span) = match obj.get("id") {
         None => {
-            diags.push(diag_at(ctx, span, "missing required field \"id\"").field("<root>"));
+            diags.push(
+                diag_at(
+                    codes::MISSING_FIELD,
+                    ctx,
+                    span,
+                    "missing required field \"id\"",
+                )
+                .field("<root>"),
+            );
             return None;
         }
         Some(v) => match v.as_str().map(ContentId::new) {
             Some(Ok(id)) => (id, obj.key_span("id").unwrap_or(v.span)),
             Some(Err(e)) => {
-                diags.push(diag_at(ctx, v.span, e.to_string()).field("id"));
+                diags.push(diag_at(codes::BAD_FORMAT, ctx, v.span, e.to_string()).field("id"));
                 return None;
             }
             None => {
                 diags.push(
-                    diag_at(ctx, v.span, format!("wrong type: found {}", v.type_name()))
-                        .field("id")
-                        .expected("a string \"modid:item_id\""),
+                    diag_at(
+                        codes::WRONG_TYPE,
+                        ctx,
+                        v.span,
+                        format!("wrong type: found {}", v.type_name()),
+                    )
+                    .field("id")
+                    .expected("a string \"modid:item_id\""),
                 );
                 return None;
             }
@@ -143,9 +158,14 @@ fn parse_object(
                 Some("replace") => over = Some((Directive::Replace, key.span)),
                 _ => {
                     diags.push(
-                        diag_at(ctx, value.span, "invalid $override value")
-                            .field("$override")
-                            .expected("\"merge\" or \"replace\""),
+                        diag_at(
+                            codes::BAD_DIRECTIVE,
+                            ctx,
+                            value.span,
+                            "invalid $override value",
+                        )
+                        .field("$override")
+                        .expected("\"merge\" or \"replace\""),
                     );
                     ok = false;
                 }
@@ -155,9 +175,14 @@ fn parse_object(
                     delete = Some(key.span);
                 } else {
                     diags.push(
-                        diag_at(ctx, value.span, "invalid $delete value")
-                            .field("$delete")
-                            .expected("true"),
+                        diag_at(
+                            codes::BAD_DIRECTIVE,
+                            ctx,
+                            value.span,
+                            "invalid $delete value",
+                        )
+                        .field("$delete")
+                        .expected("true"),
                     );
                     ok = false;
                 }
@@ -166,7 +191,7 @@ fn parse_object(
                 Some(Ok(base)) => from = Some((base, key.span)),
                 _ => {
                     diags.push(
-                        diag_at(ctx, value.span, "invalid $from value")
+                        diag_at(codes::BAD_DIRECTIVE, ctx, value.span, "invalid $from value")
                             .field("$from")
                             .expected("a ContentId \"modid:item_id\""),
                     );
@@ -175,9 +200,14 @@ fn parse_object(
             },
             other => {
                 diags.push(
-                    diag_at(ctx, key.span, format!("unknown directive {other:?}"))
-                        .field(other)
-                        .expected("$override, $delete or $from"),
+                    diag_at(
+                        codes::BAD_DIRECTIVE,
+                        ctx,
+                        key.span,
+                        format!("unknown directive {other:?}"),
+                    )
+                    .field(other)
+                    .expected("$override, $delete or $from"),
                 );
                 ok = false;
             }
@@ -197,8 +227,13 @@ fn parse_object(
             .unwrap_or_default();
         if !extra.is_empty() || over.is_some() || from.is_some() {
             diags.push(
-                diag_at(ctx, dspan, "a $delete object may carry nothing but \"id\"")
-                    .field("$delete"),
+                diag_at(
+                    codes::BAD_DIRECTIVE,
+                    ctx,
+                    dspan,
+                    "a $delete object may carry nothing but \"id\"",
+                )
+                .field("$delete"),
             );
             ok = false;
         }
@@ -206,6 +241,7 @@ fn parse_object(
         if let Some((Directive::Replace, _)) = over {
             diags.push(
                 diag_at(
+                    codes::BAD_DIRECTIVE,
                     ctx,
                     fspan,
                     "$from cannot be combined with $override: \"replace\"",
@@ -272,7 +308,7 @@ fn check_list_ops(v: &SpannedValue, ctx: &ApplyCtx<'_>, diags: &mut Diagnostics)
     match &v.kind {
         ValueKind::Object(entries) => {
             if let Some(Err(msg)) = classify_list_op(v) {
-                diags.push(diag_at(ctx, v.span, msg));
+                diags.push(diag_at(codes::BAD_LIST_OP, ctx, v.span, msg));
                 return false;
             }
             entries
@@ -307,6 +343,7 @@ fn apply_list_ops(
             ValueKind::Array(items) => items.clone(),
             _ => {
                 diags.push(diag_at(
+                    codes::BAD_LIST_OP,
                     ctx,
                     op.span,
                     format!("list operation on a field that holds {}", v.type_name()),
@@ -462,6 +499,7 @@ impl KindAccumulator {
                     State::Visiting => {
                         diags.push(
                             diag_at(
+                                codes::FROM_CYCLE,
                                 ctx,
                                 p.span,
                                 format!("$from cycle: {} -> {} -> {}", p.id, base, p.id),
@@ -483,6 +521,7 @@ impl KindAccumulator {
                 let p = &parsed[i];
                 diags.push(
                     diag_at(
+                        codes::DUPLICATE_ID,
                         ctx,
                         p.id_span,
                         format!(
@@ -515,6 +554,7 @@ impl KindAccumulator {
                 } else {
                     diags.push(
                         diag_at(
+                            codes::TARGET_MISSING,
                             ctx,
                             p.id_span,
                             format!(
@@ -562,7 +602,7 @@ impl KindAccumulator {
             Directive::From(base_id) => {
                 if exists {
                     diags.push(
-                        diag_at(ctx, p.id_span, format!("{:?} already exists; use $override to change it, $from only derives new content", p.id.as_str()))
+                        diag_at(codes::FROM_EXISTING, ctx, p.id_span, format!("{:?} already exists; use $override to change it, $from only derives new content", p.id.as_str()))
                             .field("$from"),
                     );
                     return;
@@ -587,6 +627,7 @@ impl KindAccumulator {
                         .unwrap_or_default();
                     diags.push(
                         diag_at(
+                            codes::FROM_UNKNOWN,
                             ctx,
                             p.span,
                             format!(
@@ -604,6 +645,7 @@ impl KindAccumulator {
                 if depth > MAX_FROM_DEPTH {
                     diags.push(
                         diag_at(
+                            codes::FROM_TOO_DEEP,
                             ctx,
                             p.span,
                             format!("$from chain deeper than {MAX_FROM_DEPTH}"),
@@ -638,6 +680,7 @@ impl KindAccumulator {
         if p.explicit {
             diags.push(
                 diag_at(
+                    codes::TARGET_MISSING,
                     ctx,
                     p.id_span,
                     format!(
@@ -651,6 +694,7 @@ impl KindAccumulator {
         } else {
             diags.push(
                 diag_at(
+                    codes::WRONG_NAMESPACE,
                     ctx,
                     p.id_span,
                     format!(
@@ -677,6 +721,7 @@ pub fn merge_singleton(
 ) {
     if obj.as_object().is_none() {
         diags.push(diag_at(
+            codes::WRONG_SHAPE,
             ctx,
             obj.span,
             format!("expected an object, found {}", obj.type_name()),
@@ -687,7 +732,7 @@ pub fn merge_singleton(
     for key in ["$override", "$delete", "$from", "id"] {
         if let Some(span) = obj.key_span(key) {
             diags.push(
-                diag_at(ctx, span, format!("{key:?} is not allowed in a rules or bindings file; the whole file is one merged object"))
+                diag_at(codes::BAD_DIRECTIVE, ctx, span, format!("{key:?} is not allowed in a rules or bindings file; the whole file is one merged object"))
                     .field(key),
             );
             ok = false;

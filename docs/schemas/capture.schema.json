@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/capture.schema.json",
+  "title": "Iron Legion capture sidecar (<name>.json beside <name>.png)",
+  "description": "What a capture drew (Agent Interface Spec §7.1, REQ-AGT-020). Written by `il_app shot` and by the `shot` step of an application script, one file per image. An agent reads it instead of the pixels: the structural checks (the image is not blank, the counts drawn agree with the simulation's) are made on these fields.",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["capture_version", "name", "image", "size", "kind", "engine_version", "adapter", "frame", "coverage", "ui", "source", "battle"],
+  "properties": {
+    "capture_version": { "const": 1, "description": "Version of this file's shape." },
+    "name": { "type": "string", "pattern": "^[a-z0-9_]+$", "maxLength": 64, "description": "The capture's name: the file stem of the image and of this file." },
+    "image": { "type": "string", "minLength": 1, "pattern": "^[^\\\\]*$", "description": "The PNG, as a path from the working directory with forward slashes." },
+    "size": { "$ref": "#/$defs/size", "description": "The image's width and height in pixels." },
+    "kind": { "enum": ["battle", "ui"], "description": "battle: a battle tick drawn from a scenario, a replay or a snapshot. ui: the application's frame as a script reached it (a menu, or a battle with its UI)." },
+    "engine_version": { "type": "string", "minLength": 1, "description": "The engine version that drew it." },
+    "adapter": { "$ref": "#/$defs/adapter" },
+    "frame": { "type": "integer", "minimum": 0, "description": "Index of the frame drawn, counted from the start of the run. 0 for `il_app shot`, which draws one frame." },
+    "coverage": { "type": "number", "minimum": 0, "maximum": 1, "description": "Fraction of pixels that differ from the clear colour. 0 is a blank image; the not-blank check is coverage above 0." },
+    "ui": { "type": "boolean", "description": "Whether the UI was drawn over the world." },
+    "widgets": { "type": "integer", "minimum": 0, "description": "Widgets recorded in the frame, when the UI was drawn (the widget tree of that frame has the same count)." },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "path"],
+      "properties": {
+        "from": { "enum": ["scenario", "replay", "snapshot", "script"], "description": "What the picture was made from. script: an application script reached this frame." },
+        "path": { "type": "string", "minLength": 1, "pattern": "^[^\\\\]*$", "description": "The scenario, replay, snapshot or script file, as a path from the working directory with forward slashes." },
+        "step": { "type": "integer", "minimum": 0, "description": "For a script: the index of the `shot` step in its `steps`." },
+        "seed": { "type": "integer", "minimum": 0, "description": "The battle's seed." },
+        "content_hash": { "$ref": "#/$defs/hash", "description": "Content registry hash of the loaded content." }
+      },
+      "description": "Where the picture came from."
+    },
+    "battle": {
+      "description": "What was drawn of a battle; null when no battle was on screen (a menu).",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tick", "state_hash", "camera", "request", "tier", "observer", "overlays", "drawn", "world"],
+          "properties": {
+            "tick": { "type": "integer", "minimum": 0, "description": "The tick drawn, exactly: nothing is interpolated toward the next." },
+            "state_hash": { "$ref": "#/$defs/hash", "description": "State hash of the battle at that tick." },
+            "camera": { "$ref": "#/$defs/placed_camera", "description": "The camera as it was placed, after any fit was resolved." },
+            "request": { "$ref": "#/$defs/camera", "description": "The camera as it was asked for." },
+            "tier": { "enum": ["detailed", "reduced", "aggregation"], "description": "The detail tier the zoom selected (TDD §10.1)." },
+            "observer": { "type": ["integer", "null"], "minimum": 0, "description": "The side whose fog of war was applied; null drew everything." },
+            "overlays": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/overlay" }, "description": "The debug overlays drawn." },
+            "drawn": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["soldiers", "blocks", "corpses", "projectiles", "ghosts", "regiments", "lines"],
+              "properties": {
+                "soldiers": { "type": "integer", "minimum": 0, "description": "Living soldiers drawn as sprites." },
+                "blocks": { "type": "integer", "minimum": 0, "description": "Regiment blocks drawn (the aggregation tier)." },
+                "corpses": { "type": "integer", "minimum": 0, "description": "Corpses drawn." },
+                "projectiles": { "type": "integer", "minimum": 0, "description": "Projectiles drawn." },
+                "ghosts": { "type": "integer", "minimum": 0, "description": "Last-known marks of regiments the observer does not see." },
+                "regiments": { "type": "integer", "minimum": 0, "description": "Regiments with at least one soldier or block in the image." },
+                "lines": { "type": "integer", "minimum": 0, "description": "Line segments drawn: deployment outlines, projectiles and overlays." }
+              },
+              "description": "What the frame held after culling to the camera."
+            },
+            "world": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["soldiers", "regiments", "in_view_soldiers"],
+              "properties": {
+                "soldiers": { "type": "integer", "minimum": 0, "description": "Living soldiers in the battle at that tick." },
+                "regiments": { "type": "integer", "minimum": 0, "description": "Regiments with a living soldier." },
+                "in_view_soldiers": { "type": "integer", "minimum": 0, "description": "Living soldiers the observer may see whose position lies inside the camera's bounds, counted from the simulation and not from the renderer. At the detailed and reduced tiers `drawn.soldiers` must equal it." }
+              },
+              "description": "The simulation's own counts, for the check against `drawn`."
+            }
+          }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "hash": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "A 64-bit hash as sixteen lower-case hex digits." },
+    "adapter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "backend", "kind"],
+      "properties": {
+        "name": { "type": "string", "description": "The adapter's name as the graphics library reports it." },
+        "backend": { "type": "string", "description": "The graphics backend: dx12, vulkan, metal, gl." },
+        "kind": { "enum": ["gpu", "software"], "description": "gpu: a hardware adapter. software: WARP or lavapipe; pictures are for inspection and frame rates mean nothing." }
+      },
+      "description": "The graphics adapter that drew the image."
+    },
+    "size": {
+      "type": "array",
+      "prefixItems": [
+        { "type": "integer", "minimum": 64, "maximum": 4096 },
+        { "type": "integer", "minimum": 64, "maximum": 4096 }
+      ],
+      "items": false,
+      "minItems": 2,
+      "description": "Width and height in pixels."
+    },
+    "placed_camera": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["center", "zoom", "rotation"],
+      "properties": {
+        "center": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["x", "y"],
+          "properties": {
+            "x": { "type": "number", "description": "World x in metres." },
+            "y": { "type": "number", "description": "World y in metres." }
+          },
+          "description": "The world point at the centre of the image."
+        },
+        "zoom": { "type": "number", "minimum": 2, "maximum": 96, "description": "Pixels per metre." },
+        "rotation": { "type": "integer", "minimum": 0, "maximum": 3, "description": "Quarter turns." }
+      },
+      "description": "An explicit camera placement."
+    },
+    "camera": {
+      "description": "Where the camera looks: an explicit placement, or a fit that frames something with a margin.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["center", "zoom"],
+          "properties": {
+            "center": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["x", "y"],
+              "properties": {
+                "x": { "type": "number", "description": "World x in metres." },
+                "y": { "type": "number", "description": "World y in metres." }
+              },
+              "description": "The world point at the centre of the image."
+            },
+            "zoom": { "type": "number", "minimum": 2, "maximum": 96, "description": "Pixels per metre; it also selects the detail tier." },
+            "rotation": { "type": "integer", "minimum": 0, "maximum": 3, "default": 0, "description": "Quarter turns." }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["fit"],
+          "properties": {
+            "fit": { "enum": ["map", "armies", "army", "regiment"], "description": "map: the whole map; armies: every living regiment; army: one side's regiments; regiment: one regiment." },
+            "side": { "type": "integer", "minimum": 0, "description": "The side, for army and regiment." },
+            "regiment": { "type": "integer", "minimum": 0, "description": "The regiment id, for regiment." },
+            "margin_m": { "type": "number", "minimum": 0, "default": 60, "description": "Metres kept free around what is framed." },
+            "max_zoom": { "type": "number", "minimum": 2, "maximum": 96, "default": 96, "description": "The fit never zooms in past this." },
+            "rotation": { "type": "integer", "minimum": 0, "maximum": 3, "default": 0, "description": "Quarter turns." }
+          },
+          "allOf": [
+            { "if": { "properties": { "fit": { "enum": ["army", "regiment"] } } }, "then": { "required": ["side"] } },
+            { "if": { "properties": { "fit": { "const": "regiment" } } }, "then": { "required": ["regiment"] } }
+          ]
+        }
+      ]
+    },
+    "overlay": {
+      "enum": ["nav_grid", "slots", "paths", "anchors", "spatial", "morale", "flow", "los", "ai"],
+      "description": "A debug overlay by the name of its binding without the debug_ prefix (docs/08 §3: F5 to F11, Ctrl+F5, Ctrl+F6)."
+    }
+  }
+}

@@ -8,6 +8,7 @@
 
 pub mod ability;
 pub mod ai;
+pub mod codes;
 pub mod content_id;
 pub mod de;
 pub mod diagnostic;
@@ -42,6 +43,7 @@ pub use ai::{
     ActionDef, ActionKind, AiActionSet, AiProfile, CampaignProfile, Channel, Consideration, Curve,
     InputId, InputScope,
 };
+pub use codes::{Code, CodeInfo};
 pub use content_id::{ContentId, InvalidContentId};
 pub use de::Rgb;
 pub use diagnostic::{Diagnostic, Diagnostics, Severity};
@@ -49,7 +51,9 @@ pub use discover::discover;
 pub use faction::{DiplomacyPersonality, Faction};
 pub use formation::{FormationTemplate, GroupFormationTemplate, GroupKind, Layout, RoleZone};
 pub use handle::Handle;
-pub use load_order::{Edge, EdgeKind, LoadOrderError, LoadedMod, ModSet, resolve_load_order};
+pub use load_order::{
+    Edge, EdgeKind, LoadOrderError, LoadedMod, ModSet, ModWarning, resolve_load_order,
+};
 pub use locale::{FALLBACK_LANGUAGE, Locale};
 pub use manifest::{Dependency, Manifest, ManifestWithPath, read_manifest};
 pub use map_def::{

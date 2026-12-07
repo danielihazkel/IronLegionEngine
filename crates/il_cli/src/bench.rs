@@ -27,7 +27,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use anyhow::{Context, anyhow, bail};
+use anyhow::{Context, anyhow};
 use il_core::{Angle, PlayerId, RegimentId, Tick, V2};
 use il_data::ContentId;
 use il_sim_battle::{
@@ -37,6 +37,7 @@ use il_sim_battle::{
 use serde::{Deserialize, Serialize};
 
 use crate::load_registries;
+use crate::output::bad_argument;
 
 /// Soldiers per generated regiment; `--soldiers` must be a multiple.
 pub const REGIMENT_SIZE: u16 = 200;
@@ -83,7 +84,7 @@ pub struct BenchOptions {
     /// Mod root holding `mod.json5` and `content/`.
     pub content_root: PathBuf,
     /// Write the report here as JSON.
-    pub json: Option<PathBuf>,
+    pub report: Option<PathBuf>,
     /// Compare against this baseline file.
     pub baseline: Option<PathBuf>,
     /// With `baseline`: fail on any regression instead of warning.
@@ -107,7 +108,7 @@ impl BenchOptions {
             ticks,
             threads: 8,
             content_root: PathBuf::from("game"),
-            json: None,
+            report: None,
             baseline: None,
             strict: false,
             record_baseline: None,
@@ -374,18 +375,22 @@ fn anchor(i: u32) -> [f32; 2] {
 pub fn generate_scenario(soldiers: u32) -> anyhow::Result<Scenario> {
     let size = u32::from(REGIMENT_SIZE);
     if soldiers == 0 || !soldiers.is_multiple_of(size) {
-        bail!("--soldiers must be a positive multiple of {size}, got {soldiers}");
+        return Err(bad_argument(format!(
+            "--soldiers must be a positive multiple of {size}, got {soldiers}"
+        )));
     }
     if soldiers > SOLDIER_CAP {
-        bail!("--soldiers {soldiers} exceeds the cap of {SOLDIER_CAP} (SIM-CORE-006)");
+        return Err(bad_argument(format!(
+            "--soldiers {soldiers} exceeds the cap of {SOLDIER_CAP} (SIM-CORE-006)"
+        )));
     }
     let regiments = soldiers / size;
     let capacity = COLUMNS * MAX_ROWS;
     if regiments > capacity {
-        bail!(
+        return Err(bad_argument(format!(
             "--soldiers {soldiers} needs {regiments} regiments; the generated grid holds {capacity} ({} soldiers)",
             capacity * size
-        );
+        )));
     }
     let setup = BattleSetup {
         map_id: cid(MAP_ID),
@@ -775,7 +780,7 @@ pub fn bench(
         }
     }
 
-    if let Some(path) = &opts.json {
+    if let Some(path) = &opts.report {
         std::fs::write(path, serde_json::to_string_pretty(&report)? + "\n")
             .with_context(|| format!("writing {}", path.display()))?;
     }

@@ -5,6 +5,8 @@
 use core::fmt;
 use std::path::PathBuf;
 
+use crate::codes::Code;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Severity {
     Warning,
@@ -14,6 +16,9 @@ pub enum Severity {
 /// One problem in one content file, `file:line:col field: message (expected ...)`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Diagnostic {
+    /// The stable name of the kind of problem (T4-010); `il_cli explain`
+    /// prints its paragraph. Not part of the text form.
+    pub code: Code,
     pub severity: Severity,
     pub file: PathBuf,
     /// 1-based; `1` when the position is unknown.
@@ -24,11 +29,16 @@ pub struct Diagnostic {
     pub field: String,
     pub message: String,
     pub expected: Option<String>,
+    /// A fix hint more specific than the code's standing one (a nearest
+    /// match); `None` means the code's own. Not part of the text form.
+    pub hint: Option<String>,
 }
 
 impl Diagnostic {
-    pub fn file_level(file: impl Into<PathBuf>, message: impl Into<String>) -> Self {
+    /// An error at the top of `file`; the builders below place and refine it.
+    pub fn new(code: Code, file: impl Into<PathBuf>, message: impl Into<String>) -> Self {
         Self {
+            code,
             severity: Severity::Error,
             file: file.into(),
             line: 1,
@@ -36,7 +46,14 @@ impl Diagnostic {
             field: String::new(),
             message: message.into(),
             expected: None,
+            hint: None,
         }
+    }
+
+    #[must_use]
+    pub fn hint(mut self, hint: impl Into<String>) -> Self {
+        self.hint = Some(hint.into());
+        self
     }
 
     #[must_use]
@@ -147,10 +164,11 @@ impl std::error::Error for Diagnostics {}
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::codes;
 
     #[test]
     fn display_format() {
-        let d = Diagnostic::file_level("units/x.json5", "wrong type")
+        let d = Diagnostic::new(codes::WRONG_TYPE, "units/x.json5", "wrong type")
             .at(4, 12)
             .field("speed_walk")
             .expected("number");
@@ -158,9 +176,17 @@ mod tests {
             d.to_string(),
             "units/x.json5:4:12 speed_walk: wrong type (expected number)"
         );
-        let d = Diagnostic::file_level("a.json5", "parse error");
-        assert_eq!(d.to_string(), "a.json5:1:1: parse error");
-        let w = Diagnostic::file_level("a.json5", "odd").warning();
+        let d = Diagnostic::new(codes::SYNTAX, "a.json5", "parse error").hint("close the brace");
+        assert_eq!(
+            d.to_string(),
+            "a.json5:1:1: parse error",
+            "no code, no hint"
+        );
+        assert_eq!(
+            (d.code, d.hint.as_deref()),
+            (codes::SYNTAX, Some("close the brace"))
+        );
+        let w = Diagnostic::new(codes::TARGET_MISSING, "a.json5", "odd").warning();
         assert_eq!(w.to_string(), "warning: a.json5:1:1: odd");
         let mut ds = Diagnostics::new();
         assert!(ds.clone().into_result(1).is_ok());

@@ -4,7 +4,9 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use il_data::{Diagnostics, ModSet, discover, pipeline::load_report};
+use std::collections::BTreeMap;
+
+use il_data::{Diagnostics, ModSet, ModWarning, discover, pipeline::load_report};
 
 #[derive(Clone, Debug)]
 pub struct ValidateOptions {
@@ -16,12 +18,23 @@ pub struct ValidateOptions {
     pub verbose: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ValidateReport {
     pub errors: usize,
     pub warnings: usize,
     /// Mods in resolved load order.
     pub mods: Vec<String>,
+    /// Every diagnostic that was printed, in pipeline order (T4-010); the
+    /// load-order errors are among them, coded.
+    pub diagnostics: Diagnostics,
+    /// The load-order warnings, which are not tied to a file.
+    pub mod_warnings: Vec<ModWarning>,
+    /// The content registry hash, when the load succeeded.
+    pub content_hash: Option<u64>,
+    /// The mod list hash, when the load succeeded.
+    pub mod_list_hash: Option<u64>,
+    /// Loaded items per registry, when the load succeeded.
+    pub counts: BTreeMap<&'static str, usize>,
 }
 
 impl ValidateReport {
@@ -51,7 +64,8 @@ pub fn validate(opts: &ValidateOptions, out: &mut dyn Write) -> anyhow::Result<V
             let report = ValidateReport {
                 errors: diags.errors().count(),
                 warnings: diags.warnings().count(),
-                mods: Vec::new(),
+                diagnostics: diags,
+                ..ValidateReport::default()
             };
             writeln!(
                 out,
@@ -68,10 +82,23 @@ pub fn validate(opts: &ValidateOptions, out: &mut dyn Write) -> anyhow::Result<V
                 writeln!(out, "{e}")?;
             }
             writeln!(out, "{} errors, 0 warnings (load order)", errors.len())?;
+            // The manifest of the mod an error names, else the first root.
+            let file_of = |e: &il_data::LoadOrderError| {
+                e.mod_id()
+                    .and_then(|id| found.iter().find(|m| m.manifest.id == id))
+                    .map(|m| m.root.join("mod.json5"))
+                    .or_else(|| opts.roots.first().cloned())
+                    .unwrap_or_default()
+            };
             return Ok(ValidateReport {
                 errors: errors.len(),
-                warnings: 0,
-                mods: Vec::new(),
+                diagnostics: Diagnostics(
+                    errors
+                        .iter()
+                        .map(|e| il_data::Diagnostic::new(e.code(), file_of(e), e.to_string()))
+                        .collect(),
+                ),
+                ..ValidateReport::default()
             });
         }
     };
@@ -112,9 +139,31 @@ pub fn validate(opts: &ValidateOptions, out: &mut dyn Write) -> anyhow::Result<V
             regs.locale.languages().count()
         )?;
     }
+    let mut counts = BTreeMap::new();
+    if let Some(regs) = &report.registries {
+        counts.extend([
+            ("units", regs.units.len()),
+            ("formations", regs.formations.len()),
+            ("group_formations", regs.group_formations.len()),
+            ("factions", regs.factions.len()),
+            ("zones", regs.zones.len()),
+            ("maps", regs.maps.len()),
+            ("sprite_sets", regs.sprite_sets.len()),
+            ("sound_sets", regs.sound_sets.len()),
+            ("abilities", regs.abilities.len()),
+            ("ai_action_sets", regs.ai_action_sets.len()),
+            ("ai_profiles", regs.ai_profiles.len()),
+            ("locale_languages", regs.locale.languages().count()),
+        ]);
+    }
     Ok(ValidateReport {
         errors,
         warnings,
         mods,
+        content_hash: report.registries.as_ref().map(|r| r.content_registry_hash),
+        mod_list_hash: report.registries.as_ref().map(|r| r.mod_list_hash),
+        counts,
+        diagnostics: report.diagnostics,
+        mod_warnings: set.warnings.clone(),
     })
 }

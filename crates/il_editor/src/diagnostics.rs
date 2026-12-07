@@ -7,6 +7,7 @@ use std::path::Path;
 
 use glam::Vec2;
 use il_core::Scalar;
+use il_data::codes::{self, Code};
 use il_data::json5::{FileId, parse_json5};
 use il_data::{Diagnostic, Diagnostics, KindTag, MapEdge, Registries, Severity, validate_value};
 
@@ -19,12 +20,12 @@ pub const DOCUMENT_FILE: &str = "<editor>";
 /// (the `genmap` band margin).
 pub const EDGE_REACH_M: f32 = 40.0;
 
-fn error(field: impl Into<String>, message: impl Into<String>) -> Diagnostic {
-    Diagnostic::file_level(DOCUMENT_FILE, message).field(field)
+fn error(code: Code, field: impl Into<String>, message: impl Into<String>) -> Diagnostic {
+    Diagnostic::new(code, DOCUMENT_FILE, message).field(field)
 }
 
-fn warning(field: impl Into<String>, message: impl Into<String>) -> Diagnostic {
-    error(field, message).warning()
+fn warning(code: Code, field: impl Into<String>, message: impl Into<String>) -> Diagnostic {
+    error(code, field, message).warning()
 }
 
 /// Every problem with `doc` as Save would write it, errors first.
@@ -37,7 +38,7 @@ pub fn check(
     let mut out = Vec::new();
     let mut baked = doc.clone();
     if let Err(e) = baked.bake() {
-        out.push(error("zones", e.to_string()));
+        out.push(error(codes::MAP_INVALID_ZONES, "zones", e.to_string()));
     }
     let d = &baked.def;
 
@@ -49,12 +50,13 @@ pub fn check(
             validate_value(KindTag::Map, &value, Path::new(DOCUMENT_FILE), &mut diags);
             out.extend(diags.0);
         }
-        Err(e) => out.push(error("", e.to_string())),
+        Err(e) => out.push(error(codes::SYNTAX, "", e.to_string())),
     }
 
     // References.
     if regs.zones.lookup(&d.base_zone).is_none() {
         out.push(error(
+            codes::UNKNOWN_REFERENCE,
             "base_zone",
             format!("zone type {} does not exist", d.base_zone),
         ));
@@ -62,6 +64,7 @@ pub fn check(
     for (i, z) in d.zones.iter().enumerate() {
         if regs.zones.lookup(&z.type_id).is_none() {
             out.push(error(
+                codes::UNKNOWN_REFERENCE,
                 format!("zones[{i}].type"),
                 format!("zone type {} does not exist", z.type_id),
             ));
@@ -74,6 +77,7 @@ pub fn check(
         let field = format!("reinforcement_edges[{i}]");
         let Some(zone) = d.deployment.iter().find(|z| z.side == e.side) else {
             out.push(warning(
+                codes::MAP_NO_DEPLOYMENT_ZONE,
                 field,
                 format!("side {} has no deployment polygon", e.side),
             ));
@@ -88,6 +92,7 @@ pub fn check(
         };
         if reach > EDGE_REACH_M {
             out.push(warning(
+                codes::MAP_DEPLOYMENT_FAR_FROM_EDGE,
                 field,
                 format!(
                     "side {}'s deployment zone stays {reach:.0} m from its {:?} edge",
@@ -100,6 +105,7 @@ pub fn check(
         let own = d.id.as_str().split_once(':').map(|(n, _)| n.to_string());
         if own.as_ref().is_some_and(|n| !ns.contains(n)) && regs.maps.lookup(&d.id).is_none() {
             out.push(warning(
+                codes::WRONG_NAMESPACE,
                 "id",
                 format!(
                     "{} is outside the target mod's namespaces ({})",
@@ -122,6 +128,7 @@ pub fn check(
         });
         if !crossed {
             out.push(warning(
+                codes::MAP_RIVER_WITHOUT_CROSSING,
                 format!("rivers[{i}]"),
                 "no ford or bridge crosses this river",
             ));

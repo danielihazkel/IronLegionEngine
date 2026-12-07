@@ -1,0 +1,4 @@
+[
+  { id: "brk:x", $from: "rome:hastati" },
+  { id: "brk:x", $from: "rome:velites" },
+]

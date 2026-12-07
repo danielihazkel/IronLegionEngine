@@ -1,0 +1,20 @@
+{
+  "ok": false,
+  "command": "il_cli",
+  "engine_version": "0.1.0",
+  "exit_code": 2,
+  "data": null,
+  "diagnostics": [
+    {
+      "code": "cli.usage",
+      "severity": "error",
+      "file": null,
+      "line": null,
+      "column": null,
+      "field": null,
+      "message": "unexpected argument '--tick' found",
+      "expected": null,
+      "hint": "Run the subcommand with `--help` for its arguments."
+    }
+  ]
+}

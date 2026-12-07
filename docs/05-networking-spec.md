@@ -6,13 +6,13 @@
 | **Status** | Draft for review |
 | **Upstream** | [PRD v0.2](01-prd.md) · [SAD](02-sad.md) · [Glossary](00-glossary.md) |
 | **Downstream** | [TDD](04-tdd.md) §4 (Command, StateHash, Snapshot types) · `il_net` crate |
-| **Phase** | 7 (design only until then; §9 lists what earlier phases must already do) |
+| **Phase** | 8 (design only until then; §9 lists what earlier phases must already do) |
 
 ## 0. Purpose
 
 This document specifies how Iron Legion Engine battles (and, as a stretch, campaigns) are played between 2 to 4 peers over a network. It relies entirely on the deterministic simulation described in the [SAD](02-sad.md) §3 and §8: peers exchange only *Commands* and *State Hashes*, never entity state. Terms in this document (Lockstep, Command, Input delay, Host, Desync, Snapshot, State Hash, Tick) are defined in the [Glossary](00-glossary.md).
 
-Nothing in this document is implemented before Phase 7. Everything in §9 must be true from Phase 0.
+Nothing in this document is implemented before Phase 8. Everything in §9 must be true from Phase 0.
 
 ---
 
@@ -210,8 +210,8 @@ The trait is the only surface `il_net` uses; the session layer (§4) and lockste
 
 | Implementation | Crate candidates | Pros | Cons | Status |
 |---|---|---|---|---|
-| Loopback (test) | none | Deterministic tests of stall, late, loss paths | Not real | Phase 7, first |
-| UDP + reliability layer | `laminar`, `quinn` (QUIC), or in-house ack/resend over `std::net::UdpSocket` | No platform lock-in; QUIC gives reliability, ordering, and encryption for free | NAT traversal needed (§3.3); QUIC certificate handling | Phase 7 |
+| Loopback (test) | none | Deterministic tests of stall, late, loss paths | Not real | Phase 8, first |
+| UDP + reliability layer | `laminar`, `quinn` (QUIC), or in-house ack/resend over `std::net::UdpSocket` | No platform lock-in; QUIC gives reliability, ordering, and encryption for free | NAT traversal needed (§3.3); QUIC certificate handling | Phase 8 |
 | Steam Datagram Relay | `steamworks` crate | Solves NAT, matchmaking, identity; encrypted | Steam-only; requires an App ID | Post-7, if the game ships on Steam |
 
 Recommendation for first implementation: QUIC via `quinn` with self-signed certificates pinned during the lobby handshake, because it provides both reliable and unreliable (datagram extension) channels over one connection. Final choice is OQ-N1.
@@ -480,9 +480,9 @@ QUIC or Steam relay provide encryption in transit. With raw UDP, frames are unen
 
 ## 9. Checklist: what the single-player codebase must already do
 
-These are Phase 0–4 obligations. If any is false, Phase 7 becomes a rewrite. Each maps to an existing requirement or SAD rule; nothing here is new work.
+These are Phase 0–4 obligations. If any is false, Phase 8 becomes a rewrite. Each maps to an existing requirement or SAD rule; nothing here is new work.
 
-| # | Obligation | Where it is specified | Verification before Phase 7 |
+| # | Obligation | Where it is specified | Verification before Phase 8 |
 |---|---|---|---|
 | 1 | The simulation is stepped only via `step(&[Command])`; nothing else mutates sim state. | REQ-SIM-003, SAD §3 principle 2, ADR-005 | Code review; `il_ui` and `il_app` hold `&BattleWorld` only. |
 | 2 | `Command` carries `tick`, `player: PlayerId`, `seq`, and execution sorts by `(tick, player, seq)`. | REQ-NET-001, SAD stage 0 | Unit test: shuffled input produces identical hash. |
@@ -495,7 +495,7 @@ These are Phase 0–4 obligations. If any is false, Phase 7 becomes a rewrite. E
 | 9 | AI decisions are Commands, tagged `PlayerId(255)`, generated from sim state and the AI RNG stream only. | REQ-AI-005, SAD stage 1 | Replay without re-running AI equals replay re-running AI. |
 | 10 | Pause and speed are Commands, not app-side state. | REQ-SIM-031, SAD §6.1 | Replay reproduces pauses. |
 | 11 | `TransferControl { from, to }` exists as a `CommandKind` (needed for drop-to-AI). | This spec §4.5 (new: add to TDD §4 command list) | Present in enum. |
-| 12 | `il_data` computes `mod_list_hash` and `content_registry_hash` at load. | REQ-SAVE-004 logic, this spec §4.2 | Stored in save headers from Phase 4. |
+| 12 | `il_data` computes `mod_list_hash` and `content_registry_hash` at load. | REQ-SAVE-004 logic, this spec §4.2 | Stored in save headers from Phase 5. |
 | 13 | The app can run a battle with rendering disabled and Commands fed from a file (replay), so fast-forward after rejoin exists. | REQ-SAVE-005, REQ-TOOL-006 | Replay viewer seeks. |
 | 14 | All peers must run the same build and OS until fixed-point Scalar lands. | REQ-PLAT-003, REQ-PLAT-004 | Cross-machine hash check (REQ-TEST-006). |
 
@@ -507,10 +507,10 @@ Item 11 is the only addition this document asks of earlier phases: a `TransferCo
 
 | # | Question | Options | Needed by |
 |---|---|---|---|
-| OQ-N1 | Transport for the first real implementation. | QUIC via `quinn` (recommended: reliable + datagram, encrypted, one connection); `laminar`; in-house UDP ack layer; Steam relay if shipping on Steam. | Phase 7 start |
-| OQ-N2 | Host migration when the Host disconnects. | (a) Abort battle (simplest, proposed default); (b) elect lowest `PlayerId` as new Host, all peers already hold full state so only relay/tiebreak role moves; requires every peer to keep the 100-tick snapshot ring. | Phase 7 |
-| OQ-N3 | Input delay adaptation constants (§2.3) and whether to adapt at all versus fixed lobby value. | Fixed per session; adaptive as specified; adaptive with hysteresis tuned from telemetry. | Phase 7 tuning |
-| OQ-N4 | Compression of `Resync` snapshots. | none; `lz4` (fast); `zstd` (smaller). Depends on measured snapshot size (TDD §4). | Phase 7 |
-| OQ-N5 | Should release builds exchange full per-stage sub-hashes more often than every 100 ticks, trading bandwidth (18 × 8 bytes) for faster localisation? | 100 ticks (proposed); 20 ticks; every tick. | Phase 7 tuning |
-| OQ-N6 | Spectator fog-of-war option: show all, follow one side, or delayed. | Lobby option; default show all. | Phase 7 |
+| OQ-N1 | Transport for the first real implementation. | QUIC via `quinn` (recommended: reliable + datagram, encrypted, one connection); `laminar`; in-house UDP ack layer; Steam relay if shipping on Steam. | Phase 8 start |
+| OQ-N2 | Host migration when the Host disconnects. | (a) Abort battle (simplest, proposed default); (b) elect lowest `PlayerId` as new Host, all peers already hold full state so only relay/tiebreak role moves; requires every peer to keep the 100-tick snapshot ring. | Phase 8 |
+| OQ-N3 | Input delay adaptation constants (§2.3) and whether to adapt at all versus fixed lobby value. | Fixed per session; adaptive as specified; adaptive with hysteresis tuned from telemetry. | Phase 8 tuning |
+| OQ-N4 | Compression of `Resync` snapshots. | none; `lz4` (fast); `zstd` (smaller). Depends on measured snapshot size (TDD §4). | Phase 8 |
+| OQ-N5 | Should release builds exchange full per-stage sub-hashes more often than every 100 ticks, trading bandwidth (18 × 8 bytes) for faster localisation? | 100 ticks (proposed); 20 ticks; every tick. | Phase 8 tuning |
+| OQ-N6 | Spectator fog-of-war option: show all, follow one side, or delayed. | Lobby option; default show all. | Phase 8 |
 | OQ-N7 | Campaign head-to-head: allow both humans to fight separate AI battles in parallel (two lockstep sessions) instead of serialising them? | Serialise (proposed, simpler); parallel sessions. | If REQ-NET-005 is pursued |

@@ -264,7 +264,7 @@ pub struct AnchorGridRes(pub SpatialGrid<RegimentId>);
 
 /// The nav grid derived from the map; any mutation must be followed by
 /// `flow::rebuild_flow_fields` (SIM-FLOW-003) (TDD §6.1); rebuilt on restore and
-/// when gates change (Phase 5).
+/// when gates change (Phase 6).
 #[derive(Resource, Clone)]
 pub struct NavGridRes(pub NavGrid);
 

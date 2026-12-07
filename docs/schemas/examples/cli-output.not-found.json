@@ -1,0 +1,20 @@
+{
+  "ok": false,
+  "command": "autoresolve",
+  "engine_version": "0.1.0",
+  "exit_code": 2,
+  "data": null,
+  "diagnostics": [
+    {
+      "code": "cli.not_found",
+      "severity": "error",
+      "file": "tests/scenarios/no_such_battle.json5",
+      "line": null,
+      "column": null,
+      "field": null,
+      "message": "reading scenario tests/scenarios/no_such_battle.json5: The system cannot find the file specified. (os error 2)",
+      "expected": null,
+      "hint": "Check the path and the working directory."
+    }
+  ]
+}

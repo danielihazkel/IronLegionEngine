@@ -3,7 +3,7 @@
 //!
 //! This is the only module in the workspace where float arithmetic is
 //! permitted; everything else goes through the trait so that a fixed-point
-//! implementation (`Fixed32`, Phase 7) can be substituted by changing `S`.
+//! implementation (`Fixed32`, Phase 8) can be substituted by changing `S`.
 //!
 //! `S` is the newtype [`F32`] rather than a bare `f32` alias: clippy's
 //! `float_arithmetic` lint looks through type aliases, so an alias would
@@ -299,7 +299,7 @@ impl Scalar for F32 {
 }
 
 /// The simulation scalar. `F32` for MVP; `Fixed32` behind the `fixed`
-/// feature in Phase 7 (TDD §1.1).
+/// feature in Phase 8 (TDD §1.1).
 pub type S = F32;
 
 #[cfg(test)]

@@ -74,7 +74,7 @@ impl Visibility {
 }
 
 /// SIM-VIS-001: `weather.los_mult` is `1` until the weather rules of
-/// Phase 4 (like SIM-FAT-002's `weather.fatigue_mult`).
+/// Phase 5 (like SIM-FAT-002's `weather.fatigue_mult`).
 pub fn weather_los_mult() -> S {
     S::ONE
 }
@@ -104,7 +104,7 @@ pub fn los_radius(
 /// `eye_height` above the ground, clears the heightmap. The segment is
 /// split into `floor(d / los_sample) + 1` equal intervals and the ground is
 /// read at every interior point (the endpoints are the eyes); it is blocked
-/// where the ground rises strictly above the line. Walls arrive in Phase 5.
+/// where the ground rises strictly above the line. Walls arrive in Phase 6.
 pub fn segment_clear(map: &LoadedMap, from: V2, to: V2, v: &VisibilityRules) -> bool {
     let d = from.distance(to);
     if v.los_sample <= S::ZERO || d <= v.los_sample {

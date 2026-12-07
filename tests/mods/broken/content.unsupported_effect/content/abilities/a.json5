@@ -1,0 +1,5 @@
+{
+  id: "brk:a",
+  $from: "rome:testudo",
+  effects: [{ type: "summon", unit_type: "rome:hastati", count: 1, formation: "rome:line" }],
+}

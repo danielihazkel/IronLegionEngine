@@ -1,0 +1,283 @@
+//! Stable diagnostic codes (T4-010, Agent Interface Spec §5.1, TDD §3.5).
+//!
+//! A code is `area.problem`: a name an agent can match on and look up with
+//! `il_cli explain`. One code per kind of problem whose fix differs. A code
+//! is never renamed and never reused once shipped (the table in Modding SDK
+//! §3.6 is compared with `il_cli explain --list` by a test).
+//!
+//! A [`Code`] can only be made by the [`codes!`](crate::codes!) macro, which
+//! emits the constant together with its entry in `ALL`, so a code cannot
+//! exist without its title, paragraph and fix hint. This module holds the
+//! areas `schema`, `content`, `merge`, `mod`, `locale` and `map`; `il_sim_battle`
+//! and `il_cli` keep their own tables with the same macro.
+
+use core::fmt;
+
+/// A diagnostic code such as `content.unknown_reference`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Code(&'static str);
+
+impl Code {
+    /// Only for the `codes!` macro.
+    #[doc(hidden)]
+    pub const fn __new(text: &'static str) -> Self {
+        Self(text)
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        self.0
+    }
+
+    /// The part before the first dot (`content`).
+    pub fn area(self) -> &'static str {
+        self.0.split('.').next().unwrap_or(self.0)
+    }
+}
+
+impl fmt::Display for Code {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+/// What `il_cli explain <code>` prints.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CodeInfo {
+    pub code: Code,
+    /// The problem in a few words.
+    pub title: &'static str,
+    /// What the check is and why it fails.
+    pub explain: &'static str,
+    /// How to fix it.
+    pub hint: &'static str,
+}
+
+/// Declares a table of codes: one `pub const NAME: Code` per row and
+/// `pub const ALL: &[CodeInfo]` holding every row in the order written.
+///
+/// ```ignore
+/// il_data::codes! {
+///     NOT_FOUND = "cli.not_found", "A path that does not exist",
+///         "The paragraph.", "The fix hint.";
+/// }
+/// ```
+#[macro_export]
+macro_rules! codes {
+    ($( $(#[$meta:meta])* $name:ident = $code:literal, $title:literal, $explain:literal, $hint:literal; )+) => {
+        $(
+            $(#[$meta])*
+            pub const $name: $crate::codes::Code = $crate::codes::Code::__new($code);
+        )+
+        /// Every code of this table with its explain entry, in declaration order.
+        pub const ALL: &[$crate::codes::CodeInfo] = &[
+            $( $crate::codes::CodeInfo { code: $name, title: $title, explain: $explain, hint: $hint }, )+
+        ];
+    };
+}
+
+/// True when `text` has the shape `area.problem`: lower-case words joined by
+/// dots, underscores allowed after the area (the pattern of `$defs/code` in
+/// `docs/schemas/cli-output.schema.json`).
+pub fn is_well_formed(text: &str) -> bool {
+    let mut parts = text.split('.');
+    let Some(area) = parts.next() else {
+        return false;
+    };
+    let word = |s: &str, underscore: bool| {
+        s.chars().next().is_some_and(|c| c.is_ascii_lowercase())
+            && s.chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || (underscore && c == '_'))
+    };
+    let mut rest = 0;
+    for part in parts {
+        if !word(part, true) {
+            return false;
+        }
+        rest += 1;
+    }
+    word(area, false) && rest >= 1
+}
+
+codes! {
+    // ---------------------------------------------------------------- schema
+    UNREADABLE = "schema.unreadable", "A file or folder that cannot be read",
+        "The loader found the file or folder but the operating system refused to read or list it, or its bytes are not UTF-8 text.",
+        "Check that the path exists, is readable and holds UTF-8 text; the message carries the system's reason.";
+    SYNTAX = "schema.syntax", "Text that is not JSON5",
+        "The file does not parse as JSON5. The position is where the parser gave up, which is at or just after the mistake.",
+        "Fix the syntax at the given line and column: look for a missing comma, quote, bracket or brace just before it.";
+    WRONG_SHAPE = "schema.wrong_shape", "A file whose top level has the wrong shape",
+        "A content file must hold one object or an array of objects; a rules, bindings or locale file must hold one object.",
+        "Wrap the content in an object, or in an array of objects for several items of one kind.";
+    MISSING_FIELD = "schema.missing_field", "A required field is absent",
+        "The kind's schema requires the field and neither the item nor anything it merges with supplies it. Validation runs on the merged result, so a fragment that only overrides may leave fields out but a new item may not.",
+        "Add the field; `expected` says what it must hold, and the kind's schema under docs/schemas/ describes it.";
+    UNKNOWN_FIELD = "schema.unknown_field", "A field the schema does not know",
+        "Schemas are closed: a field the kind does not define is an error, so a misspelt name cannot be ignored in silence.",
+        "Correct the spelling (the message suggests the nearest name) or remove the field.";
+    WRONG_TYPE = "schema.wrong_type", "A value of the wrong JSON type",
+        "The field holds a string where a number is wanted, an object where a list is wanted, and so on.",
+        "Give the field a value of the type named in `expected`.";
+    OUT_OF_RANGE = "schema.out_of_range", "A number outside its allowed range",
+        "The schema bounds the field and the value lies below the minimum or above the maximum.",
+        "Use a value inside the range named in `expected`.";
+    NOT_ALLOWED = "schema.not_allowed", "A value that is not one of the allowed ones",
+        "The field takes one of a fixed list of values and this one is not in the list.",
+        "Use one of the values listed in `expected`.";
+    BAD_FORMAT = "schema.bad_format", "A string of the wrong form",
+        "The string does not match the pattern or the length the field requires. Content ids are `namespace:item` in lower-case letters, digits and underscores.",
+        "Rewrite the string in the form named in `expected`.";
+    WRONG_COUNT = "schema.wrong_count", "A list with too few or too many items",
+        "The schema bounds the number of items in the list.",
+        "Add or remove items until the count is inside the bounds named in `expected`.";
+    INVALID_VALUE = "schema.invalid_value", "A value the schema refuses",
+        "The value fails the field's schema in a way none of the more specific codes describes, usually because it matches none of several allowed shapes.",
+        "Read the message and the field's schema under docs/schemas/, then give the value one of the accepted shapes.";
+    LOADER_MISMATCH = "schema.loader_mismatch", "The schema accepted what the loader cannot read",
+        "The value passed its schema but the typed loader could not read it. The schema and the loader disagree, which is an engine fault and not a fault of the content.",
+        "Change the value to the plainest accepted form to get past it, and report or fix the disagreement between the schema and the Rust type.";
+
+    // --------------------------------------------------------------- content
+    UNKNOWN_REFERENCE = "content.unknown_reference", "A content id that no loaded mod defines",
+        "A field names another item by id (a unit type in a faction, a formation in a unit, a zone type in a map) and no item of that kind with that id exists once every mod is merged, or a mod deleted it.",
+        "Correct the id (`expected` lists the nearest match), define the item, or add the mod that defines it to the roots.";
+    DUPLICATE_ID = "content.duplicate_id", "Two items of one kind with the same id in one mod",
+        "A mod may define an id once per kind. Changing an item that another mod defines is done with `$override`, not by defining it again.",
+        "Rename one of the two, or merge them into one object.";
+    WRONG_NAMESPACE = "content.wrong_namespace", "New content outside the mod's own namespace",
+        "A mod defines new items only under its own id as the namespace (`mymod:item`); another namespace is taken as an attempt to change an item that does not exist.",
+        "Give the item an id in the mod's namespace, or add `$override` if the aim was to change an item another mod defines.";
+    MISSING_FILE = "content.missing_file", "A required single file that no mod ships",
+        "Rules and bindings files exist once, merged across mods, and every field in them is required; none of the enabled mods ships this one.",
+        "Add the file to the game's content, copying the flagship's as a start.";
+    BAD_HEIGHTMAP = "content.bad_heightmap", "A heightmap sidecar that is missing or of the wrong size",
+        "A map's `heightmap.path` names a file of 16-bit samples, one per height cell; the file is absent, unreadable or does not hold exactly columns times rows samples.",
+        "Regenerate the map (`il_cli genmap`, or the editor's Save) so that the map and its sidecar agree, or correct `heightmap.path`.";
+    UNSUPPORTED_EFFECT = "content.unsupported_effect", "An ability effect the engine does not execute yet",
+        "The effect kind is in the schema but the simulation has no system for it yet, so an ability that used it would do nothing.",
+        "Use an effect the engine executes, or build the effect in the engine first (Simulation Spec §10).";
+    INCONSISTENT = "content.inconsistent", "Fields of one item that contradict each other",
+        "Each field is valid by itself but together they break a rule the schema cannot express: a buff without a duration, an AI action of a kind its scope does not allow, a duplicate name inside one list, an empty list where one entry is needed.",
+        "Read the message, which names the rule, and change one of the fields it mentions.";
+
+    // ----------------------------------------------------------------- merge
+    BAD_DIRECTIVE = "merge.bad_directive", "A merge directive that is malformed or not allowed here",
+        "`$override`, `$delete` and `$from` take fixed values and fixed company: `$override` is \"merge\" or \"replace\", `$delete` is true and stands alone beside `id`, `$from` is a content id and cannot be combined with a replacing override. Rules and bindings files take no directive at all.",
+        "Rewrite the directive as Modding SDK §3.4 shows it, or remove it.";
+    BAD_LIST_OP = "merge.bad_list_op", "A list operation that is malformed or applied to a non-list",
+        "`$append`, `$remove` and `$replace` take arrays and apply only to a field that holds a list in the item being changed.",
+        "Give the operation an array, and use it only on list fields.";
+    FROM_CYCLE = "merge.from_cycle", "Items that derive from each other in a circle",
+        "`$from` copies another item as the base; here the chain of bases leads back to the item itself.",
+        "Break the circle: one of the items must be written out in full.";
+    FROM_TOO_DEEP = "merge.from_too_deep", "A chain of `$from` that is too long",
+        "A base may itself derive from a base, up to eight levels.",
+        "Derive from an item nearer the root of the chain, or write the item out in full.";
+    FROM_UNKNOWN = "merge.from_unknown", "`$from` names an item that does not exist",
+        "The base of a derived item must be an item of the same kind that is defined, in this mod or one loaded before it, and not deleted.",
+        "Correct the id (the message lists the nearest match) or load the mod that defines the base.";
+    FROM_EXISTING = "merge.from_existing", "`$from` on an id that already exists",
+        "`$from` creates a new item from a base. The id given is already defined, and changing an existing item is `$override`'s job.",
+        "Give the derived item a new id, or replace `$from` with `$override`.";
+    TARGET_MISSING = "merge.target_missing", "An override or a delete whose target does not exist",
+        "The fragment changes or deletes an id that no enabled mod defines, so it is ignored. This is a warning: the load goes on.",
+        "Correct the id, enable the mod that defines the target, or remove the fragment.";
+
+    // ------------------------------------------------------------------- mod
+    BAD_VERSION = "mod.bad_version", "A version or version range that does not parse",
+        "`version` is MAJOR.MINOR.PATCH; `engine_version` and each dependency's `version` are semver ranges such as \">=0.1.0 <0.2.0\".",
+        "Rewrite the field in the form named in `expected`.";
+    NAMESPACES_IGNORED = "mod.namespaces_ignored", "`namespaces` on a mod that is not the game",
+        "Only the first root, the game, may claim several namespaces; any other mod owns exactly the namespace of its id. The field is ignored. This is a warning.",
+        "Remove `namespaces`, or make the folder the content root.";
+    DUPLICATE_MOD_ID = "mod.duplicate_id", "Two enabled mods with the same id",
+        "Mod ids are the namespace of everything a mod defines, so two enabled mods cannot share one.",
+        "Rename one of the mods (its `id` and the namespace of its content), or load only one of them.";
+    UNKNOWN_ENABLED = "mod.unknown_enabled", "An enabled mod that was not found",
+        "The mod list enables an id that none of the roots holds.",
+        "Add the root that holds the mod, or remove the id from the list.";
+    MISSING_DEPENDENCY = "mod.missing_dependency", "A dependency that is not loaded",
+        "The manifest lists a mod under `dependencies` and that mod is not among the enabled ones.",
+        "Add the dependency's root to the command (`--mod <dir>`), or remove the dependency.";
+    DEPENDENCY_VERSION = "mod.dependency_version", "A dependency of the wrong version",
+        "The dependency is loaded but its `version` is outside the range the manifest asks for.",
+        "Widen the range in `dependencies`, or load a version of the dependency inside it.";
+    LOAD_ORDER_CYCLE = "mod.load_order_cycle", "Mods that must each load before the other",
+        "Dependencies, `load_after` and `load_before` together ask for an order that does not exist. Soft edges are dropped first; this cycle remains through dependencies alone.",
+        "Remove one of the edges the message lists.";
+    ENGINE_VERSION = "mod.engine_version_outside_range", "A mod that targets another engine version",
+        "The manifest's `engine_version` range does not contain the running engine's version. The mod is loaded anyway. This is a warning.",
+        "Set `engine_version` to a range that contains the engine's version once the mod is checked against it.";
+    SOFT_EDGE_DROPPED = "mod.soft_edge_dropped", "A load-order preference that was dropped",
+        "A `load_after` or `load_before` entry was part of a cycle and was ignored so that an order exists. This is a warning.",
+        "Remove the entry the message names, or the one that contradicts it.";
+
+    // ---------------------------------------------------------------- locale
+    LOCALE_VALUE = "locale.wrong_value", "A locale entry that is not text",
+        "A locale file is an object of strings, nested by key prefix; this value is neither a string nor an object.",
+        "Make the value a string, or an object of strings.";
+
+    // ------------------------------------------------------------------- map
+    // Raised by the map editor's checks (`il_editor::diagnostics`), which
+    // `il_cli map check` prints from T4-043 on. They live here because the
+    // map definition does and the editor is a presentation crate.
+    MAP_INVALID_ZONES = "map.invalid_zones", "Zone polygons the map cannot hold",
+        "The painted zones do not turn into a valid polygon list: there are more polygons than a map may carry (255), or one of them is degenerate.",
+        "Simplify the zones: merge small patches of one type and remove slivers.";
+    MAP_NO_DEPLOYMENT_ZONE = "map.no_deployment_zone", "A side with a reinforcement edge and no deployment polygon",
+        "The map lists a reinforcement edge for a side that has no deployment polygon, so a battle for that side cannot be set up on it. This is a warning.",
+        "Draw the side's deployment polygon, or remove the reinforcement edge.";
+    MAP_DEPLOYMENT_FAR_FROM_EDGE = "map.deployment_far_from_edge", "A deployment zone far from its reinforcement edge",
+        "Reinforcements enter over the side's edge and march to the army; the side's deployment polygon does not come within 40 m of that edge. This is a warning.",
+        "Extend the deployment polygon toward the edge, or choose the edge it lies along.";
+    MAP_RIVER_WITHOUT_CROSSING = "map.river_without_crossing", "A river with no ford and no bridge",
+        "Nothing crosses this river, so the two banks are connected only around its ends, if at all. This is a warning.",
+        "Add a ford or a bridge, or shorten the river so that it can be walked around.";
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_code_is_well_formed_unique_and_explained() {
+        let mut seen = std::collections::BTreeSet::new();
+        for info in ALL {
+            let code = info.code.as_str();
+            assert!(is_well_formed(code), "{code}");
+            assert!(seen.insert(code), "{code} appears twice");
+            assert!(
+                ["schema", "content", "merge", "mod", "locale", "map"].contains(&info.code.area()),
+                "{code} is in an area this crate does not own"
+            );
+            assert!(
+                !info.title.is_empty() && !info.title.ends_with('.'),
+                "{code} title"
+            );
+            assert!(info.explain.ends_with('.'), "{code} explain");
+            assert!(info.hint.ends_with('.'), "{code} hint");
+        }
+        assert_eq!(UNKNOWN_REFERENCE.to_string(), "content.unknown_reference");
+        assert_eq!(UNKNOWN_REFERENCE.area(), "content");
+    }
+
+    #[test]
+    fn the_grammar_refuses_malformed_codes() {
+        for good in ["cli.usage", "content.unknown_reference", "a1.b_2.c"] {
+            assert!(is_well_formed(good), "{good}");
+        }
+        for bad in [
+            "",
+            "content",
+            "content.",
+            ".x",
+            "Content.x",
+            "content.X",
+            "con_tent.x",
+            "a..b",
+            "a.1b",
+        ] {
+            assert!(!is_well_formed(bad), "{bad}");
+        }
+    }
+}

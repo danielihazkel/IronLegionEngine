@@ -3,7 +3,7 @@
 //! Tracks: the main track carries the master volume; `effects` (the
 //! settings' effects slider × the zoom mix), `roar` under it (the roar
 //! loop, its gain from the engaged count) and `music` (silent until
-//! Phase 4). Gains are linear on the way in and decibels inside kira.
+//! Phase 5). Gains are linear on the way in and decibels inside kira.
 
 use std::path::Path;
 use std::time::Duration;

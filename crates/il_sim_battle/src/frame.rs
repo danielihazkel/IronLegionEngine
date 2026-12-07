@@ -6,7 +6,7 @@
 //!
 //! Capturing reads the world only: it never touches the hash. The map, the
 //! nav grid and the escape fields are fixed once the sides exist (they
-//! change with gates in Phase 5), so a session shares them through
+//! change with gates in Phase 6), so a session shares them through
 //! [`FrameStatics`] instead of copying them every tick.
 
 use std::sync::Arc;

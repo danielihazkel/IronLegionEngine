@@ -8,6 +8,7 @@ use std::sync::LazyLock;
 use jsonschema::error::ValidationErrorKind;
 use jsonschema::{Draft, ValidationError, Validator};
 
+use crate::codes::{self, Code};
 use crate::text::nearest;
 
 /// The content kinds that have a schema.
@@ -287,17 +288,23 @@ pub struct Described {
     pub key: Option<String>,
     /// For an invalid element inside a list: its index.
     pub index: Option<usize>,
+    /// The diagnostic code of this kind of schema failure (T4-010).
+    pub code: Code,
     pub message: String,
     pub expected: Option<String>,
+    /// A fix hint more specific than the code's (the nearest field name).
+    pub hint: Option<String>,
 }
 
 impl Described {
-    fn new(message: String, expected: Option<String>) -> Self {
+    fn new(code: Code, message: String, expected: Option<String>) -> Self {
         Self {
             key: None,
             index: None,
+            code,
             message,
             expected,
+            hint: None,
         }
     }
 }
@@ -345,6 +352,7 @@ fn describe_node(
         | ValidationErrorKind::Maximum { .. }
         | ValidationErrorKind::ExclusiveMinimum { .. }
         | ValidationErrorKind::ExclusiveMaximum { .. } => vec![Described::new(
+            codes::OUT_OF_RANGE,
             format!("value {} out of range", fmt_number(instance)),
             expected_of(node),
         )],
@@ -353,6 +361,7 @@ fn describe_node(
             let mut sub: Vec<&str> = path.to_vec();
             sub.push(name);
             vec![Described::new(
+                codes::MISSING_FIELD,
                 format!("missing required field {name:?}"),
                 expected_of(node_at(kind, &sub)),
             )]
@@ -361,13 +370,15 @@ fn describe_node(
             .iter()
             .map(|name| {
                 let names = property_names(kind, path);
-                let hint = nearest(name, names.iter().copied())
-                    .map_or(String::new(), |n| format!("; did you mean {n:?}?"));
+                let near = nearest(name, names.iter().copied());
+                let hint = near.map_or(String::new(), |n| format!("; did you mean {n:?}?"));
                 Described {
                     key: Some(name.to_string()),
                     index: None,
+                    code: codes::UNKNOWN_FIELD,
                     message: format!("unknown field {name:?}{hint}"),
                     expected: None,
+                    hint: near.map(|n| format!("nearest: {n}")),
                 }
             })
             .collect(),
@@ -382,35 +393,43 @@ fn describe_node(
                 })
                 .unwrap_or_default();
             vec![Described::new(
+                codes::NOT_ALLOWED,
                 format!("value {instance} is not allowed"),
                 Some(format!("one of [{opts}]")),
             )]
         }
         ValidationErrorKind::Constant { expected_value } => vec![Described::new(
+            codes::NOT_ALLOWED,
             format!("value {instance} is not allowed"),
             Some(format!("exactly {expected_value}")),
         )],
         ValidationErrorKind::Type { .. } => vec![Described::new(
+            codes::WRONG_TYPE,
             format!("wrong type: found {}", json_type_name(instance)),
             expected_of(node),
         )],
         ValidationErrorKind::Pattern { pattern } => vec![Described::new(
+            codes::BAD_FORMAT,
             format!("value {instance} does not match the required pattern"),
             Some(format!("a string matching {pattern}")),
         )],
         ValidationErrorKind::MinLength { limit } => vec![Described::new(
+            codes::BAD_FORMAT,
             "string too short".to_string(),
             Some(format!("at least {limit} characters")),
         )],
         ValidationErrorKind::MaxLength { limit } => vec![Described::new(
+            codes::BAD_FORMAT,
             "string too long".to_string(),
             Some(format!("at most {limit} characters")),
         )],
         ValidationErrorKind::MinItems { limit } => vec![Described::new(
+            codes::WRONG_COUNT,
             "too few items".to_string(),
             Some(format!("at least {limit}")),
         )],
         ValidationErrorKind::MaxItems { limit } => vec![Described::new(
+            codes::WRONG_COUNT,
             "too many items".to_string(),
             Some(format!("at most {limit}")),
         )],
@@ -421,11 +440,12 @@ fn describe_node(
                 return described;
             }
             vec![Described::new(
+                codes::INVALID_VALUE,
                 format!("value is not valid for this field: {err}"),
                 expected_of(node),
             )]
         }
-        _ => vec![Described::new(err.to_string(), None)],
+        _ => vec![Described::new(codes::INVALID_VALUE, err.to_string(), None)],
     }
 }
 

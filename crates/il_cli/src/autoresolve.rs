@@ -13,6 +13,8 @@ use anyhow::Context;
 use il_core::{PlayerId, Tick};
 use il_sim_battle::{BattlePhase, BattleResult, BattleWorld, Command, CommandKind};
 
+use crate::output::{CliError, ExitClass};
+
 /// Which players the engine takes over (`--ai`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AiPlayers {
@@ -30,10 +32,15 @@ impl AiPlayers {
             list => list
                 .split(',')
                 .map(|p| {
-                    p.trim()
-                        .parse::<u8>()
-                        .map(PlayerId)
-                        .with_context(|| format!("--ai: {p:?} is not a player id"))
+                    p.trim().parse::<u8>().map(PlayerId).map_err(|e| {
+                        CliError::new(
+                            ExitClass::Stopped,
+                            crate::codes::BAD_ARGUMENT,
+                            format!("--ai: {p:?} is not a player id"),
+                        )
+                        .caused_by(e)
+                        .into()
+                    })
                 })
                 .collect::<anyhow::Result<Vec<_>>>()
                 .map(AiPlayers::Players),
@@ -58,7 +65,7 @@ pub struct AutoresolveOptions {
     pub max_ticks: Option<u32>,
     pub threads: usize,
     /// Write the JSON here instead of `out`.
-    pub json: Option<PathBuf>,
+    pub report: Option<PathBuf>,
     pub content_root: PathBuf,
     pub mods: Vec<PathBuf>,
     /// Players handed to the engine at tick 1 (default every player).
@@ -178,7 +185,7 @@ pub fn autoresolve(
     }
     let result = world.result();
     let text = serde_json::to_string_pretty(&result)?;
-    match &opts.json {
+    match &opts.report {
         Some(path) => std::fs::write(path, text.as_bytes())
             .with_context(|| format!("writing {}", path.display()))?,
         None => {

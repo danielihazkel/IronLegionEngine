@@ -62,12 +62,6 @@
       "pattern": "^(?!\\.\\.)(?!/)[^\\\\]*$",
       "description": "Folder (relative, forward slashes) holding the content kind folders."
     },
-    "scripts_root": {
-      "type": "string",
-      "default": "scripts",
-      "pattern": "^(?!\\.\\.)(?!/)[^\\\\]*$",
-      "description": "Folder holding Lua scripts; main.lua inside it is the entry point."
-    },
     "assets_root": {
       "type": "string",
       "default": "assets",

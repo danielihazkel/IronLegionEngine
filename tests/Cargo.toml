@@ -6,14 +6,26 @@ rust-version.workspace = true
 license.workspace = true
 description = "Workspace integration tests: determinism, dependency rules, content validation."
 
+[features]
+# The map editor's end-to-end tests (tests/editor.rs) pull in the GPU, window
+# and UI crates. On by default; the Linux headless job builds with
+# --no-default-features and so needs no system graphics packages (T4-014).
+default = ["editor"]
+editor = ["dep:il_editor", "dep:glam"]
+
 [dependencies]
 serde_json.workspace = true
 il_core.workspace = true
 il_data = { workspace = true, features = ["hot-reload"] }
 il_sim_battle.workspace = true
 il_cli.workspace = true
-il_editor.workspace = true
-glam.workspace = true
+il_editor = { workspace = true, optional = true }
+glam = { workspace = true, optional = true }
+
+[[test]]
+name = "editor"
+path = "tests/editor.rs"
+required-features = ["editor"]
 
 [dev-dependencies]
 toml.workspace = true

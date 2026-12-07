@@ -1,0 +1,15 @@
+{
+  "capture_version": 1,
+  "name": "custom_battle_form",
+  "image": "target/app_script/custom_battle/custom_battle_form.png",
+  "size": [1280, 800],
+  "kind": "ui",
+  "engine_version": "0.1.0",
+  "adapter": { "name": "llvmpipe (LLVM 19.1.1, 256 bits)", "backend": "vulkan", "kind": "software" },
+  "frame": 14,
+  "coverage": 0.41,
+  "ui": true,
+  "widgets": 37,
+  "source": { "from": "script", "path": "tests/app_scripts/custom_battle.json5", "step": 2 },
+  "battle": null
+}

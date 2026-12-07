@@ -1,12 +1,22 @@
-# T0-051 (REQ-TEST-002, REQ-TEST-005). Windows is the only MVP platform
-# (REQ-PLAT-001), so CI runs there. The last step is the Phase 0 exit
-# checklist proof: two runs of the idle scenario must print identical hashes.
+# T0-051 (REQ-TEST-002, REQ-TEST-005). Windows is the platform people play
+# on (REQ-PLAT-001) and the `check` job is the full suite. Its determinism
+# step is the Phase 0 exit checklist proof: two runs of a scenario must
+# print identical hashes.
+#
+# T4-014 (REQ-PLAT-006): `linux-headless` builds and tests the packages an
+# agent needs in a sandbox (everything but the window, the renderer, the UI,
+# the audio and the editor) with no system graphics or audio package, and
+# repeats the determinism proof there. `hash-compare` then sets the two
+# platforms' one-thread hash logs side by side in the run summary. It never
+# fails: whether Windows and Linux agree is recorded, not required (PRD
+# OQ-12; the trigonometry of `il_core::scalar` is the platform's).
 name: ci
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
@@ -48,14 +58,24 @@ jobs:
         run: |
           # T2-112: the 10k fight runs 1,500 ticks here (its in-process budget is 800);
           # T3-026: the 20k fight 1,000 ticks (its in-process budget is 400).
+          # T4-014: the one-thread logs are kept for the hash-compare job.
+          New-Item -ItemType Directory -Force hashlogs | Out-Null
           foreach ($pair in @(@("idle_1000", 10000, 1000), @("move_reform_2000", 10000, 1000), @("perf_10k", 1500, 100), @("large/perf_20k", 1000, 100))) {
             $scenario = $pair[0]; $ticks = $pair[1]; $every = $pair[2]
-            cargo run --release -p il_cli -- run tests/scenarios/$scenario.json5 --ticks $ticks --hash-every $every --hash-log a.hashlog
+            $a = "hashlogs/$(Split-Path $scenario -Leaf).hashlog"
+            cargo run --release -p il_cli -- run tests/scenarios/$scenario.json5 --ticks $ticks --hash-every $every --hash-log $a
             cargo run --release -p il_cli -- run tests/scenarios/$scenario.json5 --ticks $ticks --hash-every $every --threads 8 --hash-log b.hashlog
-            if ((Get-Content a.hashlog | Measure-Object -Line).Lines -ne ($ticks / $every)) { throw "unexpected hash line count" }
-            if ((Compare-Object (Get-Content a.hashlog) (Get-Content b.hashlog)).Count -ne 0) { throw "hash logs differ for $scenario" }
-            Get-Content a.hashlog
+            if ((Get-Content $a | Measure-Object -Line).Lines -ne ($ticks / $every)) { throw "unexpected hash line count" }
+            if ((Compare-Object (Get-Content $a) (Get-Content b.hashlog)).Count -ne 0) { throw "hash logs differ for $scenario" }
+            Get-Content $a
           }
+
+      - name: Keep the hash logs
+        uses: actions/upload-artifact@v4
+        with:
+          name: hashlogs-windows
+          path: hashlogs/*.hashlog
+          if-no-files-found: error
 
       # Warn-only (T1-080): CI runners are not the target machine, so a
       # +20 % change here is a hint; `--strict` is for the recording PC.
@@ -69,3 +89,110 @@ jobs:
       # T3-024: the 20k fight, keyed `perf_20k`; warn-only, 300 ticks.
       - name: Benchmark the 20k fight against the baseline
         run: cargo run --release -p il_cli -- bench --scenario tests/scenarios/large/perf_20k.json5 --ticks 300 --baseline benches/baseline.json
+
+  # T4-014 (REQ-PLAT-006): what an agent's sandbox can build and run. The
+  # eight packages below pull in no GPU, window, UI or audio crate once
+  # il_tests drops its `editor` feature, so the runner needs nothing
+  # installed. Tests whose committed goldens went through the platform's
+  # maths library are marked `ignore` off Windows (TDD §17).
+  linux-headless:
+    name: clippy, test, determinism (linux, headless)
+    runs-on: ubuntu-latest
+    env:
+      HEADLESS: -p il_core -p il_data -p il_ai -p il_sim_battle -p il_sim_campaign -p il_save -p il_cli -p il_tests
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.98.1
+          components: clippy
+
+      - name: Cache cargo registry and target
+        uses: Swatinem/rust-cache@v2
+
+      # Recorded with PRD OQ-12: the C library is where sin, cos and atan2 come from.
+      - name: Platform
+        run: |
+          uname -srm
+          ldd --version | head -n 1
+
+      - name: Clippy (headless packages)
+        run: cargo clippy $HEADLESS --no-default-features --all-targets -- -D warnings
+
+      - name: Test (headless packages)
+        run: cargo test $HEADLESS --no-default-features
+
+      - name: Validate the flagship content (REQ-TEST-005)
+        run: cargo run -p il_cli -- validate game/ --deny-warnings --verbose
+
+      - name: Determinism proof (one thread against eight)
+        run: |
+          set -euo pipefail
+          mkdir -p hashlogs
+          while read -r scenario ticks every; do
+            a="hashlogs/$(basename "$scenario").hashlog"
+            cargo run --release -p il_cli -- run "tests/scenarios/$scenario.json5" --ticks "$ticks" --hash-every "$every" --hash-log "$a"
+            cargo run --release -p il_cli -- run "tests/scenarios/$scenario.json5" --ticks "$ticks" --hash-every "$every" --threads 8 --hash-log b.hashlog
+            if [ "$(wc -l < "$a")" -ne $((ticks / every)) ]; then echo "unexpected hash line count for $scenario"; exit 1; fi
+            if ! cmp "$a" b.hashlog; then echo "hash logs differ for $scenario"; exit 1; fi
+            cat "$a"
+          done <<'SCENARIOS'
+          idle_1000 10000 1000
+          move_reform_2000 10000 1000
+          perf_10k 1500 100
+          large/perf_20k 1000 100
+          SCENARIOS
+
+      # The peak-memory path off Windows (sysinfo samples) is exercised here.
+      - name: Benchmark with peak memory
+        run: cargo run --release -p il_cli -- bench --soldiers 2000 --ticks 100 --memory
+
+      - name: Keep the hash logs
+        uses: actions/upload-artifact@v4
+        with:
+          name: hashlogs-linux
+          path: hashlogs/*.hashlog
+          if-no-files-found: error
+
+  # T4-014 (PRD OQ-12): informational. Equal logs would mean a Windows and a
+  # Linux machine can share a lockstep session or a replay today; different
+  # logs are expected while sin, cos and atan2 are the platform's.
+  hash-compare:
+    name: compare Windows and Linux hash logs (informational)
+    needs: [check, linux-headless]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: hashlogs-windows
+          path: windows
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: hashlogs-linux
+          path: linux
+
+      - name: Compare
+        run: |
+          {
+            echo "### Windows and Linux hash logs (PRD OQ-12)"
+            echo
+            echo "| Scenario | Lines | Result |"
+            echo "|---|---|---|"
+            for w in windows/*.hashlog; do
+              name=$(basename "$w" .hashlog)
+              l="linux/$name.hashlog"
+              tr -d '\r' < "$w" > w.log
+              if [ ! -f "$l" ]; then
+                echo "| $name | $(wc -l < w.log) | no Linux log |"
+              elif cmp -s w.log "$l"; then
+                echo "| $name | $(wc -l < w.log) | equal |"
+              else
+                line=$(cmp w.log "$l" | sed -n 's/.*line \([0-9][0-9]*\).*/\1/p')
+                echo "| $name | $(wc -l < w.log) | differ from line ${line:-?} |"
+              fi
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 0

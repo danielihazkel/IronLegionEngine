@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/widget-tree.schema.json",
+  "title": "Iron Legion widget tree (<name>.tree.json)",
+  "description": "Every widget of one application frame (Agent Interface Spec §7.2, REQ-AGT-021), as `il_ui` recorded it while drawing: the id a script clicks, the locale key of its label, where it is, whether it can be used, what it shows. Written by the `tree` step of an application script. The list is flat, in draw order; `parent` gives the nesting.",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tree_version", "frame", "tick", "state", "screen", "size", "pixels_per_point", "locale", "widgets"],
+  "properties": {
+    "tree_version": { "const": 1, "description": "Version of this file's shape." },
+    "frame": { "type": "integer", "minimum": 0, "description": "Index of the frame, counted from the start of the run." },
+    "tick": { "type": ["integer", "null"], "minimum": 0, "description": "The battle's tick in that frame; null outside a battle." },
+    "state": { "enum": ["main_menu", "battle", "editor"], "description": "The application's state." },
+    "screen": { "type": "string", "pattern": "^[a-z0-9_]+$", "description": "The screen inside that state: for the menu `root`, `scenarios`, `custom_battle`, `settings`, `load`, `editor`; for a battle `hud`, `pause_menu`, `result`; for the editor `map`." },
+    "size": {
+      "type": "array",
+      "prefixItems": [
+        { "type": "integer", "minimum": 64, "maximum": 4096 },
+        { "type": "integer", "minimum": 64, "maximum": 4096 }
+      ],
+      "items": false,
+      "minItems": 2,
+      "description": "Width and height of the frame in pixels."
+    },
+    "pixels_per_point": { "type": "number", "exclusiveMinimum": 0, "description": "The UI scale: pixels per logical point. Rectangles below are already in pixels." },
+    "locale": { "type": "string", "pattern": "^[a-z]{2}(_[A-Z]{2})?$", "description": "The language `text` is in." },
+    "widgets": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/widget" },
+      "description": "The widgets, in the order they were drawn. Ids are unique within the frame."
+    }
+  },
+  "$defs": {
+    "widget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "key", "text", "rect", "enabled", "value", "parent"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9_]+(\\.[a-z0-9_:]+)*$", "description": "Stable name of the widget: the panel, then the widget, then a row index or a content id where a list repeats it (`menu.custom_battle`, `custom.side.0.unit.2.count`, `hud.card.rome:hastati`). It does not change with the language or the layout." },
+        "kind": { "enum": ["panel", "button", "label", "checkbox", "slider", "text", "choice", "list_item", "image", "minimap", "bar"], "description": "What the widget is. panel: a window or a group that holds others. bar: a progress or strength bar." },
+        "key": { "type": ["string", "null"], "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)+$", "description": "The locale key of the widget's label; null when it shows data and no fixed label (a number, a unit's name from content)." },
+        "text": { "type": ["string", "null"], "description": "The text shown, in `locale`; null for a widget without text." },
+        "rect": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["x", "y", "w", "h"],
+          "properties": {
+            "x": { "type": "number", "description": "Left edge in pixels from the frame's left." },
+            "y": { "type": "number", "description": "Top edge in pixels from the frame's top." },
+            "w": { "type": "number", "minimum": 0, "description": "Width in pixels." },
+            "h": { "type": "number", "minimum": 0, "description": "Height in pixels." }
+          },
+          "description": "Where the widget was drawn."
+        },
+        "enabled": { "type": "boolean", "description": "Whether the widget takes input. A disabled button is drawn and listed but a click on it fails the step." },
+        "value": { "type": ["boolean", "number", "string", "null"], "description": "What the widget holds: a checkbox's state, a slider's number, a text field's content, a choice's selected locale key or content id, a bar's fraction; null for widgets without a value." },
+        "parent": { "type": ["string", "null"], "description": "The id of the panel that holds the widget; null at the top." }
+      }
+    }
+  }
+}

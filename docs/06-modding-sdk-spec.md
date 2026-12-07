@@ -4,13 +4,15 @@
 |---|---|
 | **Version** | 0.1 |
 | **Status** | Draft for review |
-| **Upstream** | [PRD v0.2](01-prd.md) · [SAD](02-sad.md) · [Glossary](00-glossary.md) |
+| **Upstream** | [PRD v0.3](01-prd.md) · [SAD](02-sad.md) · [Glossary](00-glossary.md) |
 | **Siblings** | [Simulation Spec](03-simulation-spec.md) · [TDD](04-tdd.md) · [Networking Spec](05-networking-spec.md) |
 | **Schemas** | [schemas/](schemas/) |
 
-This document is the contract between the engine and anyone who creates Content or scripts for it, including the flagship game itself. Terms in **bold** on first use are defined in the [Glossary](00-glossary.md) and are not redefined here.
+This document is the contract between the engine and anyone, agent or person, who creates Content for it, including the flagship game itself. Terms in **bold** on first use are defined in the [Glossary](00-glossary.md) and are not redefined here.
 
 ---
+
+> **Agent-first revision (2026-12-07, PRD v0.3).** The first reader of this document is an AI agent building a game ([Agent Interface Spec](10-agent-interface-spec.md)). Tier 2 as Lua is retired: events and missions are game Rust (REQ-MOD-012), and since T4-005 §5 says so in place of the scripting API, with §2, §9, §10 and §11 following. GUI editors other than the built map editor are Could, and every editing capability is a headless command or script first (REQ-AGT-032, §6). T4-004 adds §4.17 (asset sources and recipes) and §6.3 (map scripts).
 
 ## 1. Goals, tiers, personas
 
@@ -19,32 +21,33 @@ This document is the contract between the engine and anyone who creates Content 
 | Goal | Requirement |
 |---|---|
 | Everything in **Content** is definable and overridable in JSON5 without code. | REQ-MOD-001 |
-| Campaign events, missions, quests, triggers, and scenario logic are scriptable in sandboxed Lua 5.4. | REQ-MOD-002, REQ-TECH-007 |
-| Lua never executes inside the battle **Tick** for MVP. | REQ-MOD-003 |
+| Campaign events, missions, quests, triggers, and scenario logic are game Rust in the game's rules crate behind engine traits. (Lua, REQ-MOD-002, is retired.) | REQ-MOD-012 |
+| Battle behaviour is data plus Rust. | REQ-VIS-022, REQ-VIS-025 |
 | Every **Mod** has a **Manifest**; **Load order** is resolved from dependencies; later mods override earlier ones by **Content ID** with explicit semantics. | REQ-MOD-004, REQ-MOD-005, REQ-MOD-006 |
 | Content is validated against schemas with actionable diagnostics. | REQ-MOD-007 |
-| Dev builds **Hot reload** JSON5 and Lua. | REQ-MOD-008 |
-| In-engine editors write mod files. | REQ-MOD-009, REQ-TOOL-004, REQ-TOOL-005 |
+| Dev builds **Hot reload** JSON5. | REQ-MOD-008 |
+| Every editing capability is a headless command or script first; the GUI map editor writes the same mod files. | REQ-AGT-032, REQ-MOD-009, REQ-TOOL-004 |
 | Mods distribute as folder or zip. Workshop and mod.io are out of scope. | REQ-MOD-010 |
-| Average content mods require no programming. The flagship **Game** is the reference example. | REQ-MOD-011 |
+| A content mod, or a whole game, can be produced by an AI agent from a written brief with the documents and the tools alone. The flagship **Game** and the proof game are the reference examples. | REQ-MOD-011, REQ-AGT-051 |
 | The flagship Game is itself a Mod loaded through this same path. | REQ-VIS-021 |
 
 ### 1.2 Tiers
 
 | Tier | What it can change | Tooling | Phase |
 |---|---|---|---|
-| **Tier 1** | Units, factions, formations, abilities, technologies, buildings, maps, AI weights (REQ-AI-007), audio references (REQ-AUD-005), UI layout data (REQ-UI-005), strings (REQ-LOC-002), engine rule tunables | Text editor, unit editor, formation editor, map editor | 1 (data), 3 (map editor), 6 (unit/formation editors) |
-| **Tier 2** | Campaign events, missions, quests, triggers, scenario logic | Text editor, Lua | 6 |
+| **Tier 1** | Units, factions, formations, abilities, technologies, buildings, maps, AI weights (REQ-AI-007), audio references (REQ-AUD-005), UI layout data (REQ-UI-005), strings (REQ-LOC-002), engine rule tunables | Text files; `il_cli` (validate, describe, assets, map scripts); the map editor | 1 (data), 3 (map editor), 4 (the headless tools, recipes, map scripts), 7 (GUI unit and formation editors, Could) |
+| **Tier 2** | Campaign events, missions, quests, triggers, scenario logic | Game Rust in the game's rules crate behind engine traits (REQ-MOD-012) | 7 |
 
-There is no Tier 3. Battle behaviour is data plus engine Rust; a mod that needs new battle mechanics is an engine feature request.
+There is no Tier 3. Battle behaviour is data plus engine Rust; a mod that needs new battle mechanics needs an engine change. Since PRD v0.3 a game-making agent may make that change itself, under the guard (REQ-VIS-025, Agent Interface Spec §4 and §9).
 
 ### 1.3 Personas
 
 | Persona | Wants to | Needs from the SDK |
 |---|---|---|
+| **Game-making agent** | Build a whole game from a brief: content, assets, maps, tests, balance | `il_cli describe` and `explain`, schemas with a description per field, the asset pipeline and map scripts, the play protocol, acceptance, the agent guide (Agent Interface Spec) |
 | **Tweaker** (no code) | Rebalance a unit, recolour a faction, translate strings | A folder, a manifest, one JSON5 file per change, clear error messages |
 | **Content author** (no code) | Add factions, units, formations, maps | Full Tier 1 reference (§4), editors (§6), a worked example to copy |
-| **Scripter** (Lua) | Write campaign events and missions | Lua API reference (§5), event list, sandbox rules, error reporting |
+| **Rules author** | Give a game campaign events and missions | §5; the traits of TDD §13 (Phase 7) and a rules crate in the game folder |
 | **Flagship developer** | Ship the antiquity game as a mod | Everything above plus schema versioning and migration policy (§11) |
 
 ---
@@ -80,19 +83,16 @@ mymod/
     abilities/*.json5           (T2-050)
     ai/actions/*.json5          AI action sets (AiActionSet, T2-080)
     ai/profiles/*.json5         AI profiles (AiProfile, T2-080)
-    technologies/*.json5        (Phase 4)
-    buildings/*.json5           (Phase 4)
+    technologies/*.json5        (Phase 5)
+    buildings/*.json5           (Phase 5)
   locale/
     en.json5
     de.json5
-  scripts/                      scripts_root (default), Tier 2 only (Phase 6)
-    main.lua
-    missions/*.lua
   assets/                       assets_root (default)
     sprites/                    PNG sheets referenced by content/sprites/*.json5
     maps/*.hgt                  16-bit heightmaps referenced by content/maps/*.json5
     sounds/                     WAV samples referenced by content/sounds/*.json5 and unit `sounds` (Phase 2)
-    music/                      (Phase 4)
+    music/                      (Phase 5)
 ```
 
 Folders marked with a phase are reserved for that phase; since T2-010 the loader reads `units`, `factions`, `formations`, `group_formations`, `zones`, `maps`, `sprites`, `sounds` (T2-100), `abilities` (T2-050), `ai/actions` and `ai/profiles` (T2-080), `input`, the eight `rules/*.json5` files (`movement`, `formation`, `combat`, `morale`, `fatigue`, `general`, `visibility`, `battle_flow`) and `locale/`, and the flagship game at `game/` ships exactly those (with `assets/sprites/units/*.png`, `assets/sounds/*.wav` and `assets/maps/test_field.hgt`). Schemas for every folder read are in `docs/schemas/` (`unit-type`, `faction`, `formation-template`, `group-formation`, `zone-type`, `map-def`, `sprite-set`, `sound-set`, `ability`, `ai-action-set`, `ai-profile`, `input-bindings`, `rules-movement`, `rules-formation`, `rules-combat`, `rules-morale`, `rules-fatigue`, `rules-general`, `rules-visibility`, `rules-battle_flow`, `mod-manifest`).
@@ -116,9 +116,11 @@ Rules:
 | `load_after` | `[id]` | no | `[]` | Soft ordering: if these mods are present, load after them. Missing entries are ignored. |
 | `load_before` | `[id]` | no | `[]` | Soft ordering: if these mods are present, load before them. |
 | `content_root` | string | no | `"content"` | Folder holding the kind folders. |
-| `scripts_root` | string | no | `"scripts"` | Folder holding Lua. `main.lua` inside it is the entry point. |
 | `assets_root` | string | no | `"assets"` | Folder that asset references resolve against. |
 | `locales` | `[string]` | no | `[]` | Language codes this mod provides files for under `locale/`. Informational; the loader also scans the folder. |
+| `namespaces` | `[string]` | no | `[]` | Extra Content ID namespaces. Honoured only for the flagship game (§3.5); on any other mod the field is ignored (`mod.namespaces_ignored`). |
+
+No other field is accepted: the manifest schema is closed, so a misspelt or outdated field is the error `schema.unknown_field` with the nearest known name as its hint. `scripts_root`, the folder of the retired Lua scripts, was removed in T4-005 and is refused the same way.
 
 The flagship game's manifest at `game/mod.json5` has `id: "rome"` (the culture namespaces `rome`, `greece`, `persia` are item id prefixes inside it, not separate mods; see §3.5). Its `engine_version` is always the exact engine version in the workspace.
 
@@ -142,7 +144,6 @@ The flagship game's manifest at `game/mod.json5` has `id: "rome"` (the culture n
 
   // Defaults shown explicitly for clarity; these lines may be omitted.
   content_root: "content",
-  scripts_root: "scripts",
   assets_root: "assets",
   locales: ["en", "de"],
 }
@@ -288,6 +289,101 @@ Warnings (do not stop loading):
 - Manifest `engine_version` range does not include the running engine.
 - A mod overrides an item that no enabled mod defines (the override is ignored).
 
+#### Diagnostic codes (T4-010)
+
+Every diagnostic carries a stable code of the form `area.problem` (Agent Interface Spec §5.1). The text form above does not print it. `il_cli <command> --json` prints it with every diagnostic, beside a fix hint and a `file` that opens from the working directory, and `il_cli explain <code>` prints the paragraph behind it. A code is never renamed and never reused; one that is no longer raised stays in this table, marked retired. The table is compared with `il_cli explain --list` by `crates/il_cli/tests/json_contract.rs`, and `tests/mods/broken/<code>/` holds the smallest mod that raises each code a file can reach (`tests/tests/broken_mods.rs`).
+
+The areas: `schema` (one file's own text and shape), `content` (what the files say together), `merge` (override directives), `mod` (manifests and load order), `locale`, `map` (the map editor's checks), `setup` (a battle the simulation refuses or adjusts), `command` (a Command it rejects), `check` (a check that ran and did not hold) and `cli` (the invocation and the environment).
+
+<!-- codes:begin -->
+| Code | Problem |
+|---|---|
+| `check.band_not_held` | An outcome band that did not hold |
+| `check.bench_regression` | A stage slower than the baseline allows |
+| `check.replay_diverged` | A replay that no longer reproduces |
+| `check.warnings_denied` | Warnings, with warnings denied |
+| `cli.bad_argument` | A flag value the command refuses |
+| `cli.capability_missing` | This machine cannot do that |
+| `cli.content_differs` | A replay recorded with other content |
+| `cli.failed` | The command stopped |
+| `cli.not_a_replay` | A file that is not a replay this build reads |
+| `cli.not_found` | A path that does not exist |
+| `cli.tick_cap_reached` | The battle did not end within the tick cap |
+| `cli.unknown_code` | A diagnostic code that does not exist |
+| `cli.unreadable` | A file that cannot be read or written |
+| `cli.usage` | A command line that does not parse |
+| `command.ability_bad_target` | A target the ability does not take |
+| `command.ability_engaged` | An ability that cannot be used in melee |
+| `command.ability_moving` | An ability that cannot be used on the move |
+| `command.ability_no_energy` | Not enough energy for the ability |
+| `command.ability_not_owned` | An ability the regiment does not have |
+| `command.ability_on_cooldown` | An ability that is still cooling down |
+| `command.ability_out_of_range` | A target beyond the ability's range |
+| `command.formation_not_allowed` | A formation the regiment's unit does not have |
+| `command.invalid_target` | A target that cannot be attacked |
+| `command.not_implemented` | A command kind the simulation does not handle |
+| `command.not_owner` | A command for another player's regiment |
+| `command.not_ranged` | A fire order for a unit that cannot shoot |
+| `command.not_visible` | A target the commander cannot see |
+| `command.outside_deployment_zone` | A deployment outside the side's zone |
+| `command.routing` | A command for a regiment that is routing |
+| `command.stale_tick` | A command stamped with the wrong tick |
+| `command.unknown_content` | A command that names content that is not loaded |
+| `command.unknown_regiment` | A command for a regiment that does not exist |
+| `command.wrong_phase` | A command the battle phase does not allow |
+| `content.bad_heightmap` | A heightmap sidecar that is missing or of the wrong size |
+| `content.duplicate_id` | Two items of one kind with the same id in one mod |
+| `content.inconsistent` | Fields of one item that contradict each other |
+| `content.missing_file` | A required single file that no mod ships |
+| `content.unknown_reference` | A content id that no loaded mod defines |
+| `content.unsupported_effect` | An ability effect the engine does not execute yet |
+| `content.wrong_namespace` | New content outside the mod's own namespace |
+| `locale.wrong_value` | A locale entry that is not text |
+| `map.deployment_far_from_edge` | A deployment zone far from its reinforcement edge |
+| `map.invalid_zones` | Zone polygons the map cannot hold |
+| `map.no_deployment_zone` | A side with a reinforcement edge and no deployment polygon |
+| `map.river_without_crossing` | A river with no ford and no bridge |
+| `merge.bad_directive` | A merge directive that is malformed or not allowed here |
+| `merge.bad_list_op` | A list operation that is malformed or applied to a non-list |
+| `merge.from_cycle` | Items that derive from each other in a circle |
+| `merge.from_existing` | `$from` on an id that already exists |
+| `merge.from_too_deep` | A chain of `$from` that is too long |
+| `merge.from_unknown` | `$from` names an item that does not exist |
+| `merge.target_missing` | An override or a delete whose target does not exist |
+| `mod.bad_version` | A version or version range that does not parse |
+| `mod.dependency_version` | A dependency of the wrong version |
+| `mod.duplicate_id` | Two enabled mods with the same id |
+| `mod.engine_version_outside_range` | A mod that targets another engine version |
+| `mod.load_order_cycle` | Mods that must each load before the other |
+| `mod.missing_dependency` | A dependency that is not loaded |
+| `mod.namespaces_ignored` | `namespaces` on a mod that is not the game |
+| `mod.soft_edge_dropped` | A load-order preference that was dropped |
+| `mod.unknown_enabled` | An enabled mod that was not found |
+| `schema.bad_format` | A string of the wrong form |
+| `schema.invalid_value` | A value the schema refuses |
+| `schema.loader_mismatch` | The schema accepted what the loader cannot read |
+| `schema.missing_field` | A required field is absent |
+| `schema.not_allowed` | A value that is not one of the allowed ones |
+| `schema.out_of_range` | A number outside its allowed range |
+| `schema.syntax` | Text that is not JSON5 |
+| `schema.unknown_field` | A field the schema does not know |
+| `schema.unreadable` | A file or folder that cannot be read |
+| `schema.wrong_count` | A list with too few or too many items |
+| `schema.wrong_shape` | A file whose top level has the wrong shape |
+| `schema.wrong_type` | A value of the wrong JSON type |
+| `setup.bad_general` | A side whose general cannot be placed |
+| `setup.bad_map` | A map the simulation cannot install |
+| `setup.both_unit_forms` | A regiment written in both of its forms |
+| `setup.empty_regiment` | A regiment or unit group with no soldiers |
+| `setup.missing_zone` | The map lacks a zone or an edge the setup uses |
+| `setup.no_shared_formation` | A mixed regiment whose groups share no formation |
+| `setup.no_sides` | A battle without a side |
+| `setup.out_of_map` | A regiment placed outside the map |
+| `setup.over_cap` | More soldiers than the engine simulates |
+| `setup.too_many_sides` | More sides than a battle can hold |
+| `setup.unknown_content` | The setup names content that is not loaded |
+<!-- codes:end -->
+
 ---
 
 ## 4. Tier 1 content reference
@@ -334,11 +430,11 @@ Schema: [`schemas/unit-type.schema.json`](schemas/unit-type.schema.json). Satisf
 | `fatigue_rate_mult` | f | | 1.0 | Multiplier on fatigue accumulation |
 | `los_radius` | f | wu | 80 | Line-of-sight radius on flat open ground |
 | `abilities` | [id] | | `[]` | Ability Content IDs (`content/abilities/`, §4.4); each must exist |
-| `energy_max` | f | ≥ 0 | 0 | Energy capacity for abilities with an `energy_cost` (Phase 5; 0 for antiquity) |
+| `energy_max` | f | ≥ 0 | 0 | Energy capacity for abilities with an `energy_cost` (Phase 6; 0 for antiquity) |
 | `energy_regen` | f | ≥ 0 | 0 | Energy regenerated per second |
 | `formations` | [id] | | required | Formation templates this unit may use; first is default |
 | `sprite_set` | id | | required | Sprite set Content ID (`content/sprites/`, schema `sprite-set.schema.json`): atlas path, frame size, facings, animations |
-| `sounds` | object | | `{}` | `select`, `move`, `attack`, `charge`, `die` → WAV paths under `assets_root`; since T2-100 `charge` and `die` override the sound set's samples for this unit's `Charge` and `SoldierDied` (§4.14), the other three wait for Phase 6 |
+| `sounds` | object | | `{}` | `select`, `move`, `attack`, `charge`, `die` → WAV paths under `assets_root`; since T2-100 `charge` and `die` override the sound set's samples for this unit's `Charge` and `SoldierDied` (§4.14), the other three wait for Phase 7 |
 | `cost` | i | gold | required | Recruitment cost |
 | `upkeep` | i | gold/turn | required | Per-turn upkeep |
 | `recruit_turns` | i | turns | 1 | Turns to recruit |
@@ -494,7 +590,7 @@ Worked example:
 
 ### 4.4 Abilities — `content/abilities/`
 
-Satisfies REQ-ABIL-001..003 (Simulation Spec §10, T2-050; schema `ability.schema.json`). MVP effect types are `buff` and `debuff`; the others parse and validate but the loader rejects an ability that uses one with a diagnostic naming the kind (`effects[1]: effect kind "summon" is not executable before Phase 5 (expected buff or debuff)`) until Phase 5.
+Satisfies REQ-ABIL-001..003 (Simulation Spec §10, T2-050; schema `ability.schema.json`). MVP effect types are `buff` and `debuff`; the others parse and validate but the loader rejects an ability that uses one with a diagnostic naming the kind (`effects[1]: effect kind "summon" is not executable before Phase 6 (expected buff or debuff)`) until Phase 6.
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
@@ -506,8 +602,8 @@ Satisfies REQ-ABIL-001..003 (Simulation Spec §10, T2-050; schema `ability.schem
 | `radius` | f | 0 | Metres, for `point` and `area` |
 | `cooldown_ticks` | i | required | |
 | `duration_ticks` | i | 0 | Status duration; a buff or debuff needs at least 1 |
-| `energy_cost` | f | 0 | Phase 5 resource; 0 for antiquity |
-| `effects` | [object] | required | Each `{ type, ... }`: `buff` / `debuff { stat, mult (1), add (0) }` with `stat` ∈ attack, defence, armour, damage, speed, attack_interval, morale_per_s, fatigue_rate, los_radius, accuracy; `damage { amount, armour_penetration, per_tick }`, `heal { amount, per_tick }`, `summon { unit_type, count, formation }`, `fear`, `area { effects, radius, duration_ticks }`, `teleport { max_distance }` (Phase 5). Multipliers multiply; `add` joins the multiplier as `+ add`, except armour (points added to the armour value) and `morale_per_s` (morale per second). A friendly target takes every effect; an enemy target takes the debuffs only. |
+| `energy_cost` | f | 0 | Phase 6 resource; 0 for antiquity |
+| `effects` | [object] | required | Each `{ type, ... }`: `buff` / `debuff { stat, mult (1), add (0) }` with `stat` ∈ attack, defence, armour, damage, speed, attack_interval, morale_per_s, fatigue_rate, los_radius, accuracy; `damage { amount, armour_penetration, per_tick }`, `heal { amount, per_tick }`, `summon { unit_type, count, formation }`, `fear`, `area { effects, radius, duration_ticks }`, `teleport { max_distance }` (Phase 6). Multipliers multiply; `add` joins the multiplier as `+ add`, except armour (points added to the armour value) and `morale_per_s` (morale per second). A friendly target takes every effect; an enemy target takes the debuffs only. |
 | `stacking` | enum | `refresh` | How a second application combines with an active status of the same ability: `refresh` (reset the duration), `stack` (count up to `max_stacks`, additive parts scale with the count), `highest` (keep the longer duration and the higher count) |
 | `max_stacks` | i | 1 | Cap for `stack` |
 | `requires_not_engaged` | bool | false | Refused while the regiment is in melee |
@@ -523,7 +619,7 @@ Satisfies REQ-CAMP-040.
 |---|---|---|
 | `id`, `name_key`, `description_key` | | |
 | `tree` | id | Tree this node belongs to |
-| `category` | string | Data-defined (`military`, `economic`, `political`; `magic` in Phase 5) |
+| `category` | string | Data-defined (`military`, `economic`, `political`; `magic` in Phase 6) |
 | `prerequisites` | [id] | |
 | `cost_turns` | i | |
 | `effects` | [object] | `{kind: unlock_unit \| unlock_building \| modifier, target, value}` |
@@ -550,7 +646,7 @@ Battle maps are large; the schema is summarised in §6.1 because the map editor 
 
 Satisfies REQ-AI-007 (delivered in T2-080). Schemas: [`schemas/ai-profile.schema.json`](schemas/ai-profile.schema.json), [`schemas/ai-action-set.schema.json`](schemas/ai-action-set.schema.json). The Simulation Spec owns the semantics (§13, §15.4); this section fixes the file shapes.
 
-An **AI profile** is the personality a faction names in `ai_profile` (a scenario may override it per side, §4.13): `aggression`, `general_aggression`, `reserve_fraction`, `stance_margin`, the cadences `army_period_ticks` / `regiment_period_ticks`, the distances `approach_distance`, `advance_step`, `line_tolerance`, `skirmish_range_frac`, `flank_offset`, `charge_trigger_dist`, `standoff_max_ticks` and `charge_max_fatigue` (T3-010), `defend_search_radius`, `counter_charge_dist`, `screen_offset`, `screen_gap`, `reserve_offset`, `commit_morale`, and `action_sets` naming exactly one army set and one regiment set. Every numeric field is required (no engine defaults, like `content/rules/`); an optional `campaign` object (`army_strength_target`, `composition`, `min_garrison`) waits for Phase 4.
+An **AI profile** is the personality a faction names in `ai_profile` (a scenario may override it per side, §4.13): `aggression`, `general_aggression`, `reserve_fraction`, `stance_margin`, the cadences `army_period_ticks` / `regiment_period_ticks`, the distances `approach_distance`, `advance_step`, `line_tolerance`, `skirmish_range_frac`, `flank_offset`, `charge_trigger_dist`, `standoff_max_ticks` and `charge_max_fatigue` (T3-010), `defend_search_radius`, `counter_charge_dist`, `screen_offset`, `screen_gap`, `reserve_offset`, `commit_morale`, and `action_sets` naming exactly one army set and one regiment set. Every numeric field is required (no engine defaults, like `content/rules/`); an optional `campaign` object (`army_strength_target`, `composition`, `min_garrison`) waits for Phase 5.
 
 An **AI action set** lists the candidate actions of one `scope` (`regiment` or `army`). Each action is `{ name, kind, base, threshold, noise, considerations }`; `kind` is one of the closed behaviours (`engage_nearest`, `hold_position`, `fall_back`, `follow_centroid`, `use_ability` with `ability`, `switch_formation` with `layout`, `fire_at_will`, `hold_fire`; `attack`, `defend`, `hold`, `retreat`), and each consideration is `{ input, scale, curve }` with `input` from the closed vocabulary of the Simulation Spec §13 tables, `scale` the raw value that maps to 1, and `curve` one of `{ type: "linear", m, b }`, `{ type: "quadratic", k }`, `{ type: "logistic", k, mid }`, `{ type: "step", threshold }`. Unknown kinds and inputs are schema errors; an input of the other scope, a duplicate `name`, a `use_ability` naming a missing ability and a profile without one set of each scope are load diagnostics (§3.6). Action lists take the §3.4 list operations, so a mod may `$append` an action or `$replace` a set's list. The flagship regiment set (`rome:regiment_default`, T2-081): movement `engage_nearest` (base 1.5; distance to the nearest enemy over 80 m falling, strength ratio logistic, engaged 0.5..1), `hold_position` (0.25), `fall_back` (1.2; own morale logistic falling at 0.35, not engaged), `follow_centroid` (0.8); formation `square` (1.5, threshold 0.5; cavalry within 60 m, no infantry within 60 m), `phalanx` (1.2, threshold 0.5; engaged frontally), `line` (0.6, threshold 0.5); fire `fire_at_will` (0.8), `hold_fire` (1.0; a friend in the line of fire); abilities `testudo` (enemy ranged in range, not engaged), `shield_wall` (enemy ranged in range, or engaged frontally), `war_cry` (an enemy within 60 m), each threshold 0.5. The flagship army set (`rome:army_default`, T2-082): `attack` (1.5; strength ratio logistic at 0.45, aggression, morale mean), `defend` (0.8; terrain advantage, enemy visible), `hold` (0.4), `retreat` (1.2; strength ratio falling at 0.35, casualties rising at 0.35).
 
@@ -617,7 +713,7 @@ A scenario file (`tests/scenarios/*.json5`, `il_cli run`, `il_cli autoresolve`, 
 |---|---|---|---|
 | `map_id` | id | required | Map Content ID |
 | `seed` | i | required | RNG seed |
-| `weather`, `time_of_day` | enum, i | `clear`, 12 | Inert until Phase 4 |
+| `weather`, `time_of_day` | enum, i | `clear`, 12 | Inert until Phase 5 |
 | `time_limit_ticks` | i | 48000 | Battle timer (SIM-FLOW-012) |
 | `reveal_deployment` | bool | false | Full visibility during the deployment (SIM-VIS-006) |
 | `victory.timeout_winner` | i | | The side that wins on the timer; without it the rules policy decides (SIM-FLOW-013) |
@@ -651,196 +747,26 @@ Schema: [`schemas/sound-set.schema.json`](schemas/sound-set.schema.json). Satisf
 
 The flagship ships `rome:battle` (`game/content/sounds/battle.json5`) with the eighteen placeholder samples `il_cli gensound` synthesises under `game/assets/sounds/`; every faction names it through `sound_set`. Units override `charge` and `death` for themselves through their `sounds` field (§4.1): `persia:cavalry` points at the hoof and horse samples. Missing files are warnings at battle start, not load errors.
 
-## 5. Tier 2 Lua
+## 5. Events and missions (Tier 2)
 
-### 5.1 Sandbox setup
+Satisfies REQ-MOD-012. Phase 7: **nothing in this section is built.**
 
-The engine embeds Lua 5.4 through `mlua` (REQ-TECH-007). Each enabled mod with a `scripts_root/main.lua` gets its own Lua state. Nothing is shared between mods except through campaign state and events.
+Campaign events, missions, quests, triggers and scenario logic are game Rust. They live in the game's rules crate (`game/rules`, `games/<id>/rules`; Agent Interface Spec §4) and implement traits the engine defines in `il_sim_campaign`; the sketch of those traits is TDD §13. No scripting language is embedded (SAD ADR-018). Until T4-005 this section was the reference of a Lua API; that API is retired, was never built, and its text is in the repository's history.
 
-The **Sandbox** removes or replaces:
+What follows from that for whoever makes a game or a mod:
 
-| Standard | Status | Replacement |
-|---|---|---|
-| `io`, `os`, `debug`, `package.loadlib`, `load` with binary chunks, `dofile`, `loadfile` | removed | none |
-| `require` | replaced | Loads only `.lua` files under the mod's own `scripts_root`; module name maps to a relative path with `.` as separator |
-| `print` | replaced | `il.log.info` |
-| `math.random`, `math.randomseed` | removed | `il.rng.next()`, `il.rng.range(lo, hi)` |
-| `os.time`, `os.clock`, `os.date` | removed | `il.campaign.turn()`; there is no wall-clock |
-| `string`, `table`, `math` (rest), `utf8`, `coroutine` | kept | |
-| Memory | limited | 64 MiB per state; exceeding it raises an error and disables the mod's scripts for the session |
-| Instructions | limited | A per-event budget of 50 million instructions; exceeding it aborts the handler with an error |
-
-### 5.2 Lifecycle
-
-```
-engine start
-  └─ mods resolved, content loaded
-campaign start or load
-  └─ for each mod in load order: create Lua state, run main.lua (registers handlers only)
-  └─ event "campaign_loaded" (once)
-each turn
-  └─ turn_start → player phase → AI phase → resolution events → turn_end
-campaign end / return to menu
-  └─ Lua states destroyed
-```
-
-`main.lua` must only register handlers and define functions. Mutating campaign state at load time is an error (`il.campaign.command` raises `not in an event handler`).
-
-Script state that must survive a save lives in `il.state`, a table that the engine serialises into the Save as JSON (strings, numbers, booleans, nested tables with string or integer keys; functions and userdata are rejected with an error naming the key path). Everything else is rebuilt from `main.lua` on load.
-
-### 5.3 API reference
-
-Namespace `il` is the only global the engine adds.
-
-**Events**
-
-| Function | Meaning |
-|---|---|
-| `il.events.on(name, fn)` | Register `fn` for event `name`. Handlers run in load order of mods, registration order within a mod. |
-| `il.events.off(name, fn)` | Unregister. |
-
-| Event | Arguments | When |
-|---|---|---|
-| `campaign_loaded` | `{turn, is_new}` | After all mods' `main.lua` ran |
-| `turn_start` | `{turn, faction_id}` | At the start of each faction's phase |
-| `turn_end` | `{turn}` | After resolution |
-| `battle_start` | `setup` (read-only BattleSetup view) | Before the app switches to the battle |
-| `battle_end` | `result` (read-only BattleResult view) | After the campaign applied the result |
-| `province_captured` | `{province_id, old_owner, new_owner}` | |
-| `faction_destroyed` | `{faction_id}` | |
-| `treaty_signed` | `{a, b, kind}` | `kind` ∈ peace, trade, alliance |
-| `war_declared` | `{aggressor, defender}` | |
-| `tech_researched` | `{faction_id, tech_id}` | |
-| `building_completed` | `{province_id, building_id}` | |
-| `army_created` | `{army_id, faction_id, province_id}` | |
-| `general_died` | `{general_id, faction_id, battle_id}` | |
-
-**Campaign read API** (all return plain tables, snapshots of the current state)
-
-| Function | Returns |
-|---|---|
-| `il.campaign.turn()` | integer |
-| `il.campaign.factions()` | list of `{id, name, treasury, provinces: [id], at_war_with: [id]}` |
-| `il.campaign.faction(id)` | one of the above or `nil` |
-| `il.campaign.provinces()` / `il.campaign.province(id)` | `{id, owner, terrain, buildings: [id], settlement: {tier, garrison: [army_id]}}` |
-| `il.campaign.armies()` / `il.campaign.army(id)` | `{id, faction, province, general, regiments: [{unit, count, xp}]}` |
-| `il.campaign.player_faction()` | id |
-| `il.campaign.relation(a, b)` | `{attitude, state}` |
-
-**Campaign Commands** — the only way to change state. Each returns `true` or `false, reason`.
-
-| Command | Effect |
-|---|---|
-| `il.campaign.command("grant_gold", {faction, amount})` | Add (or subtract) treasury |
-| `il.campaign.command("spawn_army", {faction, province, regiments = {{unit, count}}})` | |
-| `il.campaign.command("transfer_province", {province, to})` | |
-| `il.campaign.command("set_relation", {a, b, state})` | `state` ∈ war, peace, alliance |
-| `il.campaign.command("grant_tech", {faction, tech})` | |
-| `il.campaign.command("add_building", {province, building})` | Completed immediately |
-| `il.campaign.command("modifier", {faction, key, value, turns})` | Temporary faction-wide modifier from the engine's modifier vocabulary |
-
-Commands issued from Lua enter the campaign command stream stamped with the current turn and the issuing mod id, so they are replayed and hashed like any other **Command**.
-
-**Missions**
-
-| Function | Meaning |
-|---|---|
-| `il.mission.create({id, title_key, description_key, faction, objective, reward, turns})` | `objective` ∈ `{kind = "capture_province", province}`, `{kind = "destroy_faction", faction}`, `{kind = "own_provinces", count}`, `{kind = "research", tech}`, `{kind = "custom"}` |
-| `il.mission.complete(id)` / `il.mission.fail(id)` | For `custom` objectives |
-| `il.mission.active(faction)` | list |
-
-**UI, RNG, log**
-
-| Function | Meaning |
-|---|---|
-| `il.ui.notify(key, params)` | Localised notification (`params` substituted into `{name}` placeholders) |
-| `il.ui.popup(key, params, choices)` | Blocking popup during the player phase; `choices` is a list of `{key, fn}` |
-| `il.rng.next()` | float in [0,1) from a stream seeded by campaign seed + turn + mod id |
-| `il.rng.range(lo, hi)` | integer in [lo, hi] |
-| `il.log.info(msg)`, `il.log.warn(msg)`, `il.log.error(msg)` | To the engine log, prefixed with the mod id |
-| `il.loc(key, params)` | Resolve a string in the current locale |
-
-### 5.4 Examples
-
-Grant gold each turn to a faction holding a specific province:
-
-```lua
--- mymod/scripts/main.lua
-il.events.on("turn_start", function(e)
-  local prov = il.campaign.province("thracia_coast")
-  if prov and prov.owner == e.faction_id then
-    il.campaign.command("grant_gold", { faction = e.faction_id, amount = 150 })
-    if e.faction_id == il.campaign.player_faction() then
-      il.ui.notify("mymod.event.coastal_trade", { amount = 150 })
-    end
-  end
-end)
-```
-
-A mission with an objective and reward:
-
-```lua
-il.events.on("campaign_loaded", function(e)
-  if e.is_new then
-    il.mission.create({
-      id = "mymod.unite_thrace",
-      title_key = "mymod.mission.unite_thrace.title",
-      description_key = "mymod.mission.unite_thrace.desc",
-      faction = "mymod:thrace",
-      objective = { kind = "own_provinces", count = 6 },
-      reward = { gold = 2000, tech = "greece:phalanx_drill" },
-      turns = 40,
-    })
-  end
-end)
-```
-
-A scripted consequence of a battle: a crushing defeat triggers a revolt army.
-
-```lua
-il.events.on("battle_end", function(result)
-  if result.loser == "mymod:thrace" and result.loser_casualty_ratio > 0.7 then
-    il.state.thrace_defeats = (il.state.thrace_defeats or 0) + 1
-    if il.state.thrace_defeats >= 2 and il.rng.next() < 0.5 then
-      il.campaign.command("spawn_army", {
-        faction = "rebels",
-        province = "thracia_interior",
-        regiments = { { unit = "mymod:rhomphaia_warrior", count = 120 } },
-      })
-      il.ui.notify("mymod.event.thracian_revolt", {})
-    end
-  end
-end)
-```
-
-### 5.5 Error reporting
-
-- Syntax errors in `main.lua` disable that mod's scripts and show a startup dialog: `mymod/scripts/main.lua:12: '=' expected near 'then'`.
-- Runtime errors inside a handler are caught per handler; the handler is skipped, the error is logged with a Lua traceback, and a non-blocking UI warning names the mod. Other handlers for the same event still run.
-- Three runtime errors from the same handler in one campaign disable that handler until reload.
-- Command rejections (`false, reason`) are not errors; scripts should check them.
-
-### 5.6 Determinism rules
-
-Scripts run inside the campaign simulation's turn resolution and therefore affect the campaign **State Hash** (REQ-SIM-002). To keep the campaign deterministic:
-
-- Only `il.rng` for randomness. The stream is derived from the campaign **Seed**, the turn, and the mod id, so results are reproducible and independent of other mods.
-- Iteration over Lua tables with string keys is not ordered; the API returns lists (arrays) wherever order matters, and scripts must not use `pairs` over API results to drive Commands. `ipairs` is safe.
-- No access to time, files, network, or environment.
-- Handler registration order is fixed by load order, so two mods reacting to the same event always run in the same order.
-
-### 5.7 Forbidden
-
-- Executing during the battle **Tick** (REQ-MOD-003). There is no battle API in MVP; `battle_start` and `battle_end` fire outside the battle.
-- Loading native libraries or other mods' scripts.
-- Storing functions or userdata in `il.state`.
-- Calling `il.campaign.command` outside an event handler.
+- **A mod is data.** A mod that is not a game carries no code and cannot add an event handler. What it can change about events and missions is the content the game's rules read: mission texts through locale keys (§7), rewards and thresholds wherever the game exposes them as content.
+- **A game may carry code.** Its rules crate reacts to campaign events (turn start and end, a battle requested and resolved, a province captured, a faction destroyed, a treaty signed, a war declared, a technology researched, a building completed, an army created, a general's death), reads the campaign through a read-only view, and changes it only by issuing campaign Commands, so replays and the state hash cover everything it does. It offers, completes and fails missions and sends localised notices. Its own state is written into the campaign save (§8, TDD §14 `rules_state`).
+- **Rules code is simulation code.** It is deterministic by the same checklist as the engine's (TDD §18): no clock, no file access, no unseeded randomness, no order taken from a hash map. It never runs inside the battle tick; battle behaviour is data plus engine Rust, and a game that needs a new battle mechanic changes the engine under the guard (§1.2).
+- **Today.** No trait exists yet, `game/rules` is an empty crate, and `il_cli new game` scaffolds data-only games (T4-012). The task that adds the first trait also adds the registry that hands a rules crate to `il_cli` and `il_app`, the manifest field that names the crate, and the scaffold's `--rules` (Agent Interface Spec §4).
 
 ---
 
 ## 6. Editors
 
-Editors are engine features (`il_editor`, SAD §5) that read the loaded registries and write JSON5 into a target mod folder chosen by the user. They never write into `game/` unless the user explicitly selects it.
+**Headless first (REQ-AGT-032, PRD v0.3).** Everything an editor does is done first by a file or a command, because the engine's primary user has no window. A unit or a formation is its JSON5 file (§4) checked by `il_cli validate`. A map is a map script that `il_cli map apply` turns, without a window, into the files the map editor's Save writes: every tool of §6.1 is one of its operations (§6.3, arriving with T4-004 and T4-043; until then `il_cli genmap` writes the generated maps).
+
+The editors below are the second way in, for a person. They are engine features (`il_editor`, SAD §5) that read the loaded registries and write JSON5 into a target mod folder chosen by the user, never into `game/` unless the user explicitly selects it. The map editor (§6.1) is built and kept working; the unit and formation editors (§6.2) are Could, since their headless form is the content file itself.
 
 ### 6.1 Map editor (Phase 3, REQ-TOOL-004)
 
@@ -852,8 +778,8 @@ Tools:
 | Height brush (raise, lower, smooth, flatten) | `heightmap` |
 | River tool (polyline with width) plus ford and bridge polygons | `rivers[]`, `zones[]` of a `crossing: true` type such as `ford` or `bridge` (REQ-SIM-042) |
 | Road tool | zones of type `road`: the polyline widened to the road's width (flat ends, mitred joins), placed before the first crossing polygon so a bridge or a ford stays on top |
-| Settlement pieces (Phase 5 content, placeable but inert before then) | `structures[]`: `{ kind: "wall", polyline, hp, faction_side }` or `{ kind: "gate" \| "tower", at, hp, faction_side }` (the editor writes `hp: 1000`) |
-| Siege points (inert before Phase 5) | `siege_points[]`: `{ kind: "ladder" \| "ram" \| "tower", at, facing }`, facing in degrees |
+| Settlement pieces (Phase 6 content, placeable but inert before then) | `structures[]`: `{ kind: "wall", polyline, hp, faction_side }` or `{ kind: "gate" \| "tower", at, hp, faction_side }` (the editor writes `hp: 1000`) |
+| Siege points (inert before Phase 6) | `siege_points[]`: `{ kind: "ladder" \| "ram" \| "tower", at, facing }`, facing in degrees |
 | Select | moves, inserts and deletes the vertices of every polygon, river, structure and siege point |
 | Deployment zones (one polygon per side, plus reinforcement edges) | `deployment[]`, `reinforcement_edges[]` |
 | Metadata panel | `id`, `name_key`, `size`, `campaign_terrain_tags`, `weather_allowed`, `base_zone` (a new size keeps the height cell and the samples that fit) |
@@ -890,7 +816,7 @@ Map JSON5 summary (full schema in TDD §6):
 }
 ```
 
-### 6.2 Unit editor and formation editor (Phase 6, REQ-TOOL-005)
+### 6.2 Unit editor and formation editor (Phase 7, REQ-TOOL-005)
 
 - egui panels over the `UnitType` and `FormationTemplate` registries. Fields are edited with the same ranges the schemas enforce, so the editor cannot produce an invalid file.
 - Saving writes a single content object per file to `<target mod>/content/units/<item_id>.json5` or `.../formations/<item_id>.json5`, with `$override: "merge"` and only the changed fields when editing another mod's item, or a complete object when creating a new id.
@@ -973,7 +899,7 @@ Dev builds only (REQ-MOD-008; SAD §9.4).
 - The loader watches every enabled mod folder. On a change to a `content/**/*.json5` or `locale/*.json5` file it re-parses that file, recomputes the affected Content IDs through the full merge chain, re-validates, and swaps the **Registry** entries in place. **Handles** stay valid.
 - Numeric and enum changes apply from the next tick. Structural changes (new Content IDs, changed `formations` lists, new sprite sets) apply at the next battle or campaign load; the log says which.
 - A validation error during hot reload keeps the previous value, shows the diagnostic in the in-game console, and does not stop the game.
-- Lua: a change to any file under `scripts_root` destroys and recreates that mod's Lua state at the next turn boundary, re-running `main.lua`. `il.state` is preserved.
+- Event and mission code (§5) is compiled Rust and is never hot-reloaded: a change to a game's rules crate needs a rebuild and a restart.
 - Hot reload never applies to `mod.json5`; manifest changes require a restart.
 - Release builds ignore file changes entirely.
 
@@ -991,7 +917,6 @@ mymod-1.2.0.zip
     mod.json5
     content/...
     locale/...
-    scripts/...
     assets/...
 ```
 
@@ -1009,6 +934,6 @@ mymod-1.2.0.zip
 - **Compatibility.** Within one engine MINOR series (e.g. `0.5.x`), content that validated once keeps validating. Fields are only added, never removed or retyped.
 - **Deprecation.** A field to be removed is first marked `"deprecated": "<message>"` in the schema. Using it produces a warning at load naming the file, line, and replacement, for at least two engine MINOR versions. After that it becomes an error. The flagship game's content is kept warning-free so it serves as the reference.
 - **Renames of Content IDs** in the flagship game follow the same rule with a `deprecated` alias item kept for two MINOR versions.
-- **Lua API.** Functions and event fields follow the same two-MINOR-version deprecation, with `il.log.warn` emitted on first use per session.
+- **Event and mission traits** (§5). They are compiled Rust, so a change to them shows as a compile error in a game's rules crate and not as a warning at load. Their change policy is written when they are built (Phase 7).
 - **Engine version ranges.** Mods should declare `engine_version` as `>=X.Y.0 <X.(Y+2).0` to match the guarantee above.
 - **Changelog.** Every engine release ships `docs/modding-changelog.md` listing added fields, deprecations, and removals by schema version.

@@ -42,7 +42,7 @@ pub const SAVE_EXTENSION: &str = "ilsv";
 pub enum SaveKind {
     Battle,
     Replay,
-    /// Phase 4.
+    /// Phase 5.
     Campaign,
 }
 

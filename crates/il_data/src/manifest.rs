@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use crate::codes::{self, Code};
 use crate::diagnostic::{Diagnostic, Diagnostics};
 use crate::json5::{FileId, parse_json5};
 use crate::schema::KindTag;
@@ -28,7 +29,6 @@ pub struct Manifest {
     pub load_after: Vec<String>,
     pub load_before: Vec<String>,
     pub content_root: String,
-    pub scripts_root: String,
     pub assets_root: String,
     pub locales: Vec<String>,
     /// Extra ContentId namespaces; honoured only for the flagship game.
@@ -67,8 +67,6 @@ struct RawManifest {
     load_before: Vec<String>,
     #[serde(default = "default_content_root")]
     content_root: String,
-    #[serde(default = "default_scripts_root")]
-    scripts_root: String,
     #[serde(default = "default_assets_root")]
     assets_root: String,
     #[serde(default)]
@@ -79,9 +77,6 @@ struct RawManifest {
 
 fn default_content_root() -> String {
     "content".to_string()
-}
-fn default_scripts_root() -> String {
-    "scripts".to_string()
 }
 fn default_assets_root() -> String {
     "assets".to_string()
@@ -109,14 +104,19 @@ pub fn read_manifest(root: &Path, is_game: bool) -> Result<ManifestWithPath, Dia
     let text = match std::fs::read_to_string(&path) {
         Ok(t) => t,
         Err(e) => {
-            diags.push(Diagnostic::file_level(&path, format!("cannot read: {e}")));
+            diags.push(Diagnostic::new(
+                codes::UNREADABLE,
+                &path,
+                format!("cannot read: {e}"),
+            ));
             return Err(diags);
         }
     };
     let value = match parse_json5(&text, FileId(0)) {
         Ok(v) => v,
         Err(e) => {
-            diags.push(Diagnostic::file_level(&path, e.message).at(e.span.line, e.span.col));
+            diags
+                .push(Diagnostic::new(codes::SYNTAX, &path, e.message).at(e.span.line, e.span.col));
             return Err(diags);
         }
     };
@@ -127,14 +127,18 @@ pub fn read_manifest(root: &Path, is_game: bool) -> Result<ManifestWithPath, Dia
         Ok(r) => r,
         Err(e) => {
             if schema_ok {
-                diags.push(Diagnostic::file_level(&path, e.to_string()));
+                diags.push(Diagnostic::new(
+                    codes::LOADER_MISMATCH,
+                    &path,
+                    e.to_string(),
+                ));
             }
             return Err(diags);
         }
     };
-    let field_diag = |field: &str, message: String| {
+    let field_diag = |code: Code, field: &str, message: String| {
         let (line, col) = value.key_span(field).map_or((1, 1), |s| (s.line, s.col));
-        Diagnostic::file_level(&path, message)
+        Diagnostic::new(code, &path, message)
             .at(line, col)
             .field(field)
     };
@@ -144,8 +148,12 @@ pub fn read_manifest(root: &Path, is_game: bool) -> Result<ManifestWithPath, Dia
         Err(e) => {
             if schema_ok {
                 diags.push(
-                    field_diag("version", format!("invalid version {:?}: {e}", raw.version))
-                        .expected("MAJOR.MINOR.PATCH"),
+                    field_diag(
+                        codes::BAD_VERSION,
+                        "version",
+                        format!("invalid version {:?}: {e}", raw.version),
+                    )
+                    .expected("MAJOR.MINOR.PATCH"),
                 );
             }
             semver::Version::new(0, 0, 0)
@@ -156,6 +164,7 @@ pub fn read_manifest(root: &Path, is_game: bool) -> Result<ManifestWithPath, Dia
         Err(e) => {
             diags.push(
                 field_diag(
+                    codes::BAD_VERSION,
                     "engine_version",
                     format!(
                         "cannot parse engine version range {:?}: {e}",
@@ -175,6 +184,7 @@ pub fn read_manifest(root: &Path, is_game: bool) -> Result<ManifestWithPath, Dia
                 version,
             }),
             Err(e) => diags.push(field_diag(
+                codes::BAD_VERSION,
                 "dependencies",
                 format!(
                     "dependencies[{i}].version: cannot parse range {:?}: {e}",
@@ -187,6 +197,7 @@ pub fn read_manifest(root: &Path, is_game: bool) -> Result<ManifestWithPath, Dia
         // Not an error: the field is simply ignored outside game/ (SDK §3.5).
         diags.push(
             field_diag(
+                codes::NAMESPACES_IGNORED,
                 "namespaces",
                 "namespaces are honoured only for the flagship game at game/; ignored".to_string(),
             )
@@ -203,7 +214,6 @@ pub fn read_manifest(root: &Path, is_game: bool) -> Result<ManifestWithPath, Dia
         load_after: raw.load_after,
         load_before: raw.load_before,
         content_root: raw.content_root,
-        scripts_root: raw.scripts_root,
         assets_root: raw.assets_root,
         locales: raw.locales,
         namespaces: if is_game { raw.namespaces } else { Vec::new() },
@@ -301,6 +311,24 @@ mod tests {
         assert!(err.0[0].message.contains("bogus"), "{err}");
         let err = read_manifest(&scratch("syntax", "{ id: }"), false).unwrap_err();
         assert_eq!((err.0[0].line, err.0[0].col), (1, 7));
+    }
+
+    /// The folder of the retired scripts left the manifest in T4-005: a mod
+    /// that still names it is told so like any other unknown field.
+    #[test]
+    fn the_retired_scripts_root_is_an_unknown_field() {
+        let err = read_manifest(
+            &scratch(
+                "scripts_root",
+                "{ id: \"a\", name_key: \"a.b\", version: \"0.1.0\", engine_version: \"*\",\n  scripts_root: \"scripts\" }",
+            ),
+            false,
+        )
+        .unwrap_err();
+        assert_eq!(err.0.len(), 1, "{err}");
+        assert_eq!(err.0[0].code, crate::codes::UNKNOWN_FIELD);
+        assert_eq!(err.0[0].line, 2);
+        assert!(err.0[0].message.contains("scripts_root"), "{err}");
     }
 
     #[test]

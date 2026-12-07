@@ -1,0 +1,29 @@
+{
+  "capture_version": 1,
+  "name": "clash_overview",
+  "image": "target/shots/rome/clash_overview.png",
+  "size": [1280, 800],
+  "kind": "battle",
+  "engine_version": "0.1.0",
+  "adapter": { "name": "Microsoft Basic Render Driver", "backend": "dx12", "kind": "software" },
+  "frame": 0,
+  "coverage": 0.83,
+  "ui": false,
+  "source": {
+    "from": "scenario",
+    "path": "tests/scenarios/ai_skirmish_300.json5",
+    "seed": 300,
+    "content_hash": "5b1e0c7a9d2f4e16"
+  },
+  "battle": {
+    "tick": 400,
+    "state_hash": "0f3a9c1d5e7b2468",
+    "camera": { "center": { "x": 256.0, "y": 256.0 }, "zoom": 6.5, "rotation": 0 },
+    "request": { "fit": "armies", "margin_m": 40 },
+    "tier": "aggregation",
+    "observer": null,
+    "overlays": ["ai"],
+    "drawn": { "soldiers": 12, "blocks": 9, "corpses": 0, "projectiles": 0, "ghosts": 0, "regiments": 10, "lines": 148 },
+    "world": { "soldiers": 1164, "regiments": 10, "in_view_soldiers": 1164 }
+  }
+}

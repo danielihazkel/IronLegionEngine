@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::codes;
 use crate::diagnostic::{Diagnostic, Diagnostics};
 use crate::json5::{FileId, SpannedValue, ValueKind, parse_json5};
 pub use crate::registries::Registries;
@@ -24,37 +25,46 @@ pub fn json5_files(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
 
 /// Parses one content file into its objects: a file holds one object or an
 /// array of objects (Modding SDK §2.1). Positions are kept. `display` is the
-/// path used in diagnostics (`<mod id>/<mod-relative path>`).
+/// path used in diagnostics (`<mod id>/<mod-relative path>`). The error is
+/// boxed: a `Diagnostic` is larger than a `Result` should carry by value.
 pub fn parse_content_file(
     abs: &Path,
     display: &Path,
     file: FileId,
-) -> Result<Vec<SpannedValue>, Diagnostic> {
+) -> Result<Vec<SpannedValue>, Box<Diagnostic>> {
     let path = display;
     let text = std::fs::read_to_string(abs)
-        .map_err(|e| Diagnostic::file_level(path, format!("cannot read: {e}")))?;
+        .map_err(|e| Diagnostic::new(codes::UNREADABLE, path, format!("cannot read: {e}")))
+        .map_err(Box::new)?;
     let value = parse_json5(&text, file)
-        .map_err(|e| Diagnostic::file_level(path, e.message).at(e.span.line, e.span.col))?;
+        .map_err(|e| Diagnostic::new(codes::SYNTAX, path, e.message).at(e.span.line, e.span.col))
+        .map_err(Box::new)?;
     match value.kind {
         ValueKind::Array(items) => {
             if let Some(bad) = items.iter().find(|v| v.as_object().is_none()) {
-                return Err(Diagnostic::file_level(
-                    path,
-                    format!("expected an object in the array, found {}", bad.type_name()),
-                )
-                .at(bad.span.line, bad.span.col));
+                return Err(Box::new(
+                    Diagnostic::new(
+                        codes::WRONG_SHAPE,
+                        path,
+                        format!("expected an object in the array, found {}", bad.type_name()),
+                    )
+                    .at(bad.span.line, bad.span.col),
+                ));
             }
             Ok(items)
         }
         ValueKind::Object(_) => Ok(vec![value]),
-        _ => Err(Diagnostic::file_level(
-            path,
-            format!(
-                "expected an object or an array of objects, found {}",
-                value.type_name()
-            ),
-        )
-        .at(value.span.line, value.span.col)),
+        _ => Err(Box::new(
+            Diagnostic::new(
+                codes::WRONG_SHAPE,
+                path,
+                format!(
+                    "expected an object or an array of objects, found {}",
+                    value.type_name()
+                ),
+            )
+            .at(value.span.line, value.span.col),
+        )),
     }
 }
 

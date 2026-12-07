@@ -39,9 +39,9 @@ pub enum Tool {
     Polygon,
     /// The deployment polygon of the panel's side (replacing the old one).
     Deployment,
-    /// A wall polyline, or a gate or tower point (inert until Phase 5).
+    /// A wall polyline, or a gate or tower point (inert until Phase 6).
     Structure,
-    /// A ladder, ram or tower point and its facing (inert until Phase 5).
+    /// A ladder, ram or tower point and its facing (inert until Phase 6).
     SiegePoint,
 }
 
@@ -111,7 +111,7 @@ const CLICK_DT: f32 = 0.1;
 const CURSOR: [u8; 4] = [255, 255, 255, 200];
 /// A polyline in progress and the selected feature's vertex handles.
 const DRAFT: [u8; 4] = [255, 220, 80, 230];
-/// Structures and siege points (inert until Phase 5).
+/// Structures and siege points (inert until Phase 6).
 const INERT: [u8; 4] = [170, 170, 170, 220];
 
 /// A stroke in progress: Flatten's target height.

@@ -1,0 +1,20 @@
+{
+  "tree_version": 1,
+  "frame": 3,
+  "tick": null,
+  "state": "main_menu",
+  "screen": "root",
+  "size": [1280, 800],
+  "pixels_per_point": 1.0,
+  "locale": "en",
+  "widgets": [
+    { "id": "menu", "kind": "panel", "key": "il.app.title", "text": "Iron Legion", "rect": { "x": 440, "y": 180, "w": 400, "h": 420 }, "enabled": true, "value": null, "parent": null },
+    { "id": "menu.scenarios", "kind": "button", "key": "il.menu.scenarios", "text": "Scenarios", "rect": { "x": 480, "y": 250, "w": 320, "h": 40 }, "enabled": true, "value": null, "parent": "menu" },
+    { "id": "menu.custom_battle", "kind": "button", "key": "il.menu.custom_battle", "text": "Custom battle", "rect": { "x": 480, "y": 300, "w": 320, "h": 40 }, "enabled": true, "value": null, "parent": "menu" },
+    { "id": "menu.load", "kind": "button", "key": "il.menu.load", "text": "Load", "rect": { "x": 480, "y": 350, "w": 320, "h": 40 }, "enabled": false, "value": null, "parent": "menu" },
+    { "id": "menu.editor", "kind": "button", "key": "il.menu.editor", "text": "Editor", "rect": { "x": 480, "y": 400, "w": 320, "h": 40 }, "enabled": true, "value": null, "parent": "menu" },
+    { "id": "menu.settings", "kind": "button", "key": "il.menu.settings", "text": "Settings", "rect": { "x": 480, "y": 450, "w": 320, "h": 40 }, "enabled": true, "value": null, "parent": "menu" },
+    { "id": "menu.exit", "kind": "button", "key": "il.menu.exit", "text": "Exit", "rect": { "x": 480, "y": 500, "w": 320, "h": 40 }, "enabled": true, "value": null, "parent": "menu" },
+    { "id": "menu.mods", "kind": "label", "key": "il.menu.mods", "text": "Mods: rome", "rect": { "x": 480, "y": 560, "w": 320, "h": 18 }, "enabled": true, "value": "rome", "parent": "menu" }
+  ]
+}

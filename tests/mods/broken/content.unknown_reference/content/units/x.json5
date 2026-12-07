@@ -1,0 +1,5 @@
+{
+  id: "brk:x",
+  $from: "rome:hastati",
+  formations: ["rome:no_such_formation"],
+}

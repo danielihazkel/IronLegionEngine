@@ -1,0 +1,13 @@
+[
+  { id: "brk:c0", $from: "rome:hastati" },
+  { id: "brk:c1", $from: "brk:c0" },
+  { id: "brk:c2", $from: "brk:c1" },
+  { id: "brk:c3", $from: "brk:c2" },
+  { id: "brk:c4", $from: "brk:c3" },
+  { id: "brk:c5", $from: "brk:c4" },
+  { id: "brk:c6", $from: "brk:c5" },
+  { id: "brk:c7", $from: "brk:c6" },
+  { id: "brk:c8", $from: "brk:c7" },
+  { id: "brk:c9", $from: "brk:c8" },
+  { id: "brk:c10", $from: "brk:c9" },
+]

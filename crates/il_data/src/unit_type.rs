@@ -347,8 +347,10 @@ impl ContentKind for UnitType {
         }
         if self.formation_ids.is_empty() {
             errors.push(
-                ResolveError::new("formations", self.id.clone(), KindTag::Formation)
-                    .with_message("a unit needs at least one formation"),
+                ResolveError::new("formations", self.id.clone(), KindTag::Formation).with_message(
+                    crate::codes::INCONSISTENT,
+                    "a unit needs at least one formation",
+                ),
             );
         }
     }

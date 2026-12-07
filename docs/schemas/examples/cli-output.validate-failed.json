@@ -1,0 +1,56 @@
+{
+  "ok": false,
+  "command": "validate",
+  "engine_version": "0.1.0",
+  "exit_code": 1,
+  "data": {
+    "content_hash": null,
+    "counts": {},
+    "errors": 3,
+    "mod_list_hash": null,
+    "mods": [
+      "rome",
+      "badmod"
+    ],
+    "roots": [
+      "game",
+      "tests/fixtures"
+    ],
+    "warnings": 0
+  },
+  "diagnostics": [
+    {
+      "code": "schema.not_allowed",
+      "severity": "error",
+      "file": "tests/fixtures/bad_mod/content/units/broken.json5",
+      "line": 4,
+      "column": 3,
+      "field": "category",
+      "message": "value \"infantree\" is not allowed",
+      "expected": "one of [\"infantry\", \"cavalry\", \"ranged\", \"skirmisher\", \"general\", \"siege\"]",
+      "hint": "Use one of the values listed in `expected`."
+    },
+    {
+      "code": "schema.out_of_range",
+      "severity": "error",
+      "file": "tests/fixtures/bad_mod/content/units/broken.json5",
+      "line": 7,
+      "column": 3,
+      "field": "armour",
+      "message": "value -2 out of range",
+      "expected": "0..=100",
+      "hint": "Use a value inside the range named in `expected`."
+    },
+    {
+      "code": "schema.unknown_field",
+      "severity": "error",
+      "file": "tests/fixtures/bad_mod/content/units/broken.json5",
+      "line": 10,
+      "column": 3,
+      "field": "amour",
+      "message": "unknown field \"amour\"; did you mean \"armour\"?",
+      "expected": null,
+      "hint": "nearest: armour"
+    }
+  ]
+}

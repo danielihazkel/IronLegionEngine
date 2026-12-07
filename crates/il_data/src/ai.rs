@@ -334,18 +334,24 @@ impl ContentKind for AiActionSet {
             if a.kind.scope() != self.scope {
                 errors.push(
                     ResolveError::new(format!("actions[{i}].kind"), self.id.clone(), Self::TAG)
-                        .with_message(format!(
-                            "action kind {:?} is not a {:?} action",
-                            a.kind.kind_name(),
-                            self.scope
-                        ))
+                        .with_message(
+                            crate::codes::INCONSISTENT,
+                            format!(
+                                "action kind {:?} is not a {:?} action",
+                                a.kind.kind_name(),
+                                self.scope
+                            ),
+                        )
                         .with_expected(format!("a {:?}-scope kind", self.scope)),
                 );
             }
             if self.actions[..i].iter().any(|b| b.name == a.name) {
                 errors.push(
                     ResolveError::new(format!("actions[{i}].name"), self.id.clone(), Self::TAG)
-                        .with_message(format!("duplicate action name {:?}", a.name))
+                        .with_message(
+                            crate::codes::INCONSISTENT,
+                            format!("duplicate action name {:?}", a.name),
+                        )
                         .with_expected("a name unique within the set"),
                 );
             }
@@ -357,10 +363,10 @@ impl ContentKind for AiActionSet {
                             self.id.clone(),
                             Self::TAG,
                         )
-                        .with_message(format!(
-                            "input {:?} is not a {:?} input",
-                            cons.input, self.scope
-                        ))
+                        .with_message(
+                            crate::codes::INCONSISTENT,
+                            format!("input {:?} is not a {:?} input", cons.input, self.scope),
+                        )
                         .with_expected(format!("a {:?}-scope input", self.scope)),
                     );
                 }
@@ -399,7 +405,7 @@ impl ContentKind for AiActionSet {
 }
 
 /// Campaign-side personality (TDD §8.5), parsed and hashed now, read in
-/// Phase 4 (plan I23).
+/// Phase 5 (plan I23).
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct CampaignProfile {
     #[serde(deserialize_with = "de_s")]
@@ -521,9 +527,10 @@ impl ContentKind for AiProfile {
         if army != 1 || regiment != 1 {
             errors.push(
                 ResolveError::new("action_sets", self.id.clone(), Self::TAG)
-                    .with_message(format!(
-                        "found {army} army set(s) and {regiment} regiment set(s)"
-                    ))
+                    .with_message(
+                        crate::codes::INCONSISTENT,
+                        format!("found {army} army set(s) and {regiment} regiment set(s)"),
+                    )
                     .with_expected("one army set and one regiment set"),
             );
         }

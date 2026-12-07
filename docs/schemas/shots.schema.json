@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/shots.schema.json",
+  "title": "Iron Legion capture list (shots.json5)",
+  "description": "A game's standard battle captures (Agent Interface Spec §7.1, REQ-AGT-020): which scenario, which tick, which camera. The capture command of T4-030 runs the list; acceptance (§10) requires every entry to render and pass its structural checks. UI screens are captured by application scripts (§7.2), not here.",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["shots"],
+  "properties": {
+    "size": { "$ref": "#/$defs/size", "default": [1280, 800], "description": "Image size in pixels for every shot that does not set its own." },
+    "shots": {
+      "type": "array",
+      "description": "The captures, each written as <name>.png with a <name>.json sidecar.",
+      "items": { "$ref": "#/$defs/shot" }
+    }
+  },
+  "$defs": {
+    "size": {
+      "type": "array",
+      "prefixItems": [
+        { "type": "integer", "minimum": 64, "maximum": 4096 },
+        { "type": "integer", "minimum": 64, "maximum": 4096 }
+      ],
+      "items": false,
+      "minItems": 2,
+      "description": "Width and height in pixels."
+    },
+    "shot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "scenario", "tick", "camera"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z0-9_]+$", "maxLength": 64, "description": "File stem of the PNG and its sidecar; unique in the list." },
+        "scenario": { "type": "string", "minLength": 1, "pattern": "^[^\\\\]*$", "description": "Scenario file, relative to the game folder, forward slashes." },
+        "tick": { "type": "integer", "minimum": 0, "description": "The tick to draw, exactly (no interpolation toward the next)." },
+        "seed": { "type": "integer", "minimum": 0, "description": "Overrides the scenario's seed." },
+        "ai": {
+          "description": "Players handed to the engine AI at tick 1, or 'all'. Default: the scenario as written, its scripted commands included.",
+          "oneOf": [
+            { "const": "all" },
+            { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 254 } }
+          ]
+        },
+        "camera": { "$ref": "#/$defs/camera" },
+        "observer": { "type": ["integer", "null"], "minimum": 0, "default": null, "description": "Draw under this side's fog of war; null draws everything." },
+        "overlays": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/overlay" }, "default": [], "description": "Debug overlays to draw on top." },
+        "ui": { "type": "boolean", "default": false, "description": "Draw the battle UI over the world as the observer's player would see it." },
+        "size": { "$ref": "#/$defs/size", "description": "Overrides the list's size for this shot." }
+      }
+    },
+    "camera": {
+      "description": "Where the camera looks: an explicit placement, or a fit that frames something with a margin.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["center", "zoom"],
+          "properties": {
+            "center": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["x", "y"],
+              "properties": {
+                "x": { "type": "number", "description": "World x in metres." },
+                "y": { "type": "number", "description": "World y in metres." }
+              },
+              "description": "The world point at the centre of the image."
+            },
+            "zoom": { "type": "number", "minimum": 2, "maximum": 96, "description": "Pixels per metre; it also selects the detail tier." },
+            "rotation": { "type": "integer", "minimum": 0, "maximum": 3, "default": 0, "description": "Quarter turns." }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["fit"],
+          "properties": {
+            "fit": { "enum": ["map", "armies", "army", "regiment"], "description": "map: the whole map; armies: every living regiment; army: one side's regiments; regiment: one regiment." },
+            "side": { "type": "integer", "minimum": 0, "description": "The side, for army and regiment." },
+            "regiment": { "type": "integer", "minimum": 0, "description": "The regiment id, for regiment." },
+            "margin_m": { "type": "number", "minimum": 0, "default": 60, "description": "Metres kept free around what is framed." },
+            "max_zoom": { "type": "number", "minimum": 2, "maximum": 96, "default": 96, "description": "The fit never zooms in past this." },
+            "rotation": { "type": "integer", "minimum": 0, "maximum": 3, "default": 0, "description": "Quarter turns." }
+          },
+          "allOf": [
+            { "if": { "properties": { "fit": { "enum": ["army", "regiment"] } } }, "then": { "required": ["side"] } },
+            { "if": { "properties": { "fit": { "const": "regiment" } } }, "then": { "required": ["regiment"] } }
+          ]
+        }
+      ]
+    },
+    "overlay": {
+      "enum": ["nav_grid", "slots", "paths", "anchors", "spatial", "morale", "flow", "los", "ai"],
+      "description": "A debug overlay by the name of its binding without the debug_ prefix (docs/08 §3: F5 to F11, Ctrl+F5, Ctrl+F6)."
+    }
+  }
+}

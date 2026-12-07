@@ -16,7 +16,7 @@ fn options(max_ticks: Option<u32>) -> AutoresolveOptions {
         scenario: root().join("tests/scenarios/phases_all_four.json5"),
         max_ticks,
         threads: 1,
-        json: None,
+        report: None,
         content_root: root().join("game"),
         mods: Vec::new(),
         ai: AiPlayers::None,

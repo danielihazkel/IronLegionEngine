@@ -1,6 +1,6 @@
-// The flagship faction, minimal until the campaign layer (Phase 4).
+// The flagship faction, minimal until the campaign layer (Phase 5).
 // ai_profile and tech_tree are ContentIds of kinds that arrive in Phase 2 and
-// Phase 4; the loader keeps them as ids until then.
+// Phase 5; the loader keeps them as ids until then.
 {
   id: "rome:rome",
   name_key: "rome.factions.rome.name",

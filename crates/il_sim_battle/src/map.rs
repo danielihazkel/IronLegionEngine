@@ -6,7 +6,7 @@
 //! `height_cell`; zone polygons and rivers are rasterised at the centres of
 //! `zone_cell` cells (later polygons override earlier ones; a river cell is
 //! impassable unless a crossing zone covers it). Walls, gates and siege
-//! points are parsed and stored inert until Phase 5.
+//! points are parsed and stored inert until Phase 6.
 
 use il_core::{S, Scalar, V2};
 use il_data::{ContentId, DeploymentZone, Handle, MapDef, ReinforcementEdge, River, ZoneType};
@@ -56,7 +56,7 @@ pub struct LoadedMap {
     pub rivers: Vec<River>,
     pub deployment: Vec<DeploymentZone>,
     pub reinforcement_edges: Vec<ReinforcementEdge>,
-    /// Reserved (REQ-SIM-045), inert until Phase 5.
+    /// Reserved (REQ-SIM-045), inert until Phase 6.
     pub structures: Vec<serde_json::Value>,
     pub siege_points: Vec<serde_json::Value>,
 }

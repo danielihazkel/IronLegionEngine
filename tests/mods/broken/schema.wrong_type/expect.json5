@@ -1,0 +1,6 @@
+// What this folder must yield when loaded after game/ (tests/tests/broken_mods.rs).
+{
+  expect: [
+    { code: "schema.wrong_type", file: "content/zones/z.json5", line: 4 },
+  ],
+}

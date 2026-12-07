@@ -1,0 +1,5 @@
+{
+  id: "rome:hastati",
+  $override: "merge",
+  formations: { $append: 5 },
+}

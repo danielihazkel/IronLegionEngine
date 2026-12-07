@@ -21,7 +21,7 @@ use crate::vector::{
 
 /// Pixels within which a click picks a vertex or an edge.
 pub const PICK_PX: f32 = 8.0;
-/// The `hp` a placed structure carries (inert until Phase 5).
+/// The `hp` a placed structure carries (inert until Phase 6).
 const STRUCTURE_HP: u32 = 1000;
 
 impl EditorSession {

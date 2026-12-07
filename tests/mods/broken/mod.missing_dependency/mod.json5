@@ -1,0 +1,8 @@
+// Broken on purpose: mod.missing_dependency (tests/tests/broken_mods.rs).
+{
+  id: "brk",
+  name_key: "brk.mod.name",
+  version: "0.1.0",
+  engine_version: "*",
+  dependencies: [{ id: "nowhere", version: ">=0.1.0" }],
+}

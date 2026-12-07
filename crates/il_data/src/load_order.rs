@@ -13,6 +13,7 @@ use std::path::PathBuf;
 
 use il_core::StateHasher;
 
+use crate::codes::{self, Code};
 use crate::manifest::{Manifest, ManifestWithPath};
 
 /// A mod in resolved load order.
@@ -49,7 +50,28 @@ impl LoadedMod {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ModSet {
     pub mods: Vec<LoadedMod>,
-    pub warnings: Vec<String>,
+    pub warnings: Vec<ModWarning>,
+}
+
+/// A load-order warning: its code (T4-010) and the sentence that is printed.
+/// It reads as its text (`Display`, `Deref<Target = str>`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModWarning {
+    pub code: Code,
+    pub text: String,
+}
+
+impl core::fmt::Display for ModWarning {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+impl core::ops::Deref for ModWarning {
+    type Target = str;
+    fn deref(&self) -> &str {
+        &self.text
+    }
 }
 
 impl ModSet {
@@ -141,6 +163,29 @@ pub enum LoadOrderError {
     Cycle { path: Vec<String>, via: Vec<String> },
 }
 
+impl LoadOrderError {
+    /// The mod whose manifest holds the fault, when the error names one.
+    pub fn mod_id(&self) -> Option<&str> {
+        match self {
+            Self::MissingDependency { mod_id, .. } | Self::DependencyVersion { mod_id, .. } => {
+                Some(mod_id)
+            }
+            Self::DuplicateModId { .. } | Self::UnknownEnabledId(_) | Self::Cycle { .. } => None,
+        }
+    }
+
+    /// The diagnostic code of this error (T4-010).
+    pub fn code(&self) -> Code {
+        match self {
+            Self::DuplicateModId { .. } => codes::DUPLICATE_MOD_ID,
+            Self::UnknownEnabledId(_) => codes::UNKNOWN_ENABLED,
+            Self::MissingDependency { .. } => codes::MISSING_DEPENDENCY,
+            Self::DependencyVersion { .. } => codes::DEPENDENCY_VERSION,
+            Self::Cycle { .. } => codes::LOAD_ORDER_CYCLE,
+        }
+    }
+}
+
 /// Resolves the load order of the `enabled` mods among `found`. The flagship
 /// game is always enabled.
 pub fn resolve_load_order(
@@ -181,10 +226,13 @@ pub fn resolve_load_order(
     let engine = crate::manifest::engine_version();
     for (id, m) in &by_id {
         if !m.manifest.engine_version.matches(&engine) {
-            warnings.push(format!(
-                "{id}: targets engine {} but this engine is {engine}",
-                m.manifest.engine_version
-            ));
+            warnings.push(ModWarning {
+                code: codes::ENGINE_VERSION,
+                text: format!(
+                    "{id}: targets engine {} but this engine is {engine}",
+                    m.manifest.engine_version
+                ),
+            });
         }
         for d in &m.manifest.dependencies {
             match by_id.get(d.id.as_str()) {
@@ -284,13 +332,16 @@ pub fn resolve_load_order(
             ))
         });
         let dropped = edges.remove(soft[0]);
-        warnings.push(format!(
-            "dropped soft edge {}[{}] ({} before {}): part of a load-order cycle",
-            dropped.via(),
-            dropped.decl_index,
-            dropped.from,
-            dropped.to
-        ));
+        warnings.push(ModWarning {
+            code: codes::SOFT_EDGE_DROPPED,
+            text: format!(
+                "dropped soft edge {}[{}] ({} before {}): part of a load-order cycle",
+                dropped.via(),
+                dropped.decl_index,
+                dropped.from,
+                dropped.to
+            ),
+        });
     }
 
     // 4. Kahn with the smallest id first.
@@ -459,7 +510,6 @@ mod tests {
                 load_after: after.iter().map(|s| (*s).to_string()).collect(),
                 load_before: before.iter().map(|s| (*s).to_string()).collect(),
                 content_root: "content".into(),
-                scripts_root: "scripts".into(),
                 assets_root: "assets".into(),
                 locales: vec![],
                 namespaces: vec![],

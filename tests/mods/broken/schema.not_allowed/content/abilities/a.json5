@@ -1,0 +1,8 @@
+{
+  id: "brk:a",
+  name_key: "brk.abilities.a.name",
+  targeting: "everyone",
+  cooldown_ticks: 100,
+  duration_ticks: 100,
+  effects: [{ type: "buff", stat: "attack", mult: 1.1 }],
+}

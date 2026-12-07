@@ -1,0 +1,4 @@
+{
+  id: "rome:hastati",
+  $from: "rome:velites",
+}

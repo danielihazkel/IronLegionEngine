@@ -1,0 +1,709 @@
+//! The command line of `il_cli` (T4-010): the clap types, and the one exit
+//! path every subcommand goes through. `main` is a single call to
+//! [`main_from`], which lets a test drive whole command lines in-process and
+//! walk the subcommands.
+
+use std::ffi::OsString;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use clap::{Args, Parser, Subcommand};
+use serde_json::json;
+
+use crate::RunOptions;
+use crate::codes;
+use crate::output::{
+    CliError, DiagnosticOut, Envelope, ExitClass, Outcome, classify, display_path, hash_text,
+    mod_roots,
+};
+
+#[derive(Parser)]
+#[command(name = "il_cli", version, about = "Iron Legion headless tools")]
+struct Cli {
+    /// Print one JSON document on standard output, the envelope of the
+    /// output contract (docs/10-agent-interface-spec.md §5.1); the text a
+    /// person reads goes to standard error instead.
+    #[arg(long, global = true)]
+    json: bool,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Run a scenario for N ticks and print `tick,hash` lines.
+    Run(RunArgs),
+    /// Time every schedule stage on a generated move/reform battle (T1-080).
+    Bench(BenchArgs),
+    /// Regenerate the placeholder sprite sheets and frame tables (T1-051).
+    Genart(GenartArgs),
+    /// Regenerate the Phase 1 test map and its heightmap (T1-030).
+    Genmap(GenmapArgs),
+    /// Regenerate the placeholder battle sounds and the sound set (T2-100).
+    Gensound(GensoundArgs),
+    /// Load the given mod roots and print every diagnostic; exit 1 on errors.
+    Validate(ValidateArgs),
+    /// Run the scenario outcome bands over many seeds and print the table (T2-110).
+    Bands(BandsArgs),
+    /// Run a scenario headless to its end and print the BattleResult as JSON (T2-071).
+    Autoresolve(AutoresolveArgs),
+    /// Print a replay's header, or re-simulate it and compare every hash (T2-101).
+    Replay(ReplayArgs),
+    /// Print what a diagnostic code means and how to fix it (T4-010).
+    Explain(ExplainArgs),
+}
+
+#[derive(Args)]
+struct ReplayArgs {
+    /// A replay file (`.ilrp`) written by il_app or `autoresolve --record-replay`.
+    file: PathBuf,
+    /// Re-simulate with the loaded content and report the first divergent
+    /// tick (exit 1); without it only the header prints.
+    #[arg(long)]
+    verify: bool,
+    /// Worker threads for the re-simulation; 1 runs the single-threaded executor.
+    #[arg(long, default_value_t = 1)]
+    threads: usize,
+    /// Mod root with mod.json5 and content/.
+    #[arg(long, default_value = "game")]
+    content_root: PathBuf,
+    /// Extra mod roots loaded after the game, in order.
+    #[arg(long = "mod")]
+    mods: Vec<PathBuf>,
+    /// Verify even when the loaded content's hash differs from the replay's.
+    #[arg(long)]
+    force: bool,
+}
+
+#[derive(Args)]
+struct AutoresolveArgs {
+    /// Scenario file: a BattleSetup plus optional scripted commands.
+    scenario: PathBuf,
+    /// Stop after this many ticks even if the battle has not ended (exit 2);
+    /// default: the time limit plus the deployment timeout and the pursuit.
+    #[arg(long)]
+    max_ticks: Option<u32>,
+    /// Worker threads; 1 runs the single-threaded executor.
+    #[arg(long, default_value_t = 1)]
+    threads: usize,
+    /// Write the result's JSON to this file instead of standard output.
+    #[arg(long, value_name = "PATH")]
+    report: Option<PathBuf>,
+    /// Mod root with mod.json5 and content/.
+    #[arg(long, default_value = "game")]
+    content_root: PathBuf,
+    /// Extra mod roots loaded after the game, in order.
+    #[arg(long = "mod")]
+    mods: Vec<PathBuf>,
+    /// Players the engine AI takes at tick 1: `all` (default; the scenario's
+    /// scripted commands are dropped), `none` (scripted run) or `1,2`.
+    #[arg(long, default_value = "all")]
+    ai: String,
+    /// Write the battle's replay (`.ilrp`) here (T2-101).
+    #[arg(long)]
+    record_replay: Option<PathBuf>,
+}
+
+#[derive(Args)]
+struct BenchArgs {
+    /// Soldier count: a multiple of 200 (2000, 10000, 20000).
+    #[arg(long, default_value_t = 2000, conflicts_with = "scenario")]
+    soldiers: u32,
+    /// Time this scenario file instead of the generated setup (T2-111);
+    /// the baseline keys it by the file's stem (`perf_10k`).
+    #[arg(long)]
+    scenario: Option<PathBuf>,
+    /// Ticks to step; the generated command stream spans 600 (the
+    /// default), a scenario file gets 1,200.
+    #[arg(long)]
+    ticks: Option<u32>,
+    /// Worker threads; 1 runs the single-threaded executor.
+    #[arg(long, default_value_t = 8)]
+    threads: usize,
+    /// Mod root with mod.json5 and content/.
+    #[arg(long, default_value = "game")]
+    content_root: PathBuf,
+    /// Write the report as JSON to this file.
+    #[arg(long, value_name = "PATH")]
+    report: Option<PathBuf>,
+    /// Compare stage means against this baseline (benches/baseline.json).
+    #[arg(long)]
+    baseline: Option<PathBuf>,
+    /// With --baseline: exit 1 when any stage is more than 20 % slower.
+    #[arg(long)]
+    strict: bool,
+    /// Insert this run into a baseline file (created if missing).
+    #[arg(long)]
+    record_baseline: Option<PathBuf>,
+    /// Machine description stored with --record-baseline.
+    #[arg(long)]
+    machine: Option<String>,
+    /// Date stored with --record-baseline.
+    #[arg(long)]
+    recorded: Option<String>,
+    /// Print the process's peak working set at the end of the run (T3-025).
+    #[arg(long)]
+    memory: bool,
+}
+
+#[derive(Args)]
+struct BandsArgs {
+    /// Folder of band files (tests/scenarios/bands) or one file.
+    #[arg(default_value = "tests/scenarios/bands")]
+    dir: PathBuf,
+    /// Override every file's seed count.
+    #[arg(long)]
+    seeds: Option<u32>,
+    /// Cap every file's tick limit (smoke runs).
+    #[arg(long)]
+    max_ticks: Option<u32>,
+    /// Seeds run in parallel on this many threads (each world single-threaded).
+    #[arg(long, default_value_t = 4)]
+    jobs: usize,
+    /// Write the report as JSON to this file.
+    #[arg(long, value_name = "PATH")]
+    report: Option<PathBuf>,
+    /// Mod root with mod.json5 and content/.
+    #[arg(long, default_value = "game")]
+    content_root: PathBuf,
+    /// Extra mod folder to load after the game; repeatable.
+    #[arg(long = "mod")]
+    mods: Vec<PathBuf>,
+}
+
+#[derive(Args)]
+struct ValidateArgs {
+    /// Mod roots; the first is the game.
+    #[arg(default_value = "game")]
+    roots: Vec<PathBuf>,
+    /// Fail on warnings too.
+    #[arg(long)]
+    deny_warnings: bool,
+    /// Print the load order, hashes and registry counts.
+    #[arg(long)]
+    verbose: bool,
+}
+
+#[derive(Args)]
+struct GenartArgs {
+    /// Mod root; sheets go to `<root>/assets/sprites/units/`, frame tables to
+    /// `<root>/content/sprites/`.
+    #[arg(long, default_value = "game")]
+    mod_root: PathBuf,
+}
+
+#[derive(Args)]
+struct GensoundArgs {
+    /// Mod root; samples go to `<root>/assets/sounds/`, the set to
+    /// `<root>/content/sounds/battle.json5`.
+    #[arg(long, default_value = "game")]
+    mod_root: PathBuf,
+}
+
+#[derive(Args)]
+struct GenmapArgs {
+    /// Mod root; the map goes to `<root>/content/maps/`, the heightmap to
+    /// `<root>/assets/maps/`.
+    #[arg(long, default_value = "game")]
+    mod_root: PathBuf,
+    /// ContentId of the map.
+    #[arg(long, default_value = "rome:test_field")]
+    id: String,
+    #[arg(long, default_value_t = 7)]
+    seed: u64,
+    /// `test_field` (the Phase 1 map, fixed at 800 x 600 m) or `plains`
+    /// (flat with gentle rises, any size; T3-024).
+    #[arg(long, default_value = "test_field")]
+    preset: String,
+    /// Map size in metres, `W H`; default per preset (plains 1600 x 1200).
+    #[arg(long, num_args = 2, value_names = ["W", "H"])]
+    size: Option<Vec<f32>>,
+}
+
+#[derive(Args)]
+struct RunArgs {
+    /// Scenario file: a BattleSetup in JSON5.
+    scenario: PathBuf,
+    /// Number of ticks to simulate.
+    #[arg(long)]
+    ticks: u32,
+    /// Print a hash line every K ticks (0 = never).
+    #[arg(long, default_value_t = 1)]
+    hash_every: u32,
+    /// Worker threads; 1 runs the single-threaded executor.
+    #[arg(long, default_value_t = 1)]
+    threads: usize,
+    /// Write snapshot.bin beside the scenario after this tick and continue.
+    #[arg(long)]
+    snapshot_at: Option<u32>,
+    /// Start from a snapshot written by --snapshot-at.
+    #[arg(long)]
+    restore_from: Option<PathBuf>,
+    /// Write hash lines to this file instead of stdout.
+    #[arg(long)]
+    hash_log: Option<PathBuf>,
+    /// Mod root with mod.json5 and content/.
+    #[arg(long, default_value = "game")]
+    content_root: PathBuf,
+    /// Extra mod folder to load after the game; repeatable.
+    #[arg(long = "mod")]
+    mods: Vec<PathBuf>,
+}
+
+#[derive(Args)]
+struct ExplainArgs {
+    /// A diagnostic code such as `content.unknown_reference`.
+    #[arg(required_unless_present = "list")]
+    code: Option<String>,
+    /// Print every code with its title instead.
+    #[arg(long, conflicts_with = "code")]
+    list: bool,
+}
+
+impl Command {
+    /// The subcommand's name as the envelope's `command`.
+    fn name(&self) -> &'static str {
+        match self {
+            Command::Run(_) => "run",
+            Command::Bench(_) => "bench",
+            Command::Genart(_) => "genart",
+            Command::Genmap(_) => "genmap",
+            Command::Gensound(_) => "gensound",
+            Command::Validate(_) => "validate",
+            Command::Bands(_) => "bands",
+            Command::Autoresolve(_) => "autoresolve",
+            Command::Replay(_) => "replay",
+            Command::Explain(_) => "explain",
+        }
+    }
+
+    /// The paths the command reads, the one most likely mistyped first: when
+    /// a file is not found, the first of these that does not exist is named.
+    fn inputs(&self) -> Vec<PathBuf> {
+        let with_content = |first: &[&PathBuf], root: &PathBuf, mods: &[PathBuf]| {
+            let mut all: Vec<PathBuf> = first.iter().map(|p| (*p).clone()).collect();
+            all.push(root.clone());
+            all.extend(mods.iter().cloned());
+            all
+        };
+        match self {
+            Command::Run(a) => {
+                let mut first = vec![&a.scenario];
+                first.extend(a.restore_from.as_ref());
+                with_content(&first, &a.content_root, &a.mods)
+            }
+            Command::Bench(a) => {
+                let mut first: Vec<&PathBuf> = a.scenario.iter().collect();
+                first.extend(a.baseline.as_ref());
+                with_content(&first, &a.content_root, &[])
+            }
+            Command::Bands(a) => with_content(&[&a.dir], &a.content_root, &a.mods),
+            Command::Autoresolve(a) => with_content(&[&a.scenario], &a.content_root, &a.mods),
+            Command::Replay(a) => with_content(&[&a.file], &a.content_root, &a.mods),
+            Command::Validate(a) => a.roots.clone(),
+            Command::Genart(_)
+            | Command::Genmap(_)
+            | Command::Gensound(_)
+            | Command::Explain(_) => Vec::new(),
+        }
+    }
+}
+
+/// The names of the subcommands, for tests and tools that must cover each.
+pub fn subcommand_names() -> Vec<String> {
+    use clap::CommandFactory;
+    Cli::command()
+        .get_subcommands()
+        .map(|c| c.get_name().to_string())
+        .collect()
+}
+
+/// Runs the tool on a command line (the first item is the program name) and
+/// returns the process exit code (Agent Interface Spec §5.1). Without
+/// `--json` the standard output is each command's text, as it always was;
+/// with it, that text goes to standard error and standard output carries
+/// exactly one envelope.
+pub fn main_from<I, T>(args: I) -> u8
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+{
+    let args: Vec<OsString> = args.into_iter().map(Into::into).collect();
+    let cli = match Cli::try_parse_from(&args) {
+        Ok(cli) => cli,
+        // The flag is looked for by hand: the line it stands on did not parse.
+        Err(e) => return usage_error(&e, args.iter().skip(1).any(|a| a == "--json")),
+    };
+    let json = cli.json;
+    let name = cli.command.name();
+    let inputs = cli.command.inputs();
+    let result = if json {
+        dispatch(cli.command, &mut std::io::stderr().lock())
+    } else {
+        dispatch(cli.command, &mut std::io::stdout().lock())
+    };
+    let outcome = result.unwrap_or_else(|e| {
+        // The words `main` returning the error used to print.
+        eprintln!("Error: {e:?}");
+        classify(&e, &inputs)
+    });
+    let class = outcome.class;
+    if json {
+        print!("{}", Envelope::new(name, outcome).to_text());
+    }
+    class.code()
+}
+
+/// A command line clap refused. Help and version are not errors; anything
+/// else exits 2, with an envelope when `--json` was on the line.
+fn usage_error(e: &clap::Error, json: bool) -> u8 {
+    use clap::error::ErrorKind;
+    let _ = e.print();
+    if matches!(e.kind(), ErrorKind::DisplayHelp | ErrorKind::DisplayVersion) {
+        return 0;
+    }
+    if json {
+        let text = e.to_string();
+        let first = text
+            .lines()
+            .next()
+            .unwrap_or("the command line does not parse");
+        let message = first.strip_prefix("error: ").unwrap_or(first);
+        let outcome = Outcome::failed(
+            ExitClass::Stopped,
+            serde_json::Value::Null,
+            DiagnosticOut::error(codes::USAGE, message),
+        );
+        print!("{}", Envelope::new("il_cli", outcome).to_text());
+    }
+    ExitClass::Stopped.code()
+}
+
+/// A folder named on the command line must exist (exit code 2 otherwise):
+/// the loader skips a missing mods folder by design, which would turn a
+/// mistyped root into a list of content errors.
+fn require_dirs<'a>(dirs: impl IntoIterator<Item = &'a PathBuf>) -> anyhow::Result<()> {
+    for dir in dirs {
+        if !dir.is_dir() {
+            return Err(CliError::new(
+                ExitClass::Stopped,
+                codes::NOT_FOUND,
+                format!("no such folder: {}", dir.display()),
+            )
+            .file(dir)
+            .into());
+        }
+    }
+    Ok(())
+}
+
+/// Files a generator wrote, read back from the lines it printed
+/// (`wrote <path> (<n> bytes)` or a bare path).
+fn written(text: &str) -> serde_json::Value {
+    let files: Vec<serde_json::Value> = text
+        .lines()
+        .map(|line| {
+            let line = line.strip_prefix("wrote ").unwrap_or(line);
+            let path = line.rfind(" (").map_or(line, |i| &line[..i]);
+            let bytes = std::fs::metadata(path).map_or(0, |m| m.len());
+            json!({ "path": display_path(Path::new(path)), "bytes": bytes })
+        })
+        .collect();
+    json!({ "written": files })
+}
+
+/// Runs a generator into a buffer, passes its lines on to `out` and reports
+/// the files they name.
+fn generated(
+    out: &mut dyn Write,
+    run: impl FnOnce(&mut dyn Write) -> anyhow::Result<()>,
+) -> anyhow::Result<Outcome> {
+    let mut text = Vec::new();
+    let result = run(&mut text);
+    out.write_all(&text)?;
+    result?;
+    Ok(Outcome::ok(written(&String::from_utf8_lossy(&text))))
+}
+
+fn dispatch(command: Command, out: &mut dyn Write) -> anyhow::Result<Outcome> {
+    match command {
+        Command::Run(a) => {
+            require_dirs(std::iter::once(&a.content_root).chain(&a.mods))?;
+            let opts = RunOptions {
+                scenario: a.scenario,
+                ticks: a.ticks,
+                hash_every: a.hash_every,
+                threads: a.threads,
+                snapshot_at: a.snapshot_at,
+                restore_from: a.restore_from,
+                hash_log: a.hash_log,
+                content_root: a.content_root,
+                mods: a.mods,
+            };
+            let report = crate::run_report(&opts, out)?;
+            let hashes: Vec<serde_json::Value> = report
+                .hashes
+                .iter()
+                .map(|(tick, hash)| json!({ "tick": tick.0, "hash": hash.to_string() }))
+                .collect();
+            let data = json!({
+                "scenario": display_path(&opts.scenario),
+                "threads": opts.threads,
+                "hashes": hashes,
+                "ended": report.ended.map(|(tick, winner)| json!({ "tick": tick, "winner": winner })),
+                "rejected": report.rejected,
+                "snapshot": report.snapshot.as_deref().map(display_path),
+            });
+            Ok(Outcome::ok(data).with(
+                report
+                    .warnings
+                    .iter()
+                    .map(|w| DiagnosticOut::warning(w.code(), w.to_string()).file(&opts.scenario)),
+            ))
+        }
+        Command::Bench(a) => {
+            require_dirs([&a.content_root])?;
+            let ticks = a
+                .ticks
+                .unwrap_or(if a.scenario.is_some() { 1200 } else { 600 });
+            let opts = crate::bench::BenchOptions {
+                soldiers: a.soldiers,
+                scenario: a.scenario,
+                ticks,
+                threads: a.threads,
+                content_root: a.content_root,
+                report: a.report,
+                baseline: a.baseline,
+                strict: a.strict,
+                record_baseline: a.record_baseline,
+                memory: a.memory,
+                machine: a.machine,
+                recorded: a.recorded,
+            };
+            let (report, regressions) = crate::bench::bench(&opts, out)?;
+            let data = json!({ "report": report, "regressions": regressions });
+            if opts.strict && !regressions.is_empty() {
+                let error = crate::bench::strict_error(&regressions);
+                eprintln!("Error: {error:?}");
+                return Ok(Outcome::failed(
+                    ExitClass::GameFault,
+                    data,
+                    DiagnosticOut::error(codes::BENCH_REGRESSION, error.to_string()),
+                ));
+            }
+            Ok(Outcome::ok(data))
+        }
+        Command::Genart(a) => generated(out, |w| crate::genart::generate(&a.mod_root, w)),
+        Command::Gensound(a) => generated(out, |w| crate::gensound::generate(&a.mod_root, w)),
+        Command::Genmap(a) => {
+            let opts = crate::genmap::GenmapOptions {
+                mod_root: a.mod_root,
+                id: a.id,
+                seed: a.seed,
+                preset: crate::genmap::Preset::parse(&a.preset)?,
+                size: a.size.map(|v| [v[0], v[1]]),
+            };
+            generated(out, |w| crate::genmap::generate(&opts, w))
+        }
+        Command::Bands(a) => {
+            require_dirs(std::iter::once(&a.content_root).chain(&a.mods))?;
+            let opts = crate::bands::BandOptions {
+                dir: a.dir,
+                seeds: a.seeds,
+                max_ticks: a.max_ticks,
+                jobs: a.jobs,
+                report: a.report,
+                content_root: a.content_root,
+                mods: a.mods,
+            };
+            let report = crate::bands::run_bands(&opts, out)?;
+            let data = serde_json::to_value(&report)?;
+            if report.failed > 0 {
+                let message = format!(
+                    "{} of {} assertions did not hold",
+                    report.failed,
+                    report.failed + report.passed
+                );
+                return Ok(Outcome::failed(
+                    ExitClass::GameFault,
+                    data,
+                    DiagnosticOut::error(codes::BAND_NOT_HELD, message).file(&opts.dir),
+                ));
+            }
+            Ok(Outcome::ok(data))
+        }
+        Command::Autoresolve(a) => {
+            require_dirs(std::iter::once(&a.content_root).chain(&a.mods))?;
+            let opts = crate::autoresolve::AutoresolveOptions {
+                scenario: a.scenario,
+                max_ticks: a.max_ticks,
+                threads: a.threads,
+                report: a.report,
+                content_root: a.content_root,
+                mods: a.mods,
+                ai: crate::autoresolve::AiPlayers::parse(&a.ai)?,
+                record_replay: a.record_replay,
+            };
+            let (result, ended) = crate::autoresolve::autoresolve(&opts, out)?;
+            let data = json!({
+                "ended": ended,
+                "result": if ended { serde_json::to_value(&result)? } else { serde_json::Value::Null },
+                "replay": opts.record_replay.as_deref().map(display_path),
+            });
+            if !ended {
+                let message = "the battle did not end within the tick cap";
+                eprintln!("{message}");
+                return Ok(Outcome::failed(
+                    ExitClass::Stopped,
+                    data,
+                    DiagnosticOut::error(codes::TICK_CAP_REACHED, message).file(&opts.scenario),
+                ));
+            }
+            Ok(Outcome::ok(data))
+        }
+        Command::Replay(a) => {
+            if a.verify {
+                require_dirs(std::iter::once(&a.content_root).chain(&a.mods))?;
+            }
+            let opts = crate::replay::ReplayOptions {
+                file: a.file,
+                verify: a.verify,
+                threads: a.threads,
+                content_root: a.content_root,
+                mods: a.mods,
+                force: a.force,
+            };
+            let outcome = crate::replay::replay(&opts, out)?;
+            let verify = outcome.report.map(|r| {
+                json!({
+                    "ticks": r.ticks,
+                    "final_hash": outcome.final_hash.map(|h| h.to_string()),
+                    "divergence": r.divergence.map(|d| json!({
+                        "tick": d.tick.0,
+                        "expected": d.expected.to_string(),
+                        "got": d.got.to_string(),
+                    })),
+                })
+            });
+            let data = json!({ "header": outcome.header, "verify": verify });
+            if let Some(d) = outcome.report.and_then(|r| r.divergence) {
+                let message = format!(
+                    "divergence at tick {}: expected {} got {}",
+                    d.tick.0, d.expected, d.got
+                );
+                return Ok(Outcome::failed(
+                    ExitClass::GameFault,
+                    data,
+                    DiagnosticOut::error(codes::REPLAY_DIVERGED, message).file(&opts.file),
+                ));
+            }
+            Ok(Outcome::ok(data))
+        }
+        Command::Validate(a) => {
+            require_dirs(&a.roots)?;
+            let opts = crate::validate::ValidateOptions {
+                roots: a.roots,
+                deny_warnings: a.deny_warnings,
+                verbose: a.verbose,
+            };
+            let report = crate::validate::validate(&opts, out)?;
+            let mods = mod_roots(&opts.roots);
+            let mut diagnostics: Vec<DiagnosticOut> = report
+                .mod_warnings
+                .iter()
+                .map(|w| DiagnosticOut::warning(w.code, w.text.clone()))
+                .collect();
+            let mut sorted: Vec<&il_data::Diagnostic> = report.diagnostics.0.iter().collect();
+            // Warnings first, then errors, as the text prints them.
+            sorted.sort_by_key(|d| d.is_error());
+            diagnostics.extend(
+                sorted
+                    .into_iter()
+                    .map(|d| DiagnosticOut::from_data(d, &mods)),
+            );
+            let data = json!({
+                "roots": opts.roots.iter().map(|r| display_path(r)).collect::<Vec<_>>(),
+                "mods": report.mods,
+                "errors": report.errors,
+                "warnings": report.warnings,
+                "content_hash": report.content_hash.map(hash_text),
+                "mod_list_hash": report.mod_list_hash.map(hash_text),
+                "counts": report.counts,
+            });
+            if report.ok(opts.deny_warnings) {
+                return Ok(Outcome::ok(data).with(diagnostics));
+            }
+            if report.errors == 0 {
+                diagnostics.push(DiagnosticOut::error(
+                    codes::WARNINGS_DENIED,
+                    format!("{} warnings with --deny-warnings", report.warnings),
+                ));
+            }
+            Ok(Outcome {
+                class: ExitClass::GameFault,
+                data,
+                diagnostics,
+            })
+        }
+        Command::Explain(a) => {
+            let entries = crate::explain::explain(a.code.as_deref(), a.list, out)?;
+            Ok(Outcome::ok(crate::explain::data(&entries)))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::CommandFactory;
+
+    #[test]
+    fn the_command_line_is_well_formed_and_every_subcommand_takes_json() {
+        Cli::command().debug_assert();
+        for sub in Cli::command().get_subcommands() {
+            let line = ["il_cli", sub.get_name(), "--json", "--help"];
+            let err = Cli::try_parse_from(line)
+                .err()
+                .expect("help is reported as an error");
+            assert_eq!(
+                err.kind(),
+                clap::error::ErrorKind::DisplayHelp,
+                "{}",
+                sub.get_name()
+            );
+        }
+        // The flag is global: before or after the subcommand.
+        assert!(
+            Cli::try_parse_from(["il_cli", "--json", "explain", "--list"])
+                .unwrap()
+                .json
+        );
+        assert!(
+            Cli::try_parse_from(["il_cli", "explain", "--list", "--json"])
+                .unwrap()
+                .json
+        );
+        assert!(
+            !Cli::try_parse_from(["il_cli", "explain", "--list"])
+                .unwrap()
+                .json
+        );
+    }
+
+    #[test]
+    fn the_report_flags_took_over_from_json_with_a_path() {
+        let cli = Cli::try_parse_from(["il_cli", "bands", "--report", "r.json"]).unwrap();
+        let Command::Bands(a) = cli.command else {
+            panic!("bands")
+        };
+        assert_eq!(a.report, Some(PathBuf::from("r.json")));
+        assert!(!cli.json);
+    }
+
+    #[test]
+    fn generator_lines_name_the_files_written() {
+        let data = written("wrote a/b.png (12 bytes)\nc\\d.hgt\n");
+        assert_eq!(data["written"][0]["path"], "a/b.png");
+        assert_eq!(data["written"][1]["path"], "c/d.hgt");
+    }
+}

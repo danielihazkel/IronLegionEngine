@@ -1,0 +1,9 @@
+// Broken on purpose: mod.soft_edge_dropped (tests/tests/broken_mods.rs).
+{
+  id: "softb",
+  name_key: "softb.mod.name",
+  version: "0.1.0",
+  engine_version: "*",
+  dependencies: [],
+  load_after: ["softa"],
+}

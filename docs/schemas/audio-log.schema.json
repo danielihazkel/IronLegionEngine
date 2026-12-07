@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/audio-log.schema.json",
+  "title": "Iron Legion sound log record (one line of il_app --audio-log)",
+  "description": "One record of the sound log (Agent Interface Spec §7.4, REQ-AGT-023). The log is JSON Lines: a `header` record first, then one record for every decision the sound router took, in the order taken. It is written with or without an audio device, so what a player would hear is checked by reading it. Time is the frame index and the simulation tick; no wall-clock value is written.",
+  "x-schema-version": 1,
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["record", "log_version", "engine_version", "sound_set", "device", "frame_ms", "observer"],
+      "properties": {
+        "record": { "const": "header", "description": "The first line of the log." },
+        "log_version": { "const": 1, "description": "Version of the records' shape." },
+        "engine_version": { "type": "string", "minLength": 1, "description": "The engine version that wrote the log." },
+        "scenario": { "type": "string", "minLength": 1, "pattern": "^[^\\\\]*$", "description": "The scenario of the battle, as a path from the working directory with forward slashes, when the run started from one." },
+        "seed": { "type": "integer", "minimum": 0, "description": "The battle's seed." },
+        "sound_set": { "type": "string", "pattern": "^[a-z0-9_]+:[a-z0-9_]+$", "description": "Content id of the sound set in use." },
+        "device": { "enum": ["none", "default"], "description": "none: no audio device was opened (offscreen, or the machine has none) and nothing was audible. default: the system's output device played what the log says." },
+        "frame_ms": { "type": ["number", "null"], "exclusiveMinimum": 0, "description": "The fixed length of a frame in milliseconds in an offscreen run: the router's intervals and voice lengths are counted on `frame × frame_ms`, so the log is the same on every run. Null in a window, where frames take the time they take and two runs differ." },
+        "observer": { "type": ["integer", "null"], "minimum": 0, "description": "The side whose victory or defeat is heard; null for a spectator." }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["record", "frame", "tick", "event", "source", "regiment", "pos", "sample", "variant", "gain", "pan", "length_ms"],
+      "properties": {
+        "record": { "const": "play", "description": "A sound was started." },
+        "frame": { "type": "integer", "minimum": 0, "description": "Index of the frame the decision was taken in." },
+        "tick": { "type": "integer", "minimum": 0, "description": "The tick of the battle event that caused it." },
+        "event": { "$ref": "#/$defs/sound_event" },
+        "source": { "type": "string", "pattern": "^[A-Z][A-Za-z]+$", "description": "The kind of battle event that caused it, e.g. `Charge`, `SoldierDied`." },
+        "regiment": { "type": ["integer", "null"], "minimum": 0, "description": "The regiment the event belongs to; null for events without one." },
+        "pos": { "$ref": "#/$defs/pos" },
+        "sample": { "type": "string", "minLength": 1, "pattern": "^[^\\\\]*$", "description": "The sample played, as the sound set or the unit names it (a path under the mod's assets root)." },
+        "variant": { "type": "integer", "minimum": 0, "description": "Index of the sample among the event's samples: `(tick + id) mod n`." },
+        "gain": { "type": "number", "minimum": 0, "description": "Linear gain handed to the mixer: the event's gain times the listener's falloff." },
+        "pan": { "type": "number", "minimum": -1, "maximum": 1, "description": "Stereo position, -1 left to 1 right." },
+        "length_ms": { "type": "integer", "minimum": 0, "description": "The sample's length, for which it holds a voice." }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["record", "frame", "tick", "event", "source", "regiment", "pos", "reason"],
+      "properties": {
+        "record": { "const": "drop", "description": "A sound that an event asked for was not started." },
+        "frame": { "type": "integer", "minimum": 0, "description": "Index of the frame the decision was taken in." },
+        "tick": { "type": "integer", "minimum": 0, "description": "The tick of the battle event that asked for it." },
+        "event": { "$ref": "#/$defs/sound_event" },
+        "source": { "type": "string", "pattern": "^[A-Z][A-Za-z]+$", "description": "The kind of battle event that asked for it." },
+        "regiment": { "type": ["integer", "null"], "minimum": 0, "description": "The regiment the event belongs to; null for events without one." },
+        "pos": { "$ref": "#/$defs/pos" },
+        "reason": {
+          "enum": ["culled", "interval", "event_voices", "set_voices", "frame_cap", "no_sample", "zoom"],
+          "description": "Why. culled: outside the camera's view plus the set's pad. interval: inside the event's `min_interval_ms`, or a second one in the same frame. event_voices: the event's `max_voices` are all sounding. set_voices: the set's `max_voices` are all sounding. frame_cap: the frame already started its eight. no_sample: the event has no sample, or its file did not load. zoom: the camera is at or beyond the far zoom, where only the roar plays."
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["record", "frame", "tick", "zoom", "near", "engaged", "effects_gain", "roar_gain"],
+      "properties": {
+        "record": { "const": "mix", "description": "The zoom mix changed: written in the first frame of a battle and whenever a gain moved by more than 0.01 since the last such record." },
+        "frame": { "type": "integer", "minimum": 0, "description": "Index of the frame." },
+        "tick": { "type": "integer", "minimum": 0, "description": "The battle's tick in that frame." },
+        "zoom": { "type": "number", "minimum": 2, "maximum": 96, "description": "Camera zoom in pixels per metre." },
+        "near": { "type": "number", "minimum": 0, "maximum": 1, "description": "The zoom curve's weight: 0 at the far zoom, 1 at the near zoom." },
+        "engaged": { "type": "integer", "minimum": 0, "description": "Soldiers of regiments that are engaged." },
+        "effects_gain": { "type": "number", "minimum": 0, "maximum": 1, "description": "Target gain of the effects track." },
+        "roar_gain": { "type": "number", "minimum": 0, "maximum": 1, "description": "Target gain of the roar loop." }
+      }
+    }
+  ],
+  "$defs": {
+    "sound_event": {
+      "enum": ["charge", "cavalry_charge", "clash", "volley", "arrow_hit", "death", "cavalry_death", "rout", "rally", "shatter", "general_died", "ability", "phase", "victory", "defeat"],
+      "description": "The sound event, as sound sets name it (Modding SDK §4.14)."
+    },
+    "pos": {
+      "description": "Where the event happened, in world metres; null for events without a place.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["x", "y"],
+          "properties": {
+            "x": { "type": "number", "description": "World x in metres." },
+            "y": { "type": "number", "description": "World y in metres." }
+          }
+        }
+      ]
+    }
+  }
+}

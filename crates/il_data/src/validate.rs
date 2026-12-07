@@ -10,6 +10,7 @@
 
 use std::path::Path;
 
+use crate::codes::Code;
 use crate::diagnostic::{Diagnostic, Diagnostics};
 use crate::json5::{PathSeg, Span, SpannedValue, ValueKind};
 use crate::merge::MergedItem;
@@ -101,8 +102,10 @@ struct Found {
     /// Where the offending value was written (last writer).
     writer: Span,
     field: String,
+    code: Code,
     message: String,
     expected: Option<String>,
+    hint: Option<String>,
 }
 
 fn collect(kind: KindTag, value: &SpannedValue) -> Vec<Found> {
@@ -149,8 +152,10 @@ fn collect(kind: KindTag, value: &SpannedValue) -> Vec<Found> {
                 primary,
                 writer,
                 field,
+                code: d.code,
                 message: d.message,
                 expected: d.expected,
+                hint: d.hint,
             });
         }
     }
@@ -162,12 +167,13 @@ fn collect(kind: KindTag, value: &SpannedValue) -> Vec<Found> {
 }
 
 fn to_diagnostic(f: Found, file: &Path, message: String) -> Diagnostic {
-    let mut diag = Diagnostic::file_level(file, message)
+    let mut diag = Diagnostic::new(f.code, file, message)
         .at(f.primary.line, f.primary.col)
         .field(f.field);
     if let Some(e) = f.expected {
         diag = diag.expected(e);
     }
+    diag.hint = f.hint;
     diag
 }
 

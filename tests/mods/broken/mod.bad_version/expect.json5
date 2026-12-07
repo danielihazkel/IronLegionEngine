@@ -1,0 +1,6 @@
+// What this folder must yield when loaded after game/ (tests/tests/broken_mods.rs).
+{
+  expect: [
+    { code: "mod.bad_version", file: "mod.json5", line: 6 },
+  ],
+}

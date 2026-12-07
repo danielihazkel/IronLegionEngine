@@ -1,0 +1,7 @@
+{
+  id: "brk:mud",
+  name_key: "brk.zones.mud.name",
+  move_mult: 0.5,
+  move_cost: 0.25,
+  colour: "#554433",
+}

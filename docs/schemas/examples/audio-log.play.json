@@ -1,0 +1,1 @@
+{ "record": "play", "frame": 412, "tick": 137, "event": "charge", "source": "Charge", "regiment": 3, "pos": { "x": 241.5, "y": 262.0 }, "sample": "sounds/charge_2.wav", "variant": 1, "gain": 0.71, "pan": -0.18, "length_ms": 1400 }

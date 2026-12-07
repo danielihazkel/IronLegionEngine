@@ -130,7 +130,7 @@ impl HpaGraph {
 
     /// Recomputes the clusters a change to `dirty` can affect (the ones it
     /// touches, one cell around, and their neighbours whose shared borders
-    /// are re-gated) and reassembles the graph (SIM-MOVE-006; Phase 5 gates
+    /// are re-gated) and reassembles the graph (SIM-MOVE-006; Phase 6 gates
     /// and walls call it). The result equals a fresh `build`.
     pub fn repair(&mut self, nav: &NavGrid, dirty: DirtyRect) {
         if self.nodes.is_empty() && self.border_gates.is_empty() {

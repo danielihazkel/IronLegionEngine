@@ -9,6 +9,11 @@
 //!   sees the window library, the UI never sees the GPU library, and the
 //!   audio crate sees neither (T2-100). `il_editor` (T3-003) may also
 //!   depend on `il_render` and `il_ui`, never on `il_app`.
+//! - A game's rules crate (`game/rules`, `games/<id>/rules`) runs inside the
+//!   simulation: of the workspace it may depend on the sim crates only, and
+//!   it obeys their bans on GPU, window, UI, audio and `rand` (T4-001).
+//! - No scripting language is embedded (SAD ADR-018): no manifest names the
+//!   crates of the retired design (T4-005).
 
 use std::path::{Path, PathBuf};
 
@@ -41,7 +46,6 @@ const FORBIDDEN_IN_SIM: &[&str] = &[
     "il_save",
     "il_net",
     "il_editor",
-    "il_script",
 ];
 
 /// Presentation crates and the workspace crates each may depend on (SAD §5.2).
@@ -67,6 +71,21 @@ const PRESENTATION_FORBIDDEN: &[(&str, &[&str])] = &[
     ("il_render", &["winit"]),
     ("il_ui", &["wgpu"]),
     ("il_audio", &["wgpu", "winit", "egui"]),
+];
+
+/// External crates a game's rules crate may never pull in (the sim crates'
+/// own bans; T4-001, Agent Interface Spec §4).
+const FORBIDDEN_IN_GAME_RULES: &[&str] = &[
+    "wgpu",
+    "winit",
+    "egui",
+    "egui-wgpu",
+    "egui-winit",
+    "kira",
+    "rodio",
+    "cpal",
+    "rand",
+    "glam",
 ];
 
 const DEP_TABLES: &[&str] = &["dependencies", "dev-dependencies", "build-dependencies"];
@@ -195,4 +214,144 @@ fn every_sim_crate_manifest_is_present() {
     for sim in SIM_CRATES {
         assert!(names.iter().any(|n| n == sim), "missing crate {sim}");
     }
+}
+
+/// `game/rules/Cargo.toml` and every `games/<id>/rules/Cargo.toml`, as
+/// (path from the workspace root, manifest).
+fn game_rules_manifests() -> Vec<(String, toml::Table)> {
+    let root = workspace_root();
+    let mut paths = vec![root.join("game/rules/Cargo.toml")];
+    if let Ok(entries) = std::fs::read_dir(root.join("games")) {
+        for entry in entries {
+            let manifest = entry
+                .expect("readable entry")
+                .path()
+                .join("rules/Cargo.toml");
+            if manifest.is_file() {
+                paths.push(manifest);
+            }
+        }
+    }
+    paths.sort();
+    paths
+        .into_iter()
+        .map(|path| {
+            let text = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            let table: toml::Table = text.parse().expect("manifest parses as TOML");
+            let shown = path
+                .strip_prefix(&root)
+                .expect("under the workspace root")
+                .to_string_lossy()
+                .replace('\\', "/");
+            (shown, table)
+        })
+        .collect()
+}
+
+/// What a rules crate with these dependencies breaks, one line per edge.
+fn game_rules_violations(manifest: &str, deps: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for dep in deps {
+        let engine_crate = dep.starts_with("il_");
+        if (engine_crate && !SIM_CRATES.contains(&dep.as_str()))
+            || FORBIDDEN_IN_GAME_RULES.contains(&dep.as_str())
+        {
+            out.push(format!("{manifest} depends on {dep}"));
+        }
+    }
+    out
+}
+
+/// T4-001 (SAD §5.2, REQ-MOD-012): game Rust sits behind engine traits and
+/// runs inside the simulation, so a rules crate depends on sim crates and on
+/// nothing presentation-side. The flagship's crate is checked today and any
+/// `games/<id>/rules` from the moment its folder exists.
+#[test]
+fn game_rules_crates_depend_only_on_sim_crates() {
+    let manifests = game_rules_manifests();
+    assert!(
+        manifests
+            .iter()
+            .any(|(path, _)| path == "game/rules/Cargo.toml"),
+        "the flagship's rules crate is missing"
+    );
+    let mut violations = Vec::new();
+    for (path, table) in &manifests {
+        violations.extend(game_rules_violations(path, &dependency_names(table)));
+    }
+    assert!(
+        violations.is_empty(),
+        "SAD §5.2 game rules crate violations:\n  {}",
+        violations.join("\n  ")
+    );
+
+    // The rule bites: sim crates pass, everything presentation-side fails.
+    let deps = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    assert!(game_rules_violations("x", &deps(&["il_core", "il_sim_campaign", "serde"])).is_empty());
+    for bad in ["il_render", "il_cli", "il_app", "il_save", "egui", "rand"] {
+        assert_eq!(game_rules_violations("x", &deps(&[bad])).len(), 1, "{bad}");
+    }
+}
+
+/// Every `Cargo.toml` of the workspace: the root, each crate, the tests and
+/// benches packages, and the game rules crates.
+fn every_manifest_path() -> Vec<PathBuf> {
+    let root = workspace_root();
+    let mut paths = vec![
+        root.join("Cargo.toml"),
+        root.join("tests/Cargo.toml"),
+        root.join("benches/Cargo.toml"),
+        root.join("game/rules/Cargo.toml"),
+    ];
+    for parent in ["crates", "games"] {
+        let Ok(entries) = std::fs::read_dir(root.join(parent)) else {
+            continue;
+        };
+        for entry in entries {
+            let dir = entry.expect("readable entry").path();
+            for manifest in [dir.join("Cargo.toml"), dir.join("rules/Cargo.toml")] {
+                if manifest.is_file() {
+                    paths.push(manifest);
+                }
+            }
+        }
+    }
+    paths.sort();
+    paths
+}
+
+/// T4-005 (SAD ADR-018, PRD v0.3): no scripting language is embedded. The
+/// crate the retired design named was never built; it is not tolerated as
+/// "arrives later" any more but forbidden: no manifest names `il_script` or
+/// `mlua`, in any table, and no such crate folder exists.
+#[test]
+fn no_manifest_names_the_retired_scripting_crates() {
+    const RETIRED: &[&str] = &["il_script", "mlua"];
+    let root = workspace_root();
+    assert!(
+        !root.join("crates/il_script").exists(),
+        "crates/il_script exists: the scripting host is retired (SAD ADR-018)"
+    );
+    let paths = every_manifest_path();
+    assert!(paths.len() > 10, "found only {} manifests", paths.len());
+    let mut violations = Vec::new();
+    for path in paths {
+        let text =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        for (i, line) in text.lines().enumerate() {
+            let code = line.split('#').next().unwrap_or("");
+            let named = code
+                .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+                .any(|word| RETIRED.contains(&word));
+            if named {
+                violations.push(format!("{}:{}: {}", path.display(), i + 1, line.trim()));
+            }
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "manifests naming a retired scripting crate:\n  {}",
+        violations.join("\n  ")
+    );
 }
