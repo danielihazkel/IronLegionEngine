@@ -1,0 +1,78 @@
+{
+  "adapter": {
+    "backend": "vulkan",
+    "kind": "gpu",
+    "name": "NVIDIA GeForce GTX 1080 Ti"
+  },
+  "battle": {
+    "bounds": {
+      "max": {
+        "x": 805.396,
+        "y": 719.098
+      },
+      "min": {
+        "x": 393.391,
+        "y": 204.092
+      }
+    },
+    "camera": {
+      "center": {
+        "x": 599.393,
+        "y": 461.595
+      },
+      "rotation": 0,
+      "zoom": 3.107
+    },
+    "drawn": {
+      "blocks": 6,
+      "by_side": [
+        {
+          "blocks": 3,
+          "soldiers": 0
+        },
+        {
+          "blocks": 3,
+          "soldiers": 0
+        }
+      ],
+      "corpses": 0,
+      "ghosts": 0,
+      "lines": 616,
+      "projectiles": 0,
+      "regiments": 6,
+      "soldiers": 0
+    },
+    "observer": null,
+    "overlays": [],
+    "request": {
+      "fit": "armies"
+    },
+    "state_hash": "3df8c36456377fba",
+    "tick": 2000,
+    "tier": "aggregation",
+    "world": {
+      "in_view_in_formation": 302,
+      "in_view_soldiers": 302,
+      "regiments": 6,
+      "soldiers": 302
+    }
+  },
+  "capture_version": 1,
+  "coverage": 1.0,
+  "engine_version": "0.1.0",
+  "frame": 0,
+  "image": "docs/evidence/phase3/valley_bridge.png",
+  "kind": "battle",
+  "name": "valley_bridge",
+  "size": [
+    1280,
+    800
+  ],
+  "source": {
+    "content_hash": "ff7e9b901a21ddec",
+    "from": "scenario",
+    "path": "tests/scenarios/valley_crossing_skirmish.json5",
+    "seed": 64
+  },
+  "ui": false
+}
