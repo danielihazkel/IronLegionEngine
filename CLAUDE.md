@@ -17,6 +17,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 cargo run -p il_cli -- run tests/scenarios/idle_1000.json5 --ticks 10000 --hash-every 1000
 cargo run --release -p il_cli -- bench --soldiers 2000 --baseline benches/baseline.json
+cargo test -p il_core -p il_data -p il_ai -p il_sim_battle -p il_sim_campaign -p il_save -p il_cli -p il_tests --no-default-features   # the headless half, what the Linux CI job runs
 ```
 
 ## Crate map

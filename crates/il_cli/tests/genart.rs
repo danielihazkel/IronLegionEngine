@@ -10,7 +10,23 @@ fn game_root() -> std::path::PathBuf {
         .expect("game/ exists")
 }
 
+/// Runs on every platform (T4-014): two generations give the same bytes.
 #[test]
+fn the_generator_is_repeatable() {
+    let a = il_cli::genart::artifacts().expect("generation succeeds");
+    let b = il_cli::genart::artifacts().expect("generation succeeds");
+    assert_eq!(a.len(), il_cli::genart::CATEGORIES.len() * 2 + 2);
+    assert!(a == b, "two generations differ");
+}
+
+/// The facings are placed with `sin_cos`, which the platform's maths library
+/// computes, so the committed bytes are asserted where they were made
+/// (T4-014).
+#[test]
+#[cfg_attr(
+    not(windows),
+    ignore = "golden recorded on Windows; platform libm (PRD OQ-12)"
+)]
 fn committed_sheets_match_the_generator() {
     let artifacts = il_cli::genart::artifacts().expect("generation succeeds");
     // One PNG and one table per category, plus the block sheet (T3-031).

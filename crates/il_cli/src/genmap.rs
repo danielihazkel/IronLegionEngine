@@ -494,7 +494,14 @@ mod tests {
     }
 
     /// The preset split (T3-024) must not move the committed test field.
+    /// The heights go through `exp`, which the platform's maths library
+    /// computes, so the committed bytes are asserted where they were made
+    /// (T4-014; `heights_are_deterministic_and_bounded` runs everywhere).
     #[test]
+    #[cfg_attr(
+        not(windows),
+        ignore = "golden recorded on Windows; platform libm (PRD OQ-12)"
+    )]
     fn the_committed_test_field_regenerates_byte_for_byte() {
         let game = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../game");
         // A checkout may carry CRLF (CI's does); the generator writes LF.

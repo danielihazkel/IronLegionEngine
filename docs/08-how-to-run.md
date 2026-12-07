@@ -292,7 +292,16 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same plus a release double-run of `idle_1000`, `move_reform_2000`, the 10k fight `perf_10k` (T2-112) and the 20k fight `large/perf_20k` (1,000 ticks every 100, T3-026; its in-process test runs 400 ticks with the snapshot at 200) and the bench comparisons at 2k, on the 10k fight and on the 20k fight; `nightly.yml` runs the outcome bands every night and on demand, then records and verifies the AI skirmish and the 20k fight (T3-070: the 20k recording's final hash must equal a fresh run's to the same tick; about half an hour).
+The headless half, as the Linux job and an agent's sandbox run it (T4-014, REQ-PLAT-006). No GPU, window, UI or audio crate is built, so a bare Linux machine with the Rust toolchain is enough:
+
+```
+cargo clippy -p il_core -p il_data -p il_ai -p il_sim_battle -p il_sim_campaign -p il_save -p il_cli -p il_tests --no-default-features --all-targets -- -D warnings
+cargo test   -p il_core -p il_data -p il_ai -p il_sim_battle -p il_sim_campaign -p il_save -p il_cli -p il_tests --no-default-features
+```
+
+`--no-default-features` turns off the `editor` feature of `il_tests` (the map editor's end-to-end tests, which link the renderer). Off Windows three tests report as ignored: they compare with bytes recorded on Windows that went through the platform's maths library (TDD §17), and each has a twin that checks repeatability everywhere.
+
+CI (`.github/workflows/ci.yml`) runs the same plus a release double-run of `idle_1000`, `move_reform_2000`, the 10k fight `perf_10k` (T2-112) and the 20k fight `large/perf_20k` (1,000 ticks every 100, T3-026; its in-process test runs 400 ticks with the snapshot at 200) and the bench comparisons at 2k, on the 10k fight and on the 20k fight; `nightly.yml` runs the outcome bands every night and on demand, then records and verifies the AI skirmish and the 20k fight (T3-070: the 20k recording's final hash must equal a fresh run's to the same tick; about half an hour). Since T4-014 `ci.yml` has two more jobs: `linux-headless` runs the two headless lines above on `ubuntu-latest`, validates the flagship, repeats the release double-run of the four scenarios and takes one `bench --memory`; `hash-compare` writes into the run's summary whether the Windows and the Linux hash logs of those scenarios are equal, and never fails (the answer is information, PRD OQ-12). The workflow can also be started by hand (`workflow_dispatch`).
 
 ## 9. Where things are
 

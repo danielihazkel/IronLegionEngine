@@ -59,15 +59,37 @@ fn regiment_entity(w: &BattleWorld, index: usize) -> bevy_ecs::entity::Entity {
     w.ecs().resource::<Ids>().regiment_entities[index].1
 }
 
-#[test]
-fn fresh_world_hash_is_golden_and_stable() {
+/// The hashes of a fresh world and of the same world 1,000 idle ticks on.
+fn fresh_and_after_1000() -> (StateHash, StateHash) {
     let mut w = common::world(500);
     let fresh = w.hash();
     assert_eq!(fresh, w.recompute_hash());
     for _ in 0..1000 {
         w.step(&[]);
     }
-    let after = w.hash();
+    (fresh, w.hash())
+}
+
+/// Runs on every platform (T4-014): two worlds built alike hash alike, fresh
+/// and after 1,000 ticks, and the ticks move the hash.
+#[test]
+fn fresh_world_hash_is_stable() {
+    let (fresh, after) = fresh_and_after_1000();
+    assert_eq!((fresh, after), fresh_and_after_1000());
+    assert_ne!(fresh, after);
+}
+
+/// The goldens were recorded on Windows. Facings and steering go through
+/// `f32::sin`, `cos` and `atan2` (`il_core::scalar`), which the platform's
+/// maths library computes, so another platform may print other hashes while
+/// staying deterministic on its own (PRD OQ-12, REQ-PLAT-003).
+#[test]
+#[cfg_attr(
+    not(windows),
+    ignore = "golden recorded on Windows; platform libm (PRD OQ-12)"
+)]
+fn fresh_world_hash_is_golden() {
+    let (fresh, after) = fresh_and_after_1000();
     assert_eq!(
         (fresh.0, after.0),
         (GOLDEN_FRESH, GOLDEN_1000),
