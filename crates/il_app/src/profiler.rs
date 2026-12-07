@@ -12,6 +12,16 @@ use il_ui::{ProfilerStats, StageStat};
 /// Ticks kept for the means and maxima.
 const WINDOW_TICKS: usize = 60;
 
+/// One tick's wall time, whole and by schedule stage, in milliseconds
+/// (T4-032): what the performance report takes its percentiles from. The
+/// window above keeps only sixty ticks and is smoothed for the eye.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TickSample {
+    pub tick: u32,
+    pub total_ms: f32,
+    pub stages: [f32; Stage::COUNT],
+}
+
 pub struct Profiler {
     stage_start: Option<Instant>,
     tick_start: Option<Instant>,
@@ -20,6 +30,9 @@ pub struct Profiler {
     /// Per-tick stage durations, newest last.
     ring: VecDeque<[f32; Stage::COUNT]>,
     tick_totals: VecDeque<f32>,
+    /// A measured run keeps every tick (T4-032).
+    recording: bool,
+    recorded: Vec<(f32, [f32; Stage::COUNT])>,
 }
 
 impl Default for Profiler {
@@ -30,6 +43,8 @@ impl Default for Profiler {
             current: [Duration::ZERO; Stage::COUNT],
             ring: VecDeque::with_capacity(WINDOW_TICKS),
             tick_totals: VecDeque::with_capacity(WINDOW_TICKS),
+            recording: false,
+            recorded: Vec::new(),
         }
     }
 }
@@ -67,6 +82,24 @@ impl FrameTimer {
 }
 
 impl Profiler {
+    /// From now on every tick's timing is kept until it is drained.
+    pub fn record_every_tick(&mut self) {
+        self.recording = true;
+    }
+
+    /// Moves the ticks timed since the last call into `into`; they are the
+    /// ticks that ended at `last_tick`, in order.
+    pub fn drain_recorded(&mut self, last_tick: u32, into: &mut Vec<TickSample>) {
+        let n = self.recorded.len() as u32;
+        for (k, (total_ms, stages)) in self.recorded.drain(..).enumerate() {
+            into.push(TickSample {
+                tick: (last_tick + 1 + k as u32).saturating_sub(n),
+                total_ms,
+                stages,
+            });
+        }
+    }
+
     /// The stage rows and tick totals over the window.
     pub fn stats(&self) -> ProfilerStats {
         let n = self.ring.len().max(1) as f32;
@@ -123,6 +156,9 @@ impl StageObserver for Profiler {
                 .take()
                 .map_or(0.0, |s| now.duration_since(s).as_secs_f32() * 1000.0);
             self.tick_totals.push_back(total);
+            if self.recording {
+                self.recorded.push((total, ms));
+            }
         }
     }
 }
@@ -154,5 +190,33 @@ mod tests {
         assert_eq!(s.ticks_last_frame, 1);
         // T3-030: the render rows are the app's to fill from the host.
         assert!(!s.render_thread && s.build_ms == 0.0 && s.frames_dropped == 0);
+    }
+
+    #[test]
+    fn a_measured_run_keeps_every_tick_with_its_number() {
+        let mut p = Profiler::default();
+        let tick = |p: &mut Profiler| {
+            for stage in Stage::ALL {
+                p.begin(stage);
+                p.end(stage);
+            }
+        };
+        tick(&mut p);
+        let mut out = Vec::new();
+        p.drain_recorded(1, &mut out);
+        assert!(out.is_empty(), "nothing is kept until asked");
+        p.record_every_tick();
+        for _ in 0..(WINDOW_TICKS + 3) {
+            tick(&mut p);
+        }
+        // The world stands at tick 64 after those 63 ticks and the first.
+        p.drain_recorded(64, &mut out);
+        assert_eq!(out.len(), WINDOW_TICKS + 3, "more than the window holds");
+        assert_eq!((out[0].tick, out[out.len() - 1].tick), (2, 64));
+        assert!(out.iter().all(|s| s.total_ms >= s.stages[0]));
+        tick(&mut p);
+        p.drain_recorded(65, &mut out);
+        assert_eq!(out.last().unwrap().tick, 65);
+        assert_eq!(out.len(), WINDOW_TICKS + 4);
     }
 }

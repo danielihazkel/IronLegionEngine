@@ -290,6 +290,23 @@ cargo run -p il_app -- shot --replay target/skirmish.ilrp --tick 1200 --out targ
 - The sidecar's `battle.state_hash` is the hash `il_cli run` prints for that tick, so a picture names its state; `battle.bounds` is the world rectangle in the image, `drawn.by_side` says how much of each army is in it.
 - `game/shots.json5` is the flagship's list: the skirmish from far out (blocks) and close up in its melee (sprites, the fallen, morale rings), Valley Crossing with both armies and the bridge, and the two armies at the river as side 0 sees them.
 
+### 5b. The performance report (`il_app --perf-report`, T4-032)
+
+Tick time and frame rate of a battle, measured by a command and written as JSON (Agent Interface Spec §7.3, `docs/schemas/perf-report.schema.json`). In a window on the target machine it is the measurement of the game; this replaces reading the profiler by eye.
+
+```
+cargo run --release -p il_app -- tests/scenarios/perf_2k.json5 --threads 8 --size 1920x1080 --perf-report docs/evidence/phase3/perf_2k.json --from-tick 300 --ticks 1200 --zoom-sweep 96,24,12,8,4,2 --stages --assert "fps.mean >= 60" --assert "tick_ms.mean <= 10"
+cargo run --release -p il_app -- tests/scenarios/perf_10k.json5 --threads 8 --size 1920x1080 --perf-report docs/evidence/phase3/perf_10k.json --from-tick 300 --ticks 1200 --zoom-sweep 96,24,12,8,4,2 --stages --assert "fps.mean >= 60" --assert "tick_ms.mean <= 25"
+cargo run --release -p il_app -- tests/scenarios/large/perf_20k.json5 --threads 8 --size 1920x1080 --perf-report docs/evidence/phase3/lod_20k_threaded.json --from-tick 2100 --ticks 1200 --zoom-sweep 96,24,12,8,4,2 --stages --assert "fps.mean >= 30" --assert "fps.low >= 30" --assert "fps.mean@<=4 >= 60" --assert "tick_ms.mean <= 50"
+cargo run -p il_app -- tests/scenarios/ai_skirmish_300.json5 --offscreen --adapter software --perf-report target/perf.json --from-tick 2000 --ticks 20 --zoom-sweep 24,2 --assert "tick_ms.p95 <= 50" --json
+```
+
+- The battle is stepped to `--from-tick` with no window, then the window opens and `--ticks` ticks are measured at normal speed, shared equally among the zooms of `--zoom-sweep` (pixels per metre, in the order given); the window then closes by itself. Leave it visible and the machine alone while it runs: a hidden or minimised window draws nothing and the command fails instead of reporting. Vsync is off, sound is muted, the profiler is hidden, keys and the mouse do nothing, and the settings file is not read (`--settings <file>` to use one).
+- The text names the run, the tick (mean, 95th percentile, maximum), each zoom step (frames, skipped frames, FPS mean, low and minimum, what the last frame drew) and each assertion; the report holds the same with frame, build and render times, the machine and the adapter, and with `--stages` the tick by schedule stage.
+- `--assert "<metric>[@[<=|>=]<zoom>] <op> <number>"` (repeatable) is a threshold: `tick_ms.mean|p95|max`, `fps.mean|low|min`, `frame_ms.mean|p95|max`; `fps.low` is the rate of the slowest twentieth of frames. `@<=4` limits a frame threshold to the steps at zoom 4 and below. A threshold that does not hold exits 1 (`check.perf_threshold`). On a software adapter a frame threshold is not evaluated and the command exits 3; tick thresholds are evaluated everywhere.
+- `--offscreen` measures with no window on any machine, Linux included: tick times mean what they mean in a window, frame times measure drawing without a display. `--adapter software` asks for WARP or lavapipe. CI runs this form.
+- The first three commands are the evidence of the 2k, 10k and 20k tiers (PRD §6.1); their reports are in `docs/evidence/phase3/`.
+
 ## 6. Mods
 
 A mod is a folder with a `mod.json5` and a `content/` tree (Modding SDK, `docs/06-modding-sdk-spec.md`). `tests/mods/speed_override/` is the smallest example: it changes one number of the hastati; `tests/mods/velites_wedge_only/` (T3-040) leaves the velites only the wedge so a mixed cohort's groups share no formation and the setup warning shows.
@@ -331,7 +348,7 @@ CI (`.github/workflows/ci.yml`) runs the same plus a release double-run of `idle
 - `docs/07-tasks-phase-0-2.md`: the task list and exit checklists.
 - `docs/evidence/phase1/`: the target machine spec and the profiler screenshot.
 - `docs/evidence/phase2/`: the machine delta, the 10k fight's stage table before and after T2-111, the band table at the close-out and the owner's 10k profiler screenshot.
-- `docs/evidence/phase3/`: the machine notes and bench deltas, the 20k fight's stage table, the 32k memory figure, the mixed-regiment band, and the owner's screenshots: `profiler_20k.png` (the 20k fight), `profiler_10k_threaded.png` (the 10k fight with the render thread, T3-030), `lod_20k.md` (the 20k fight's frame rate at every zoom tier, T3-031).
+- `docs/evidence/phase3/`: the performance reports of the three tiers made by `il_app --perf-report` (T4-032: `perf_2k.json`, `perf_10k.json`, `lod_20k_threaded.json`), the machine notes and bench deltas, the 20k fight's stage table, the 32k memory figure, the mixed-regiment band, and the owner's screenshots: `profiler_20k.png` (the 20k fight), `profiler_10k_threaded.png` (the 10k fight with the render thread, T3-030), `lod_20k.md` (the 20k fight's frame rate at every zoom tier, T3-031).
 - `benches/baseline.json`: stage timings on the target machine.
 - `replays/` and `saves/` under the working directory (ignored by git): every battle's replay and the quick save (T2-101).
 - `settings.json5` in the user's config directory (§2): the UI scale, video and audio values, the rebound keys (T2-091).

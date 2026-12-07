@@ -292,7 +292,10 @@ impl App {
     /// (vsync travels with the next frame job, T3-030).
     pub(crate) fn apply_window_settings(&mut self) {
         if self.renderer.is_some() {
-            self.pending_vsync = Some(self.launch.settings.vsync && !self.launch.bench_sprites);
+            // A measured run presents without waiting for the display (T4-032).
+            self.pending_vsync = Some(
+                self.launch.settings.vsync && !self.launch.bench_sprites && self.perf.is_none(),
+            );
         }
         if let Some(w) = self.window.as_ref() {
             let want = self.launch.settings.fullscreen;

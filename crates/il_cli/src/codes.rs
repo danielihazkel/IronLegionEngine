@@ -22,6 +22,9 @@ il_data::codes! {
     WARNINGS_DENIED = "check.warnings_denied", "Warnings, with warnings denied",
         "The check found no error, but it was asked to treat warnings as failures and there are some.",
         "Fix the warnings listed beside this entry, or run without `--deny-warnings`.";
+    PERF_THRESHOLD = "check.perf_threshold", "A performance threshold that did not hold",
+        "A measured run (`il_app <scenario> --perf-report`) was given `--assert` thresholds on tick time or frame rate, and the value measured is on the wrong side of one. The report was written; its `asserts` list every threshold with the value measured.",
+        "Read the report: `tick_ms` and `stages` say where a tick's time goes, `sweep` which zoom step is slow and what it drew. Frame rates only mean something on the target machine's GPU; a report from another machine does not close a criterion.";
     CAPTURE_BLANK = "check.capture_blank", "A capture with nothing in it",
         "Every pixel of the image is the clear colour (`coverage` is 0): the renderer drew no terrain, no soldier and no line. The image and its sidecar were still written.",
         "Check that the camera looks at the map (the sidecar's `battle.camera` and `battle.bounds`) and that the map and the sprite sheets loaded; `--camera '{fit: \"map\"}'` frames the whole field.";

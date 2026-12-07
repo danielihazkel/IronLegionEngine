@@ -17,6 +17,7 @@ mod bench;
 pub mod cli;
 mod gfx;
 mod menus;
+pub mod perf;
 mod profiler;
 mod replay_io;
 pub mod scene;

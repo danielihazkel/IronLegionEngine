@@ -20,12 +20,14 @@ use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail};
 use glam::Vec2;
+use il_cli::output::Outcome;
 use il_core::{PlayerId, RegimentId, Scalar, V2};
 use il_data::{ContentId, Registries};
 use il_editor::{BlankMap, EditorEffect, EditorInput, EditorSession, MapDocument};
 use il_render::{
-    AtlasId, AtlasUpload, Camera, ClearColour, DebugFlags, FrameJob, LineScene, RenderHost,
-    RenderSnapshot, Rgba8Image, SpriteScene, TerrainMesh, UiFrame, atlas_path, ground_height,
+    AtlasId, AtlasUpload, Camera, ClearColour, DebugFlags, FrameJob, FrameSample, LineScene,
+    RenderHost, RenderSnapshot, Rgba8Image, SpriteScene, TerrainMesh, UiFrame, atlas_path,
+    ground_height,
 };
 use il_sim_battle::{
     BattleFrame, BattlePhase, BattleSetup, BattleWorld, ScriptedCommands, SpeedMode,
@@ -48,6 +50,7 @@ use crate::audio::AppAudio;
 use crate::battle_ui::{self, Armed, BattleUi};
 use crate::bench::SpriteBench;
 use crate::menus::draft_from;
+use crate::perf::{self, PerfRun};
 use crate::profiler::FrameTimer;
 use crate::scene::{self, SceneInputs, frame_detail};
 use crate::session::BattleSession;
@@ -64,8 +67,6 @@ const EDGE_BAND_PX: f32 = 10.0;
 const EDGE_PAN_PX_PER_S: f32 = 600.0;
 /// Zoom factor per mouse-wheel line or key press.
 const WHEEL_ZOOM_STEP: f32 = 1.15;
-/// Metres added around the regiments when the starting camera frames them.
-const CAMERA_FIT_MARGIN_M: f32 = 60.0;
 /// Speed multiplier range for the speed keys.
 const MIN_SPEED: f32 = 0.125;
 const MAX_SPEED: f32 = 8.0;
@@ -81,6 +82,9 @@ const DEV: bool = cfg!(feature = "dev");
 const DEFAULT_FRAME_PERIOD: Duration = Duration::from_micros(16_667);
 /// Frame jobs kept ready so no frame allocates its scene buffers.
 const JOB_POOL: usize = 2;
+/// Frames a measured run goes on drawing after its last tick, so that the
+/// renderer's account of the last measured frames has arrived (T4-032).
+const PERF_DRAIN_FRAMES: u32 = 3;
 
 /// What the app needs to start battles from the menu.
 pub struct Launch {
@@ -109,6 +113,13 @@ pub struct Launch {
     pub single_thread_render: bool,
     /// `--single-thread-sim`: the sim steps on the main thread (T3-032).
     pub single_thread_sim: bool,
+    /// `--size`: the window's inner size in physical pixels.
+    pub window_size: Option<(u32, u32)>,
+    /// `--perf-report`: the measurement this window runs and exits with
+    /// (T4-032); the app takes it.
+    pub perf: Option<PerfRun>,
+    /// `--json`: the measured run's text goes to standard error.
+    pub json: bool,
 }
 
 pub struct App {
@@ -158,6 +169,16 @@ pub struct App {
     pub(crate) scene: SpriteScene,
     pub(crate) lines: LineScene,
     pub(crate) bench: Option<SpriteBench>,
+    /// The measured run in progress (T4-032, `--perf-report`).
+    pub(crate) perf: Option<PerfRun>,
+    /// How the measured run ended; the command's outcome once the window
+    /// has closed.
+    pub(crate) perf_result: Option<anyhow::Result<Outcome>>,
+    /// The mark this frame's job carries: its zoom step, 0 outside one.
+    pub(crate) perf_tag: u32,
+    /// Frames drawn since the measured ticks were over.
+    pub(crate) perf_after: u32,
+    pub(crate) frame_samples: Vec<FrameSample>,
     /// Requested this frame, applied after rendering.
     pub(crate) transition: Option<Transition>,
     /// The battle screen's panels' state (T2-090).
@@ -247,10 +268,11 @@ fn speed_mode(run: bool) -> SpeedMode {
 impl App {
     pub fn new(
         state: AppState,
-        launch: Launch,
+        mut launch: Launch,
         regs: Arc<Registries>,
         hot_reload: HotReloadHandle,
     ) -> Self {
+        let perf = launch.perf.take();
         let bindings = load_bindings(&regs, &launch.settings);
         let ui_scale_user = launch.settings.ui_scale;
         let audio = AppAudio::new(launch.mute, &launch.settings.volume);
@@ -280,7 +302,8 @@ impl App {
             selection: Selection::new(),
             run: false,
             frame_timer: FrameTimer::default(),
-            show_profiler: DEV,
+            // A measured run draws what a player sees: no profiler.
+            show_profiler: DEV && perf.is_none(),
             debug: DebugFlags::default(),
             atlases: Vec::new(),
             block_set,
@@ -289,6 +312,11 @@ impl App {
             scene: SpriteScene::default(),
             lines: LineScene::default(),
             bench: None,
+            perf,
+            perf_result: None,
+            perf_tag: 0,
+            perf_after: 0,
+            frame_samples: Vec::new(),
             transition: None,
             battle_ui: BattleUi::default(),
             ui_scale_user,
@@ -473,35 +501,10 @@ impl App {
     fn camera_mut(&mut self) -> &mut Camera {
         if self.camera.is_none() {
             let screen = self.screen();
-            let mut camera = match self.state.session() {
-                Some(session) => {
-                    let view = session.view();
-                    let mut min = Vec2::splat(f32::INFINITY);
-                    let mut max = Vec2::splat(f32::NEG_INFINITY);
-                    for r in view.regiments() {
-                        let a = Vec2::new(
-                            r.anchor_pos.x.to_f32_render(),
-                            r.anchor_pos.y.to_f32_render(),
-                        );
-                        min = min.min(a);
-                        max = max.max(a);
-                    }
-                    if min.x.is_finite() {
-                        Camera::fit(
-                            min,
-                            max,
-                            screen,
-                            CAMERA_FIT_MARGIN_M,
-                            Camera::DEFAULT_ZOOM,
-                            0,
-                        )
-                    } else {
-                        Camera::new(Vec2::ZERO)
-                    }
-                }
+            let camera = match self.state.session() {
+                Some(session) => scene::first_camera(session.view(), screen),
                 None => Camera::new(Vec2::ZERO),
             };
-            camera.zoom = camera.zoom.clamp(Camera::MIN_ZOOM, Camera::MAX_ZOOM);
             self.camera = Some(camera);
         }
         self.camera.as_mut().expect("camera set above")
@@ -1009,6 +1012,9 @@ impl App {
             ticks = f.ticks;
             self.step_seconds += f.step_seconds;
             self.audio.collect(&f.events);
+            if let Some(run) = self.perf.as_mut() {
+                run.tick_samples(&f.tick_samples);
+            }
         }
         self.ticks_since_title += ticks;
         self.frame_timer.frame(dt, ticks);
@@ -1082,6 +1088,95 @@ impl App {
         let now_ms = self.started.elapsed().as_millis() as u64;
         self.audio
             .frame(session.view(), &camera, screen, now_ms, observer_side);
+    }
+
+    /// The measured run's part of a frame (T4-032): starts it on the first
+    /// frame (the battle was held paused until now), puts the camera at the
+    /// zoom of the step the shown tick belongs to and marks the frame with
+    /// it. False once the run is over and the window is closing.
+    fn perf_frame(&mut self, event_loop: &ActiveEventLoop) -> bool {
+        let now = Instant::now();
+        let camera_zoom = self.camera_mut().zoom;
+        let Some((tick, ended)) = self
+            .state
+            .session()
+            .map(|s| (s.view().tick().0, s.result().is_some()))
+        else {
+            return true;
+        };
+        let Some(run) = self.perf.as_mut() else {
+            return true;
+        };
+        let mut begun_now = false;
+        let step = if run.has_begun() {
+            Ok(())
+        } else {
+            begun_now = true;
+            run.begin(camera_zoom, now)
+        }
+        .and_then(|()| match run.step_of(tick) {
+            Some(_) if ended => Err(perf::ended_early(run.plan(), tick)),
+            Some(_) if run.overdue(now) => Err(perf::stood_still(tick)),
+            step => Ok(step.map(|i| (i, run.zoom(i), run.enters(i)))),
+        });
+        match step {
+            Ok(Some((step, zoom, entering))) => {
+                self.perf_tag = PerfRun::tag(step);
+                // Each step looks at the fight as it stands when it begins.
+                let focus = self
+                    .state
+                    .session()
+                    .filter(|_| entering)
+                    .and_then(|s| scene::battle_focus(s.view()));
+                let camera = self.camera_mut();
+                camera.zoom = zoom;
+                if let Some(focus) = focus {
+                    camera.center = focus;
+                }
+                if begun_now && let Some(session) = self.state.session_mut() {
+                    session.set_paused(false);
+                }
+                true
+            }
+            Ok(None) => {
+                self.perf_tag = 0;
+                self.perf_after += 1;
+                if self.perf_after > PERF_DRAIN_FRAMES {
+                    self.finish_perf(event_loop, None);
+                    return false;
+                }
+                true
+            }
+            Err(e) => {
+                self.finish_perf(event_loop, Some(e));
+                false
+            }
+        }
+    }
+
+    /// Ends the measured run: the report is written (or the error kept)
+    /// and the window closes; `il_app::cli` turns the result into the
+    /// command's exit code.
+    fn finish_perf(&mut self, event_loop: &ActiveEventLoop, error: Option<anyhow::Error>) {
+        let run = self.perf.take();
+        let result = match (error, run, self.renderer.as_ref()) {
+            (Some(e), _, _) => Err(e),
+            (None, Some(mut run), Some(host)) => {
+                host.take_samples(&mut self.frame_samples);
+                for s in self.frame_samples.drain(..) {
+                    run.rendered(s.tag, s.at, f64::from(s.render_ms), s.drawn);
+                }
+                let adapter = host.adapter().clone();
+                if self.launch.json {
+                    run.finish(self.surface_size, &adapter, &mut std::io::stderr().lock())
+                } else {
+                    run.finish(self.surface_size, &adapter, &mut std::io::stdout().lock())
+                }
+            }
+            _ => Err(anyhow!("the measured run ended without a renderer")),
+        };
+        self.perf_result = Some(result);
+        event_loop.exit();
     }
 
     /// Builds the render snapshot, the line scene and the sprite scene for
@@ -1161,8 +1256,15 @@ impl App {
         job.terrain = self.pending_terrain.take();
         job.clear_terrain = std::mem::take(&mut self.pending_clear_terrain);
         job.atlases.append(&mut self.pending_atlases);
+        job.tag = self.perf_tag;
         host.submit(job);
         self.last_submit = Some(Instant::now());
+        if let Some(run) = self.perf.as_mut() {
+            host.take_samples(&mut self.frame_samples);
+            for s in self.frame_samples.drain(..) {
+                run.rendered(s.tag, s.at, f64::from(s.render_ms), s.drawn);
+            }
+        }
         if let Some(e) = host.stats().error {
             eprintln!("fatal render error: {e}");
             std::process::exit(1);
@@ -1201,17 +1303,22 @@ impl App {
         } else if self.state.is_battle() {
             // T2-091: a settings screen capturing a chord owns the input.
             let capturing = self.capturing_chord();
+            // T4-032: a measured run takes no input; its camera is the sweep's.
+            let measuring = self.perf.is_some();
             if capturing {
                 self.capture_chord();
-            } else {
+            } else if !measuring {
                 self.apply_camera_input(dt as f32);
                 self.apply_toggles();
                 self.apply_selection_input();
                 self.apply_order_input();
             }
             self.advance_battle(dt);
+            if measuring && !self.perf_frame(event_loop) {
+                return;
+            }
             build_start = Instant::now();
-            if self.state.session().is_some_and(|s| s.result().is_some()) {
+            if !measuring && self.state.session().is_some_and(|s| s.result().is_some()) {
                 self.write_replay_now();
             }
             self.build_battle_scene(screen, time);
@@ -1460,6 +1567,18 @@ impl App {
             pixels_per_point: o.pixels_per_point,
         });
         let build_ms = build_start.elapsed().as_secs_f32() * 1000.0;
+        if let (Some(run), Some(step)) =
+            (self.perf.as_mut(), (self.perf_tag as usize).checked_sub(1))
+        {
+            let counts = &self.snapshot.counts;
+            run.built(
+                step,
+                f64::from(build_ms),
+                self.snapshot.tier,
+                counts.visible_soldiers - counts.corpses,
+                counts.blocks,
+            );
+        }
         self.build_ms = if self.frames == 0 {
             build_ms
         } else {
@@ -1707,9 +1826,11 @@ impl ApplicationHandler for App {
         if self.window.is_some() {
             return;
         }
-        let attributes = Window::default_attributes()
-            .with_title("Iron Legion")
-            .with_inner_size(winit::dpi::LogicalSize::new(1280.0, 800.0));
+        let attributes = Window::default_attributes().with_title("Iron Legion");
+        let attributes = match self.launch.window_size {
+            Some((w, h)) => attributes.with_inner_size(winit::dpi::PhysicalSize::new(w, h)),
+            None => attributes.with_inner_size(winit::dpi::LogicalSize::new(1280.0, 800.0)),
+        };
         let window = match event_loop.create_window(attributes) {
             Ok(w) => Arc::new(w),
             Err(e) => {
@@ -1733,7 +1854,10 @@ impl ApplicationHandler for App {
             size.height,
             self.launch.single_thread_render,
         ) {
-            Ok(r) => self.renderer = Some(r),
+            Ok(r) => {
+                r.set_sampling(self.perf.is_some());
+                self.renderer = Some(r);
+            }
             Err(e) => {
                 eprintln!("cannot initialise the renderer: {e}");
                 event_loop.exit();

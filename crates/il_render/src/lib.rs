@@ -39,5 +39,5 @@ pub use snapshot::{
 pub use sprite::{SpriteBatch, SpriteInstance, SpriteScene};
 pub use terrain::{TerrainMesh, TerrainVertex, deployment_outlines, ghost_markers, ground_height};
 pub use thread::{
-    AtlasUpload, DirectHost, FrameJob, RenderHost, RenderStats, RenderThread, UiFrame,
+    AtlasUpload, DirectHost, FrameJob, FrameSample, RenderHost, RenderStats, RenderThread, UiFrame,
 };

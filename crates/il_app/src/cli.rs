@@ -10,10 +10,14 @@ use std::path::PathBuf;
 use anyhow::Context;
 use clap::Parser;
 use il_cli::codes;
-use il_cli::output::{CliError, DiagnosticOut, Envelope, ExitClass, Outcome, classify};
+use il_cli::output::{
+    CliError, DiagnosticOut, Envelope, ExitClass, Outcome, bad_argument, classify, stopped,
+};
 use winit::event_loop::EventLoop;
 
 use crate::app::{App, Launch, start_battle};
+use crate::gfx::{self, AdapterArg};
+use crate::perf::{self, OffscreenRun, PerfArgs, PerfPlan, PerfRun, RunFacts};
 use crate::shot::{self, ShotArgs};
 use crate::sim_thread::BattleHandle;
 use crate::state::{AppState, MenuState};
@@ -84,6 +88,25 @@ pub(crate) struct Args {
     /// for debugging and timing comparisons.
     #[arg(long)]
     single_thread_sim: bool,
+    #[command(flatten)]
+    perf: PerfArgs,
+    /// Run with no window, drawing into a texture (Agent Interface Spec §7).
+    /// Until the scripted application exists (T4-031) only a measured run
+    /// (`--perf-report`) runs this way; it runs on Linux too.
+    #[arg(long)]
+    offscreen: bool,
+    /// The window's inner size or the offscreen texture's, `WIDTHxHEIGHT`
+    /// in pixels (default 1280x800).
+    #[arg(long)]
+    size: Option<String>,
+    /// The graphics adapter an offscreen run draws on; a window takes the
+    /// system's.
+    #[arg(long, value_enum, default_value_t)]
+    adapter: AdapterArg,
+    /// A measured run prints one JSON envelope on standard output (Agent
+    /// Interface Spec §5.1); its text goes to standard error.
+    #[arg(long, requires = "perf_report")]
+    json: bool,
 }
 
 /// The commands that run without a window (Agent Interface Spec §7).
@@ -128,14 +151,20 @@ where
             };
             finish("shot", shot.json, result, &shot.inputs())
         }
-        None => match run_windowed(&args) {
-            Ok(()) => ExitClass::Ok.code(),
-            Err(e) => {
-                // The words `main` returning the error used to print.
-                eprintln!("Error: {e:?}");
-                classify(&e, &args.inputs()).class.code()
+        None => {
+            // A measured run ends as a command does, with an outcome.
+            let measured = args.perf.perf_report.is_some() || args.offscreen;
+            match run_application(&args) {
+                Ok(None) => ExitClass::Ok.code(),
+                Ok(Some(outcome)) => finish("perf", args.json, Ok(outcome), &args.inputs()),
+                Err(e) if measured => finish("perf", args.json, Err(e), &args.inputs()),
+                Err(e) => {
+                    // The words `main` returning the error used to print.
+                    eprintln!("Error: {e:?}");
+                    classify(&e, &args.inputs()).class.code()
+                }
             }
-        },
+        }
     }
 }
 
@@ -197,8 +226,72 @@ pub(crate) fn require_dirs<'a>(dirs: impl IntoIterator<Item = &'a PathBuf>) -> a
     Ok(())
 }
 
-/// The window: the main menu, a battle from a scenario, or a replay.
-fn run_windowed(args: &Args) -> anyhow::Result<()> {
+/// The line without a subcommand: the window, or a measured run with or
+/// without one. `Some` is the outcome of a measured run.
+fn run_application(args: &Args) -> anyhow::Result<Option<Outcome>> {
+    let plan = PerfPlan::from_args(&args.perf)?;
+    let size = args.size.as_deref().map(gfx::parse_size).transpose()?;
+    if let Some(plan) = &plan {
+        if args.replay.is_some() {
+            return Err(bad_argument(
+                "--perf-report measures a scenario, not a replay",
+            ));
+        }
+        if args.scenario.is_none() {
+            return Err(bad_argument("--perf-report needs a scenario to measure"));
+        }
+        if args.bench_sprites {
+            return Err(bad_argument(
+                "--perf-report and --bench-sprites are two measurements; ask for one",
+            ));
+        }
+        // Before the battle is stepped to `--from-tick`, which can take long.
+        let _ = plan;
+    }
+    if args.offscreen {
+        let (Some(plan), Some(scenario)) = (plan, args.scenario.as_ref()) else {
+            return Err(bad_argument(
+                "--offscreen runs only with --perf-report until the scripted application exists (T4-031)",
+            ));
+        };
+        require_dirs(std::iter::once(&args.content_root).chain(&args.mods))?;
+        let threads = match (args.threads, &args.settings) {
+            (Some(n), _) => n,
+            (None, Some(path)) => settings::load(path).0.threads,
+            (None, None) => settings::Settings::default().threads,
+        };
+        let run = OffscreenRun {
+            scenario,
+            content_root: &args.content_root,
+            mods: &args.mods,
+            threads,
+            ai: args.ai.iter().map(|p| il_core::PlayerId(*p)).collect(),
+            sim_thread: !args.single_thread_sim,
+            size: size.unwrap_or(gfx::DEFAULT_SIZE),
+            adapter: args.adapter,
+        };
+        let outcome = if args.json {
+            perf::run_offscreen(&run, plan, &mut std::io::stderr().lock())
+        } else {
+            perf::run_offscreen(&run, plan, &mut std::io::stdout().lock())
+        };
+        return outcome.map(Some);
+    }
+    if args.adapter != AdapterArg::Auto {
+        return Err(bad_argument(
+            "--adapter chooses the adapter of an offscreen run; a window takes the system's",
+        ));
+    }
+    run_windowed(args, plan, size)
+}
+
+/// The window: the main menu, a battle from a scenario, a replay, or a
+/// measured run of a scenario (T4-032).
+fn run_windowed(
+    args: &Args,
+    plan: Option<PerfPlan>,
+    size: Option<(u32, u32)>,
+) -> anyhow::Result<Option<Outcome>> {
     // Agent Interface Spec §7 (D-9): the window is Windows-only until
     // Phase 8. The renderer hands the surface no display handle, which
     // only Windows does without.
@@ -216,12 +309,19 @@ fn run_windowed(args: &Args) -> anyhow::Result<()> {
     regs.locale.set_show_keys(args.show_keys);
     // T2-091: the settings file first; the command line wins where given.
     let settings_path = args.settings.clone().unwrap_or_else(settings::default_path);
-    let (user_settings, warning) = settings::load(&settings_path);
+    // A measured run does not depend on who runs it: the defaults, unless
+    // a settings file is named (Agent Interface Spec §7).
+    let (user_settings, warning) = if plan.is_some() && args.settings.is_none() {
+        (settings::Settings::default(), None)
+    } else {
+        settings::load(&settings_path)
+    };
     if let Some(w) = warning {
         eprintln!("settings: {w} (defaults used)");
     }
     let threads = args.threads.unwrap_or(user_settings.threads);
-    let launch = Launch {
+    let measured = plan.is_some();
+    let mut launch = Launch {
         content_root: args.content_root.clone(),
         mods: args.mods.clone(),
         scenarios_dir: args.scenarios_dir.clone(),
@@ -238,12 +338,35 @@ fn run_windowed(args: &Args) -> anyhow::Result<()> {
             .unwrap_or_else(|| PathBuf::from(&user_settings.saves_dir)),
         settings: user_settings,
         settings_path,
-        mute: args.mute,
+        mute: args.mute || measured,
         single_thread_render: args.single_thread_render,
         single_thread_sim: args.single_thread_sim,
+        window_size: size,
+        perf: None,
+        json: args.json,
     };
     let threaded = !args.single_thread_sim;
     let state = match (&args.replay, &args.scenario) {
+        (None, Some(path)) if measured => {
+            let plan = plan.expect("measured");
+            let (session, seed, soldiers, regiments) =
+                perf::measured_session(path, regs.clone(), threads, launch.ai.clone(), &plan)?;
+            launch.perf = Some(PerfRun::new(
+                plan,
+                RunFacts {
+                    scenario: path.clone(),
+                    seed,
+                    soldiers,
+                    regiments,
+                    threads,
+                    sim_thread: threaded,
+                    render_thread: !args.single_thread_render,
+                    offscreen: false,
+                    vsync: false,
+                },
+            ));
+            AppState::Battle(Box::new(BattleHandle::new_measured(session, threaded)))
+        }
         (Some(replay), _) => AppState::Battle(Box::new(BattleHandle::new(
             replay_io::load_replay(replay, regs.clone(), threads)?,
             threaded,
@@ -264,7 +387,14 @@ fn run_windowed(args: &Args) -> anyhow::Result<()> {
     event_loop
         .run_app(&mut app)
         .context("running the event loop")?;
-    Ok(())
+    match app.perf_result.take() {
+        Some(result) => result.map(Some),
+        None if measured => Err(stopped(
+            codes::FAILED,
+            "the window closed before the measurement was over; no report was written",
+        )),
+        None => Ok(None),
+    }
 }
 
 #[cfg(test)]

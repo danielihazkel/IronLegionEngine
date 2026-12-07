@@ -11,7 +11,7 @@
 use std::collections::BTreeSet;
 
 use glam::Vec2;
-use il_core::RegimentId;
+use il_core::{RegimentId, Scalar};
 use il_data::Registries;
 use il_render::{
     AtlasId, Camera, Corpse, DebugFlags, LineScene, RenderSnapshot, SetAtlas, SnapshotInput,
@@ -49,6 +49,75 @@ pub struct SceneInputs<'a> {
     pub debug: DebugFlags,
     /// The side the flow and line-of-sight overlays show.
     pub flow_side: u8,
+}
+
+/// Metres added around the regiments when the starting camera frames them.
+pub const CAMERA_FIT_MARGIN_M: f32 = 60.0;
+
+/// The camera a battle opens with: centred on the bounding box of every
+/// regiment's anchor, zoomed out (never past the default) until the box
+/// fits the screen with a margin. The window's first frame and a measured
+/// run without a window (T4-032) both start here.
+pub fn first_camera(view: &BattleFrame, screen: Vec2) -> Camera {
+    let mut min = Vec2::splat(f32::INFINITY);
+    let mut max = Vec2::splat(f32::NEG_INFINITY);
+    for r in view.regiments() {
+        let a = Vec2::new(
+            r.anchor_pos.x.to_f32_render(),
+            r.anchor_pos.y.to_f32_render(),
+        );
+        min = min.min(a);
+        max = max.max(a);
+    }
+    let mut camera = if min.x.is_finite() {
+        Camera::fit(
+            min,
+            max,
+            screen,
+            CAMERA_FIT_MARGIN_M,
+            Camera::DEFAULT_ZOOM,
+            0,
+        )
+    } else {
+        Camera::new(Vec2::ZERO)
+    };
+    camera.zoom = camera.zoom.clamp(Camera::MIN_ZOOM, Camera::MAX_ZOOM);
+    camera
+}
+
+/// Where a measured run looks (T4-032): the anchor of the living regiment
+/// nearest the centre of mass of every living soldier, which in a fight is
+/// a regiment in the melee. A close zoom step aimed at the middle of the
+/// armies' bounding box would as often measure the empty ground between
+/// them. `None` when nobody is left.
+pub fn battle_focus(view: &BattleFrame) -> Option<Vec2> {
+    let anchor = |r: &il_sim_battle::RegimentRow| {
+        Vec2::new(
+            r.anchor_pos.x.to_f32_render(),
+            r.anchor_pos.y.to_f32_render(),
+        )
+    };
+    let mut sum = Vec2::ZERO;
+    let mut soldiers = 0.0;
+    for r in view.regiments().filter(|r| r.soldier_count > 0) {
+        let n = r.soldier_count as f32;
+        sum += anchor(&r) * n;
+        soldiers += n;
+    }
+    if soldiers <= 0.0 {
+        return None;
+    }
+    let centre = sum / soldiers;
+    // Ties go to the first regiment in id order, so the choice is stable.
+    let mut best: Option<(f32, Vec2)> = None;
+    for r in view.regiments().filter(|r| r.soldier_count > 0) {
+        let at = anchor(&r);
+        let d = at.distance_squared(centre);
+        if best.is_none_or(|(b, _)| d < b) {
+            best = Some((d, at));
+        }
+    }
+    best.map(|(_, at)| at)
 }
 
 /// The frame detail the simulation must copy out for `flags` to be drawn.
