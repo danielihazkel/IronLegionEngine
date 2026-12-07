@@ -21,7 +21,7 @@ const ALLOWED_UNREAD: &[(&str, &str)] = &[
     ),
     (
         "fled_return_fraction",
-        "Phase 4: the campaign returns this fraction of the fled (SIM-FLOW-018)",
+        "Phase 5: the campaign returns this fraction of the fled (SIM-FLOW-018)",
     ),
     (
         "state_mults.steady",

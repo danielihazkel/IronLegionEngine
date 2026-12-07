@@ -12,9 +12,13 @@ Terms are grouped by area. A term in *italics* inside a definition is itself def
 |---|---|
 | **Engine** | The reusable, content-agnostic part of the codebase: simulation systems, data loaders, renderer, UI framework, editors, scripting host. Lives under `crates/il_*`. |
 | **Game** (flagship game) | The first title built on the Engine: antiquity setting (Rome, Greece, Persia). Its content and game-specific rules live under `game/`. Engine and Game share one repository for now; the boundary is a folder and a dependency rule, not a separate product. |
-| **Mod** | A package of *Content* and optional Lua scripts that adds to or overrides Game or other Mod content. The flagship Game is itself structured as a Mod so the loader has one code path. |
-| **Phase** | A roadmap stage (Phase 0 through Phase 7) with deliverables and measurable exit criteria. Phases have no dates. |
-| **MVP** | Everything up to and including Phase 4 (playable campaign with battles) on Windows. |
+| **Mod** | A package of *Content* that adds to or overrides Game or other Mod content. The flagship Game is itself structured as a Mod so the loader has one code path. |
+| **Agent** | An AI coding agent with a shell and a file system (Claude Code, for one) that builds a Game with the engine from a *Brief* without human help. The engine's primary user since PRD v0.3. Not to be confused with campaign agents (diplomats, spies; REQ-CAMP-014). |
+| **Brief** | The one written page a human gives an Agent: setting, factions, units, maps, the outcome bands the game must hold. Nothing else is said to the Agent afterwards. |
+| **Game folder** | `game/` (the flagship) or `games/<id>/`: manifest, content, assets and their sources, locale, an optional rules crate, scenarios, the capture list and the acceptance manifest (Agent Interface Spec §4). |
+| **Proof game** | `games/canaan/`, the second game, built by an Agent from a Brief to prove the agent interface (Phase 4), and given a campaign the same way (Phase 5). |
+| **Phase** | A roadmap stage (Phase 0 through Phase 8) with deliverables and measurable exit criteria. Phases have no dates. |
+| **MVP** | Everything up to and including Phase 5 (playable campaign with battles) on Windows. |
 | **REQ ID** | A requirement identifier of the form `REQ-<AREA>-nnn` defined only in the PRD. Other documents cite REQ IDs to show traceability. |
 | **SIM rule** | A numbered simulation rule `SIM-<AREA>-nnn` defined only in the Simulation Design Spec. |
 | **ADR** | Architecture Decision Record. A short entry in the SAD decision log: context, decision, consequences. |
@@ -98,7 +102,7 @@ Terms are grouped by area. A term in *italics* inside a definition is itself def
 | **Rally** | Return from Routing to Shaken when morale recovers and no enemy is near. |
 | **Leadership Aura** | Radius around a General inside which allied Regiments receive morale and combat bonuses. |
 | **Fatigue** | A Soldier-level value accumulated by activity, mapped to Fresh, Active, Tired, Exhausted. Regiment fatigue is the mean. |
-| **Ability** | A data-defined effect a Regiment or General can trigger: buff, debuff, damage, heal, summon, fear, area, teleport. Antiquity uses buffs and debuffs only; the rest are the Phase 5 fantasy layer. |
+| **Ability** | A data-defined effect a Regiment or General can trigger: buff, debuff, damage, heal, summon, fear, area, teleport. Antiquity uses buffs and debuffs only; the rest are the Phase 6 fantasy layer. |
 | **Status effect** | A time-limited modifier applied to a Regiment or Soldier by an Ability or terrain. |
 
 ## Battle flow and visibility
@@ -153,10 +157,16 @@ Terms are grouped by area. A term in *italics* inside a definition is itself def
 | **Override** | A Content item in a later Mod with the same Content ID as an earlier one. Semantics: replace, deep-merge, or list operations, chosen explicitly in the data. |
 | **Save** | A Snapshot plus JSON header (engine version, schema version, active Mod list). Campaign saves and battle saves share the format. |
 | **Schema version** | Integer bumped whenever a saved struct changes; migration functions convert older versions forward. |
-| **Hot reload** | Dev-only reloading of JSON5 and Lua while the game runs. |
+| **Hot reload** | Dev-only reloading of JSON5 while the game runs. |
 | **Tier 1 modding** | Content-only mods (JSON5). No programming. |
-| **Tier 2 modding** | Lua scripting of campaign events, missions, triggers, scenario logic. |
-| **Sandbox** | The restricted Lua environment: no `io`, `os`, `require` of native code, no wall-clock, no unseeded random. |
+| **Tier 2 modding** | Campaign events, missions, triggers and scenario logic written as game Rust in the game's rules crate behind engine traits (REQ-MOD-012). Lua scripting was retired in PRD v0.3. |
+| **Sandbox** | *Retired with Lua (PRD v0.3).* It was the restricted Lua environment. |
+| **Play protocol** | The JSON Lines session `il_cli play` speaks: load, step, observe, command, snapshot, restore, result. How an Agent plays a battle or a campaign without a window (Agent Interface Spec §6). |
+| **Capture** | A battle tick or a UI screen rendered to a PNG without a window, with a sidecar file saying what was drawn (Agent Interface Spec §7.1). |
+| **Recipe** | A JSON5 description from which a procedural generator draws a sprite sheet or synthesises a sound, the same bytes on every machine (Agent Interface Spec §8). |
+| **Map script** | A JSON5 list of the map editor's operations that `il_cli map apply` turns into a map, as the editor's Save would (Agent Interface Spec §8.4). |
+| **Guard** | `il_cli guard`: the one command that says whether the engine is still whole, and what CI runs (Agent Interface Spec §9). |
+| **Acceptance** | `il_cli accept <game folder>`: the one command that says whether a game is complete and working (Agent Interface Spec §10). |
 
 ## Rendering and UI
 

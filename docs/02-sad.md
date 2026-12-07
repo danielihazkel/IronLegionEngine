@@ -7,6 +7,8 @@
 | **Upstream** | [PRD v0.2](01-prd.md) · [Glossary](00-glossary.md) |
 | **Downstream** | [Simulation Spec](03-simulation-spec.md) · [TDD](04-tdd.md) · [Networking Spec](05-networking-spec.md) · [Modding SDK](06-modding-sdk-spec.md) |
 
+> **Agent-first revision (2026-12-07, PRD v0.3).** The engine's primary user is now an AI agent that builds a game from a brief (ADR-017), and Lua is retired (ADR-018, which supersedes ADR-010). §2, §4, §11 and §12 below carry the change. `il_script` in §5.1, the §5.2 graph, §5.3 and the "Lua hooks" of §6.3 describe the retired design until T4-005 removes them; the crates Phase 4 adds (`il_assets`, `il_mapedit`, the games registry) and `games/` enter §5 with their tasks. The agent-facing design is owned by the [Agent Interface Spec](10-agent-interface-spec.md).
+
 ## 1. Purpose and scope
 
 This document describes the shape of the Iron Legion Engine: its crates, their allowed dependencies, the runtime loops, how data flows, how concurrency is handled, and the rules every subsystem must obey for determinism. It does not describe gameplay rules (Simulation Spec) or Rust-level types (TDD).
@@ -21,6 +23,7 @@ The requirements that most constrain the architecture, in priority order:
 
 | Driver | Source | Architectural consequence |
 |---|---|---|
+| The primary user is an AI agent building a game without human help (v0.3) | REQ-VIS-007, REQ-VIS-030, REQ-AGT-* | Every creator capability is headless first: commands with machine-readable output, a play protocol on the Command and Event boundary, captures drawn through the same snapshot path the window uses, one guard command equal to CI. The window and the GUI editors are consumers, never the only way in. |
 | Bit-exact determinism from Commands and seed | REQ-SIM-001..009 | Simulation is a pure function `(state, commands) → state`; isolated headless crates; no wall-clock, no unordered iteration, no unseeded RNG, Scalar abstraction. |
 | 20,000 to 32,768 individually simulated soldiers at 20 Hz | REQ-PERF-001..005 | Structure-of-arrays ECS storage, uniform spatial grid, hierarchy so that expensive decisions happen per Regiment not per Soldier, parallelism under determinism rules, per-system budgets. |
 | Everything is data | REQ-VIS-004, REQ-MOD-001..007 | Content registry with typed handles; the flagship game is a mod; schema validation on load. |
@@ -48,7 +51,9 @@ These make the PRD principles concrete. Every code review checks them.
 ```mermaid
 flowchart LR
     Player((Player)) -->|mouse, keyboard| App
-    Modder((Modder)) -->|JSON5, Lua, editors| Mods[(Mod folders)]
+    Agent((AI agent)) -->|JSON5, assets, game Rust, engine commits| Mods[(Game and mod folders)]
+    Agent <-->|il_cli: validate, play protocol, captures, accept, guard| App
+    Modder((Human creator)) -->|the same files and commands; the map editor| Mods
     Peer((Future peer)) <-->|Commands, hashes| App
     Mods --> App
     App -->|frames, audio| Player
@@ -56,7 +61,7 @@ flowchart LR
     Disk --> App
 ```
 
-The system is a single desktop process. External actors are the player, mod authors (through files), the disk (saves, replays, content), and, in Phase 7, other peers.
+The system is a single desktop process. External actors are the agent that builds games (through files and the headless tools; it may also commit to the engine under the guard, REQ-VIS-025), the player, human creators (through the same files), the disk (saves, replays, content), and, in Phase 8, other peers.
 
 ## 5. Crate view
 
@@ -74,16 +79,16 @@ IronLegionEngine/
     il_render/               wgpu device, instanced sprite pipeline, terrain pipeline, isometric camera, LOD, interpolation, debug overlays
     il_ui/                   egui panels (battle, campaign, deployment, menus), input mapping -> Commands, selection model
     il_audio/                audio engine wrapper, event -> sound mapping, zoom-based mixing
-    il_script/               mlua sandbox, Lua API surface, event hooks (Phase 6)
+    il_script/               mlua sandbox, Lua API surface, event hooks (retired 2026-12-07, ADR-018; never built)
     il_save/                 snapshot container format, JSON header, schema versions, migrations, replay files
-    il_net/                  lockstep session, transport trait, hash exchange, resync (Phase 7)
-    il_editor/               map editor (Phase 3, T3-060); unit and formation editors (Phase 6); a presentation crate that may write files
+    il_net/                  lockstep session, transport trait, hash exchange, resync (Phase 8)
+    il_editor/               map editor (Phase 3, T3-060); unit and formation editors (Phase 7); a presentation crate that may write files
     il_app/                  binary: winit event loop, state machine, accumulator, wiring of all crates
     il_cli/                  binary: headless scenario runner, hash printer, benchmark driver, desync report tool
   game/
     mod.json5                the flagship game as a mod
     content/                 units, factions, formations, technologies, buildings, abilities, maps, locale, ai
-    scripts/                 Lua (Phase 6)
+    scripts/                 Lua (retired 2026-12-07, ADR-018)
     assets/                  sprites, atlases, sounds, music
     rules/                   Rust crate `game_rules` for game-specific rule implementations behind engine traits (expected to stay near-empty)
   docs/
@@ -167,7 +172,7 @@ Hard rules, enforced by `tests/tests/dep_rules.rs` (four tests over every `Cargo
 | `il_ai` | Utility-AI core (response curves, scoring, per-channel selection with deterministic tie-break, decision cadence helpers) over the `il_data::ai` content kinds; the soldier FSM stayed in `il_sim_battle` | REQ-AI-001, 005, 006, 007 |
 | `il_render` | wgpu setup, atlases, instance buffers, isometric projection, camera, interpolation, LOD tiers, terrain, projectiles, debug overlays, profiler overlay | REQ-RNDR-*, REQ-TOOL-003 |
 | `il_ui` | egui panels, selection, input mapping, drag-formation gesture, Command emission, minimap, cards | REQ-UI-*, REQ-INP-* |
-| `il_audio` | Event-driven sound playback (the event router with rate limits and a camera listener), zoom mixing between the roar loop and the individual effects, the kira engine; music state arrives with Phase 4 | REQ-AUD-001, 002 |
+| `il_audio` | Event-driven sound playback (the event router with rate limits and a camera listener), zoom mixing between the roar loop and the individual effects, the kira engine; music state arrives with Phase 5 | REQ-AUD-001, 002 |
 | `il_script` | Lua sandbox, API bindings for campaign events, missions, triggers | REQ-MOD-002, 003, REQ-TECH-007 |
 | `il_save` | Save container, header, versioning, migrations, replay format | REQ-SAVE-*, REQ-TECH-006 |
 | `il_net` | Lockstep session, transport trait, input delay, hash exchange, resync | REQ-NET-004..007 |
@@ -263,7 +268,7 @@ The exact system list per stage is owned by the TDD; this ordering is architectu
 PlayerPhase        player issues campaign Commands (move, recruit, build, diplomacy, research, end turn)
 AIPhase            for each AI faction in fixed order: utility AI -> campaign Commands
 Resolution         movement (province graph), interceptions -> battles (each yields BattleResult, applied immediately),
-                   economy, research, recruitment, replenishment, diplomacy attitude update, events (Lua hooks, Phase 6)
+                   economy, research, recruitment, replenishment, diplomacy attitude update, events (Lua hooks, Phase 7)
 EndTurn            hash, autosave, advance turn counter
 ```
 
@@ -371,12 +376,15 @@ Determinism rules for parallelism inside the sim (REQ-SIM-007, 008):
 | ADR-007 | Regiment-level morale | Cheap and predictable; matches the "intelligence above soldiers" principle. Consequence: no partial routs. |
 | ADR-008 | Simulated projectiles with cap and statistical fallback | Preserves flight time and friendly fire; cap bounds worst case. Consequence: two code paths that must produce equivalent expected casualties. |
 | ADR-009 | JSON5 content, binary snapshots | Modder-friendly content with comments; compact fast saves. Consequence: two serialisation formats to maintain. |
-| ADR-010 | Lua 5.4 via mlua, never inside the battle tick (MVP) | Keeps battle determinism a Rust-only problem. Consequence: battle-behaviour mods are data-only. |
+| ADR-010 | *Superseded by ADR-018 (2026-12-07).* Lua 5.4 via mlua, never inside the battle tick (MVP) | Keeps battle determinism a Rust-only problem. Consequence: battle-behaviour mods are data-only. |
 | ADR-011 | Flagship game packaged as a mod | One content path, forces the loader to be complete. Consequence: engine ships with no built-in content. |
 | ADR-012 | Peer-to-peer lockstep with host tiebreaker | No servers to run for a hobby project. Consequence: NAT traversal and host-authoritative resync. |
 | ADR-013 | Uniform spatial grid over quadtree | Predictable cost, trivially deterministic, cache-friendly for uniform soldier density. Consequence: memory proportional to map area. |
 | ADR-014 | Utility AI with data-defined considerations | Deterministic, cheap, moddable through weights. Consequence: emergent but sometimes opaque behaviour; needs debug visualisation. |
 | ADR-015 | Isometric fixed-pitch with snap rotation | Sprite art with 8 facings is tractable; free rotation is not. Consequence: PRD "smooth rotation" removed. |
+| ADR-016 | *Reserved for T5-002* (statistical auto-resolve as the campaign default) | |
+| ADR-017 | The primary user is an AI agent; every creator capability is headless first (2026-12-07) | A coding agent can write files and run commands but cannot judge a window by eye, and the project has one human. Consequence: tools print one JSON envelope with stable codes; battles and campaigns are playable through a protocol; frames, UI flows, frame rates and sound are checkable by command; done-criteria never wait for the owner (REQ-TEST-007); agent-made games live in `games/` and the agent may change the engine under one guard command that CI also runs. Tools made only for humans are Could. |
+| ADR-018 | No embedded scripting language: campaign events and missions are game Rust behind engine traits (2026-12-07, supersedes ADR-010) | Lua existed for modders who could not write Rust; the primary user can. Consequence: one language, compile-time checks, event code under the determinism checklist with its state in the campaign snapshot; no sandbox and no hot reload for event logic; `il_script` and `mlua` are never added. |
 
 ## 12. Risks and technical debt register
 
@@ -395,6 +403,9 @@ Determinism rules for parallelism inside the sim (REQ-SIM-007, 008):
 | T-11 | Lint opt-outs: `il_render` (`unsafe_code = "deny"` for the wgpu surface, `float_arithmetic = "allow"`), `il_ui`, `il_audio` and `il_app` (`float_arithmetic = "allow"`), `il_cli::gensound` (`float_arithmetic` allowed inside the module: tool-side DSP); `il_cli::bench::StageTimer` allows `Instant::now`; `il_cli` carries its own `[lints]` table (`unsafe_code = "deny"`) for the one `#[allow(unsafe_code)]` Win32 call of `bench --memory` (T3-025) | Debt | presentation crates | Each carries its reason in the manifest or attribute; the render-side float allowance is by design (no sim arithmetic there). The unused `tracing` declaration in `il_sim_battle` was dropped in T3-001. |
 | T-12 | `il_sim_campaign` and `game/rules` are empty placeholder crates, so several §5.2 edges cannot be enforced yet (`il_ai` gained its code and its `il_core` / `il_data` edges in T2-080; `il_save` gained the container, the replay and battle-save bodies and its `il_core` / `il_data` / `il_sim_battle` edges in T2-101; `il_audio` gained the router and the kira engine and its three edges in T2-100) | Debt | workspace | Filled by their phases; `dep_rules.rs` already lists them so the rules apply the moment they gain dependencies. |
 | T-13 | Hot reload reads manifests at startup only (`ReloadEvent::ManifestIgnored`) and debounces by poll count (`QUIET_POLLS` = 6) rather than time | Debt | il_data | Acceptable for a dev feature; a manifest change needs a restart. |
-| T-14 | `TransferControl` from a player who does not own `from` is rejected as `WrongPhase` rather than a dedicated reason (noted in T2-050) | Debt | il_sim_battle | Give it a `NotOwner`-style reason when the multiplayer drop-to-AI path (Phase 7) needs to tell the two apart. |
+| T-14 | `TransferControl` from a player who does not own `from` is rejected as `WrongPhase` rather than a dedicated reason (noted in T2-050) | Debt | il_sim_battle | Give it a `NotOwner`-style reason when the multiplayer drop-to-AI path (Phase 8) needs to tell the two apart. |
 | T-15 | Two engine armies of 50 regiments never meet on the 1,600 m `rome:wide_field` (T3-024): each plan strikes the enemy line's edge away from the enemy cavalry (SIM-AI-011, T3-010), so with the cavalry on opposite wings the two lines slide to opposite ends of the field; with both cavalry wings on the same end the lines converge but never dress, because the plan's line width (`0.6 ×` the enemy frontage, about 300 m) gives 16 regiments of 200 no room to stand in their own formations and the forward lag never falls under `2 × line_tolerance`. On the 800 m test field the room caps the width and the double line folds it, which hid both. | Debt | il_sim_battle (`ai::army`) | The 20k fight bench uses a scripted attacker against the engine (the perf_10k shape). Candidates for a later AI task: size the line from the own regiments' formation widths (or set their ranks to fit the slots) and take the strike side from the enemy centroid when the lines are narrower than the field; both are rule changes to SIM-AI-011 and go through the bands. |
 | T-16 | The sim stepped on the main thread, so the frame rate at 20k was bounded by the tick, not by rendering (T3-024/T3-031, 2026-09-14): with the render thread at 1.2 ms per frame the 20k fight presented 26 to 38 frames per second at far zoom in the melee, the 41 ms tick (51.7 max) leaving nine milliseconds of every fifty to the frame and a tick over 50 ms making the accumulator step two in one frame. | Built (T3-032); closes on the owner's sweep | il_app | The owner chose the sim thread (2026-10-01) over sim LOD: the session steps on its own thread and hands the main thread an owned `BattleFrame` per published tick (§6.1, §8), the main thread interpolating between them. The numbers of the re-run sweep (`docs/evidence/phase3/lod_20k.md`) close this row at the Phase 3 audit (T3-080). |
+| T-17 | Documents downstream of PRD v0.3 still describe the retired Lua host and human-first editors under banners (this document's §5 and §6.3, TDD §13, Modding SDK §1, §5, §6, §9) | Debt | docs | T4-005 rewrites them. |
+| T-18 | Checks that rested on the owner's eye or ear (Agent Interface Spec §3, last row) have no command twin yet, and CI compares two runs of one build rather than a committed hash golden, so a deterministic but changed result passes | Debt | tests | T4-052 (the twins), T4-051 (the goldens under the guard). |
+| T-19 | `il_editor`'s document and tools link the renderer and the UI, so no headless tool can make a map except through a Rust test | Debt | il_editor | T4-043 splits out `il_mapedit`. |

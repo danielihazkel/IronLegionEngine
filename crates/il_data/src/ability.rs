@@ -1,6 +1,6 @@
 //! `Ability` and `Effect` (Simulation Spec §10 SIM-ABIL-001..002, TDD §8.3,
 //! Modding SDK §4.4, `ability.schema.json`). Every effect kind parses; only
-//! `buff` and `debuff` are executable before the Phase 5 fantasy layer, and
+//! `buff` and `debuff` are executable before the Phase 6 fantasy layer, and
 //! an ability using another kind is rejected at load with a diagnostic
 //! naming it (SIM-ABIL-002).
 
@@ -147,7 +147,7 @@ impl Effect {
         }
     }
 
-    /// Whether the engine can execute this effect before Phase 5.
+    /// Whether the engine can execute this effect before Phase 6.
     pub fn is_executable(&self) -> bool {
         matches!(self, Effect::Buff { .. } | Effect::Debuff { .. })
     }
@@ -236,7 +236,7 @@ pub struct Ability {
     /// Status duration; buffs and debuffs need at least 1.
     #[serde(default)]
     pub duration_ticks: u16,
-    /// Phase 5 resource (SIM-ABIL-006); antiquity content uses 0.
+    /// Phase 6 resource (SIM-ABIL-006); antiquity content uses 0.
     #[serde(deserialize_with = "de_s", default = "d_zero")]
     pub energy_cost: S,
     pub effects: Vec<Effect>,
@@ -275,14 +275,14 @@ impl ContentKind for Ability {
     }
 
     /// SIM-ABIL-002: every effect kind other than buff and debuff is
-    /// rejected until Phase 5; a buff or debuff needs a duration.
+    /// rejected until Phase 6; a buff or debuff needs a duration.
     fn resolve(&mut self, _lookup: &Lookup, errors: &mut Vec<ResolveError>) {
         for (i, e) in self.effects.iter().enumerate() {
             if !e.is_executable() {
                 errors.push(
                     ResolveError::new(format!("effects[{i}]"), self.id.clone(), KindTag::Ability)
                         .with_message(format!(
-                            "effect kind {:?} is not executable before Phase 5",
+                            "effect kind {:?} is not executable before Phase 6",
                             e.kind_name()
                         ))
                         .with_expected("buff or debuff"),
@@ -398,7 +398,7 @@ mod tests {
         assert_eq!(errors[0].field, "effects[1]");
         assert_eq!(
             errors[0].message.as_deref(),
-            Some("effect kind \"summon\" is not executable before Phase 5")
+            Some("effect kind \"summon\" is not executable before Phase 6")
         );
         assert_eq!(errors[0].expected.as_deref(), Some("buff or debuff"));
         assert_eq!(errors[1].field, "duration_ticks");

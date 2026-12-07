@@ -1,6 +1,6 @@
 //! `Faction` (Modding SDK §4.3, `faction.schema.json`). `ai_profile`
 //! resolves to a handle since T2-080; `tech_tree` stays a ContentId until
-//! Phase 4 brings the kind.
+//! Phase 5 brings the kind.
 
 use il_core::{S, StateHasher};
 use serde::Deserialize;

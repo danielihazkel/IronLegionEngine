@@ -75,7 +75,7 @@ pub fn activity(
 }
 
 /// SIM-FAT-002: `weather.fatigue_mult` is `1` until the weather rules of
-/// Phase 4 (the status multiplier of SIM-ABIL-005 already applies, T2-050).
+/// Phase 5 (the status multiplier of SIM-ABIL-005 already applies, T2-050).
 pub fn weather_fatigue_mult() -> S {
     S::ONE
 }

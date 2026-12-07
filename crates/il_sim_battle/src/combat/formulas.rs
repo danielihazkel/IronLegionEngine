@@ -332,7 +332,7 @@ pub fn apex_height(arc: ProjectileArc, d: S, r: &CombatRules) -> S {
 
 /// SIM-PROJ-004: the aim offset at angle `draw × 2π` and length `d × (1 −
 /// accuracy) × scatter_scale` (times the weather accuracy penalty, `1`
-/// until the weather rules of Phase 4).
+/// until the weather rules of Phase 5).
 pub fn scatter(d: S, accuracy: S, scatter_scale: S, draw: S) -> V2 {
     let angle = draw * S::TAU;
     let length = d * (S::ONE - accuracy) * scatter_scale;

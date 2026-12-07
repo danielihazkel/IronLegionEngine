@@ -2,12 +2,24 @@
 
 | | |
 |---|---|
-| **Version** | 0.2 |
+| **Version** | 0.3 |
 | **Status** | Draft for review |
 | **Author** | Daniel Yehezkel |
 | **Supersedes** | `iron_legion_engine_prd.tex` (v0.1, archived) |
 | **Glossary** | [00-glossary.md](00-glossary.md) |
-| **Downstream** | [SAD](02-sad.md) · [Simulation Spec](03-simulation-spec.md) · [TDD](04-tdd.md) · [Networking Spec](05-networking-spec.md) · [Modding SDK](06-modding-sdk-spec.md) |
+| **Downstream** | [SAD](02-sad.md) · [Simulation Spec](03-simulation-spec.md) · [TDD](04-tdd.md) · [Networking Spec](05-networking-spec.md) · [Modding SDK](06-modding-sdk-spec.md) · [Agent Interface Spec](10-agent-interface-spec.md) |
+
+## Change log vs v0.2 (2026-12-07, the agent-first revision)
+
+- **The primary user of the engine is now an AI agent** that builds a whole game from a written brief without human help: content, maps, art, sound, tests, balance, and engine changes when its game needs them (§1, §4). Humans still play the games (REQ-VIS-033).
+- New requirement area **REQ-AGT** (§4.1): discoverability, machine-readable tools, the headless play protocol, captures, the asset pipeline, the guard and acceptance commands, the agent guide, the proof game. The detail is owned by the new [Agent Interface Spec](10-agent-interface-spec.md).
+- **New Phase 4, "Agent interface"**, between scaling and the campaign. The campaign is now Phase 5 (and still completes the MVP), fantasy and siege Phase 6, modding and tooling Phase 7, multiplayer and platforms Phase 8. Every phase tag here and every "Phase N" in the other documents, the schemas and the code comments moved with it, and the campaign tasks `T4-nnn` became `T5-nnn`; text written before this date, task notes included, now reads in the new numbering. (The v0.1 change log below keeps the numbers it was written with.)
+- **Lua is retired** (REQ-TECH-007, REQ-MOD-002, REQ-MOD-003): campaign events and missions are game Rust behind engine traits (REQ-MOD-012).
+- **Tools made only for human creators are Could** (REQ-VIS-031, REQ-MOD-009, REQ-TOOL-005); every editing capability exists first as a headless command or script (REQ-AGT-032). REQ-MOD-011 no longer asks for "no programming knowledge" but for "an agent can do it from a brief".
+- Games other than the flagship live in `games/<id>/` in this repository, and a game-making agent may change engine crates under the guard (REQ-VIS-024, REQ-VIS-025, REQ-AGT-040).
+- The headless tools also run on Linux (REQ-PLAT-006).
+- Every done-criterion is machine-checkable (REQ-TEST-007); checks by the owner's eye or ear are optional spot checks.
+- New success criterion 8, assumptions A-7 and A-8, risks R-9 to R-12, open questions OQ-10 to OQ-12.
 
 ## Change log vs v0.1
 
@@ -28,7 +40,7 @@ Requirements are written as tables:
 |---|---|
 | **ID** | `REQ-<AREA>-nnn`. Stable forever; retired IDs are marked *retired*, never reused. |
 | **Priority** | **M**ust (MVP cannot ship without it), **S**hould (planned, MVP degrades without it), **C**ould (desirable, first to cut), **W**on't (explicitly out of scope for now). |
-| **Phase** | Roadmap phase in which the requirement is first satisfied (§20). `—` for Won't. |
+| **Phase** | Roadmap phase in which the requirement is first satisfied (§30). `—` for Won't. |
 
 Downstream documents cite these IDs. The traceability matrix lives in [README.md](README.md).
 
@@ -40,16 +52,19 @@ Iron Legion Engine is a specialised 2D strategy game engine for one family of ga
 
 > **Design goal.** Enable battles of tens of thousands of individual soldiers while keeping strategic depth, moddability, and a deterministic simulation that future lockstep multiplayer can be built on.
 
+> **Design goal (v0.3).** An AI agent, given a written brief, builds a complete game on this engine (rules data, maps, art, sound, tests), plays it, looks at it and proves that it works, with no human help. Humans play the result.
+
 The engine is not, and will not become, a general-purpose engine.
 
 | ID | Requirement | Priority | Phase |
 |---|---|---|---|
-| REQ-VIS-001 | The engine shall support games consisting of a turn-based campaign layer and a real-time battle layer exchanging data through a defined interface. | M | 4 |
+| REQ-VIS-001 | The engine shall support games consisting of a turn-based campaign layer and a real-time battle layer exchanging data through a defined interface. | M | 5 |
 | REQ-VIS-002 | Every soldier in a battle shall be an individually simulated entity with its own position, health, and fatigue. | M | 1 |
 | REQ-VIS-003 | Decision-making shall live at Army and Regiment level; soldiers execute orders and hold formation. | M | 1 |
 | REQ-VIS-004 | All game content shall be defined in external data, loadable without engine code changes. | M | 1 |
 | REQ-VIS-005 | The battle and campaign simulations shall be deterministic (see §8). | M | 0 |
 | REQ-VIS-006 | Gameplay quality and simulation scale take priority over graphical fidelity when they conflict. | M | — |
+| REQ-VIS-007 | The engine's primary user is an AI agent building a game from a written brief (§4). Everything a game creator needs shall be reachable without a window, a mouse, or a human judgement. | M | 4 |
 
 ## 2. Non-goals
 
@@ -64,41 +79,70 @@ The engine is not, and will not become, a general-purpose engine.
 
 ## 3. Engine and flagship game boundary
 
-The engine and the flagship game share one repository and one build today. The boundary is enforced by folder and dependency rule so that a later extraction is mechanical.
+The engine, the flagship game and every agent-made game share one repository and one build. The flagship lives in `game/`; every other game lives in `games/<id>/` with the same shape (manifest, content, assets, locale, an optional rules crate, its own scenarios and its acceptance manifest; [Agent Interface Spec](10-agent-interface-spec.md) §4). The boundary is enforced by folder and dependency rule so that a later extraction is mechanical.
 
 | Belongs to the **Engine** (`crates/il_*`) | Belongs to the **Game** (`game/`) |
 |---|---|
 | Formation, movement, combat, morale, fatigue, ability *systems* and their tunable parameters as data fields | The antiquity factions, unit types, formation templates, technologies, buildings, and the numbers that fill those fields |
 | Campaign turn engine, province graph, economy, diplomacy, research, recruitment *mechanics* | The antiquity campaign map, provinces, starting positions, diplomatic personalities |
 | Utility-AI framework, considerations vocabulary | Consideration weights and AI personalities |
-| Data loader, mod system, editors, scripting host | Lua scripts for the flagship campaign events and missions |
+| Data loader, mod system, editors, the agent tools (§4.1), the event and mission traits | Campaign events and missions as game Rust behind those traits (REQ-MOD-012) |
 | Renderer, UI framework, audio engine | Sprites, sounds, music, UI skin |
 | Generic effect layer for abilities (buff, debuff, damage, heal, summon, fear, area, teleport) | Which factions get which abilities; the fantasy layer when it arrives |
 
 | ID | Requirement | Priority | Phase |
 |---|---|---|---|
 | REQ-VIS-020 | Engine crates shall not depend on anything under `game/`. | M | 0 |
-| REQ-VIS-021 | The flagship game shall be packaged as a mod (manifest, JSON5 content, Lua) loaded through the same path as third-party mods. | M | 1 |
+| REQ-VIS-021 | The flagship game shall be packaged as a mod (manifest, JSON5 content) loaded through the same path as third-party mods. | M | 1 |
 | REQ-VIS-022 | Game-specific *rules* that cannot be expressed as data shall live in `game/` Rust code behind engine-defined traits, and each such case shall be logged as an open question for later generalisation. | S | 1 |
 | REQ-VIS-023 | The flagship setting is historical antiquity (Rome, Greece, Persia). Engine documentation and default content use this setting for examples. | M | 1 |
+| REQ-VIS-024 | Every game other than the flagship shall live in `games/<id>/` in this repository, packaged as the flagship is and loaded by the same loader. | M | 4 |
+| REQ-VIS-025 | A game-making agent may change engine crates when its game needs a mechanic the engine lacks. Such a change is an ordinary engine commit: it keeps the whole engine suite green (REQ-AGT-040), follows the determinism checklist, and updates the owning documents in the same commit. | M | 4 |
 
 ## 4. Target users
 
 | ID | Requirement | Priority | Phase |
 |---|---|---|---|
-| REQ-VIS-030 | Initial user: the engine author building the flagship game. | M | 0 |
-| REQ-VIS-031 | Future users: indie strategy developers, historical strategy enthusiasts, mod creators without programming knowledge. | S | 6 |
-| REQ-VIS-032 | Documentation shall be sufficient for a competent Rust developer to contribute to any subsystem without talking to the author. | S | 0 |
+| REQ-VIS-030 | Primary user: an AI agent (a coding agent such as Claude Code) that builds a game with the engine from a written brief, from start to finish, without human help: content, maps, art, sound, music, tests, balance, and engine changes when needed. *(v0.2: the engine author building the flagship game.)* | M | 4 |
+| REQ-VIS-031 | Human creators (the engine author, indie strategy developers, modders) are served by the same files, commands and documents the agent uses. Tools made only for humans, such as GUI editors, are Could. *(v0.2: mod creators without programming knowledge, Should.)* | C | 7 |
+| REQ-VIS-032 | Documentation shall be sufficient for an agent in a fresh session, or a competent Rust developer, to work on any subsystem without asking the author. | M | 0 |
+| REQ-VIS-033 | The players of the games are humans. Agents play through the headless interface to test and balance; the battle and campaign UI requirements keep their priority. | M | 4 |
+
+### 4.1 Agent interface
+
+What the engine owes its primary user. The commands, formats and protocols are owned by the [Agent Interface Spec](10-agent-interface-spec.md); the Phase 4 tasks are in the [task list](09-tasks-phase-3-5.md).
+
+| ID | Requirement | Priority | Phase |
+|---|---|---|---|
+| REQ-AGT-001 | Discoverability: every content kind, rule tunable, Command, AI input and diagnostic code shall be listable and describable from the command line, and every field of every JSON Schema shall carry a description. | M | 4 |
+| REQ-AGT-002 | Every headless tool shall offer machine-readable output (`--json`) in one documented envelope, with stable exit codes and stable diagnostic codes that carry file, line, field and a fix hint. | M | 4 |
+| REQ-AGT-003 | A new game shall start from one scaffold command and be valid and playable before its first edit. | M | 4 |
+| REQ-AGT-010 | Headless play: a session protocol over standard input and output shall let an agent load a battle, step it, observe it (a fair fog-respecting view per player and an all-seeing debug view), issue any Command a player can, snapshot and restore, and read the result. A session is deterministic and recordable as a replay. | M | 4 |
+| REQ-AGT-011 | The same protocol shall cover the campaign: turns, campaign commands, campaign views, and the battles launched from it. | M | 5 |
+| REQ-AGT-012 | State inspection: the state of any tick of any scenario (regiments, morale, fatigue, orders, events) shall be exportable as JSON and as a schematic top-down picture that needs no GPU. | M | 4 |
+| REQ-AGT-013 | Experiments: a tool shall run a scenario over seeds and content overrides and report outcome statistics, for balance work. | S | 4 |
+| REQ-AGT-020 | Sight: any tick of a battle and any UI screen shall be renderable to a PNG without a window, on a GPU or on a software adapter, with a sidecar file describing what was drawn. | M | 4 |
+| REQ-AGT-021 | The application shall be drivable by a script (actions, clicks on named widgets, waits, captures) and shall expose its widget tree, so that UI flows are testable without a human. | S | 4 |
+| REQ-AGT-022 | Performance capture: frame rate and tick time over a scripted run, a zoom sweep included, shall be written to a report with thresholds that can fail the command. | M | 4 |
+| REQ-AGT-023 | Sound shall be checkable without ears: a log of every sound decision and measurements of every sample. | S | 4 |
+| REQ-AGT-030 | Asset pipeline: sprites, sounds and music shall enter a game through one pipeline that imports from any source, packs, validates (sizes, facings, legibility, loudness) and writes previews. | M | 4 |
+| REQ-AGT-031 | Procedural generators (soldier sprites from layered recipes, block sheets, icons, synthesised sounds; music loops in Phase 5) shall let a game be complete with no outside service, deterministically. | M | 4 |
+| REQ-AGT-032 | Every editing capability shall exist as a headless command or script before, or instead of, a GUI; the map editor's tools as a map script first of all. | M | 4 |
+| REQ-AGT-040 | Guard: one command shall run everything that protects the engine (format, lints, dependency rules, tests, the determinism corpus, the flagship outcome bands, the hash goldens), and CI shall run that same command. | M | 4 |
+| REQ-AGT-041 | Acceptance: one command shall decide whether a game folder is complete and working (validation, assets, determinism, outcome bands, results, strings, captures) and write a report. | M | 4 |
+| REQ-AGT-050 | An agent guide shall describe the whole loop from brief to accepted game and stay in step with the commands by test. A thin kit for Claude Code (a game-folder `CLAUDE.md` template and skills) sits on top; nothing in the engine requires a particular agent. | M | 4 |
+| REQ-AGT-051 | Proof: an agent in a fresh session, given only a one-page brief, shall build a second game in another setting, one engine change included, and pass acceptance with no human message after the brief. | M | 4 |
 
 ## 5. Platforms
 
 | ID | Requirement | Priority | Phase |
 |---|---|---|---|
-| REQ-PLAT-001 | Windows 10/11 x86-64 is the only supported platform for MVP. | M | 0 |
-| REQ-PLAT-002 | Linux x86-64 and macOS (Apple silicon) shall be supported after MVP. Code shall not introduce Windows-only dependencies without a documented abstraction. | S | 7 |
+| REQ-PLAT-001 | Windows 10/11 x86-64 is the only supported platform for the windowed application for MVP. | M | 0 |
+| REQ-PLAT-002 | Linux x86-64 and macOS (Apple silicon) shall be supported after MVP (the headless half on Linux arrives in Phase 4, REQ-PLAT-006). Code shall not introduce Windows-only dependencies without a documented abstraction. | S | 8 |
 | REQ-PLAT-003 | Determinism (§8) shall hold across all machines running the same build on the same OS for MVP. | M | 0 |
-| REQ-PLAT-004 | Determinism across operating systems and CPU vendors shall be achievable by swapping the scalar implementation to fixed-point without touching gameplay code. | S | 7 |
+| REQ-PLAT-004 | Determinism across operating systems and CPU vendors shall be achievable by swapping the scalar implementation to fixed-point without touching gameplay code. | S | 8 |
 | REQ-PLAT-005 | Steam Deck and controller-first input are out of scope. | W | — |
+| REQ-PLAT-006 | The headless tools (the simulation crates, `il_cli`, the play protocol, the asset pipeline, and captures on a software adapter) shall build and pass their tests on Linux x86-64 in CI, so that agents can work in cloud sandboxes. Whether Windows and Linux produce equal hashes is recorded, not required (REQ-PLAT-004). | M | 4 |
 
 ## 6. Performance
 
@@ -120,10 +164,10 @@ Simulation tick rate and render frame rate are independent. The simulation runs 
 | REQ-PERF-003 | The engine shall meet tier P3 with all battle systems active. | S | 3 |
 | REQ-PERF-004 | The engine shall enforce a hard cap of 32,768 soldier entities per battle and degrade gracefully (refuse reinforcements, log) rather than crash beyond it. | M | 1 |
 | REQ-PERF-005 | Each simulation system shall have a documented per-tick time budget at 20,000 soldiers (owned by the TDD), and the benchmark suite shall track them. | S | 2 |
-| REQ-PERF-006 | Battle load time from campaign to deployment phase shall be under 10 seconds at P2 scale. | S | 4 |
+| REQ-PERF-006 | Battle load time from campaign to deployment phase shall be under 10 seconds at P2 scale. | S | 5 |
 | REQ-PERF-007 | Peak battle memory shall stay under 4 GB at P3 scale. | S | 3 |
 | REQ-PERF-008 | Live projectile count shall be capped (default 8,192) with a documented pooling and culling policy. | M | 2 |
-| REQ-PERF-009 | The campaign turn for 30 AI factions shall resolve in under 5 seconds. | S | 4 |
+| REQ-PERF-009 | The campaign turn for 30 AI factions shall resolve in under 5 seconds. | S | 5 |
 
 ### 6.2 Target hardware
 
@@ -143,8 +187,8 @@ Simulation tick rate and render frame rate are independent. The simulation runs 
 | REQ-TECH-003 | Rendering shall use `wgpu` directly with a custom renderer. Windowing and input events via `winit`. | M | 1 |
 | REQ-TECH-004 | UI shall use `egui` rendered through `egui-wgpu`. | M | 1 |
 | REQ-TECH-005 | Content shall be JSON5 (comments, trailing commas, unquoted keys) parsed via Serde. | M | 1 |
-| REQ-TECH-006 | Saves shall use a compact binary Serde format (postcard or bincode, decided in the TDD) with a JSON header. | M | 4 |
-| REQ-TECH-007 | Scripting shall be Lua 5.4 via `mlua`, sandboxed (§18). | M | 6 |
+| REQ-TECH-006 | Saves shall use a compact binary Serde format (postcard or bincode, decided in the TDD) with a JSON header. | M | 5 |
+| REQ-TECH-007 | *Retired (v0.3).* Scripting was to be Lua 5.4 via `mlua`; campaign events and missions are game Rust behind engine traits instead (REQ-MOD-012). | W | — |
 | REQ-TECH-008 | Simulation crates shall have no dependency on rendering, windowing, UI, audio, or wall-clock APIs. | M | 0 |
 | REQ-TECH-009 | All simulation arithmetic shall go through a `Scalar` trait abstraction; `f32` is the MVP implementation. | M | 0 |
 | REQ-TECH-010 | The sim crates shall be compiled without fast-math and without target-specific intrinsics that could alter floating-point results. | M | 0 |
@@ -155,7 +199,7 @@ Simulation tick rate and render frame rate are independent. The simulation runs 
 | ID | Requirement | Priority | Phase |
 |---|---|---|---|
 | REQ-SIM-001 | Given identical BattleSetup, command stream, and seed, the battle simulation shall produce identical state hashes at every tick. | M | 0 |
-| REQ-SIM-002 | Given identical campaign start state, command stream, and seed, the campaign simulation shall produce identical state hashes at every turn. | M | 4 |
+| REQ-SIM-002 | Given identical campaign start state, command stream, and seed, the campaign simulation shall produce identical state hashes at every turn. | M | 5 |
 | REQ-SIM-003 | The simulation shall be driven only by Commands; no external code may mutate simulation state directly. | M | 0 |
 | REQ-SIM-004 | Randomness shall come only from seeded RNG streams owned by the simulation, one stream per system. | M | 0 |
 | REQ-SIM-005 | The simulation shall compute a 64-bit state hash at the end of every tick over a documented, ordered set of components. | M | 0 |
@@ -168,10 +212,10 @@ Simulation tick rate and render frame rate are independent. The simulation runs 
 
 | ID | Requirement | Priority | Phase |
 |---|---|---|---|
-| REQ-CAMP-001 | The campaign shall be turn-based. Each turn, factions act in a fixed order; the human player's faction acts first. | M | 4 |
-| REQ-CAMP-002 | A turn shall have phases: start-of-turn events, player actions, AI actions, end-of-turn resolution (economy, research, recruitment, movement, battles). | M | 4 |
-| REQ-CAMP-003 | Battles triggered during a turn shall pause the campaign, run to a BattleResult, and resume the turn. | M | 4 |
-| REQ-CAMP-004 | A turn represents one season; four turns per year. Configurable in data. | S | 4 |
+| REQ-CAMP-001 | The campaign shall be turn-based. Each turn, factions act in a fixed order; the human player's faction acts first. | M | 5 |
+| REQ-CAMP-002 | A turn shall have phases: start-of-turn events, player actions, AI actions, end-of-turn resolution (economy, research, recruitment, movement, battles). | M | 5 |
+| REQ-CAMP-003 | Battles triggered during a turn shall pause the campaign, run to a BattleResult, and resume the turn. | M | 5 |
+| REQ-CAMP-004 | A turn represents one season; four turns per year. Configurable in data. | S | 5 |
 
 ## 10. Battle simulation
 
@@ -205,10 +249,10 @@ Simulation tick rate and render frame rate are independent. The simulation runs 
 | REQ-SIM-040 | Elevation shall modify movement speed (uphill slower), ranged range and accuracy (height advantage), and morale (holding high ground). | M | 2 |
 | REQ-SIM-041 | Terrain zones shall have data-defined types (open, forest, marsh, rock, road) with movement, visibility, and formation modifiers. Rock is impassable. | M | 1 |
 | REQ-SIM-042 | Rivers shall be impassable except at fords (slow, exposed) and bridges (narrow passages). | S | 3 |
-| REQ-SIM-043 | Settlements with walls, gates, and towers shall be supported; walls block movement and line of sight; gates open, close, and can be destroyed. | C | 5 |
-| REQ-SIM-044 | Siege equipment (ladders, rams, towers) shall be supported as special regiments with interaction rules. | C | 5 |
+| REQ-SIM-043 | Settlements with walls, gates, and towers shall be supported; walls block movement and line of sight; gates open, close, and can be destroyed. | C | 6 |
+| REQ-SIM-044 | Siege equipment (ladders, rams, towers) shall be supported as special regiments with interaction rules. | C | 6 |
 | REQ-SIM-045 | The battle map format shall reserve fields for walls, gates, and siege attachment points from Phase 1 so siege maps do not require a format migration. | M | 1 |
-| REQ-SIM-046 | Weather (clear, rain, fog) shall modify visibility, ranged accuracy, and fatigue accumulation. | C | 4 |
+| REQ-SIM-046 | Weather (clear, rain, fog) shall modify visibility, ranged accuracy, and fatigue accumulation. | C | 5 |
 
 ### 10.4 Visibility
 
@@ -225,9 +269,9 @@ Simulation tick rate and render frame rate are independent. The simulation runs 
 |---|---|---|---|
 | REQ-SIM-060 | A battle shall be fully specified by a serialisable BattleSetup: map id, seed, weather, time of day, per-side rosters (regiment type, count, experience, general), deployment zones, reinforcement groups, victory conditions. | M | 2 |
 | REQ-SIM-061 | A battle shall return a serialisable BattleResult: winner, per-regiment survivors and experience gained, general fate (alive, wounded, dead, captured), loot, duration, and a summary for the UI. | M | 2 |
-| REQ-SIM-062 | The campaign shall apply BattleResult to its state without any other data path from the battle. | M | 4 |
+| REQ-SIM-062 | The campaign shall apply BattleResult to its state without any other data path from the battle. | M | 5 |
 | REQ-SIM-063 | Battles shall be launchable from a standalone scenario file (a BattleSetup on disk) without a campaign, for testing and custom battles. | M | 2 |
-| REQ-SIM-064 | Auto-resolve shall exist for the campaign. Its model is an open question (OQ-3). | S | 4 |
+| REQ-SIM-064 | Auto-resolve shall exist for the campaign. Its model is an open question (OQ-3). | S | 5 |
 
 ## 12. Formations
 
@@ -254,8 +298,8 @@ Simulation tick rate and render frame rate are independent. The simulation runs 
 | REQ-PATH-004 | Routing soldiers shall follow a precomputed escape flow field toward their own map edge. | M | 2 |
 | REQ-PATH-005 | Regiments shall have walk, run (charge), and march speeds, modified by terrain, slope, fatigue, and formation type. | M | 1 |
 | REQ-PATH-006 | Regiments shall follow paths as formations (front rank leads, wheeling at waypoints), not as blobs. | M | 1 |
-| REQ-PATH-007 | The nav grid shall update when gates open or close or walls are destroyed, and the hierarchical graph shall repair locally. | C | 5 |
-| REQ-PATH-008 | Campaign pathfinding shall run on the province graph with per-edge costs (terrain, roads, rivers) and movement points per turn. | M | 4 |
+| REQ-PATH-007 | The nav grid shall update when gates open or close or walls are destroyed, and the hierarchical graph shall repair locally. | C | 6 |
+| REQ-PATH-008 | Campaign pathfinding shall run on the province graph with per-edge costs (terrain, roads, rivers) and movement points per turn. | M | 5 |
 | REQ-PATH-009 | A uniform spatial grid shall serve all neighbour queries (targeting, collision, visibility). A quadtree is a possible future replacement behind the same interface. | M | 1 |
 
 ## 14. Combat
@@ -288,9 +332,9 @@ Simulation tick rate and render frame rate are independent. The simulation runs 
 | ID | Requirement | Priority | Phase |
 |---|---|---|---|
 | REQ-ABIL-001 | Abilities shall be data-defined with cooldown, duration, energy cost, targeting (self, regiment, area, point), and a list of effects. | M | 2 |
-| REQ-ABIL-002 | Effect types: buff, debuff, damage, heal, summon, fear, area, teleport. Buff and debuff are required for MVP (e.g. shield wall, testudo, war cry); the rest are Phase 5. | M / C | 2 / 5 |
+| REQ-ABIL-002 | Effect types: buff, debuff, damage, heal, summon, fear, area, teleport. Buff and debuff are required for MVP (e.g. shield wall, testudo, war cry); the rest are Phase 6. | M / C | 2 / 6 |
 | REQ-ABIL-003 | Status effects shall stack according to data-defined rules (refresh, stack count, highest wins). | S | 2 |
-| REQ-ABIL-004 | A magic and energy resource system shall be a Phase 5 layer on top of abilities, defined entirely in data. | C | 5 |
+| REQ-ABIL-004 | A magic and energy resource system shall be a Phase 6 layer on top of abilities, defined entirely in data. | C | 6 |
 
 ## 15. Morale
 
@@ -319,8 +363,8 @@ Simulation tick rate and render frame rate are independent. The simulation runs 
 | REQ-CMBT-020 | Each army shall have one general, a special soldier in a bodyguard regiment. | M | 2 |
 | REQ-CMBT-021 | The general shall project a leadership aura (radius and bonuses in data) affecting allied regiments' morale and combat. | M | 2 |
 | REQ-CMBT-022 | General death shall apply an immediate army-wide morale shock and remove the aura. | M | 2 |
-| REQ-CMBT-023 | General fate (alive, wounded, dead, captured) shall be reported in BattleResult and applied in the campaign. | M | 4 |
-| REQ-CMBT-024 | Named heroes with abilities are a Phase 5 extension of the general mechanism. | C | 5 |
+| REQ-CMBT-023 | General fate (alive, wounded, dead, captured) shall be reported in BattleResult and applied in the campaign. | M | 5 |
+| REQ-CMBT-024 | Named heroes with abilities are a Phase 6 extension of the general mechanism. | C | 6 |
 
 ## 18. Campaign layer
 
@@ -328,36 +372,36 @@ Simulation tick rate and render frame rate are independent. The simulation runs 
 
 | ID | Requirement | Priority | Phase |
 |---|---|---|---|
-| REQ-CAMP-010 | The campaign map shall consist of provinces defined as polygons with an adjacency graph, each with one owner, terrain type, resources, and one settlement. | M | 4 |
-| REQ-CAMP-011 | Armies shall occupy provinces and move along the province graph using movement points. | M | 4 |
-| REQ-CAMP-012 | Moving into a province containing a hostile army shall trigger a battle (interception). | M | 4 |
-| REQ-CAMP-013 | Sieging a settlement shall be a multi-turn state that triggers a siege battle on assault (Phase 5 battle support). | C | 5 |
-| REQ-CAMP-014 | Agents (diplomats, spies) are post-MVP. | C | 5 |
+| REQ-CAMP-010 | The campaign map shall consist of provinces defined as polygons with an adjacency graph, each with one owner, terrain type, resources, and one settlement. | M | 5 |
+| REQ-CAMP-011 | Armies shall occupy provinces and move along the province graph using movement points. | M | 5 |
+| REQ-CAMP-012 | Moving into a province containing a hostile army shall trigger a battle (interception). | M | 5 |
+| REQ-CAMP-013 | Sieging a settlement shall be a multi-turn state that triggers a siege battle on assault (Phase 6 battle support). | C | 6 |
+| REQ-CAMP-014 | Agents (diplomats, spies) are post-MVP. | C | 6 |
 
 ### 18.2 Economy
 
 | ID | Requirement | Priority | Phase |
 |---|---|---|---|
-| REQ-CAMP-020 | Each faction shall have a treasury; income from taxation and resource production, expenses from army upkeep and building maintenance, resolved each turn. | M | 4 |
-| REQ-CAMP-021 | Trade shall generate income along trade routes between friendly factions. | S | 4 |
-| REQ-CAMP-022 | Buildings shall be data-defined with cost, build time, prerequisites, and effects on province and recruitment. | M | 4 |
+| REQ-CAMP-020 | Each faction shall have a treasury; income from taxation and resource production, expenses from army upkeep and building maintenance, resolved each turn. | M | 5 |
+| REQ-CAMP-021 | Trade shall generate income along trade routes between friendly factions. | S | 5 |
+| REQ-CAMP-022 | Buildings shall be data-defined with cost, build time, prerequisites, and effects on province and recruitment. | M | 5 |
 
 ### 18.3 Diplomacy
 
 | ID | Requirement | Priority | Phase |
 |---|---|---|---|
-| REQ-CAMP-030 | Diplomatic actions: declare war, peace treaty, trade agreement, alliance. | M | 4 |
-| REQ-CAMP-031 | Additional actions: vassalage, coalition against a dominant faction. | C | 5 |
-| REQ-CAMP-032 | Each faction pair shall have an attitude value driven by data-defined factors (borders, wars, treaties, strength, personality). | M | 4 |
+| REQ-CAMP-030 | Diplomatic actions: declare war, peace treaty, trade agreement, alliance. | M | 5 |
+| REQ-CAMP-031 | Additional actions: vassalage, coalition against a dominant faction. | C | 6 |
+| REQ-CAMP-032 | Each faction pair shall have an attitude value driven by data-defined factors (borders, wars, treaties, strength, personality). | M | 5 |
 
 ### 18.4 Research and recruitment
 
 | ID | Requirement | Priority | Phase |
 |---|---|---|---|
-| REQ-CAMP-040 | Technologies shall be data-defined with prerequisites, cost in turns, and effects (unit unlocks, modifiers). Categories are data (military, economic, political for antiquity; magic for Phase 5). | M | 4 |
-| REQ-CAMP-041 | Recruitment shall depend on settlement buildings and faction; unit types have recruitment cost, upkeep, turns to recruit, and tier. | M | 4 |
-| REQ-CAMP-042 | Regiments shall carry experience gained in battle across the campaign, modifying stats via data-defined tiers. | S | 4 |
-| REQ-CAMP-043 | Regiments shall replenish losses over turns in friendly provinces. | S | 4 |
+| REQ-CAMP-040 | Technologies shall be data-defined with prerequisites, cost in turns, and effects (unit unlocks, modifiers). Categories are data (military, economic, political for antiquity; magic for Phase 6). | M | 5 |
+| REQ-CAMP-041 | Recruitment shall depend on settlement buildings and faction; unit types have recruitment cost, upkeep, turns to recruit, and tier. | M | 5 |
+| REQ-CAMP-042 | Regiments shall carry experience gained in battle across the campaign, modifying stats via data-defined tiers. | S | 5 |
+| REQ-CAMP-043 | Regiments shall replenish losses over turns in friendly provinces. | S | 5 |
 
 ## 19. Artificial intelligence
 
@@ -366,10 +410,10 @@ Simulation tick rate and render frame rate are independent. The simulation runs 
 | REQ-AI-001 | Battle and campaign AI shall use a utility-AI framework: actions scored from data-defined considerations and weights. | M | 2 |
 | REQ-AI-002 | Soldier behaviour shall be a small finite state machine (idle, move to slot, fight, rout, dead). | M | 1 |
 | REQ-AI-003 | Battle AI shall deploy, form a battle line, engage, flank, use abilities, and retreat, respecting fog of war. | M | 2 |
-| REQ-AI-004 | Campaign AI shall manage expansion, diplomacy, economy, recruitment, and army movement with a data-defined personality. | M | 4 |
+| REQ-AI-004 | Campaign AI shall manage expansion, diplomacy, economy, recruitment, and army movement with a data-defined personality. | M | 5 |
 | REQ-AI-005 | AI decisions shall be issued as Commands and shall be deterministic. | M | 2 |
 | REQ-AI-006 | AI shall run within the sim tick budget by decision cadence (regiment AI every N ticks, staggered). | M | 2 |
-| REQ-AI-007 | Consideration weights and AI personalities shall be moddable in JSON5. | S | 6 (delivered early in T2-080: `content/ai/actions/`, `content/ai/profiles/`) |
+| REQ-AI-007 | Consideration weights and AI personalities shall be moddable in JSON5. | S | 7 (delivered early in T2-080: `content/ai/actions/`, `content/ai/profiles/`) |
 
 ## 20. Rendering
 
@@ -390,10 +434,10 @@ Simulation tick rate and render frame rate are independent. The simulation runs 
 | ID | Requirement | Priority | Phase |
 |---|---|---|---|
 | REQ-UI-001 | Battle UI: regiment cards for the player's army, command card for selected regiments, minimap with fog of war, battle clock and speed controls, morale and fatigue indicators, casualties summary. | M | 2 |
-| REQ-UI-002 | Campaign UI: province panel, settlement and buildings panel, army and recruitment panel, diplomacy screen, research tree, faction overview, end-turn button and turn log. | M | 4 |
+| REQ-UI-002 | Campaign UI: province panel, settlement and buildings panel, army and recruitment panel, diplomacy screen, research tree, faction overview, end-turn button and turn log. | M | 5 |
 | REQ-UI-003 | Deployment UI: drag regiments into the deployment zone, group formation presets, start battle. | M | 2 |
-| REQ-UI-004 | Battle result screen and campaign event popups. | M | 4 |
-| REQ-UI-005 | All UI shall be data-driven enough that layout tweaks and string changes do not require engine changes. | S | 6 |
+| REQ-UI-004 | Battle result screen and campaign event popups. | M | 5 |
+| REQ-UI-005 | All UI shall be data-driven enough that layout tweaks and string changes do not require engine changes. | S | 7 |
 | REQ-UI-006 | The UI shall be usable at 1080p and 1440p with scalable text. | M | 2 |
 | REQ-UI-007 | Main menu, custom battle setup (choose map, sides, rosters), settings, load/save screens. | M | 2 |
 
@@ -414,59 +458,60 @@ Simulation tick rate and render frame rate are independent. The simulation runs 
 |---|---|---|---|
 | REQ-AUD-001 | Audio shall be driven by simulation events (impacts, volleys, charges, routs) through an event bus; the sim never calls audio directly. | M | 2 |
 | REQ-AUD-002 | Battle ambience shall mix by zoom level (crowd roar at far zoom, individual clashes at near zoom) and by battle intensity. | S | 3 |
-| REQ-AUD-003 | Unit response voice lines on selection and orders, data-defined per faction. | C | 6 |
-| REQ-AUD-004 | Music with campaign and battle playlists and state-based transitions. | S | 4 |
-| REQ-AUD-005 | Audio assets shall be moddable through the same content system. | S | 6 |
+| REQ-AUD-003 | Unit response voice lines on selection and orders, data-defined per faction. | C | 7 |
+| REQ-AUD-004 | Music with campaign and battle playlists and state-based transitions. | S | 5 |
+| REQ-AUD-005 | Audio assets shall be moddable through the same content system. | S | 7 |
 
 ## 24. Localisation
 
 | ID | Requirement | Priority | Phase |
 |---|---|---|---|
 | REQ-LOC-001 | All user-visible strings shall be referenced by key and resolved from locale files; no literal UI strings in code. | M | 1 |
-| REQ-LOC-002 | Mods shall be able to add or override strings and add new languages. | S | 6 |
+| REQ-LOC-002 | Mods shall be able to add or override strings and add new languages. | S | 7 |
 | REQ-LOC-003 | English is the only shipped language for MVP. | M | 1 |
-| REQ-LOC-004 | Text rendering shall support Latin, Cyrillic, and Greek scripts; right-to-left and CJK are out of scope for MVP. | S | 6 |
+| REQ-LOC-004 | Text rendering shall support Latin, Cyrillic, and Greek scripts; right-to-left and CJK are out of scope for MVP. | S | 7 |
 
 ## 25. Modding
 
 | ID | Requirement | Priority | Phase |
 |---|---|---|---|
 | REQ-MOD-001 | Tier 1: everything in Content (units, factions, formations, technologies, buildings, abilities, maps, strings, AI weights, audio references) shall be definable and overridable in JSON5 without code. | M | 1 |
-| REQ-MOD-002 | Tier 2: campaign events, missions, quests, triggers, and scenario logic shall be scriptable in sandboxed Lua 5.4. | M | 6 |
-| REQ-MOD-003 | Lua shall not execute inside the battle tick for MVP. Battle behaviour is data plus Rust. | M | 6 |
+| REQ-MOD-002 | *Retired (v0.3), replaced by REQ-MOD-012.* Tier 2 was Lua 5.4 scripting of campaign events, missions, quests, triggers and scenario logic. | W | — |
+| REQ-MOD-003 | *Retired with REQ-MOD-002.* Battle behaviour remains data plus Rust. | W | — |
 | REQ-MOD-004 | Each mod shall have a manifest with id, version, dependencies, engine version range, and load order hints. | M | 1 |
 | REQ-MOD-005 | Load order shall be resolved from dependencies; later mods override earlier by Content ID with explicit replace, merge, and list-operation semantics. | M | 1 |
 | REQ-MOD-006 | Content IDs shall be namespaced by mod id (`modid:item_id`). | M | 1 |
 | REQ-MOD-007 | Content shall be validated against schemas on load with actionable diagnostics (file, line, field, expected). | M | 1 |
-| REQ-MOD-008 | Dev builds shall hot-reload JSON5 and Lua while the game runs. | S | 1 |
-| REQ-MOD-009 | In-engine editors: map editor (Phase 3), unit editor and formation editor (Phase 6), writing mod files. | S | 3 / 6 |
-| REQ-MOD-010 | Mods shall be distributable as a folder or zip; Workshop or mod.io integration is out of scope. | M / W | 6 / — |
-| REQ-MOD-011 | Average content mods shall be possible without programming knowledge; the flagship game's own content is the reference example. | M | 6 |
+| REQ-MOD-008 | Dev builds shall hot-reload JSON5 while the game runs. | S | 1 |
+| REQ-MOD-009 | Editors: every editing capability exists first as a headless command or script (REQ-AGT-032). The GUI map editor (Phase 3) is kept working; GUI unit and formation editors are Could. | S / C | 3 / 7 |
+| REQ-MOD-010 | Mods shall be distributable as a folder or zip; Workshop or mod.io integration is out of scope. | M / W | 7 / — |
+| REQ-MOD-011 | A content mod, or a whole game, shall be producible by an AI agent from a written brief using only the documentation and the tools; the flagship game's content and the proof game are the reference examples. *(v0.2: possible without programming knowledge.)* | M | 4 |
+| REQ-MOD-012 | Campaign events, missions, quests, triggers and scenario logic shall be written as game Rust in the game's rules crate behind engine-defined traits, deterministic, with their state in the campaign snapshot. No scripting language is embedded. | M | 7 |
 
 ## 26. Save system
 
 | ID | Requirement | Priority | Phase |
 |---|---|---|---|
-| REQ-SAVE-001 | Campaign saves, battle saves (mid-battle), autosaves (end of each turn, start of each battle), and quick save shall be supported. | M | 4 |
-| REQ-SAVE-002 | A save shall be a binary snapshot with a JSON header (engine version, schema version, active mods and versions, content registry hash, timestamp, thumbnail summary). | M | 4 |
-| REQ-SAVE-003 | Saves shall carry a schema version; loading an older version runs migration functions forward; loading a newer version fails with a clear message. | M | 4 |
-| REQ-SAVE-004 | Loading a save whose mod list differs from the active set shall warn and, if a required mod is missing, refuse. | M | 4 |
+| REQ-SAVE-001 | Campaign saves, battle saves (mid-battle), autosaves (end of each turn, start of each battle), and quick save shall be supported. | M | 5 |
+| REQ-SAVE-002 | A save shall be a binary snapshot with a JSON header (engine version, schema version, active mods and versions, content registry hash, timestamp, thumbnail summary). | M | 5 |
+| REQ-SAVE-003 | Saves shall carry a schema version; loading an older version runs migration functions forward; loading a newer version fails with a clear message. | M | 5 |
+| REQ-SAVE-004 | Loading a save whose mod list differs from the active set shall warn and, if a required mod is missing, refuse. | M | 5 |
 | REQ-SAVE-005 | Battle replays (BattleSetup plus command stream) shall be recordable and playable. | S | 3 |
 | REQ-SAVE-006 | Save and load of a battle shall not change its state hash sequence (REQ-SIM-006). | M | 2 |
 
 ## 27. Multiplayer readiness
 
-Multiplayer is not part of MVP. The following are architectural requirements that must hold from Phase 0 so that Phase 7 does not require a rewrite.
+Multiplayer is not part of MVP. The following are architectural requirements that must hold from Phase 0 so that Phase 8 does not require a rewrite.
 
 | ID | Requirement | Priority | Phase |
 |---|---|---|---|
 | REQ-NET-001 | The simulation shall accept Commands from multiple sources tagged by player id and shall execute them in a defined order per tick. | M | 0 |
 | REQ-NET-002 | The simulation shall support a configurable input delay (Commands issued at tick T execute at T + d). | M | 0 |
 | REQ-NET-003 | The state hash, snapshot, and headless step shall be sufficient for a peer to verify and resynchronise (REQ-SIM-005, REQ-SIM-006). | M | 0 |
-| REQ-NET-004 | Target model: peer-to-peer lockstep with one host as relay and tiebreaker; 2 to 4 players per battle. | S | 7 |
-| REQ-NET-005 | Head-to-head campaign for 2 players. | C | 7 |
-| REQ-NET-006 | Desync handling: per-tick hash exchange; on mismatch the host snapshot is authoritative and is resent. | S | 7 |
-| REQ-NET-007 | Transport shall be abstracted behind a trait; a specific transport (UDP, Steam relay) is a Phase 7 decision. | S | 7 |
+| REQ-NET-004 | Target model: peer-to-peer lockstep with one host as relay and tiebreaker; 2 to 4 players per battle. | S | 8 |
+| REQ-NET-005 | Head-to-head campaign for 2 players. | C | 8 |
+| REQ-NET-006 | Desync handling: per-tick hash exchange; on mismatch the host snapshot is authoritative and is resent. | S | 8 |
+| REQ-NET-007 | Transport shall be abstracted behind a trait; a specific transport (UDP, Steam relay) is a Phase 8 decision. | S | 8 |
 | REQ-NET-008 | The simulation shall support transferring control of a player's regiments to another player or to the engine AI through a Command, so that a dropped peer's side keeps fighting. | M | 2 |
 
 ## 28. Tooling
@@ -477,9 +522,9 @@ Multiplayer is not part of MVP. The following are architectural requirements tha
 | REQ-TOOL-002 | A benchmark suite shall measure per-system tick cost at 2k, 10k, 20k soldiers. | M | 1 |
 | REQ-TOOL-003 | In-game profiler overlay showing per-system tick time and frame time. | M | 1 |
 | REQ-TOOL-004 | Map editor: paint terrain zones and heights, place rivers, roads, settlement pieces, deployment zones; save to map JSON5. | S | 3 |
-| REQ-TOOL-005 | Unit and formation editors as egui panels editing registry entries and writing mod files. | S | 6 |
+| REQ-TOOL-005 | Unit and formation editors as egui panels editing registry entries and writing mod files. Their headless equivalents are the content files themselves and `il_cli` (REQ-AGT-001, REQ-AGT-032). | C | 7 |
 | REQ-TOOL-006 | Replay viewer with seek via periodic snapshots. | C | 3 |
-| REQ-TOOL-007 | Desync report tool: given two replays or hash logs, report the first divergent tick and component. | S | 7 |
+| REQ-TOOL-007 | Desync report tool: given two replays or hash logs, report the first divergent tick and component. | S | 8 |
 
 ## 29. Testing and quality
 
@@ -490,7 +535,8 @@ Multiplayer is not part of MVP. The following are architectural requirements tha
 | REQ-TEST-003 | CI shall run the benchmark suite and fail if any system exceeds its budget by more than 20 %. | S | 2 |
 | REQ-TEST-004 | Scenario tests shall assert battle outcomes within tolerance bands (e.g. 100 hoplites beat 100 peltasts in melee in 80–95 % of seeds). | S | 2 |
 | REQ-TEST-005 | Content validation shall run in CI over the flagship game data. | M | 1 |
-| REQ-TEST-006 | Cross-machine determinism check (two Windows machines, compare hash logs) before Phase 7. | S | 7 |
+| REQ-TEST-006 | Cross-machine determinism check (two Windows machines, compare hash logs) before Phase 8. | S | 8 |
+| REQ-TEST-007 | Every task's done-criterion and every phase exit criterion shall be checkable by a command an agent can run and read. A check by a human eye or ear is an optional spot check and never gates a task. | M | 4 |
 
 ---
 
@@ -524,25 +570,31 @@ Phases have exit criteria, not dates. A phase is complete when every exit criter
 
 **Exit criteria:** 20,000 soldiers at ≥ 30 FPS with sim tick ≤ 50 ms; 32,768 soldiers run without crash; a handcrafted map made in the editor loads in a custom battle; a replay reproduces a recorded battle's final hash.
 
-### Phase 4 — Campaign layer
+### Phase 4 — Agent interface
 
-**Deliverables:** Province map and graph, turn engine, economy, diplomacy (war, peace, trade, alliance), research, recruitment, experience and replenishment, campaign AI, campaign UI, campaign↔battle transitions, auto-resolve (per OQ-3), saves with migration, autosaves, weather.
+**Deliverables:** The Agent Interface Spec; machine-readable output and diagnostic codes on every headless tool; content and rule introspection; the game scaffold and the `games/<id>/` layout; state inspection and GPU-free schematic plots; the experiment (sweep) tool; the headless play protocol for battles; offscreen capture of battles and UI screens on a GPU or a software adapter; the scripted application and its widget tree; performance capture; the sound log; the asset pipeline with procedural sprite and sound generators; the map script; the guard and acceptance commands; the headless tools on Linux in CI; the agent guide and the Claude Code kit; the proof game built by an agent from a brief; every remaining done-criterion made machine-checkable (which also closes Phase 3's open boxes).
 
-**Exit criteria:** A 30-faction campaign runs 100 turns with AI only in under 5 s per turn; a player campaign can be saved mid-battle, loaded, and continued with identical hashes; battles launched from the campaign apply results correctly. **This completes MVP.**
+**Exit criteria:** An agent in a fresh session, given only the one-page brief `docs/briefs/canaan.md` (Joshua and Israel's conquest of Canaan), builds the battle-only game `games/canaan/` with its own units, map, art, sounds, outcome bands and captures, including one engine change made under the guard, with no human message after the brief; `il_cli accept games/canaan` and the guard pass in CI on Windows and on Linux; no open task in the task list has a done-criterion that needs a human.
 
-### Phase 5 — Fantasy and siege
+### Phase 5 — Campaign layer
+
+**Deliverables:** Province map and graph, turn engine, economy, diplomacy (war, peace, trade, alliance), research, recruitment, experience and replenishment, campaign AI, campaign UI, campaign↔battle transitions, auto-resolve (per OQ-3), saves with migration, autosaves, weather. The campaign in the play protocol (REQ-AGT-011), campaign captures, and a procedural music generator.
+
+**Exit criteria:** A 30-faction campaign runs 100 turns with AI only in under 5 s per turn; a player campaign can be saved mid-battle, loaded, and continued with identical hashes; battles launched from the campaign apply results correctly; an agent plays campaign turns and a campaign battle through the play protocol; an agent extends the proof game with a campaign that passes acceptance. **This completes MVP.**
+
+### Phase 6 — Fantasy and siege
 
 **Deliverables:** Remaining ability effects (damage, heal, summon, fear, area, teleport), energy resource, heroes, walls and gates, siege equipment, siege campaign state, agents, vassalage and coalitions.
 
 **Exit criteria:** A fantasy faction defined purely in a mod plays a full campaign; a siege battle with wall assault completes.
 
-### Phase 6 — Modding and tooling
+### Phase 7 — Modding and tooling
 
-**Deliverables:** Lua 5.4 sandbox and API, event and mission scripting, unit and formation editors, mod packaging, modding documentation, localisation for mods, audio modding, UI data-driving.
+**Deliverables:** Event and mission traits for game Rust (REQ-MOD-012), mod and game packaging, creator documentation, localisation for mods, audio modding, UI data-driving; GUI unit and formation editors (Could).
 
-**Exit criteria:** A tester with no programming background creates a new faction with two units and a scripted campaign event using only the documentation and editors.
+**Exit criteria:** An agent in a fresh session adds a new faction with two units and a scripted campaign event to an existing game using only the documentation and the tools, and packages the game as a distributable folder; acceptance passes.
 
-### Phase 7 — Multiplayer and platforms
+### Phase 8 — Multiplayer and platforms
 
 **Deliverables:** Lockstep networking (2–4 players), lobby, desync detection and recovery, desync report tool, Linux and macOS builds, fixed-point scalar if cross-platform hashes diverge, head-to-head campaign (Could).
 
@@ -561,17 +613,20 @@ The project is successful when all of the following hold:
 | 5 | New units and factions can be created entirely through mods. | REQ-MOD-001, REQ-MOD-011 |
 | 6 | The simulation is deterministic and the lockstep seams exist. | REQ-SIM-001..009, REQ-NET-001..003 |
 | 7 | No game content lives in engine code. | REQ-VIS-004, REQ-VIS-020 |
+| 8 | An AI agent builds a complete game, battles and campaign, from a written brief with no human help. | REQ-VIS-030, REQ-AGT-011, REQ-AGT-051 |
 
 ## 32. Assumptions
 
 | # | Assumption |
 |---|---|
-| A-1 | One developer works on the project at hobby pace; scope is cut by dropping Could requirements before Should. |
+| A-1 | One developer owns the project at hobby pace and AI agents do most of the building; scope is cut by dropping Could requirements before Should. |
 | A-2 | `bevy_ecs` remains usable standalone with a stable enough API across its releases. |
 | A-3 | `f32` determinism holds across Windows x86-64 machines when the same binary is used, fast-math is off, and no target-feature-dependent code paths exist in the sim crates. |
 | A-4 | 20,000 full-agent soldiers with collision can fit in 50 ms per tick on 8 cores with a uniform grid and parallel systems. |
 | A-5 | Handcrafted maps are feasible for the campaign map size (one map per province terrain type and settlement tier, not one per province). |
-| A-6 | Antiquity content does not need magic, so the fantasy effect layer can be deferred to Phase 5 without redesign. |
+| A-6 | Antiquity content does not need magic, so the fantasy effect layer can be deferred to Phase 6 without redesign. |
+| A-7 | A software graphics adapter (WARP on Windows, lavapipe on Linux) draws the engine's pipelines well enough for captures to be inspected; frame rates are measured only on a real GPU. |
+| A-8 | Procedural sprites and synthesised sound are enough for a legible, playable game; a game that wants better art feeds the same pipeline from outside tools. |
 
 ## 33. Risks
 
@@ -579,12 +634,16 @@ The project is successful when all of the following hold:
 |---|---|---|---|
 | R-1 | 20k full-agent soldiers at 20 Hz exceed the tick budget. | P3 missed | Per-system budgets from Phase 1; LOD in the simulation (far-from-combat regiments update steering every other tick) as a reserved fallback; hard cap enforced. |
 | R-2 | Per-projectile simulation is too expensive for 3,000 archers. | P2 tick budget | Projectile cap with deterministic statistical fallback (REQ-CMBT-015); pooling. |
-| R-3 | `f32` results diverge across machines. | Multiplayer blocked | Scalar trait from day one; cross-machine hash check before Phase 7; fixed-point implementation ready. |
-| R-4 | Editors and siege exceed solo capacity. | Phase 3, 5, 6 slip | Both are Should or Could; map editor is minimal (paint and place). |
+| R-3 | `f32` results diverge across machines. | Multiplayer blocked | Scalar trait from day one; cross-machine hash check before Phase 8; fixed-point implementation ready. |
+| R-4 | Editors and siege exceed solo capacity. | Phase 3, 6, 7 slip | Both are Should or Could; the map editor is minimal (paint and place) and built; the remaining GUI editors are Could since v0.3. |
 | R-5 | `bevy_ecs` schedule introduces nondeterminism through parallel system ordering. | Determinism bugs | Explicit system ordering; parallel systems only where output is order-independent; determinism test in CI. |
-| R-6 | Lua is later wanted inside the battle tick. | Determinism and performance | Explicitly forbidden for MVP; if reconsidered, a Lua-free deterministic subset must be specified first. |
+| R-6 | *Retired with Lua (v0.3).* Lua is later wanted inside the battle tick. | — | Event and mission code is game Rust under the determinism checklist (REQ-MOD-012). |
 | R-7 | Content schema churn breaks mods and saves. | Modder friction | Schema versioning and migration from Phase 1; deprecation policy in the Modding SDK. |
-| R-8 | Handcrafted map count is unmanageable. | Phase 4 content | Assumption A-5; procedural stitching of handcrafted chunks is the fallback. |
+| R-8 | Handcrafted map count is unmanageable. | Phase 5 content | Assumption A-5; procedural stitching of handcrafted chunks is the fallback. |
+| R-9 | Agent edits to engine crates erode determinism or the engine and game boundary. | Hashes diverge, the flagship breaks | The guard command is what CI runs (REQ-AGT-040): dependency rules, the determinism corpus, flagship bands and hash goldens; the determinism checklist; documents updated in the same commit. |
+| R-10 | No usable graphics adapter in the agent's sandbox. | Captures unavailable | A software adapter in CI on both systems (A-7); GPU-free schematic plots as the floor (REQ-AGT-012); a capture command without an adapter exits with its own code rather than faking a picture. |
+| R-11 | Procedural art is too poor to judge a game by, or the agent misjudges its own pictures. | A game that passes but looks wrong | Legibility lints (contrast against terrain, silhouette size, difference between facings and between units), contact sheets, and the import path for outside art (REQ-AGT-030). |
+| R-12 | Machine-checkable gates miss what only a human would notice (feel, pacing, fun). | A game that passes but plays badly | Outcome bands and play-protocol playtests cover behaviour; the owner's spot checks stay in docs/08 and every finding becomes a test. |
 
 ## 34. Open questions
 
@@ -592,10 +651,13 @@ The project is successful when all of the following hold:
 |---|---|---|---|
 | OQ-1 | Camera rotation: 4 snap directions (4 sprite facing sets suffice at cost of diagonal facings) or 8 (8 facing sets, more art)? **Resolved (Phase 1, T1-052): 4 camera snaps with 8 sprite facings. `Camera.rotation` is a quarter turn 0..=3 and the drawn facing is `(facing8 − 2·rotation) mod 8`, so one 8-row sheet serves every snap and diagonal facings are kept; 8 snaps stay a Could.** | TDD §10 | Phase 1 |
 | OQ-2 | postcard or bincode for snapshots? **Resolved (Phase 0, T0-034): postcard 1.1.** | TDD save section | Phase 0 |
-| OQ-3 | Auto-resolve: headless simulation at accelerated speed (consistent, slow for big battles) or a statistical model (fast, second balance surface)? | Simulation Spec §14 | Phase 4 |
+| OQ-3 | Auto-resolve: headless simulation at accelerated speed (consistent, slow for big battles) or a statistical model (fast, second balance surface)? | Simulation Spec §14 | Phase 5 |
 | OQ-4 | Should far-from-combat regiments update at reduced tick rate (simulation LOD) if R-1 materialises? Phase 3 decision (T3-003): not built unless T3-024 misses the 20k tick budget; T3-080 records the outcome. | Simulation Spec | Phase 3 |
-| OQ-5 | Reinforcement arrival: timed groups only, or also driven by campaign distance? | Simulation Spec §12 | Phase 4 |
+| OQ-5 | Reinforcement arrival: timed groups only, or also driven by campaign distance? | Simulation Spec §12 | Phase 5 |
 | OQ-6 | Does fog of war apply in the deployment phase (blind deployment) or is the enemy deployment visible? **Resolved (T2-060):** a data switch, `BattleSetup.reveal_deployment` (default false, blind), per SIM-VIS-006. | Simulation Spec §11 | Phase 2 |
 | OQ-7 | Which JSON5 crate: `json5` (serde, mature) or `serde_json5`? **Resolved (Phase 0, T0-020): `json5` 1.3. Amended (Phase 1, T1-020): content and scenarios are parsed by `il_data::json5`, an own span-carrying parser, because diagnostics and merge provenance need a position per field; the `json5` crate remains only as a dev-dependency for test fixtures.** | TDD §3 | Phase 1 |
 | OQ-8 | Audio crate: `kira` (game-oriented) or `rodio`? **Resolved (T2-100, 2026-09-07): `kira` 0.12.4 in `il_audio`, sound sets as content (`content/sounds/`, Modding SDK §4.14), placeholder samples written by `il_cli gensound`; the sim has no audio dependency (`dep_rules.rs`).** | TDD §12 | Phase 2 |
 | OQ-9 | `RegimentSetup.position` / `facing_deg` were added in Phase 0 to place regiments without deployment zones (SAD T-7). Remove them in T2-070, or keep them as an optional scenario-file override that skips deployment for tests? *Phase 1 note (T1-083): every scenario in `tests/scenarios/`, the determinism test and the `il_cli bench` generator place regiments this way, and T1-030 validates the positions against the map; The decision stays with T2-070, which must keep those tests placing regiments somehow.* **Resolved (T2-070):** kept as an optional pre-deploy override; a fully pre-placed setup starts in Battle, anything else goes through the deployment phase (SIM-FLOW-011). | TDD §4.2 | Phase 2 |
+| OQ-10 | How does a game's Rust rules crate reach the binaries: one thin launcher per game, or a compiled-in registry of games chosen by a flag? | Agent Interface Spec §4 | Phase 4 (T4-001) |
+| OQ-11 | Where does offscreen capture live: in `il_app` (which already links the renderer and the UI) or in `il_cli` (one tool for agents, but it would link the GPU crates)? | Agent Interface Spec §7 | Phase 4 (T4-003) |
+| OQ-12 | Do Windows and Linux print equal hash logs for the flagship corpus on `f32`? Recorded when the Linux job first runs; it informs Phase 8. | TDD §17 | Phase 4 (T4-014) |

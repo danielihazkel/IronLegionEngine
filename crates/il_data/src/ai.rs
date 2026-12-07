@@ -399,7 +399,7 @@ impl ContentKind for AiActionSet {
 }
 
 /// Campaign-side personality (TDD §8.5), parsed and hashed now, read in
-/// Phase 4 (plan I23).
+/// Phase 5 (plan I23).
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct CampaignProfile {
     #[serde(deserialize_with = "de_s")]

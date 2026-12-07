@@ -1,4 +1,4 @@
-// The Persian faction, minimal until the campaign layer (Phase 4).
+// The Persian faction, minimal until the campaign layer (Phase 5).
 {
   id: "persia:persia",
   name_key: "persia.factions.persia.name",

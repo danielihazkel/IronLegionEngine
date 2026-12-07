@@ -1,4 +1,4 @@
-// The Greek faction, minimal until the campaign layer (Phase 4).
+// The Greek faction, minimal until the campaign layer (Phase 5).
 {
   id: "greece:greece",
   name_key: "greece.factions.greece.name",

@@ -67,7 +67,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["army_strength_target"],
-      "description": "Campaign personality (Phase 4; parsed and hashed now, unread until then).",
+      "description": "Campaign personality (Phase 5; parsed and hashed now, unread until then).",
       "properties": {
         "army_strength_target": { "type": "number", "minimum": 0, "maximum": 100 },
         "composition": {
