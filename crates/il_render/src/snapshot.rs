@@ -130,6 +130,11 @@ pub struct RegimentBlock {
     pub selected: bool,
     /// Seen by the observer side (T2-060); hidden regiments draw no soldiers.
     pub visible: bool,
+    /// Its living soldiers drawn as sprites in this frame (T4-030: what a
+    /// capture's sidecar counts per regiment and per side).
+    pub drawn_soldiers: u32,
+    /// Its block was drawn in this frame (the aggregation tier).
+    pub drawn_block: bool,
 }
 
 /// One regiment's rank block at the aggregation tier (T3-031): the
@@ -172,6 +177,8 @@ pub struct EntityCounts {
     pub soldiers: u32,
     pub regiments: u32,
     pub visible_soldiers: u32,
+    /// Corpses among `visible_soldiers` (T4-030).
+    pub corpses: u32,
     pub projectiles: u32,
     /// Blocks drawn at the aggregation tier (T3-031).
     pub blocks: u32,
@@ -217,7 +224,10 @@ impl Default for RenderSnapshot {
 }
 
 pub struct SnapshotInput<'a> {
-    /// Interpolation factor in `[0, 1)`.
+    /// Interpolation factor in `[0, 1)` between the previous tick and this
+    /// one. 1 (or more) draws this tick exactly: positions are the tick's
+    /// own, not a blend that rounds, so what a capture culls is what the
+    /// simulation holds (T4-030).
     pub alpha: f32,
     pub camera: Camera,
     /// Viewport size in pixels.
@@ -270,6 +280,8 @@ pub fn build_snapshot(view: &BattleFrame, input: &SnapshotInput, out: &mut Rende
             count: r.soldier_count,
             selected: input.selected.contains(&r.id),
             visible: input.observer_side.is_none_or(|o| view.visible(o, r.id)),
+            drawn_soldiers: 0,
+            drawn_block: false,
         });
     }
     out.tally.clear();
@@ -279,6 +291,7 @@ pub fn build_snapshot(view: &BattleFrame, input: &SnapshotInput, out: &mut Rende
     let units = &view.regs().units;
     let map = view.map();
     let alpha = input.alpha.clamp(0.0, 1.0);
+    let exact = input.alpha >= 1.0;
     let mut total = 0u32;
     for s in view.soldiers_unordered() {
         total += 1;
@@ -291,13 +304,19 @@ pub fn build_snapshot(view: &BattleFrame, input: &SnapshotInput, out: &mut Rende
         }
         let prev = v2(s.prev_pos);
         let cur = v2(s.pos);
-        let p = prev + (cur - prev) * alpha;
+        let p = if exact {
+            cur
+        } else {
+            prev + (cur - prev) * alpha
+        };
         if outside(p, min, max) {
             continue;
         }
-        let (side, selected, visible) = out
+        let row = out
             .regiments
             .binary_search_by_key(&s.regiment, |b| b.id)
+            .ok();
+        let (side, selected, visible) = row
             .map(|i| {
                 let b = &out.regiments[i];
                 (b.side, b.selected, b.visible)
@@ -305,6 +324,9 @@ pub fn build_snapshot(view: &BattleFrame, input: &SnapshotInput, out: &mut Rende
             .unwrap_or((u8::MAX, false, true));
         if !visible {
             continue;
+        }
+        if let Some(i) = row {
+            out.regiments[i].drawn_soldiers += 1;
         }
         out.soldiers.push(SoldierInst {
             pos: p.to_array(),
@@ -319,6 +341,7 @@ pub fn build_snapshot(view: &BattleFrame, input: &SnapshotInput, out: &mut Rende
     }
     // Corpses: all of them close up, every fourth at the reduced tier, none
     // at the aggregation tier (REQ-RNDR-009 far-zoom culling).
+    let living = out.soldiers.len();
     if tier != DetailTier::Aggregation {
         for c in input.corpses {
             if tier == DetailTier::Reduced && !c.id.0.is_multiple_of(4) {
@@ -363,10 +386,14 @@ pub fn build_snapshot(view: &BattleFrame, input: &SnapshotInput, out: &mut Rende
         }
     }
     // Blocks (T3-031): one per visible regiment with soldiers in formation,
-    // culled by the anchor padded with the block's half-diagonal.
+    // culled by the block's centre padded with its half-diagonal. The centre,
+    // not the anchor: the anchor is the front rank's middle and the ranks
+    // stand behind it, so a deep block whose anchor is out of view can still
+    // reach into it (T4-030).
     if aggregate {
         let formations = &view.regs().formations;
-        for (i, b) in out.regiments.iter().enumerate() {
+        for i in 0..out.regiments.len() {
+            let b = out.regiments[i];
             let count = out.tally[i];
             if count == 0 || !b.visible {
                 continue;
@@ -380,17 +407,21 @@ pub fn build_snapshot(view: &BattleFrame, input: &SnapshotInput, out: &mut Rende
             let d = f32::from(r.ranks) * spacing[1];
             let half_diagonal = 0.5 * (w * w + d * d).sqrt();
             let anchor = Vec2::from(b.anchor);
+            let facing = r.anchor_facing.radians().to_f32_render();
+            let forward = Vec2::new(facing.cos(), facing.sin());
+            let centre = anchor - forward * ((f32::from(r.ranks) - 1.0) * spacing[1] * 0.5);
             if outside(
-                anchor,
+                centre,
                 min - Vec2::splat(half_diagonal),
                 max + Vec2::splat(half_diagonal),
             ) {
                 continue;
             }
+            out.regiments[i].drawn_block = true;
             out.blocks.push(BlockInst {
                 anchor: b.anchor,
                 height: crate::terrain::ground_height(map, anchor),
-                facing: r.anchor_facing.radians().to_f32_render(),
+                facing,
                 ranks: r.ranks,
                 files: r.files,
                 count,
@@ -437,6 +468,7 @@ pub fn build_snapshot(view: &BattleFrame, input: &SnapshotInput, out: &mut Rende
         soldiers: total,
         regiments: out.regiments.len() as u32,
         visible_soldiers: out.soldiers.len() as u32,
+        corpses: (out.soldiers.len() - living) as u32,
         projectiles,
         blocks: out.blocks.len() as u32,
     };

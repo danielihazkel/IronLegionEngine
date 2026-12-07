@@ -1,5 +1,6 @@
-//! Device, surface, frame targets and the per-frame pass: terrain, sprites,
-//! lines, then egui (T1-050, T1-051, T1-053).
+//! Device, frame targets and the per-frame pass: terrain, sprites, lines,
+//! then egui (T1-050, T1-051, T1-053). The pass ends in a window's surface
+//! or, since T4-030, in a texture that can be read back (TDD §10.1).
 
 use std::path::Path;
 
@@ -10,6 +11,7 @@ use crate::atlas::{Atlas, AtlasError, AtlasId, Rgba8Image, atlas_path};
 use crate::camera::Camera;
 use crate::egui_pass::{EguiPaint, EguiPass};
 use crate::lines::{LinePipeline, LineScene};
+use crate::offscreen::{AdapterDesc, AdapterRequest, OFFSCREEN_FORMAT, pick_adapter};
 use crate::sprite::{SpritePipeline, SpriteScene};
 use crate::terrain::{TerrainGlobals, TerrainGpu, TerrainMesh, TerrainPipeline};
 use crate::thread::FrameJob;
@@ -39,6 +41,13 @@ pub enum RenderError {
     Atlas(#[from] AtlasError),
     #[error("the render thread could not be spawned")]
     ThreadStopped,
+    /// The adapter asked for does not exist on this machine (exit code 3).
+    #[error("this machine has no {0} adapter")]
+    NoAdapter(&'static str),
+    #[error("reading the frame back from the GPU: {0}")]
+    ReadBack(String),
+    #[error("only an offscreen renderer can be read back")]
+    NotOffscreen,
 }
 
 /// Linear-space clear colour.
@@ -106,12 +115,54 @@ pub struct FrameScene<'a> {
     pub lines: &'a LineScene,
 }
 
-/// Owns the wgpu device, queue, window surface, pipelines and atlases.
+/// Where a frame ends up.
+enum Target {
+    /// A window: the frame is acquired from the surface and presented.
+    Surface {
+        surface: wgpu::Surface<'static>,
+        config: wgpu::SurfaceConfiguration,
+    },
+    /// A texture of `OFFSCREEN_FORMAT` the MSAA pass resolves into; nothing
+    /// is presented and `read_back` copies it out.
+    Offscreen {
+        texture: wgpu::Texture,
+        view: wgpu::TextureView,
+        width: u32,
+        height: u32,
+    },
+}
+
+fn offscreen_texture(
+    device: &wgpu::Device,
+    width: u32,
+    height: u32,
+) -> (wgpu::Texture, wgpu::TextureView) {
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("offscreen colour"),
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: OFFSCREEN_FORMAT,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    (texture, view)
+}
+
+/// Owns the wgpu device, queue, frame target, pipelines and atlases.
 pub struct Renderer {
-    surface: wgpu::Surface<'static>,
+    target: Target,
+    /// The colour format every pipeline was built for.
+    format: wgpu::TextureFormat,
+    adapter: AdapterDesc,
     device: wgpu::Device,
     queue: wgpu::Queue,
-    config: wgpu::SurfaceConfiguration,
     targets: Targets,
     terrain_pipe: TerrainPipeline,
     terrain: Option<TerrainGpu>,
@@ -185,17 +236,86 @@ impl Renderer {
             view_formats: vec![],
         };
         surface.configure(&device, &config);
-        let targets = Targets::new(&device, format, config.width, config.height);
+        let desc = AdapterDesc::of(&adapter);
+        Ok(Self::assemble(
+            Target::Surface { surface, config },
+            format,
+            desc,
+            device,
+            queue,
+        ))
+    }
+
+    /// A renderer with no window (T4-030): frames are drawn into a texture
+    /// of `width` by `height` pixels and copied out with
+    /// [`read_back`](Self::read_back). `RenderError::NoAdapter` when the
+    /// adapter asked for does not exist.
+    pub fn offscreen(
+        width: u32,
+        height: u32,
+        request: AdapterRequest,
+    ) -> Result<Self, RenderError> {
+        pollster::block_on(Self::offscreen_async(width, height, request))
+    }
+
+    async fn offscreen_async(
+        width: u32,
+        height: u32,
+        request: AdapterRequest,
+    ) -> Result<Self, RenderError> {
+        // No display handle and no surface: nothing here needs a desktop.
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+            backends: wgpu::Backends::PRIMARY,
+            ..wgpu::InstanceDescriptor::new_without_display_handle()
+        });
+        let adapter = pick_adapter(&instance, request).await?;
+        let (device, queue) = adapter
+            .request_device(&wgpu::DeviceDescriptor {
+                label: Some("il_render offscreen device"),
+                ..Default::default()
+            })
+            .await?;
+        let (width, height) = (width.max(1), height.max(1));
+        let (texture, view) = offscreen_texture(&device, width, height);
+        let desc = AdapterDesc::of(&adapter);
+        Ok(Self::assemble(
+            Target::Offscreen {
+                texture,
+                view,
+                width,
+                height,
+            },
+            OFFSCREEN_FORMAT,
+            desc,
+            device,
+            queue,
+        ))
+    }
+
+    /// The part both targets share: the MSAA and depth attachments and the
+    /// pipelines, all built for `format`.
+    fn assemble(
+        target: Target,
+        format: wgpu::TextureFormat,
+        adapter: AdapterDesc,
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+    ) -> Self {
+        let (width, height) = match &target {
+            Target::Surface { config, .. } => (config.width, config.height),
+            Target::Offscreen { width, height, .. } => (*width, *height),
+        };
+        let targets = Targets::new(&device, format, width, height);
         let terrain_pipe = TerrainPipeline::new(&device, format, SAMPLES);
         let sprites = SpritePipeline::new(&device, format, SAMPLES);
         let lines = LinePipeline::new(&device, format, SAMPLES);
         let egui = EguiPass::new(&device, format);
-
-        Ok(Self {
-            surface,
+        Self {
+            target,
+            format,
+            adapter,
             device,
             queue,
-            config,
             targets,
             terrain_pipe,
             terrain: None,
@@ -203,34 +323,66 @@ impl Renderer {
             lines,
             egui,
             atlases: Vec::new(),
-        })
+        }
     }
 
-    /// Reconfigures the surface after the window changed size. Zero sizes
-    /// (minimised window) are clamped to one pixel so the surface stays valid.
+    /// Reconfigures the surface after the window changed size, or replaces
+    /// the offscreen texture. Zero sizes (minimised window) are clamped to
+    /// one pixel so the target stays valid.
     pub fn resize(&mut self, width: u32, height: u32) {
-        self.config.width = width.max(1);
-        self.config.height = height.max(1);
-        self.surface.configure(&self.device, &self.config);
+        let (w, h) = (width.max(1), height.max(1));
+        match &mut self.target {
+            Target::Surface { surface, config } => {
+                config.width = w;
+                config.height = h;
+                surface.configure(&self.device, config);
+            }
+            Target::Offscreen {
+                texture,
+                view,
+                width,
+                height,
+            } => {
+                if (*width, *height) != (w, h) {
+                    (*texture, *view) = offscreen_texture(&self.device, w, h);
+                    (*width, *height) = (w, h);
+                }
+            }
+        }
     }
 
     /// Vsync on (`AutoVsync`) or off (`AutoNoVsync`, used by the sprite bench).
+    /// Nothing is presented offscreen, so there it does nothing.
     pub fn set_vsync(&mut self, on: bool) {
-        self.config.present_mode = if on {
-            wgpu::PresentMode::AutoVsync
-        } else {
-            wgpu::PresentMode::AutoNoVsync
-        };
-        self.surface.configure(&self.device, &self.config);
+        if let Target::Surface { surface, config } = &mut self.target {
+            config.present_mode = if on {
+                wgpu::PresentMode::AutoVsync
+            } else {
+                wgpu::PresentMode::AutoNoVsync
+            };
+            surface.configure(&self.device, config);
+        }
     }
 
-    /// Current surface size in physical pixels.
+    /// Current target size in physical pixels.
     pub fn size(&self) -> (u32, u32) {
-        (self.config.width, self.config.height)
+        match &self.target {
+            Target::Surface { config, .. } => (config.width, config.height),
+            Target::Offscreen { width, height, .. } => (*width, *height),
+        }
     }
 
     pub fn surface_format(&self) -> wgpu::TextureFormat {
-        self.config.format
+        self.format
+    }
+
+    /// The adapter this renderer runs on.
+    pub fn adapter(&self) -> &AdapterDesc {
+        &self.adapter
+    }
+
+    pub fn is_offscreen(&self) -> bool {
+        matches!(self.target, Target::Offscreen { .. })
     }
 
     pub fn device(&self) -> &wgpu::Device {
@@ -292,7 +444,7 @@ impl Renderer {
     /// Applies what a job carries (resize, vsync, terrain, sheets) and draws
     /// its frame (T3-030): the one path both the render thread and the
     /// single-thread mode take.
-    pub fn render_job(&mut self, job: &mut FrameJob) -> Result<(), RenderError> {
+    pub fn render_job(&mut self, job: &mut FrameJob) -> Result<bool, RenderError> {
         if let Some((w, h)) = job.resize.take() {
             self.resize(w, h);
         }
@@ -320,25 +472,35 @@ impl Renderer {
     }
 
     /// Clears to `frame.clear`, draws the terrain, the sprite scene and the
-    /// lines, paints `ui` over them and presents. An outdated or suboptimal
-    /// surface is reconfigured and the frame skipped; a timeout or an
-    /// occluded window skips the frame; a lost surface is an error.
+    /// lines, paints `ui` over them and, in a window, presents. `Ok(true)`
+    /// when the frame was drawn. In a window an outdated or suboptimal
+    /// surface is reconfigured and the frame skipped (`Ok(false)`), a timeout
+    /// or an occluded window skips the frame, and a lost surface is an error;
+    /// an offscreen frame is always drawn.
     pub fn render(
         &mut self,
         frame_scene: &FrameScene<'_>,
         mut ui: Option<&mut EguiPaint<'_>>,
-    ) -> Result<(), RenderError> {
-        let colour = frame_scene.clear;
-        let scene = frame_scene.sprites;
-        let frame = match self.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(frame) => Some(frame),
-            wgpu::CurrentSurfaceTexture::Suboptimal(_) | wgpu::CurrentSurfaceTexture::Outdated => {
-                self.surface.configure(&self.device, &self.config);
-                None
+    ) -> Result<bool, RenderError> {
+        let frame = match &self.target {
+            Target::Offscreen { view, .. } => {
+                let view = view.clone();
+                self.draw(frame_scene, ui, &view);
+                return Ok(true);
             }
-            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => None,
-            wgpu::CurrentSurfaceTexture::Lost => return Err(RenderError::SurfaceLost),
-            wgpu::CurrentSurfaceTexture::Validation => return Err(RenderError::SurfaceConfig),
+            Target::Surface { surface, config } => match surface.get_current_texture() {
+                wgpu::CurrentSurfaceTexture::Success(frame) => Some(frame),
+                wgpu::CurrentSurfaceTexture::Suboptimal(_)
+                | wgpu::CurrentSurfaceTexture::Outdated => {
+                    surface.configure(&self.device, config);
+                    None
+                }
+                wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
+                    None
+                }
+                wgpu::CurrentSurfaceTexture::Lost => return Err(RenderError::SurfaceLost),
+                wgpu::CurrentSurfaceTexture::Validation => return Err(RenderError::SurfaceConfig),
+            },
         };
         let Some(frame) = frame else {
             // Skipped frame: egui's texture updates must still be applied.
@@ -346,17 +508,31 @@ impl Renderer {
                 self.egui
                     .apply_textures(&self.device, &self.queue, paint.textures_delta);
             }
-            return Ok(());
+            return Ok(false);
         };
-        if self.targets.width != self.config.width || self.targets.height != self.config.height {
-            self.targets = Targets::new(
-                &self.device,
-                self.config.format,
-                self.config.width,
-                self.config.height,
-            );
+        let view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        self.draw(frame_scene, ui, &view);
+        self.queue.present(frame);
+        Ok(true)
+    }
+
+    /// Every draw call of a frame, resolved into `view` and submitted: the
+    /// part the window and the offscreen target share.
+    fn draw(
+        &mut self,
+        frame_scene: &FrameScene<'_>,
+        ui: Option<&mut EguiPaint<'_>>,
+        view: &wgpu::TextureView,
+    ) {
+        let colour = frame_scene.clear;
+        let scene = frame_scene.sprites;
+        let (width, height) = self.size();
+        if self.targets.width != width || self.targets.height != height {
+            self.targets = Targets::new(&self.device, self.format, width, height);
         }
-        let screen = [self.config.width as f32, self.config.height as f32];
+        let screen = [width as f32, height as f32];
         let instances = self
             .sprites
             .upload(&self.device, &self.queue, screen, scene);
@@ -374,9 +550,6 @@ impl Renderer {
             _ => None,
         };
 
-        let view = frame
-            .texture
-            .create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -388,7 +561,7 @@ impl Renderer {
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: &self.targets.msaa,
                     depth_slice: None,
-                    resolve_target: Some(&view),
+                    resolve_target: Some(view),
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color {
                             r: colour.r,
@@ -440,15 +613,107 @@ impl Renderer {
                 &self.device,
                 &self.queue,
                 &mut encoder,
-                &view,
-                [self.config.width, self.config.height],
+                view,
+                [width, height],
                 paint,
             ),
             None => Vec::new(),
         };
         self.queue
             .submit(uploads.into_iter().chain(std::iter::once(encoder.finish())));
-        self.queue.present(frame);
-        Ok(())
+    }
+
+    /// Waits until the GPU has finished everything submitted so far. An
+    /// offscreen frame is not presented, so without this its cost would not
+    /// be in a measured frame time (T4-032).
+    pub fn finish(&self) -> Result<(), RenderError> {
+        self.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map(|_| ())
+            .map_err(|e| RenderError::ReadBack(e.to_string()))
+    }
+
+    /// The last frame drawn into the offscreen texture, as RGBA rows from
+    /// the top, alpha forced to opaque (the image is what a screen would
+    /// show). `RenderError::NotOffscreen` for a window's renderer.
+    pub fn read_back(&self) -> Result<Rgba8Image, RenderError> {
+        let Target::Offscreen {
+            texture,
+            width,
+            height,
+            ..
+        } = &self.target
+        else {
+            return Err(RenderError::NotOffscreen);
+        };
+        let (width, height) = (*width, *height);
+        // A copy's rows start on multiples of 256 bytes; the padding is
+        // dropped again below.
+        let row = width * 4;
+        let padded =
+            row.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("read-back"),
+            size: u64::from(padded) * u64::from(height),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("il_render read-back"),
+            });
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded),
+                    rows_per_image: Some(height),
+                },
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        self.queue.submit(std::iter::once(encoder.finish()));
+        let (sent, mapped) = std::sync::mpsc::channel();
+        buffer
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, move |result| {
+                let _ = sent.send(result);
+            });
+        self.finish()?;
+        mapped
+            .recv()
+            .map_err(|e| RenderError::ReadBack(e.to_string()))?
+            .map_err(|e| RenderError::ReadBack(e.to_string()))?;
+        let mut pixels = Vec::with_capacity((row * height) as usize);
+        {
+            let data = buffer
+                .slice(..)
+                .get_mapped_range()
+                .map_err(|e| RenderError::ReadBack(e.to_string()))?;
+            for line in data.chunks_exact(padded as usize) {
+                pixels.extend_from_slice(&line[..row as usize]);
+            }
+        }
+        buffer.unmap();
+        for p in pixels.as_chunks_mut::<4>().0 {
+            p[3] = 255;
+        }
+        Ok(Rgba8Image {
+            width,
+            height,
+            pixels,
+        })
     }
 }

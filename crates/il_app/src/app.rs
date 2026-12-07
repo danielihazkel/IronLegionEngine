@@ -488,11 +488,14 @@ impl App {
                         max = max.max(a);
                     }
                     if min.x.is_finite() {
-                        let mut cam = Camera::new((min + max) * 0.5);
-                        let extent = max - min + Vec2::splat(CAMERA_FIT_MARGIN_M);
-                        let fit = (screen.x / extent.x).min(screen.y / (extent.y * cam.pitch));
-                        cam.zoom = fit.clamp(Camera::MIN_ZOOM, Camera::DEFAULT_ZOOM);
-                        cam
+                        Camera::fit(
+                            min,
+                            max,
+                            screen,
+                            CAMERA_FIT_MARGIN_M,
+                            Camera::DEFAULT_ZOOM,
+                            0,
+                        )
                     } else {
                         Camera::new(Vec2::ZERO)
                     }

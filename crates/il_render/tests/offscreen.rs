@@ -1,0 +1,239 @@
+//! The offscreen target on the software adapter (T4-030, TDD §10.1): the
+//! one place where what the GPU drew is compared with what the CPU scene
+//! held. Everything else about a capture is checked on counts.
+//!
+//! These tests need a software adapter: WARP ships with Windows; on Linux
+//! it is lavapipe (`mesa-vulkan-drivers`). A machine with neither fails
+//! them, which is the point of the `linux-graphics` CI job.
+
+use std::collections::BTreeMap;
+
+use il_data::{ContentId, SpriteSet};
+use il_render::{
+    AdapterChoice, AdapterKind, AdapterRequest, ClearColour, FrameScene, HideAdapters, LineScene,
+    RenderError, Renderer, Rgba8Image, SpriteInstance, SpriteScene, coverage, side_tint,
+    srgb_encode,
+};
+
+/// Not a multiple of 64 pixels wide, so the read-back rows are padded.
+const WIDTH: u32 = 300;
+const HEIGHT: u32 = 200;
+
+fn software() -> Renderer {
+    Renderer::offscreen(WIDTH, HEIGHT, AdapterRequest::new(AdapterChoice::Software))
+        .expect("a software adapter: WARP on Windows, lavapipe (mesa-vulkan-drivers) on Linux")
+}
+
+fn draw(renderer: &mut Renderer, sprites: &SpriteScene) -> Rgba8Image {
+    let lines = LineScene::default();
+    let scene = FrameScene {
+        clear: ClearColour::FIELD,
+        camera: None,
+        sprites,
+        lines: &lines,
+    };
+    assert!(renderer.render(&scene, None).expect("the frame draws"));
+    renderer.read_back().expect("the frame reads back")
+}
+
+/// Channels equal within the rounding two adapters may differ by.
+fn close(a: [u8; 4], b: [u8; 3]) -> bool {
+    (0..3).all(|c| a[c].abs_diff(b[c]) <= 2)
+}
+
+/// What an sRGB target stores for a tint the shader treats as linear.
+fn stored(tint: [u8; 4]) -> [u8; 3] {
+    [0, 1, 2].map(|c| srgb_encode(f64::from(tint[c]) / 255.0))
+}
+
+/// A one-frame white sheet, 16 px square, its origin in the middle.
+fn white_sheet() -> (SpriteSet, Rgba8Image) {
+    let set = SpriteSet {
+        id: ContentId::new("test:white").expect("a valid id"),
+        atlas: "white.png".to_string(),
+        frame_w: 16,
+        frame_h: 16,
+        facings: 1,
+        columns: 1,
+        origin: [8.0, 8.0],
+        anims: BTreeMap::new(),
+        deprecated: None,
+    };
+    let image = Rgba8Image {
+        width: 16,
+        height: 16,
+        pixels: vec![255; 16 * 16 * 4],
+    };
+    (set, image)
+}
+
+#[test]
+fn an_empty_frame_reads_back_as_the_clear_colour() {
+    let mut renderer = software();
+    assert!(renderer.is_offscreen());
+    assert_eq!(renderer.size(), (WIDTH, HEIGHT));
+    assert_eq!(renderer.adapter().kind, AdapterKind::Software);
+    assert!(!renderer.adapter().name.is_empty());
+
+    let image = draw(&mut renderer, &SpriteScene::default());
+    assert_eq!((image.width, image.height), (WIDTH, HEIGHT));
+    assert_eq!(image.pixels.len(), (WIDTH * HEIGHT * 4) as usize);
+    let clear = ClearColour::FIELD.srgb8();
+    for (x, y) in [
+        (0, 0),
+        (WIDTH - 1, 0),
+        (0, HEIGHT - 1),
+        (WIDTH - 1, HEIGHT - 1),
+        (150, 100),
+    ] {
+        let p = image.pixel(x, y).expect("inside the image");
+        assert!(
+            close(p, clear),
+            "({x}, {y}) is {p:?}, the clear colour {clear:?}"
+        );
+        assert_eq!(p[3], 255);
+    }
+    assert_eq!(coverage(&image, ClearColour::FIELD), 0.0);
+    assert!(image.pixel(WIDTH, 0).is_none());
+}
+
+#[test]
+fn two_tinted_quads_read_back_in_their_side_colours() {
+    two_quads(software());
+}
+
+/// The same scene on the machine's hardware adapter, when it has one: the
+/// colours agree with the software adapter's to within the rounding. CI
+/// runners have none and pass here without drawing.
+#[test]
+fn the_hardware_adapter_draws_the_same_colours_when_there_is_one() {
+    match Renderer::offscreen(WIDTH, HEIGHT, AdapterRequest::new(AdapterChoice::Gpu)) {
+        Ok(renderer) => {
+            assert_eq!(renderer.adapter().kind, AdapterKind::Gpu);
+            two_quads(renderer);
+        }
+        Err(RenderError::NoAdapter(_)) => eprintln!("no hardware adapter: nothing drawn"),
+        Err(e) => panic!("the hardware adapter failed: {e}"),
+    }
+}
+
+fn two_quads(mut renderer: Renderer) {
+    let (set, sheet) = white_sheet();
+    let atlas = renderer
+        .upload_atlas(&set, &sheet)
+        .expect("the sheet uploads");
+    // Scale 4: each quad is 64 px square around its position.
+    let quad = |x: f32, side: u8| SpriteInstance {
+        pos: [x, 100.0],
+        depth: 0.5,
+        frame_facing: SpriteInstance::pack_frame_facing(0, 0),
+        tint: side_tint(side),
+        scale: 4.0,
+        flags: 0,
+        _reserved: 0,
+    };
+    let mut sprites = SpriteScene::default();
+    sprites.push_batch(atlas, [quad(75.0, 0), quad(225.0, 1)]);
+    let image = draw(&mut renderer, &sprites);
+
+    let left = image.pixel(75, 100).expect("inside");
+    let right = image.pixel(225, 100).expect("inside");
+    assert!(close(left, stored(side_tint(0))), "side 0 drew {left:?}");
+    assert!(close(right, stored(side_tint(1))), "side 1 drew {right:?}");
+    // Inside each quad's corners, and the ground between and around them.
+    for (x, y) in [(45, 70), (105, 130), (195, 70), (255, 130)] {
+        let p = image.pixel(x, y).expect("inside");
+        let want = stored(side_tint(u8::from(x > 150)));
+        assert!(close(p, want), "({x}, {y}) is {p:?}, expected {want:?}");
+    }
+    let clear = ClearColour::FIELD.srgb8();
+    for (x, y) in [(150, 100), (75, 20), (225, 180), (5, 100), (295, 100)] {
+        let p = image.pixel(x, y).expect("inside");
+        assert!(
+            close(p, clear),
+            "({x}, {y}) is {p:?}, the clear colour {clear:?}"
+        );
+    }
+    // Two 64 px squares on 300 by 200.
+    let expected = 2.0 * 64.0 * 64.0 / (WIDTH * HEIGHT) as f32;
+    let covered = coverage(&image, ClearColour::FIELD);
+    assert!(
+        (covered - expected).abs() < 0.01,
+        "coverage {covered}, expected {expected}"
+    );
+
+    // The same scene again gives the same image: one adapter, one build.
+    let again = draw(&mut renderer, &sprites);
+    assert!(again == image, "two draws of one scene differ");
+}
+
+#[test]
+fn a_resized_target_draws_at_its_new_size() {
+    let mut renderer = software();
+    let (set, sheet) = white_sheet();
+    let atlas = renderer
+        .upload_atlas(&set, &sheet)
+        .expect("the sheet uploads");
+    // 64 px wide: a row is exactly one 256-byte step, no padding to drop.
+    renderer.resize(64, 96);
+    assert_eq!(renderer.size(), (64, 96));
+    let mut sprites = SpriteScene::default();
+    sprites.push_batch(
+        atlas,
+        [SpriteInstance {
+            pos: [32.0, 48.0],
+            depth: 0.5,
+            frame_facing: 0,
+            tint: side_tint(2),
+            scale: 1.0,
+            flags: 0,
+            _reserved: 0,
+        }],
+    );
+    let image = draw(&mut renderer, &sprites);
+    assert_eq!((image.width, image.height), (64, 96));
+    let p = image.pixel(32, 48).expect("inside");
+    assert!(close(p, stored(side_tint(2))), "the centre is {p:?}");
+    let corner = image.pixel(2, 2).expect("inside");
+    assert!(close(corner, ClearColour::FIELD.srgb8()));
+    // The quad is 16 px square around the centre: nothing of it at x 20.
+    let beside = image.pixel(20, 48).expect("inside");
+    assert!(close(beside, ClearColour::FIELD.srgb8()));
+}
+
+#[test]
+fn a_hidden_adapter_is_no_adapter() {
+    let none = |choice, hide| {
+        matches!(
+            Renderer::offscreen(64, 64, AdapterRequest { choice, hide }),
+            Err(RenderError::NoAdapter(_))
+        )
+    };
+    assert!(none(AdapterChoice::Auto, HideAdapters::All));
+    assert!(none(AdapterChoice::Software, HideAdapters::All));
+    assert!(none(AdapterChoice::Gpu, HideAdapters::All));
+    assert!(none(AdapterChoice::Gpu, HideAdapters::Gpu));
+    // With the hardware hidden, `auto` falls back to the software adapter.
+    let fallback = Renderer::offscreen(
+        64,
+        64,
+        AdapterRequest {
+            choice: AdapterChoice::Auto,
+            hide: HideAdapters::Gpu,
+        },
+    )
+    .expect("auto falls back to the software adapter");
+    assert_eq!(fallback.adapter().kind, AdapterKind::Software);
+    let message = Renderer::offscreen(
+        64,
+        64,
+        AdapterRequest {
+            choice: AdapterChoice::Gpu,
+            hide: HideAdapters::All,
+        },
+    )
+    .err()
+    .expect("no adapter")
+    .to_string();
+    assert_eq!(message, "this machine has no hardware graphics adapter");
+}
