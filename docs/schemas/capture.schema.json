@@ -39,11 +39,21 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["tick", "state_hash", "camera", "request", "tier", "observer", "overlays", "drawn", "world"],
+          "required": ["tick", "state_hash", "camera", "bounds", "request", "tier", "observer", "overlays", "drawn", "world"],
           "properties": {
             "tick": { "type": "integer", "minimum": 0, "description": "The tick drawn, exactly: nothing is interpolated toward the next." },
             "state_hash": { "$ref": "#/$defs/hash", "description": "State hash of the battle at that tick." },
             "camera": { "$ref": "#/$defs/placed_camera", "description": "The camera as it was placed, after any fit was resolved." },
+            "bounds": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["min", "max"],
+              "properties": {
+                "min": { "$ref": "#/$defs/point", "description": "The corner with the smallest x and y." },
+                "max": { "$ref": "#/$defs/point", "description": "The corner with the largest x and y." }
+              },
+              "description": "The world rectangle, in metres at ground height, that holds everything in the image: the axis-aligned box around the image's four corners. Something is in the picture only if it lies inside."
+            },
             "request": { "$ref": "#/$defs/camera", "description": "The camera as it was asked for." },
             "tier": { "enum": ["detailed", "reduced", "aggregation"], "description": "The detail tier the zoom selected (TDD §10.1)." },
             "observer": { "type": ["integer", "null"], "minimum": 0, "description": "The side whose fog of war was applied; null drew everything." },
@@ -51,7 +61,7 @@
             "drawn": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["soldiers", "blocks", "corpses", "projectiles", "ghosts", "regiments", "lines"],
+              "required": ["soldiers", "blocks", "corpses", "projectiles", "ghosts", "regiments", "lines", "by_side"],
               "properties": {
                 "soldiers": { "type": "integer", "minimum": 0, "description": "Living soldiers drawn as sprites." },
                 "blocks": { "type": "integer", "minimum": 0, "description": "Regiment blocks drawn (the aggregation tier)." },
@@ -59,18 +69,32 @@
                 "projectiles": { "type": "integer", "minimum": 0, "description": "Projectiles drawn." },
                 "ghosts": { "type": "integer", "minimum": 0, "description": "Last-known marks of regiments the observer does not see." },
                 "regiments": { "type": "integer", "minimum": 0, "description": "Regiments with at least one soldier or block in the image." },
-                "lines": { "type": "integer", "minimum": 0, "description": "Line segments drawn: deployment outlines, projectiles and overlays." }
+                "lines": { "type": "integer", "minimum": 0, "description": "Line segments drawn: deployment outlines, projectiles and overlays." },
+                "by_side": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["soldiers", "blocks"],
+                    "properties": {
+                      "soldiers": { "type": "integer", "minimum": 0, "description": "That side's living soldiers drawn as sprites." },
+                      "blocks": { "type": "integer", "minimum": 0, "description": "That side's regiment blocks drawn." }
+                    }
+                  },
+                  "description": "`soldiers` and `blocks` again, one entry per side, the side's index first: whether both armies are in the picture."
+                }
               },
               "description": "What the frame held after culling to the camera."
             },
             "world": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["soldiers", "regiments", "in_view_soldiers"],
+              "required": ["soldiers", "regiments", "in_view_soldiers", "in_view_in_formation"],
               "properties": {
                 "soldiers": { "type": "integer", "minimum": 0, "description": "Living soldiers in the battle at that tick." },
                 "regiments": { "type": "integer", "minimum": 0, "description": "Regiments with a living soldier." },
-                "in_view_soldiers": { "type": "integer", "minimum": 0, "description": "Living soldiers the observer may see whose position lies inside the camera's bounds, counted from the simulation and not from the renderer. At the detailed and reduced tiers `drawn.soldiers` must equal it." }
+                "in_view_soldiers": { "type": "integer", "minimum": 0, "description": "Living soldiers the observer may see whose position lies inside the camera's bounds, counted from the simulation and not from the renderer. At the detailed and reduced tiers `drawn.soldiers` must equal it." },
+                "in_view_in_formation": { "type": "integer", "minimum": 0, "description": "Of `in_view_soldiers`, those standing in formation (neither routing nor withdrawing). At the aggregation tier, when the content has a block sheet, they are drawn as blocks: `drawn.soldiers` must equal `in_view_soldiers` less this, and at least one block must be drawn when it is above 0." }
               },
               "description": "The simulation's own counts, for the check against `drawn`."
             }
@@ -101,6 +125,16 @@
       "items": false,
       "minItems": 2,
       "description": "Width and height in pixels."
+    },
+    "point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "number", "description": "World x in metres." },
+        "y": { "type": "number", "description": "World y in metres." }
+      },
+      "description": "A point of the world."
     },
     "placed_camera": {
       "type": "object",

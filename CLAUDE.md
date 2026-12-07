@@ -19,6 +19,7 @@ cargo run -p il_cli -- run tests/scenarios/idle_1000.json5 --ticks 10000 --hash-
 cargo run -p il_cli -- validate game/ --json        # any subcommand: one JSON envelope; exit 0 ok, 1 game files, 2 invocation, 3 capability
 cargo run -p il_cli -- explain <code>               # what a diagnostic code means and how to fix it
 cargo run --release -p il_cli -- bench --soldiers 2000 --baseline benches/baseline.json
+cargo run -p il_app -- shot --list game/shots.json5 --out target/shots --json   # pictures of battles with no window: a PNG and a sidecar per shot; --adapter software needs no GPU
 cargo test -p il_core -p il_data -p il_ai -p il_sim_battle -p il_sim_campaign -p il_save -p il_cli -p il_tests --no-default-features   # the headless half, what the Linux CI job runs
 ```
 

@@ -1688,6 +1688,7 @@ dependencies = [
  "il_save",
  "il_sim_battle",
  "il_ui",
+ "png",
  "serde",
  "serde_json",
  "winit",

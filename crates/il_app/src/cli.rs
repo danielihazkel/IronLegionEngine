@@ -10,17 +10,26 @@ use std::path::PathBuf;
 use anyhow::Context;
 use clap::Parser;
 use il_cli::codes;
-use il_cli::output::{CliError, ExitClass, classify};
+use il_cli::output::{CliError, DiagnosticOut, Envelope, ExitClass, Outcome, classify};
 use winit::event_loop::EventLoop;
 
 use crate::app::{App, Launch, start_battle};
+use crate::shot::{self, ShotArgs};
 use crate::sim_thread::BattleHandle;
 use crate::state::{AppState, MenuState};
 use crate::{load_registries, replay_io, settings};
 
 #[derive(Parser, Debug)]
-#[command(name = "il_app", version, about = "Iron Legion Engine")]
+#[command(
+    name = "il_app",
+    version,
+    about = "Iron Legion Engine",
+    args_conflicts_with_subcommands = true
+)]
 pub(crate) struct Args {
+    /// A command that needs no window; without one the application opens.
+    #[command(subcommand)]
+    command: Option<Sub>,
     /// A `BattleSetup` scenario file in JSON5; without it the main menu opens.
     scenario: Option<PathBuf>,
     /// Mod root holding `mod.json5`, `content/` and `assets/`.
@@ -77,6 +86,15 @@ pub(crate) struct Args {
     single_thread_sim: bool,
 }
 
+/// The commands that run without a window (Agent Interface Spec §7).
+#[derive(clap::Subcommand, Debug)]
+enum Sub {
+    /// Draw a battle at a tick into a PNG with a sidecar that says what was
+    /// drawn (T4-030): a scenario or a replay at `--tick`, or every entry of
+    /// a `--list`.
+    Shot(ShotArgs),
+}
+
 impl Args {
     /// The paths the line names, for a "not found" diagnostic to point at.
     fn inputs(&self) -> Vec<PathBuf> {
@@ -95,25 +113,70 @@ where
     I: IntoIterator<Item = T>,
     T: Into<OsString> + Clone,
 {
-    let args = match Args::try_parse_from(args) {
+    let line: Vec<OsString> = args.into_iter().map(Into::into).collect();
+    let args = match Args::try_parse_from(&line) {
         Ok(args) => args,
-        Err(e) => {
-            use clap::error::ErrorKind;
-            let _ = e.print();
-            return match e.kind() {
-                ErrorKind::DisplayHelp | ErrorKind::DisplayVersion => ExitClass::Ok.code(),
-                _ => ExitClass::Stopped.code(),
-            };
-        }
+        // The flag is looked for by hand: the line it stands on did not parse.
+        Err(e) => return usage_error(&e, line.iter().skip(1).any(|a| a == "--json")),
     };
-    match run_windowed(&args) {
-        Ok(()) => ExitClass::Ok.code(),
-        Err(e) => {
-            // The words `main` returning the error used to print.
-            eprintln!("Error: {e:?}");
-            classify(&e, &args.inputs()).class.code()
+    match &args.command {
+        Some(Sub::Shot(shot)) => {
+            let result = if shot.json {
+                shot::run(shot, &mut std::io::stderr().lock())
+            } else {
+                shot::run(shot, &mut std::io::stdout().lock())
+            };
+            finish("shot", shot.json, result, &shot.inputs())
         }
+        None => match run_windowed(&args) {
+            Ok(()) => ExitClass::Ok.code(),
+            Err(e) => {
+                // The words `main` returning the error used to print.
+                eprintln!("Error: {e:?}");
+                classify(&e, &args.inputs()).class.code()
+            }
+        },
     }
+}
+
+/// A command's end as `il_cli` ends one: an error is classified into its
+/// exit code, and with `--json` standard output carries exactly one envelope
+/// (the command's own text went to standard error).
+fn finish(name: &str, json: bool, result: anyhow::Result<Outcome>, inputs: &[PathBuf]) -> u8 {
+    let outcome = result.unwrap_or_else(|e| {
+        eprintln!("Error: {e:?}");
+        classify(&e, inputs)
+    });
+    let class = outcome.class;
+    if json {
+        print!("{}", Envelope::new(name, outcome).to_text());
+    }
+    class.code()
+}
+
+/// A command line clap refused. Help and version are not errors; anything
+/// else exits 2, with an envelope when `--json` was on the line.
+fn usage_error(e: &clap::Error, json: bool) -> u8 {
+    use clap::error::ErrorKind;
+    let _ = e.print();
+    if matches!(e.kind(), ErrorKind::DisplayHelp | ErrorKind::DisplayVersion) {
+        return ExitClass::Ok.code();
+    }
+    if json {
+        let text = e.to_string();
+        let first = text
+            .lines()
+            .next()
+            .unwrap_or("the command line does not parse");
+        let message = first.strip_prefix("error: ").unwrap_or(first);
+        let outcome = Outcome::failed(
+            ExitClass::Stopped,
+            serde_json::Value::Null,
+            DiagnosticOut::error(codes::USAGE, message),
+        );
+        print!("{}", Envelope::new("il_app", outcome).to_text());
+    }
+    ExitClass::Stopped.code()
 }
 
 /// A folder named on the command line must exist (exit code 2): the loader

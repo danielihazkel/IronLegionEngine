@@ -1,26 +1,31 @@
-// What game/shots.json5 holds for the flagship.
+// What game/shots.json5 holds for the flagship (T4-030); a test holds the two
+// equal. `ui: true` and a shot's own `size` are in the schema too; the battle
+// UI joins captures with T4-031.
 {
   size: [1280, 800],
   shots: [
-    // The whole field at the far tier: one block per regiment.
+    // The whole field from far out: one block per regiment.
     { name: "skirmish_field", scenario: "../tests/scenarios/ai_skirmish_300.json5", tick: 600, camera: { fit: "map" } },
-    // The melee up close, under side 0's fog, with the morale rings.
+    // The melee close up, every soldier a sprite of its side's colour, with
+    // the fallen, the arrows in flight and the morale rings.
     {
-      name: "valley_melee",
+      name: "skirmish_melee",
+      scenario: "../tests/scenarios/ai_skirmish_300.json5",
+      tick: 2200,
+      camera: { center: { x: 415, y: 148 }, zoom: 26 },
+      overlays: ["morale"],
+    },
+    // Valley Crossing (T3-064), early: both armies and the bridge between
+    // them in one frame.
+    { name: "valley_bridge", scenario: "../tests/scenarios/valley_crossing_skirmish.json5", tick: 2000, camera: { fit: "armies" } },
+    // The two armies at the river, as side 0 sees them.
+    {
+      name: "valley_river",
       scenario: "../tests/scenarios/valley_crossing_skirmish.json5",
-      tick: 2000,
+      tick: 6800,
       camera: { fit: "armies", margin_m: 40, max_zoom: 24 },
       observer: 0,
       overlays: ["morale"],
-    },
-    // The bridge, explicitly placed, a quarter turn round, with the battle UI.
-    {
-      name: "valley_bridge",
-      scenario: "../tests/scenarios/valley_crossing_skirmish.json5",
-      tick: 2000,
-      camera: { center: { x: 600, y: 440 }, zoom: 12, rotation: 1 },
-      ui: true,
-      size: [1920, 1080],
     },
   ],
 }

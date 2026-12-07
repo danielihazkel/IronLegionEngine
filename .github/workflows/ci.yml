@@ -58,6 +58,18 @@ jobs:
       - name: Validate the flagship content (REQ-TEST-005)
         run: cargo run -p il_cli -- validate game/ --deny-warnings --verbose
 
+      # T4-030 (REQ-AGT-020): the flagship's captures on WARP, each checked
+      # against the simulation; the pictures are kept to be looked at.
+      - name: Capture the flagship's shot list (software adapter)
+        run: cargo run -p il_app -- shot --list game/shots.json5 --out target/shots --adapter software --json
+
+      - name: Keep the captures
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-windows
+          path: target/shots
+          if-no-files-found: error
+
       - name: Determinism proof (exit checklist)
         shell: pwsh
         run: |
@@ -193,6 +205,16 @@ jobs:
 
       - name: Test (graphics packages)
         run: cargo test $GRAPHICS
+
+      - name: Capture the flagship's shot list (lavapipe)
+        run: cargo run -p il_app -- shot --list game/shots.json5 --out target/shots --adapter software --json
+
+      - name: Keep the captures
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-linux
+          path: target/shots
+          if-no-files-found: error
 
   # T4-014 (PRD OQ-12): informational. Equal logs would mean a Windows and a
   # Linux machine can share a lockstep session or a replay today; different

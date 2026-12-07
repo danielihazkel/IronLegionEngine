@@ -293,13 +293,21 @@ Warnings (do not stop loading):
 
 Every diagnostic carries a stable code of the form `area.problem` (Agent Interface Spec §5.1). The text form above does not print it. `il_cli <command> --json` prints it with every diagnostic, beside a fix hint and a `file` that opens from the working directory, and `il_cli explain <code>` prints the paragraph behind it. A code is never renamed and never reused; one that is no longer raised stays in this table, marked retired. The table is compared with `il_cli explain --list` by `crates/il_cli/tests/json_contract.rs`, and `tests/mods/broken/<code>/` holds the smallest mod that raises each code a file can reach (`tests/tests/broken_mods.rs`).
 
-The areas: `schema` (one file's own text and shape), `content` (what the files say together), `merge` (override directives), `mod` (manifests and load order), `locale`, `map` (the map editor's checks), `setup` (a battle the simulation refuses or adjusts), `command` (a Command it rejects), `check` (a check that ran and did not hold) and `cli` (the invocation and the environment).
+The areas: `schema` (one file's own text and shape), `content` (what the files say together), `merge` (override directives), `mod` (manifests and load order), `locale`, `map` (the map editor's checks), `setup` (a battle the simulation refuses or adjusts), `command` (a Command it rejects), `capture` (a capture that cannot be drawn as asked; `il_app shot`, T4-030), `check` (a check that ran and did not hold) and `cli` (the invocation and the environment).
 
 <!-- codes:begin -->
 | Code | Problem |
 |---|---|
+| `capture.bad_camera` | A camera that frames nothing |
+| `capture.bad_list` | A capture list or a shot that the schema refuses |
+| `capture.duplicate_name` | Two captures with one name |
+| `capture.tick_out_of_reach` | A tick the battle never reaches |
+| `capture.ui_unsupported` | A capture that asks for the battle UI |
 | `check.band_not_held` | An outcome band that did not hold |
 | `check.bench_regression` | A stage slower than the baseline allows |
+| `check.capture_blank` | A capture with nothing in it |
+| `check.capture_counts` | A capture that drew a different number of soldiers than the battle holds |
+| `check.capture_no_blocks` | A far capture without a single regiment block |
 | `check.replay_diverged` | A replay that no longer reproduces |
 | `check.warnings_denied` | Warnings, with warnings denied |
 | `cli.bad_argument` | A flag value the command refuses |

@@ -351,6 +351,22 @@ impl BattleSession {
         outputs
     }
 
+    /// Steps tick by tick, off the clock, until the battle stands at `tick`
+    /// (T4-030: a capture is of a tick, not of a moment). Stops early when
+    /// the battle ends or a playback runs out; returns the tick reached.
+    /// The commands, the corpses and the hashes are those of a battle played
+    /// to that tick, since every tick goes through the same `step_once`.
+    pub fn step_headless_to(&mut self, tick: Tick) -> Tick {
+        while self.world.tick() < tick
+            && self.world.phase() != BattlePhase::Ended
+            && !self.replay_finished()
+        {
+            self.step_once(&mut NoopObserver);
+        }
+        self.accumulator = 0.0;
+        self.world.tick()
+    }
+
     fn step_once(&mut self, observer: &mut dyn StageObserver) -> StepOutput {
         let next = self.world.tick().next();
         let (mut now, later): (Vec<Command>, Vec<Command>) =

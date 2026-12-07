@@ -197,6 +197,22 @@ fn schema_examples_match_their_schemas() {
     }
 }
 
+/// T4-030: the worked example of a capture list is the flagship's own list,
+/// so the document cannot show a list the command does not run.
+#[test]
+fn the_example_shot_list_is_the_flagships() {
+    let read = |path: &str| {
+        let path = il_tests::workspace_root().join(path);
+        json5_value(
+            &std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())),
+        )
+    };
+    assert_eq!(
+        read("docs/schemas/examples/shots.flagship.json5"),
+        read("game/shots.json5")
+    );
+}
+
 /// T4-001: the output envelope keeps 64-bit values out of JSON numbers,
 /// holds codes to the `area.problem` grammar, and shapes `data` by command.
 #[test]

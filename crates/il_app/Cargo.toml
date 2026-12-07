@@ -24,6 +24,9 @@ anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+png.workspace = true
+
 [features]
 default = ["dev"]
 # Developer tooling: profiler overlay (T1-060); debug overlays and hot reload

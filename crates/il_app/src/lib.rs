@@ -8,19 +8,21 @@
 //! is: [`main_from`] takes a command line and returns the process exit code
 //! (Agent Interface Spec §5.1), so tests drive what a shell drives. It builds
 //! on Linux as well as on Windows; there only the commands that need no
-//! window run (the capture command, the offscreen application).
+//! window run (the capture command `il_app shot`, the offscreen application).
 
 mod app;
 mod audio;
 mod battle_ui;
 mod bench;
 pub mod cli;
+mod gfx;
 mod menus;
 mod profiler;
 mod replay_io;
 pub mod scene;
 mod session;
 mod settings;
+pub mod shot;
 mod sim_thread;
 mod state;
 
