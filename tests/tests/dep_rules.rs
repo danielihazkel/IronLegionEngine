@@ -123,22 +123,63 @@ fn crate_manifests() -> Vec<(String, toml::Table)> {
     out
 }
 
+/// Every crate a manifest names: its three dependency tables and the same
+/// three under each `[target.<cfg>]` (T4-030: `il_audio` names `kira` for
+/// Windows only, and a rule must still see it).
 fn dependency_names(table: &toml::Table) -> Vec<String> {
     let mut names = Vec::new();
-    for key in DEP_TABLES {
-        if let Some(deps) = table.get(*key).and_then(|v| v.as_table()) {
-            for (name, value) in deps {
-                // `foo = { package = "bar" }` renames; the real crate is `bar`.
-                let real = value
-                    .as_table()
-                    .and_then(|t| t.get("package"))
-                    .and_then(|p| p.as_str())
-                    .unwrap_or(name);
-                names.push(real.to_string());
+    let mut scopes = vec![table];
+    if let Some(targets) = table.get("target").and_then(|v| v.as_table()) {
+        scopes.extend(targets.values().filter_map(|v| v.as_table()));
+    }
+    for scope in scopes {
+        for key in DEP_TABLES {
+            if let Some(deps) = scope.get(*key).and_then(|v| v.as_table()) {
+                for (name, value) in deps {
+                    // `foo = { package = "bar" }` renames; the real crate is `bar`.
+                    let real = value
+                        .as_table()
+                        .and_then(|t| t.get("package"))
+                        .and_then(|p| p.as_str())
+                        .unwrap_or(name);
+                    names.push(real.to_string());
+                }
             }
         }
     }
     names
+}
+
+/// T4-030: a dependency under a `[target.<cfg>]` table counts. The audio
+/// crate's device library is the case in the tree.
+#[test]
+fn target_specific_dependencies_are_seen() {
+    let table: toml::Table = r#"
+        [dependencies]
+        a = "1"
+        [target.'cfg(windows)'.dependencies]
+        b = { version = "1", package = "real_b" }
+        [target.'cfg(unix)'.dev-dependencies]
+        c = "1"
+    "#
+    .parse()
+    .expect("the sample parses");
+    // Target tables come in the order of their keys: `cfg(unix)` first.
+    assert_eq!(dependency_names(&table), ["a", "c", "real_b"]);
+    let (_, audio) = crate_manifests()
+        .into_iter()
+        .find(|(name, _)| name == "il_audio")
+        .expect("il_audio has a manifest");
+    assert!(
+        dependency_names(&audio).iter().any(|d| d == "kira"),
+        "il_audio's Windows-only kira is seen by the rules"
+    );
+    assert!(
+        audio["dependencies"]
+            .as_table()
+            .is_some_and(|d| !d.contains_key("kira")),
+        "kira is named for Windows only, so the app builds on Linux without ALSA"
+    );
 }
 
 #[test]

@@ -21,6 +21,7 @@ use crate::atlas::Rgba8Image;
 use crate::camera::Camera;
 use crate::egui_pass::EguiPaint;
 use crate::lines::LineScene;
+use crate::offscreen::AdapterDesc;
 use crate::renderer::{ClearColour, RenderError, Renderer};
 use crate::sprite::SpriteScene;
 use crate::terrain::TerrainMesh;
@@ -67,6 +68,9 @@ pub struct FrameJob {
     pub clear_terrain: bool,
     /// Sprite sheets to upload before the frame, in id order.
     pub atlases: Vec<AtlasUpload>,
+    /// The caller's mark on this frame, handed back in its [`FrameSample`]
+    /// (T4-032: the zoom step a measured frame belongs to; 0 otherwise).
+    pub tag: u32,
 }
 
 impl Default for FrameJob {
@@ -82,11 +86,54 @@ impl Default for FrameJob {
             terrain: None,
             clear_terrain: false,
             atlases: Vec::new(),
+            tag: 0,
         }
     }
 }
 
+impl Drop for UiFrame {
+    /// A frame that is never painted (the last one in the mailbox when the
+    /// window closes) gives its texture updates up on purpose.
+    fn drop(&mut self) {
+        self.textures_delta.clear();
+    }
+}
+
 impl FrameJob {
+    /// Takes over what a replaced job carried that is not a picture but a
+    /// one-time change to the renderer (T4-032): the UI's texture updates,
+    /// a resize, a vsync switch, the terrain and the sprite sheets. A frame
+    /// may be dropped; a font atlas update or a battle's terrain may not.
+    /// `older` was submitted first, so its changes apply first.
+    pub fn inherit(&mut self, older: &mut FrameJob) {
+        if let Some(mut old_ui) = older.ui.take() {
+            let mut delta = std::mem::take(&mut old_ui.textures_delta);
+            match self.ui.as_mut() {
+                Some(ui) => {
+                    delta.append(std::mem::take(&mut ui.textures_delta));
+                    ui.textures_delta = delta;
+                }
+                // Nothing to paint, but the textures still change.
+                None => {
+                    self.ui = Some(UiFrame {
+                        textures_delta: delta,
+                        primitives: Vec::new(),
+                        pixels_per_point: old_ui.pixels_per_point,
+                    });
+                }
+            }
+        }
+        self.resize = self.resize.or(older.resize.take());
+        self.vsync = self.vsync.or(older.vsync.take());
+        // The newer job's clear comes after the older job's terrain.
+        if !self.clear_terrain {
+            self.clear_terrain = older.clear_terrain;
+            self.terrain = self.terrain.take().or(older.terrain.take());
+        }
+        older.atlases.append(&mut self.atlases);
+        std::mem::swap(&mut self.atlases, &mut older.atlases);
+    }
+
     /// Empties the job for reuse, keeping the vectors' capacity.
     pub fn clear(&mut self) {
         self.sprites.clear();
@@ -98,6 +145,39 @@ impl FrameJob {
         self.terrain = None;
         self.clear_terrain = false;
         self.atlases.clear();
+        self.tag = 0;
+    }
+}
+
+/// The renderer's account of one frame it was handed, kept while sampling
+/// is on (T4-032, the performance report): the smoothed [`RenderStats`]
+/// hold no samples, so nothing else can give a 95th percentile.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FrameSample {
+    /// The job's `tag`.
+    pub tag: u32,
+    /// When the frame was done (after the present, in a window).
+    pub at: Instant,
+    /// Wall time of the `render_job`, milliseconds.
+    pub render_ms: f32,
+    /// False when the surface gave no frame to draw into (it was outdated,
+    /// timed out, or the window is hidden) and nothing was presented.
+    pub drawn: bool,
+}
+
+/// The samples since the last take; filled only while `on`.
+#[derive(Default)]
+struct SampleLog {
+    on: bool,
+    samples: Vec<FrameSample>,
+}
+
+type Samples = Arc<Mutex<SampleLog>>;
+
+fn note_sample(samples: &Samples, sample: FrameSample) {
+    let mut log = samples.lock().unwrap_or_else(|e| e.into_inner());
+    if log.on {
+        log.samples.push(sample);
     }
 }
 
@@ -174,12 +254,16 @@ impl<T> JobSlot<T> {
     }
 
     /// Puts a job in the slot, replacing (and returning) one still waiting.
-    fn put(&self, job: T) -> Option<T> {
+    /// `inherit(new, old)` runs under the lock, before the consumer can
+    /// take the new job.
+    fn put(&self, mut job: T, inherit: impl FnOnce(&mut T, &mut T)) -> Option<T> {
         let mut s = self.lock();
-        let old = s.pending.replace(job);
-        if old.is_some() {
+        let mut old = s.pending.take();
+        if let Some(old) = old.as_mut() {
+            inherit(&mut job, old);
             s.dropped += 1;
         }
+        s.pending = Some(job);
         self.changed.notify_all();
         old
     }
@@ -244,28 +328,46 @@ impl<T> JobSlot<T> {
 pub struct RenderThread {
     slot: Arc<JobSlot<FrameJob>>,
     stats: Arc<Mutex<RenderStats>>,
+    samples: Samples,
+    adapter: AdapterDesc,
     handle: Option<JoinHandle<()>>,
 }
 
 impl RenderThread {
     /// Spawns the thread and moves the renderer onto it.
     pub fn spawn(mut renderer: Renderer) -> Result<Self, RenderError> {
-        let slot = Arc::new(JobSlot::new());
+        let slot = Arc::new(JobSlot::<FrameJob>::new());
         let stats = Arc::new(Mutex::new(RenderStats::default()));
+        let samples = Samples::default();
+        let adapter = renderer.adapter().clone();
         let worker_slot = slot.clone();
         let worker_stats = stats.clone();
+        let worker_samples = samples.clone();
         let handle = std::thread::Builder::new()
             .name("il_render".to_string())
             .spawn(move || {
                 let mut last_present = None;
                 while let Some(mut job) = worker_slot.take_blocking() {
+                    let tag = job.tag;
                     let start = Instant::now();
                     let result = renderer.render_job(&mut job);
                     let now = Instant::now();
                     let ms = now.duration_since(start).as_secs_f32() * 1000.0;
+                    note_sample(
+                        &worker_samples,
+                        FrameSample {
+                            tag,
+                            at: now,
+                            render_ms: ms,
+                            drawn: matches!(result, Ok(true)),
+                        },
+                    );
                     {
                         let mut s = worker_stats.lock().unwrap_or_else(|e| e.into_inner());
-                        s.record(ms, now, &mut last_present, worker_slot.dropped());
+                        // A frame the surface skipped was not presented.
+                        if !matches!(result, Ok(false)) {
+                            s.record(ms, now, &mut last_present, worker_slot.dropped());
+                        }
                         if let Err(e) = result {
                             s.error = Some(e.to_string());
                             break;
@@ -279,12 +381,14 @@ impl RenderThread {
         Ok(Self {
             slot,
             stats,
+            samples,
+            adapter,
             handle: Some(handle),
         })
     }
 
     pub fn submit(&self, job: FrameJob) {
-        if let Some(mut replaced) = self.slot.put(job) {
+        if let Some(mut replaced) = self.slot.put(job, FrameJob::inherit) {
             replaced.clear();
             self.slot.recycle_put(replaced);
         }
@@ -319,6 +423,7 @@ impl Drop for RenderThread {
 pub struct DirectHost {
     renderer: Renderer,
     stats: RenderStats,
+    samples: Samples,
     last_present: Option<Instant>,
     spare: Option<FrameJob>,
 }
@@ -344,6 +449,7 @@ impl RenderHost {
             Ok(Self::Direct(Box::new(DirectHost {
                 renderer,
                 stats: RenderStats::default(),
+                samples: Samples::default(),
                 last_present: None,
                 spare: None,
             })))
@@ -363,15 +469,23 @@ impl RenderHost {
                 if d.stats.error.is_some() {
                     return;
                 }
+                let tag = job.tag;
                 let start = Instant::now();
                 let result = d.renderer.render_job(&mut job);
                 let now = Instant::now();
-                d.stats.record(
-                    now.duration_since(start).as_secs_f32() * 1000.0,
-                    now,
-                    &mut d.last_present,
-                    0,
+                let ms = now.duration_since(start).as_secs_f32() * 1000.0;
+                note_sample(
+                    &d.samples,
+                    FrameSample {
+                        tag,
+                        at: now,
+                        render_ms: ms,
+                        drawn: matches!(result, Ok(true)),
+                    },
                 );
+                if !matches!(result, Ok(false)) {
+                    d.stats.record(ms, now, &mut d.last_present, 0);
+                }
                 if let Err(e) = result {
                     d.stats.error = Some(e.to_string());
                 }
@@ -405,6 +519,38 @@ impl RenderHost {
             Self::Thread(t) => t.stats(),
         }
     }
+
+    /// The adapter the renderer runs on.
+    pub fn adapter(&self) -> &AdapterDesc {
+        match self {
+            Self::Direct(d) => d.renderer.adapter(),
+            Self::Thread(t) => &t.adapter,
+        }
+    }
+
+    fn samples(&self) -> &Samples {
+        match self {
+            Self::Direct(d) => &d.samples,
+            Self::Thread(t) => &t.samples,
+        }
+    }
+
+    /// Starts or stops keeping a [`FrameSample`] per frame (T4-032). Off
+    /// by default: a window that is not being measured keeps nothing.
+    pub fn set_sampling(&self, on: bool) {
+        let mut log = self.samples().lock().unwrap_or_else(|e| e.into_inner());
+        log.on = on;
+        if !on {
+            log.samples.clear();
+        }
+    }
+
+    /// Moves the samples taken since the last call onto the end of `into`,
+    /// in the order the frames were finished.
+    pub fn take_samples(&self, into: &mut Vec<FrameSample>) {
+        let mut log = self.samples().lock().unwrap_or_else(|e| e.into_inner());
+        into.append(&mut log.samples);
+    }
 }
 
 #[cfg(test)]
@@ -415,17 +561,19 @@ mod tests {
     #[test]
     fn put_replaces_a_waiting_job_and_counts_it() {
         let slot = JobSlot::new();
-        assert!(slot.put(1).is_none());
-        assert_eq!(slot.put(2), Some(1));
-        assert_eq!(slot.dropped(), 1);
-        assert_eq!(slot.take_blocking(), Some(2));
+        assert!(slot.put(1, |_, _| {}).is_none());
+        // The newer job takes over what the replaced one carried.
+        assert_eq!(slot.put(20, |new, old| *new += *old), Some(1));
+        assert_eq!(slot.put(2, |new, old| *new += *old), Some(21));
+        assert_eq!(slot.dropped(), 2);
+        assert_eq!(slot.take_blocking(), Some(23));
         assert!(slot.wait_empty(Instant::now()), "nothing pending");
     }
 
     #[test]
     fn wait_empty_returns_when_taken_and_false_at_the_deadline() {
         let slot = Arc::new(JobSlot::new());
-        slot.put(7);
+        slot.put(7, |_, _| {});
         let start = Instant::now();
         assert!(!slot.wait_empty(start + Duration::from_millis(20)));
         assert!(start.elapsed() >= Duration::from_millis(20));
@@ -473,9 +621,85 @@ mod tests {
         let mut job = FrameJob {
             clear_terrain: true,
             resize: Some((3, 4)),
+            tag: 5,
             ..FrameJob::default()
         };
         job.clear();
-        assert!(!job.clear_terrain && job.resize.is_none());
+        assert!(!job.clear_terrain && job.resize.is_none() && job.tag == 0);
+    }
+
+    /// A dropped frame loses its picture, never a change to the renderer.
+    #[test]
+    fn a_replaced_job_hands_its_one_time_changes_on() {
+        let delta = |id: u64| {
+            let mut d = egui::TexturesDelta::default();
+            d.free(egui::TextureId::User(id));
+            d
+        };
+        let ui = |id: u64| UiFrame {
+            textures_delta: delta(id),
+            primitives: Vec::new(),
+            pixels_per_point: 2.0,
+        };
+        let mut older = FrameJob {
+            ui: Some(ui(1)),
+            resize: Some((3, 4)),
+            vsync: Some(false),
+            clear_terrain: true,
+            tag: 1,
+            ..FrameJob::default()
+        };
+        let mut newer = FrameJob {
+            ui: Some(ui(2)),
+            resize: Some((5, 6)),
+            tag: 2,
+            ..FrameJob::default()
+        };
+        newer.inherit(&mut older);
+        assert!(older.ui.is_none(), "taken, so nothing is dropped unapplied");
+        let freed = &newer.ui.as_ref().unwrap().textures_delta.free;
+        assert_eq!(freed.len(), 2, "both frames' texture updates");
+        assert_eq!(newer.resize, Some((5, 6)), "the newer size wins");
+        assert_eq!(newer.vsync, Some(false));
+        assert!(newer.clear_terrain);
+        assert_eq!(newer.tag, 2, "the mark is the frame's own");
+
+        // A job with no UI of its own still carries the updates.
+        let mut older = FrameJob {
+            ui: Some(ui(3)),
+            ..FrameJob::default()
+        };
+        let mut bare = FrameJob::default();
+        bare.inherit(&mut older);
+        let carried = bare.ui.as_ref().unwrap();
+        assert!(carried.primitives.is_empty() && carried.textures_delta.free.len() == 1);
+        assert_eq!(carried.pixels_per_point, 2.0);
+        // A never-painted frame drops without complaint.
+        drop(bare);
+        drop(ui(9));
+    }
+
+    #[test]
+    fn samples_are_kept_only_while_sampling_is_on() {
+        let samples = Samples::default();
+        let sample = |tag| FrameSample {
+            tag,
+            at: Instant::now(),
+            render_ms: 1.0,
+            drawn: true,
+        };
+        note_sample(&samples, sample(1));
+        assert!(samples.lock().unwrap().samples.is_empty(), "off by default");
+        samples.lock().unwrap().on = true;
+        note_sample(&samples, sample(2));
+        note_sample(&samples, sample(3));
+        let tags: Vec<u32> = samples
+            .lock()
+            .unwrap()
+            .samples
+            .iter()
+            .map(|s| s.tag)
+            .collect();
+        assert_eq!(tags, [2, 3]);
     }
 }

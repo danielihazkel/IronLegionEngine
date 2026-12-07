@@ -10,6 +10,11 @@
 # platforms' one-thread hash logs side by side in the run summary. It never
 # fails: whether Windows and Linux agree is recorded, not required (PRD
 # OQ-12; the trigonometry of `il_core::scalar` is the platform's).
+#
+# T4-030 (REQ-AGT-020, PRD A-7): `linux-graphics` draws frames with no
+# window on lavapipe, the software Vulkan adapter, the one system package
+# any job installs. On Windows the same tests run in `check` on WARP, which
+# ships with the system.
 name: ci
 
 on:
@@ -52,6 +57,18 @@ jobs:
 
       - name: Validate the flagship content (REQ-TEST-005)
         run: cargo run -p il_cli -- validate game/ --deny-warnings --verbose
+
+      # T4-030 (REQ-AGT-020): the flagship's captures on WARP, each checked
+      # against the simulation; the pictures are kept to be looked at.
+      - name: Capture the flagship's shot list (software adapter)
+        run: cargo run -p il_app -- shot --list game/shots.json5 --out target/shots --adapter software --json
+
+      - name: Keep the captures
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-windows
+          path: target/shots
+          if-no-files-found: error
 
       - name: Determinism proof (exit checklist)
         shell: pwsh
@@ -154,6 +171,49 @@ jobs:
         with:
           name: hashlogs-linux
           path: hashlogs/*.hashlog
+          if-no-files-found: error
+
+  # T4-030 (REQ-AGT-020, PRD A-7, R-10): the offscreen target on a runner
+  # with no GPU, and the five packages `linux-headless` leaves out, the
+  # application among them. `mesa-vulkan-drivers` is lavapipe; the tests ask
+  # for the software adapter by name and fail on a machine that has none.
+  linux-graphics:
+    name: clippy, test (linux, software adapter)
+    runs-on: ubuntu-latest
+    env:
+      GRAPHICS: -p il_render -p il_ui -p il_audio -p il_editor -p il_app
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.98.1
+          components: clippy
+
+      - name: Cache cargo registry and target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install the software Vulkan adapter (lavapipe)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
+          ls /usr/share/vulkan/icd.d/
+
+      - name: Clippy (graphics packages)
+        run: cargo clippy $GRAPHICS --all-targets -- -D warnings
+
+      - name: Test (graphics packages)
+        run: cargo test $GRAPHICS
+
+      - name: Capture the flagship's shot list (lavapipe)
+        run: cargo run -p il_app -- shot --list game/shots.json5 --out target/shots --adapter software --json
+
+      - name: Keep the captures
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-linux
+          path: target/shots
           if-no-files-found: error
 
   # T4-014 (PRD OQ-12): informational. Equal logs would mean a Windows and a

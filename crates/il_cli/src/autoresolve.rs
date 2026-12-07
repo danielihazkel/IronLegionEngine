@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 use anyhow::Context;
 use il_core::{PlayerId, Tick};
-use il_sim_battle::{BattlePhase, BattleResult, BattleWorld, Command, CommandKind};
+use il_sim_battle::{BattlePhase, BattleResult, BattleWorld, Command, CommandKind, Scenario};
 
 use crate::output::{CliError, ExitClass};
 
@@ -55,6 +55,30 @@ impl AiPlayers {
                 AiPlayers::Players(list) => list.contains(&player),
             }
     }
+}
+
+/// What a battle is fed when the engine takes `ai`'s players: the players
+/// taken, ascending and once each, and the scenario's scripted commands
+/// without theirs (those would be `NotOwner`). `autoresolve` and the capture
+/// command (`il_app shot`, T4-030) both start from this, so a capture's
+/// state hash is the one `autoresolve --record-replay` records for the tick.
+pub fn engine_feed(scenario: &Scenario, ai: &AiPlayers) -> (Vec<PlayerId>, Vec<Command>) {
+    let mut taken: Vec<PlayerId> = scenario
+        .setup
+        .sides
+        .iter()
+        .map(|s| s.player)
+        .filter(|p| ai.takes(*p))
+        .collect();
+    taken.sort();
+    taken.dedup();
+    let kept = scenario
+        .commands
+        .iter()
+        .filter(|c| !taken.contains(&c.player))
+        .cloned()
+        .collect();
+    (taken, kept)
 }
 
 pub struct AutoresolveOptions {
@@ -102,31 +126,13 @@ pub fn autoresolve(
 
     // The players the engine takes, ascending and once each; their scripted
     // commands would be `NotOwner`, so they are dropped with a note.
-    let mut taken: Vec<PlayerId> = scenario
-        .setup
-        .sides
-        .iter()
-        .map(|s| s.player)
-        .filter(|p| opts.ai.takes(*p))
-        .collect();
-    taken.sort();
-    taken.dedup();
-    let dropped = scenario
-        .commands
-        .iter()
-        .filter(|c| taken.contains(&c.player))
-        .count();
+    let (taken, kept) = engine_feed(&scenario, &opts.ai);
+    let dropped = scenario.commands.len() - kept.len();
     if dropped > 0 {
         eprintln!(
             "autoresolve: {dropped} scripted command(s) of AI-driven player(s) ignored (--ai none keeps them)"
         );
     }
-    let kept: Vec<Command> = scenario
-        .commands
-        .iter()
-        .filter(|c| !taken.contains(&c.player))
-        .cloned()
-        .collect();
     let mut script = il_sim_battle::ScriptedCommands::new(kept);
     let transfers: Vec<Command> = taken
         .iter()

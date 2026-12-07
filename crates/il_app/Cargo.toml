@@ -23,6 +23,12 @@ clap.workspace = true
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# The machine a performance report names (T4-032): the processor and the
+# operating system. il_cli takes the same version off Windows.
+sysinfo = { version = "0.39.6", default-features = false, features = ["system"] }
+
+[dev-dependencies]
+png.workspace = true
 
 [features]
 default = ["dev"]

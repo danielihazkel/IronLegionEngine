@@ -108,6 +108,12 @@ fn far_zoom_aggregates_regiments_into_blocks_and_keeps_stragglers() {
         assert_eq!(b.side, r.side);
     }
     assert!(far.blocks[0].selected && !far.blocks[1].selected);
+    // T4-030: what was drawn is recorded per regiment.
+    assert!(
+        far.regiments
+            .iter()
+            .all(|r| r.drawn_block && r.drawn_soldiers == 0)
+    );
 
     // Without a block sheet the far tier falls back to reduced sprites.
     inp.block_set = None;
@@ -119,6 +125,11 @@ fn far_zoom_aggregates_regiments_into_blocks_and_keeps_stragglers() {
     assert_eq!(far.tier, DetailTier::Aggregation);
     assert_eq!(far.soldiers.len(), 14);
     assert!(far.blocks.is_empty());
+    assert!(
+        far.regiments
+            .iter()
+            .all(|r| !r.drawn_block && r.drawn_soldiers == 7)
+    );
 
     // One soldier routs: it draws, its block counts six.
     let routed = {
@@ -144,6 +155,8 @@ fn far_zoom_aggregates_regiments_into_blocks_and_keeps_stragglers() {
         .find(|b| b.anchor == regiments[i].anchor)
         .expect("the router's regiment still has a block");
     assert_eq!(block.count, 6);
+    assert_eq!(regiments[i].drawn_soldiers, 1);
+    assert!(regiments.iter().all(|r| r.drawn_block));
     assert_eq!(
         far.blocks.iter().map(|b| u32::from(b.count)).sum::<u32>(),
         13
@@ -168,6 +181,11 @@ fn corpses_thin_with_the_tier() {
     build_snapshot(&view, &inp, &mut snap);
     assert_eq!(snap.tier, DetailTier::Detailed);
     assert_eq!(snap.soldiers.iter().filter(|s| s.corpse).count(), 8);
+    assert_eq!(snap.counts.corpses, 8);
+    assert_eq!(
+        snap.counts.visible_soldiers, 8,
+        "this close only the corpses at the centre are in view"
+    );
 
     camera.zoom = Camera::DEFAULT_ZOOM;
     let mut inp = input(camera, 0.0, &selected);
@@ -180,6 +198,13 @@ fn corpses_thin_with_the_tier() {
         "ids 0 and 4"
     );
     assert_eq!(snap.soldiers.iter().filter(|s| !s.corpse).count(), 14);
+    assert_eq!(snap.counts.corpses, 2);
+    assert_eq!(snap.counts.visible_soldiers, 16);
+    assert_eq!(
+        snap.regiments.iter().map(|r| r.drawn_soldiers).sum::<u32>(),
+        14,
+        "a corpse belongs to no regiment's drawn count"
+    );
 
     camera.zoom = 4.0;
     let mut inp = input(camera, 0.0, &selected);
@@ -188,6 +213,107 @@ fn corpses_thin_with_the_tier() {
     build_snapshot(&view, &inp, &mut snap);
     assert_eq!(snap.tier, DetailTier::Aggregation);
     assert!(snap.soldiers.is_empty());
+    assert_eq!(snap.counts.corpses, 0);
+}
+
+/// T4-030: `alpha = 1` draws the tick exactly. The blend `prev + (cur −
+/// prev) × 1` rounds, and a capture's counts are checked against positions
+/// taken straight from the simulation.
+#[test]
+fn alpha_one_is_the_ticks_own_position() {
+    let mut world = world();
+    // An offset with no short binary form, so the blend would round.
+    let third = S::from_i32(1) / S::from_i32(3);
+    world.debug_translate_all(V2::new(third, third), None);
+    let view = il_sim_battle::BattleFrame::capture(&world, il_sim_battle::FrameDetail::ALL);
+    let selected = BTreeSet::new();
+    let mut snap = RenderSnapshot::default();
+    build_snapshot(
+        &view,
+        &input(Camera::new(Vec2::new(320.0, 150.0)), 1.0, &selected),
+        &mut snap,
+    );
+    let rows: Vec<_> = view.soldiers_unordered().collect();
+    assert_eq!(snap.soldiers.len(), rows.len());
+    for (drawn, row) in snap.soldiers.iter().zip(&rows) {
+        assert_eq!(
+            drawn.pos,
+            [row.pos.x.to_f32_render(), row.pos.y.to_f32_render()]
+        );
+        assert!(drawn.moving);
+    }
+}
+
+/// T4-030: a block is culled by its centre. The anchor is the middle of the
+/// front rank and the ranks stand behind it, so with the anchor just out of
+/// reach the block still lies partly inside the view and must be drawn.
+#[test]
+fn a_block_whose_anchor_is_out_of_view_still_draws_when_its_ranks_reach_in() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../game");
+    let regs = Arc::new(Registries::load_root(&root).expect("game content loads"));
+    // Sixty men facing +x: the ranks stand behind the anchor, toward −x.
+    let setup: BattleSetup = json5::from_str(
+        r#"{
+          map_id: "rome:test_field",
+          seed: 7,
+          sides: [
+            { faction: "rome:rome", player: 0, deployment_zone: 0,
+              general: { unit_type: "rome:general", name_key: "g0" },
+              regiments: [ { id: 1, unit_type: "rome:hastati", count: 60, position: [300, 150], facing_deg: 0 } ] },
+            { faction: "rome:rome", player: 1, deployment_zone: 1,
+              general: { unit_type: "rome:general", name_key: "g1" },
+              regiments: [ { id: 2, unit_type: "rome:hastati", count: 6, position: [300, 400], facing_deg: 180 } ] },
+          ],
+        }"#,
+    )
+    .expect("setup parses");
+    let world = BattleWorld::new(&setup, regs).expect("world builds");
+    let view = il_sim_battle::BattleFrame::capture(&world, il_sim_battle::FrameDetail::ALL);
+    let selected = BTreeSet::new();
+    let block_sheet = block_set(&world);
+
+    // The block's geometry, from a frame that holds it whole.
+    let mut camera = Camera::new(Vec2::new(300.0, 150.0));
+    camera.zoom = 4.0;
+    let mut inp = input(camera, 1.0, &selected);
+    inp.block_set = block_sheet;
+    let mut snap = RenderSnapshot::default();
+    build_snapshot(&view, &inp, &mut snap);
+    let b = snap.blocks[0];
+    assert!(b.ranks > 1, "the block is more than one rank deep");
+    let (w, d) = (
+        f32::from(b.files) * b.spacing[0],
+        f32::from(b.ranks) * b.spacing[1],
+    );
+    let half_diagonal = 0.5 * (w * w + d * d).sqrt();
+    let behind = (f32::from(b.ranks) - 1.0) * b.spacing[1] * 0.5;
+    assert!(b.facing.abs() < 1e-3, "facing +x");
+
+    // A view whose right edge, padded, stops between the centre's reach and
+    // the anchor's: 160 m is half of 1280 px at zoom 4.
+    let reach = 160.0 + il_render::CULL_PAD_METRES + half_diagonal;
+    let centre_x = b.anchor[0] - behind;
+    camera.center = Vec2::new(centre_x + behind * 0.5 - reach, 150.0);
+    let (_, max) = camera.visible_bounds(SCREEN, il_render::CULL_PAD_METRES);
+    assert!(
+        b.anchor[0] > max.x + half_diagonal,
+        "the anchor is out of reach"
+    );
+    assert!(centre_x < max.x + half_diagonal, "the centre is not");
+    let mut inp = input(camera, 1.0, &selected);
+    inp.block_set = block_sheet;
+    build_snapshot(&view, &inp, &mut snap);
+    assert_eq!(snap.blocks.len(), 1);
+    assert_eq!(snap.blocks[0].anchor, b.anchor);
+    assert!(snap.regiments[0].drawn_block && !snap.regiments[1].drawn_block);
+
+    // A step further and the block is gone.
+    camera.center.x -= behind;
+    let mut inp = input(camera, 1.0, &selected);
+    inp.block_set = block_sheet;
+    build_snapshot(&view, &inp, &mut snap);
+    assert!(snap.blocks.is_empty());
+    assert!(snap.regiments.iter().all(|r| !r.drawn_block));
 }
 
 #[test]
@@ -223,6 +349,8 @@ fn snapshot_interpolates_between_prev_and_current_positions() {
     assert_eq!(sides, BTreeSet::from([0, 1]));
     assert_eq!(at0.regiments.len(), 2);
     assert!(!at0.regiments[0].selected);
+    assert!(at0.regiments.iter().all(|r| r.drawn_soldiers == 7));
+    assert_eq!(at0.counts.corpses, 0);
 }
 
 #[test]
@@ -292,4 +420,6 @@ fn fog_hides_a_regiments_soldiers_and_leaves_a_ghost() {
     assert_eq!(fogged.ghosts[0].id, hidden_id);
     assert_eq!(fogged.ghosts[0].count, 7);
     assert_eq!(fogged.counts.visible_soldiers, 7);
+    assert_eq!(fogged.regiments[0].drawn_soldiers, 7);
+    assert_eq!(fogged.regiments[1].drawn_soldiers, 0);
 }

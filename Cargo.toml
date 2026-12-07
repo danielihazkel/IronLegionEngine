@@ -30,7 +30,7 @@ criterion = "0.8.2"           # benches only (T1-031, T1-080)
 wgpu = "30.0.1"
 winit = "0.30.13"
 egui = "0.36.2"
-egui-wgpu = { version = "0.36.2", features = ["winit"] }
+egui-wgpu = "0.36.2"
 egui-winit = { version = "0.36.2", default-features = false }
 glam = "0.33.7"
 png = "0.18.1"

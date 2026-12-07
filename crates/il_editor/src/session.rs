@@ -288,12 +288,37 @@ impl EditorSession {
     /// Re-runs the document's checks (after every edit and on a target
     /// change: the namespace warning reads the target's manifest).
     pub fn refresh_diagnostics(&mut self) {
-        let target = self.target.trim();
-        let namespaces = (!target.is_empty())
-            .then(|| read_manifest(std::path::Path::new(target), false).ok())
-            .flatten()
-            .map(|m| m.manifest.namespaces);
+        let namespaces = self.target_namespaces();
         self.diagnostics = check(&self.doc, &self.regs, namespaces.as_deref());
+    }
+
+    /// The namespaces the target mod may define new content in, as the
+    /// loader has them (`LoadedMod::namespaces`, Modding SDK §3.5): the
+    /// mod's id, and for the game (the first root) the `namespaces` its
+    /// manifest declares. `None` with no target or no readable manifest.
+    ///
+    /// Until the Phase 3 audit (T3-080) this was the manifest's
+    /// `namespaces` alone, which is empty for every mod but the game and
+    /// was read as "not the game" even for the game, so every new id drew
+    /// the warning.
+    pub fn target_namespaces(&self) -> Option<Vec<String>> {
+        let target = self.target.trim();
+        if target.is_empty() {
+            return None;
+        }
+        let root = std::path::Path::new(target);
+        let same = |a: &std::path::Path, b: &std::path::Path| {
+            a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(x), Ok(y)) if x == y)
+        };
+        let is_game = self.mod_roots.first().is_some_and(|g| same(g, root));
+        let m = read_manifest(root, is_game).ok()?.manifest;
+        let mut namespaces = vec![m.id];
+        for n in m.namespaces {
+            if !namespaces.contains(&n) {
+                namespaces.push(n);
+            }
+        }
+        Some(namespaces)
     }
 
     /// Whether Save is allowed: a target is set and no error stands.

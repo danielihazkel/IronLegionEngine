@@ -19,11 +19,12 @@
     "tick": 400,
     "state_hash": "0f3a9c1d5e7b2468",
     "camera": { "center": { "x": 256.0, "y": 256.0 }, "zoom": 6.5, "rotation": 0 },
+    "bounds": { "min": { "x": 157.538, "y": 132.923 }, "max": { "x": 354.462, "y": 379.077 } },
     "request": { "fit": "armies", "margin_m": 40 },
     "tier": "aggregation",
     "observer": null,
     "overlays": ["ai"],
-    "drawn": { "soldiers": 12, "blocks": 9, "corpses": 0, "projectiles": 0, "ghosts": 0, "regiments": 10, "lines": 148 },
-    "world": { "soldiers": 1164, "regiments": 10, "in_view_soldiers": 1164 }
+    "drawn": { "soldiers": 12, "blocks": 9, "corpses": 0, "projectiles": 0, "ghosts": 0, "regiments": 10, "lines": 148, "by_side": [{ "soldiers": 0, "blocks": 5 }, { "soldiers": 12, "blocks": 4 }] },
+    "world": { "soldiers": 1164, "regiments": 10, "in_view_soldiers": 1164, "in_view_in_formation": 1152 }
   }
 }

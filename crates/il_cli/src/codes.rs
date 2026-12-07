@@ -1,7 +1,10 @@
-//! Diagnostic codes of the tool itself (T4-010, Agent Interface Spec §5.1,
-//! TDD §3.5): the areas `check` (a check that ran and did not hold; exit
-//! code 1) and `cli` (the invocation and the environment; exit code 2, or 3
-//! for a missing capability). [`all`] chains every table of the engine.
+//! Diagnostic codes of the tools themselves (T4-010, Agent Interface Spec
+//! §5.1, TDD §3.5): the areas `check` (a check that ran and did not hold;
+//! exit code 1), `cli` (the invocation and the environment; exit code 2, or
+//! 3 for a missing capability) and `capture` (a capture that cannot be made
+//! as asked, T4-030; `il_app shot` reports them, and they live here so that
+//! `il_cli explain` knows every code). [`all`] chains every table of the
+//! engine.
 
 use il_data::codes::CodeInfo;
 
@@ -19,6 +22,18 @@ il_data::codes! {
     WARNINGS_DENIED = "check.warnings_denied", "Warnings, with warnings denied",
         "The check found no error, but it was asked to treat warnings as failures and there are some.",
         "Fix the warnings listed beside this entry, or run without `--deny-warnings`.";
+    PERF_THRESHOLD = "check.perf_threshold", "A performance threshold that did not hold",
+        "A measured run (`il_app <scenario> --perf-report`) was given `--assert` thresholds on tick time or frame rate, and the value measured is on the wrong side of one. The report was written; its `asserts` list every threshold with the value measured.",
+        "Read the report: `tick_ms` and `stages` say where a tick's time goes, `sweep` which zoom step is slow and what it drew. Frame rates only mean something on the target machine's GPU; a report from another machine does not close a criterion.";
+    CAPTURE_BLANK = "check.capture_blank", "A capture with nothing in it",
+        "Every pixel of the image is the clear colour (`coverage` is 0): the renderer drew no terrain, no soldier and no line. The image and its sidecar were still written.",
+        "Check that the camera looks at the map (the sidecar's `battle.camera` and `battle.bounds`) and that the map and the sprite sheets loaded; `--camera '{fit: \"map\"}'` frames the whole field.";
+    CAPTURE_COUNTS = "check.capture_counts", "A capture that drew a different number of soldiers than the battle holds",
+        "The soldiers drawn as sprites (`drawn.soldiers`) differ from the simulation's own count of living soldiers the observer may see inside the camera's bounds (`world.in_view_soldiers`, less those standing in formation where blocks are drawn). The renderer dropped soldiers or drew some twice.",
+        "This is a fault of the renderer, not of the game's files: compare `drawn` and `world` in the sidecar, then look at `build_snapshot` for the tier the sidecar names.";
+    CAPTURE_NO_BLOCKS = "check.capture_no_blocks", "A far capture without a single regiment block",
+        "At the aggregation tier soldiers in formation are drawn as one block per regiment. The simulation has such soldiers inside the camera's bounds (`world.in_view_in_formation`), yet no block was drawn.",
+        "Check that the block sheet (`sprites_blocks`) loads and that the regiments' formations have ranks and files; a camera closer than the second detail threshold draws sprites instead.";
 
     // ------------------------------------------------------------------- cli
     USAGE = "cli.usage", "A command line that does not parse",
@@ -51,6 +66,23 @@ il_data::codes! {
     FAILED = "cli.failed", "The command stopped",
         "The command could not go on, for a reason none of the other codes names. The message carries the cause chain.",
         "Read the message; it names what the command was doing and why that failed.";
+
+    // --------------------------------------------------------------- capture
+    CAPTURE_UI_UNSUPPORTED = "capture.ui_unsupported", "A capture that asks for the battle UI",
+        "A shot with `ui: true`, or `--ui`, asks for the battle's panels over the world. This build draws the world only; the UI joins captures with the scripted application (T4-031). Nothing was drawn.",
+        "Remove `ui: true` (or `--ui`) for now, or capture the screen through an application script once those exist.";
+    CAPTURE_BAD_CAMERA = "capture.bad_camera", "A camera that frames nothing",
+        "A fit names something the battle does not have at that tick: a side with no living regiment, a regiment id that does not exist or is gone, or no regiment at all.",
+        "Use a side and a regiment id that are in the scenario and alive at that tick, or `{fit: \"map\"}`.";
+    CAPTURE_TICK_OUT_OF_REACH = "capture.tick_out_of_reach", "A tick the battle never reaches",
+        "The battle ended, or the replay ran out, before the tick asked for. The message names the last tick there is.",
+        "Ask for a tick up to the one the message names.";
+    CAPTURE_DUPLICATE_NAME = "capture.duplicate_name", "Two captures with one name",
+        "Two entries of a capture list share a `name`, so the second would overwrite the first one's image and sidecar.",
+        "Give every entry of the list its own name.";
+    CAPTURE_BAD_LIST = "capture.bad_list", "A capture list or a shot that the schema refuses",
+        "The list (`shots.json5`), or a shot given by flags, does not match `docs/schemas/shots.schema.json`. The message carries the schema's own words and the place in the document.",
+        "Fix the field the message names; the schema's descriptions say what each field takes.";
 }
 
 /// Every code of the engine with its explain entry, sorted by code:
@@ -76,8 +108,9 @@ mod tests {
     use super::*;
 
     /// The areas of Agent Interface Spec §5.1 that have shipped codes.
-    const AREAS: [&str; 10] = [
+    const AREAS: [&str; 11] = [
         "schema", "content", "merge", "mod", "locale", "map", "setup", "command", "check", "cli",
+        "capture",
     ];
 
     #[test]
@@ -110,7 +143,7 @@ mod tests {
         }
         for info in ALL {
             assert!(
-                ["check", "cli"].contains(&info.code.area()),
+                ["check", "cli", "capture"].contains(&info.code.area()),
                 "{}",
                 info.code
             );

@@ -293,13 +293,22 @@ Warnings (do not stop loading):
 
 Every diagnostic carries a stable code of the form `area.problem` (Agent Interface Spec §5.1). The text form above does not print it. `il_cli <command> --json` prints it with every diagnostic, beside a fix hint and a `file` that opens from the working directory, and `il_cli explain <code>` prints the paragraph behind it. A code is never renamed and never reused; one that is no longer raised stays in this table, marked retired. The table is compared with `il_cli explain --list` by `crates/il_cli/tests/json_contract.rs`, and `tests/mods/broken/<code>/` holds the smallest mod that raises each code a file can reach (`tests/tests/broken_mods.rs`).
 
-The areas: `schema` (one file's own text and shape), `content` (what the files say together), `merge` (override directives), `mod` (manifests and load order), `locale`, `map` (the map editor's checks), `setup` (a battle the simulation refuses or adjusts), `command` (a Command it rejects), `check` (a check that ran and did not hold) and `cli` (the invocation and the environment).
+The areas: `schema` (one file's own text and shape), `content` (what the files say together), `merge` (override directives), `mod` (manifests and load order), `locale`, `map` (the map editor's checks), `setup` (a battle the simulation refuses or adjusts), `command` (a Command it rejects), `capture` (a capture that cannot be drawn as asked; `il_app shot`, T4-030), `check` (a check that ran and did not hold) and `cli` (the invocation and the environment).
 
 <!-- codes:begin -->
 | Code | Problem |
 |---|---|
+| `capture.bad_camera` | A camera that frames nothing |
+| `capture.bad_list` | A capture list or a shot that the schema refuses |
+| `capture.duplicate_name` | Two captures with one name |
+| `capture.tick_out_of_reach` | A tick the battle never reaches |
+| `capture.ui_unsupported` | A capture that asks for the battle UI |
 | `check.band_not_held` | An outcome band that did not hold |
 | `check.bench_regression` | A stage slower than the baseline allows |
+| `check.capture_blank` | A capture with nothing in it |
+| `check.capture_counts` | A capture that drew a different number of soldiers than the battle holds |
+| `check.capture_no_blocks` | A far capture without a single regiment block |
+| `check.perf_threshold` | A performance threshold that did not hold |
 | `check.replay_diverged` | A replay that no longer reproduces |
 | `check.warnings_denied` | Warnings, with warnings denied |
 | `cli.bad_argument` | A flag value the command refuses |
@@ -693,7 +702,7 @@ Chord syntax: `[Ctrl+][Shift+][Alt+]Key`. Modifiers match exactly (`W` does not 
 - a mouse token: `LeftClick`, `RightClick`, `MiddleClick`, `DoubleLeftClick`, `DoubleRightClick`, `DoubleMiddleClick`, `LeftDrag`, `RightDrag`, `MiddleDrag`, `MouseWheelUp`, `MouseWheelDown`;
 - nothing: a chord of modifiers only (`Alt`) is active while they are held (used by `order_flip_facing`).
 
-Actions: `camera_pan_up/down/left/right`, `camera_rotate_left/right`, `camera_zoom_in/out`, `camera_drag`, `select`, `select_add`, `box_select`, `box_select_add`, `select_type`, `select_all`, `group_set_0`..`group_set_9`, `group_recall_0`..`group_recall_9`, `order_move` (a right click on the ground moves, on a visible enemy regiment attacks it, T2-090), `order_drag_formation`, `order_flip_facing`, `order_halt`, `order_attack_move` (arms the cursor: the next `select` click on the ground attack-moves; Escape or a right click cancels), `order_withdraw`, `toggle_run`, `toggle_fire` (T2-030), `formation_1`..`formation_9` (the unit type's n-th formation template), `ability_1`..`ability_9` (the selection's ability slots, T2-050), `confirm_deployment` (T2-070), `pause`, `speed_up`, `speed_down`, `pause_menu` (opens the pause menu: resume, surrender, settings, quit; it replaced `quit_to_menu` in T2-090), `quick_save`, `quick_load` (battle quick save and load, T2-101), and in developer builds `toggle_profiler`, `debug_nav_grid`, `debug_slots`, `debug_paths`, `debug_anchors`, `debug_spatial`, `debug_morale`, `debug_flow`, `debug_los`, `debug_ai`.
+Actions: `camera_pan_up/down/left/right`, `camera_rotate_left/right`, `camera_zoom_in/out`, `camera_drag`, `select`, `select_add`, `box_select`, `box_select_add`, `select_type`, `select_all`, `group_set_0`..`group_set_9`, `group_recall_0`..`group_recall_9`, `order_move` (a right click on the ground moves, on a visible enemy regiment attacks it, T2-090), `order_drag_formation`, `order_flip_facing`, `order_halt`, `order_attack_move` (arms the cursor: the next `select` click on the ground attack-moves; Escape or a right click cancels), `order_withdraw`, `toggle_run`, `toggle_fire` (T2-030), `formation_1`..`formation_9` (the unit type's n-th formation template), `ability_1`..`ability_9` (the selection's ability slots, T2-050), `confirm_deployment` (T2-070), `pause`, `speed_up`, `speed_down`, `pause_menu` (opens the pause menu: resume, surrender, settings, quit; it replaced `quit_to_menu` in T2-090), `quick_save`, `quick_load` (battle quick save and load, T2-101), the map editor's `editor_paint`, `editor_alt`, `editor_undo`, `editor_redo`, `editor_brush_grow`, `editor_brush_shrink` (T3-060), and in developer builds `toggle_profiler`, `debug_nav_grid`, `debug_slots`, `debug_paths`, `debug_anchors`, `debug_spatial`, `debug_morale`, `debug_flow`, `debug_los`, `debug_ai`.
 
 ---
 
@@ -784,7 +793,7 @@ Tools:
 | Deployment zones (one polygon per side, plus reinforcement edges) | `deployment[]`, `reinforcement_edges[]` |
 | Metadata panel | `id`, `name_key`, `size`, `campaign_terrain_tags`, `weather_allowed`, `base_zone` (a new size keeps the height cell and the samples that fit) |
 
-The editor checks the map as it is edited (T3-063) and refuses to save while an error stands: a schema error (a polygon under three vertices, no deployment polygon, a bad id), or a zone type or base zone that no loaded mod defines. It warns, and still saves, when a reinforcement edge's side has no deployment polygon or that polygon stays more than 40 m from the edge, when the id's namespace is not one of the target mod's, and when a river has no ford or bridge over it. The `F5` nav preview shows impassable and costly cells and rings corridors narrower than 12 m.
+The editor checks the map as it is edited (T3-063) and refuses to save while an error stands: a schema error (a polygon under three vertices, no deployment polygon, a bad id), a zone type or base zone that no loaded mod defines, or more than 254 zone polygons; Save also needs a target folder. It warns, and still saves, when a reinforcement edge's side has no deployment polygon or that polygon stays more than 40 m from the edge, when a new id's namespace is not one the target mod may define content in (its `id`; for the game also its declared `namespaces`, §3.5), and when a river has no ford or bridge over it. The `F5` nav preview shows impassable and costly cells and rings corridors narrower than 12 m.
 
 The editor saves through the same writer `il_cli genmap` uses (`il_data::map_def::write_map`, T3-060): `content/maps/<item>.json5` plus `assets/maps/<item>.hgt` in the chosen mod folder, the source file's leading `//` comment lines kept, so a map opened and saved unchanged is byte-identical. A folder without `mod.json5` is refused.
 
@@ -810,7 +819,7 @@ Map JSON5 summary (full schema in TDD §6):
   deployment: [ { side: 0, polygon: [...] }, { side: 1, polygon: [...] } ],
   reinforcement_edges: [ { side: 0, edge: "west" } ],
 
-  // Reserved from Phase 1 (REQ-SIM-045). Must be present, may be empty.
+  // Reserved from Phase 1 (REQ-SIM-045). Optional, default empty; the editor and `genmap` always write them.
   structures: [],       // { kind: "wall" | "gate" | "tower", polyline | at, hp, faction_side }
   siege_points: [],     // { kind: "ladder" | "ram" | "tower", at, facing }
 }

@@ -49,7 +49,8 @@ pub fn anim_column(set: &SpriteSet, name: &str, time: f32) -> u32 {
     }
 }
 
-/// Decoded RGBA8 pixels.
+/// Decoded RGBA8 pixels, rows from the top.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Rgba8Image {
     pub width: u32,
     pub height: u32,
@@ -57,6 +58,15 @@ pub struct Rgba8Image {
 }
 
 impl Rgba8Image {
+    /// The pixel at column `x`, row `y`; `None` outside the image.
+    pub fn pixel(&self, x: u32, y: u32) -> Option<[u8; 4]> {
+        if x >= self.width || y >= self.height {
+            return None;
+        }
+        let i = (y as usize * self.width as usize + x as usize) * 4;
+        self.pixels.get(i..i + 4)?.try_into().ok()
+    }
+
     pub fn load_png(path: &Path) -> Result<Self, AtlasError> {
         let file = std::fs::File::open(path).map_err(|source| AtlasError::Io {
             path: path.to_path_buf(),

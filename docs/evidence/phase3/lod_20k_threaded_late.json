@@ -1,0 +1,409 @@
+{
+  "adapter": {
+    "backend": "vulkan",
+    "kind": "gpu",
+    "name": "NVIDIA GeForce GTX 1080 Ti"
+  },
+  "asserts": [
+    {
+      "expr": "fps.mean >= 30",
+      "limit": 30.0,
+      "metric": "fps.mean",
+      "op": ">=",
+      "passed": true,
+      "value": 387.268,
+      "zoom": null
+    },
+    {
+      "expr": "fps.low >= 30",
+      "limit": 30.0,
+      "metric": "fps.low",
+      "op": ">=",
+      "passed": true,
+      "value": 185.656,
+      "zoom": null
+    },
+    {
+      "expr": "fps.mean@<=4 >= 60",
+      "limit": 60.0,
+      "metric": "fps.mean",
+      "op": ">=",
+      "passed": true,
+      "value": 387.268,
+      "zoom": {
+        "op": "<=",
+        "value": 4.0
+      }
+    },
+    {
+      "expr": "tick_ms.mean <= 50",
+      "limit": 50.0,
+      "metric": "tick_ms.mean",
+      "op": "<=",
+      "passed": true,
+      "value": 30.441,
+      "zoom": null
+    }
+  ],
+  "engine_version": "0.1.0",
+  "from_tick": 3300,
+  "machine": {
+    "cpu": "Intel(R) Core(TM) i9-7900X CPU @ 3.30GHz",
+    "logical_cores": 20,
+    "os": "Windows 11 Pro (26300)"
+  },
+  "offscreen": false,
+  "regiments": 102,
+  "render_thread": true,
+  "report_version": 1,
+  "scenario": "tests/scenarios/large/perf_20k.json5",
+  "seed": 20000,
+  "sim_thread": true,
+  "size": [
+    1920,
+    1080
+  ],
+  "soldiers": 20042,
+  "stages": [
+    {
+      "ms": {
+        "max": 0.1231,
+        "mean": 0.0226,
+        "p95": 0.0347
+      },
+      "name": "ApplyCommands"
+    },
+    {
+      "ms": {
+        "max": 4.433,
+        "mean": 1.9369,
+        "p95": 3.4216
+      },
+      "name": "Ai"
+    },
+    {
+      "ms": {
+        "max": 2.8317,
+        "mean": 0.7011,
+        "p95": 1.4137
+      },
+      "name": "Formation"
+    },
+    {
+      "ms": {
+        "max": 1.2779,
+        "mean": 0.607,
+        "p95": 0.854
+      },
+      "name": "RegimentMovement"
+    },
+    {
+      "ms": {
+        "max": 7.8552,
+        "mean": 5.1218,
+        "p95": 6.5545
+      },
+      "name": "SoldierSteering"
+    },
+    {
+      "ms": {
+        "max": 0.9325,
+        "mean": 0.3278,
+        "p95": 0.4328
+      },
+      "name": "Integrate"
+    },
+    {
+      "ms": {
+        "max": 4.9591,
+        "mean": 1.8046,
+        "p95": 2.3834
+      },
+      "name": "SpatialGrid"
+    },
+    {
+      "ms": {
+        "max": 10.4928,
+        "mean": 4.937,
+        "p95": 7.3472
+      },
+      "name": "Collision"
+    },
+    {
+      "ms": {
+        "max": 0.7439,
+        "mean": 0.0884,
+        "p95": 0.4702
+      },
+      "name": "Visibility"
+    },
+    {
+      "ms": {
+        "max": 6.2964,
+        "mean": 3.0512,
+        "p95": 4.6162
+      },
+      "name": "Targeting"
+    },
+    {
+      "ms": {
+        "max": 26.3166,
+        "mean": 5.9198,
+        "p95": 10.303
+      },
+      "name": "Combat"
+    },
+    {
+      "ms": {
+        "max": 0.347,
+        "mean": 0.0336,
+        "p95": 0.0715
+      },
+      "name": "Projectiles"
+    },
+    {
+      "ms": {
+        "max": 0.173,
+        "mean": 0.0209,
+        "p95": 0.0301
+      },
+      "name": "Abilities"
+    },
+    {
+      "ms": {
+        "max": 4.5534,
+        "mean": 0.7245,
+        "p95": 2.1652
+      },
+      "name": "Fatigue"
+    },
+    {
+      "ms": {
+        "max": 3.9078,
+        "mean": 2.0397,
+        "p95": 3.188
+      },
+      "name": "Morale"
+    },
+    {
+      "ms": {
+        "max": 4.8449,
+        "mean": 1.2066,
+        "p95": 2.8181
+      },
+      "name": "Death"
+    },
+    {
+      "ms": {
+        "max": 0.3385,
+        "mean": 0.0335,
+        "p95": 0.0514
+      },
+      "name": "BattleFlow"
+    },
+    {
+      "ms": {
+        "max": 4.9487,
+        "mean": 1.86,
+        "p95": 3.3722
+      },
+      "name": "EventsAndHash"
+    }
+  ],
+  "sweep": [
+    {
+      "build_ms": {
+        "max": 19.148,
+        "mean": 1.666,
+        "p95": 4.104
+      },
+      "drawn": {
+        "blocks": 0,
+        "soldiers": 41
+      },
+      "fps": {
+        "low": 210.51,
+        "mean": 531.52,
+        "min": 89.48
+      },
+      "frame_ms": {
+        "max": 11.176,
+        "mean": 1.881,
+        "p95": 4.75
+      },
+      "frames": 10619,
+      "render_ms": {
+        "max": 38.332,
+        "mean": 0.508,
+        "p95": 0.838
+      },
+      "skipped": 1,
+      "ticks": 400,
+      "tier": "detailed",
+      "zoom": 96.0
+    },
+    {
+      "build_ms": {
+        "max": 10.131,
+        "mean": 1.844,
+        "p95": 4.562
+      },
+      "drawn": {
+        "blocks": 0,
+        "soldiers": 1264
+      },
+      "fps": {
+        "low": 194.14,
+        "mean": 484.28,
+        "min": 90.91
+      },
+      "frame_ms": {
+        "max": 10.999,
+        "mean": 2.065,
+        "p95": 5.151
+      },
+      "frames": 9687,
+      "render_ms": {
+        "max": 2.001,
+        "mean": 0.541,
+        "p95": 0.875
+      },
+      "skipped": 0,
+      "ticks": 400,
+      "tier": "detailed",
+      "zoom": 24.0
+    },
+    {
+      "build_ms": {
+        "max": 9.441,
+        "mean": 1.975,
+        "p95": 4.541
+      },
+      "drawn": {
+        "blocks": 0,
+        "soldiers": 3366
+      },
+      "fps": {
+        "low": 196.41,
+        "mean": 457.07,
+        "min": 96.15
+      },
+      "frame_ms": {
+        "max": 10.4,
+        "mean": 2.188,
+        "p95": 5.091
+      },
+      "frames": 9136,
+      "render_ms": {
+        "max": 1.593,
+        "mean": 0.568,
+        "p95": 0.904
+      },
+      "skipped": 0,
+      "ticks": 400,
+      "tier": "reduced",
+      "zoom": 12.0
+    },
+    {
+      "build_ms": {
+        "max": 10.269,
+        "mean": 2.251,
+        "p95": 4.511
+      },
+      "drawn": {
+        "blocks": 0,
+        "soldiers": 8043
+      },
+      "fps": {
+        "low": 197.03,
+        "mean": 406.63,
+        "min": 88.57
+      },
+      "frame_ms": {
+        "max": 11.29,
+        "mean": 2.459,
+        "p95": 5.075
+      },
+      "frames": 8134,
+      "render_ms": {
+        "max": 2.174,
+        "mean": 0.633,
+        "p95": 0.974
+      },
+      "skipped": 0,
+      "ticks": 400,
+      "tier": "reduced",
+      "zoom": 8.0
+    },
+    {
+      "build_ms": {
+        "max": 10.589,
+        "mean": 2.268,
+        "p95": 4.659
+      },
+      "drawn": {
+        "blocks": 57,
+        "soldiers": 4492
+      },
+      "fps": {
+        "low": 190.0,
+        "mean": 401.97,
+        "min": 88.46
+      },
+      "frame_ms": {
+        "max": 11.305,
+        "mean": 2.488,
+        "p95": 5.263
+      },
+      "frames": 8043,
+      "render_ms": {
+        "max": 1.626,
+        "mean": 0.625,
+        "p95": 0.958
+      },
+      "skipped": 0,
+      "ticks": 400,
+      "tier": "aggregation",
+      "zoom": 4.0
+    },
+    {
+      "build_ms": {
+        "max": 9.696,
+        "mean": 2.357,
+        "p95": 4.767
+      },
+      "drawn": {
+        "blocks": 57,
+        "soldiers": 5909
+      },
+      "fps": {
+        "low": 185.66,
+        "mean": 387.27,
+        "min": 89.47
+      },
+      "frame_ms": {
+        "max": 11.176,
+        "mean": 2.582,
+        "p95": 5.386
+      },
+      "frames": 7741,
+      "render_ms": {
+        "max": 2.127,
+        "mean": 0.657,
+        "p95": 0.995
+      },
+      "skipped": 0,
+      "ticks": 400,
+      "tier": "aggregation",
+      "zoom": 2.0
+    }
+  ],
+  "threads": 8,
+  "tick_ms": {
+    "max": 54.019,
+    "mean": 30.441,
+    "p95": 39.739
+  },
+  "ticks": 2400,
+  "vsync": false
+}

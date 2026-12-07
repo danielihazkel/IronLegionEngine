@@ -1,0 +1,47 @@
+// T4-032: the 2,000-soldier battle, the smallest tier of the performance
+// budget (REQ-PERF-001), in the shape of `perf_10k.json5`. Two armies of
+// 1,000 each: five regiments of 200 in one column (hastati, hoplites,
+// velites, archers, cavalry) plus a 20-man bodyguard, pre-placed on the
+// south field with the columns 180 m apart. Side 0 (player 0)
+// attack-moves everything at the enemy at tick 20; side 1 is the engine AI
+// (player 255). `il_app --perf-report` measures it
+// (`docs/evidence/phase3/perf_2k.json`); the determinism and result tests
+// run it with the other scenarios of this folder.
+//
+// RegimentIds: side 0 = 0..4 and 5 (bodyguard); side 1 = 6..10 and 11
+// (bodyguard).
+{
+  map_id: "rome:test_field",
+  seed: 2000,
+  time_limit_ticks: 12000,
+  determinism: { ticks: 800, snapshot_at: 400 },
+  sides: [
+    {
+      faction: "rome:rome", player: 0, deployment_zone: 0,
+      general: { unit_type: "rome:general", rank: 1, name_key: "rome.generals.placeholder", bodyguard: 6 },
+      regiments: [
+        { id: 1, unit_type: "rome:hastati", count: 200, formation: "rome:line", position: [300, 60], facing_deg: 0 },
+        { id: 2, unit_type: "greece:hoplite", count: 200, formation: "rome:phalanx", position: [300, 110], facing_deg: 0 },
+        { id: 3, unit_type: "rome:velites", count: 200, formation: "rome:loose", position: [300, 160], facing_deg: 0 },
+        { id: 4, unit_type: "persia:archer", count: 200, formation: "rome:loose", position: [300, 210], facing_deg: 0 },
+        { id: 5, unit_type: "persia:cavalry", count: 200, formation: "rome:wedge", position: [300, 260], facing_deg: 0 },
+        { id: 6, unit_type: "rome:hastati", count: 20, formation: "rome:line", position: [250, 160], facing_deg: 0 },
+      ],
+    },
+    {
+      faction: "greece:greece", player: 255, deployment_zone: 1,
+      general: { unit_type: "greece:general", rank: 1, name_key: "rome.generals.placeholder", bodyguard: 12 },
+      regiments: [
+        { id: 7, unit_type: "rome:hastati", count: 200, formation: "rome:line", position: [480, 60], facing_deg: 180 },
+        { id: 8, unit_type: "greece:hoplite", count: 200, formation: "rome:phalanx", position: [480, 110], facing_deg: 180 },
+        { id: 9, unit_type: "rome:velites", count: 200, formation: "rome:loose", position: [480, 160], facing_deg: 180 },
+        { id: 10, unit_type: "persia:archer", count: 200, formation: "rome:loose", position: [480, 210], facing_deg: 180 },
+        { id: 11, unit_type: "persia:cavalry", count: 200, formation: "rome:wedge", position: [480, 260], facing_deg: 180 },
+        { id: 12, unit_type: "rome:hastati", count: 20, formation: "rome:line", position: [530, 160], facing_deg: 180 },
+      ],
+    },
+  ],
+  commands: [
+    { tick: 20, player: 0, seq: 0, kind: { AttackMove: { regiments: [0, 1, 2, 3, 4, 5], target: [640, 160], speed: "Run" } } },
+  ],
+}

@@ -1,0 +1,488 @@
+//! The application's command line and its exit codes (TDD §15, Agent
+//! Interface Spec §5.1): 0 the command did its job, 1 a fault in the game's
+//! files, 2 anything else that stopped it, 3 a capability this machine
+//! lacks. The codes and the error classes are `il_cli`'s, so the two tools
+//! answer alike.
+
+use std::ffi::OsString;
+use std::path::PathBuf;
+
+use anyhow::Context;
+use clap::Parser;
+use il_cli::codes;
+use il_cli::output::{
+    CliError, DiagnosticOut, Envelope, ExitClass, Outcome, bad_argument, classify, stopped,
+};
+use winit::event_loop::EventLoop;
+
+use crate::app::{App, Launch, start_battle};
+use crate::gfx::{self, AdapterArg};
+use crate::perf::{self, OffscreenRun, PerfArgs, PerfPlan, PerfRun, RunFacts};
+use crate::shot::{self, ShotArgs};
+use crate::sim_thread::BattleHandle;
+use crate::state::{AppState, MenuState};
+use crate::{load_registries, replay_io, settings};
+
+#[derive(Parser, Debug)]
+#[command(
+    name = "il_app",
+    version,
+    about = "Iron Legion Engine",
+    args_conflicts_with_subcommands = true
+)]
+pub(crate) struct Args {
+    /// A command that needs no window; without one the application opens.
+    #[command(subcommand)]
+    command: Option<Sub>,
+    /// A `BattleSetup` scenario file in JSON5; without it the main menu opens.
+    scenario: Option<PathBuf>,
+    /// Mod root holding `mod.json5`, `content/` and `assets/`.
+    #[arg(long, default_value = "game")]
+    content_root: PathBuf,
+    /// Extra mod folder to load after the game; repeatable (T1-082).
+    #[arg(long = "mod")]
+    mods: Vec<PathBuf>,
+    /// Folder the main menu lists scenario files from.
+    #[arg(long, default_value = "tests/scenarios")]
+    scenarios_dir: PathBuf,
+    /// Simulation worker threads (`1` = single-threaded executor); the
+    /// settings file's value when absent (T2-091).
+    #[arg(long)]
+    threads: Option<usize>,
+    /// The settings file (T2-091); default `%APPDATA%\IronLegion\settings.json5`
+    /// (or `$XDG_CONFIG_HOME` / `~/.config`), the working directory without one.
+    #[arg(long)]
+    settings: Option<PathBuf>,
+    /// Render 32,768 synthetic sprites with vsync off, print the frame time,
+    /// exit (T1-051 acceptance test).
+    #[arg(long)]
+    bench_sprites: bool,
+    /// Show localisation keys instead of strings (REQ-LOC-001 check).
+    #[arg(long)]
+    show_keys: bool,
+    /// Hand this player's sides to the engine AI at tick 1 (repeatable;
+    /// T2-081): `--ai 1` makes any two-player scenario a fight against it.
+    #[arg(long = "ai")]
+    ai: Vec<u8>,
+    /// Start with the master volume at 0 (T2-100); the settings file is
+    /// not changed.
+    #[arg(long)]
+    mute: bool,
+    /// Watch a recorded battle (`.ilrp`) instead of playing one (T2-101):
+    /// no orders are taken; the title reports the hash check.
+    #[arg(long)]
+    replay: Option<PathBuf>,
+    /// Where replays are written at the end of every battle (T2-101);
+    /// the settings file's `replays_dir` (default `replays`) when absent.
+    #[arg(long)]
+    replays_dir: Option<PathBuf>,
+    /// Where the quick save lives (`quick.ilsv`; Ctrl+S / Ctrl+L, T2-101);
+    /// the settings file's `saves_dir` (default `saves`) when absent.
+    #[arg(long)]
+    saves_dir: Option<PathBuf>,
+    /// Keep the renderer on the main thread instead of the render thread
+    /// (T3-030): for debugging, or a machine whose surface must stay there.
+    #[arg(long)]
+    single_thread_render: bool,
+    /// Step the sim on the main thread instead of the sim thread (T3-032):
+    /// for debugging and timing comparisons.
+    #[arg(long)]
+    single_thread_sim: bool,
+    #[command(flatten)]
+    perf: PerfArgs,
+    /// Run with no window, drawing into a texture (Agent Interface Spec §7).
+    /// Until the scripted application exists (T4-031) only a measured run
+    /// (`--perf-report`) runs this way; it runs on Linux too.
+    #[arg(long)]
+    offscreen: bool,
+    /// The window's inner size or the offscreen texture's, `WIDTHxHEIGHT`
+    /// in pixels (default 1280x800).
+    #[arg(long)]
+    size: Option<String>,
+    /// The graphics adapter an offscreen run draws on; a window takes the
+    /// system's.
+    #[arg(long, value_enum, default_value_t)]
+    adapter: AdapterArg,
+    /// A measured run prints one JSON envelope on standard output (Agent
+    /// Interface Spec §5.1); its text goes to standard error.
+    #[arg(long, requires = "perf_report")]
+    json: bool,
+}
+
+/// The commands that run without a window (Agent Interface Spec §7).
+#[derive(clap::Subcommand, Debug)]
+enum Sub {
+    /// Draw a battle at a tick into a PNG with a sidecar that says what was
+    /// drawn (T4-030): a scenario or a replay at `--tick`, or every entry of
+    /// a `--list`.
+    Shot(ShotArgs),
+}
+
+impl Args {
+    /// The paths the line names, for a "not found" diagnostic to point at.
+    fn inputs(&self) -> Vec<PathBuf> {
+        let mut inputs: Vec<PathBuf> = self.replay.iter().chain(&self.scenario).cloned().collect();
+        inputs.push(self.content_root.clone());
+        inputs.extend(self.mods.iter().cloned());
+        inputs
+    }
+}
+
+/// Runs the application on a command line (the first item is the program
+/// name) and returns the process exit code. A line clap refuses exits 2;
+/// `--help` and `--version` exit 0.
+pub fn main_from<I, T>(args: I) -> u8
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+{
+    let line: Vec<OsString> = args.into_iter().map(Into::into).collect();
+    let args = match Args::try_parse_from(&line) {
+        Ok(args) => args,
+        // The flag is looked for by hand: the line it stands on did not parse.
+        Err(e) => return usage_error(&e, line.iter().skip(1).any(|a| a == "--json")),
+    };
+    match &args.command {
+        Some(Sub::Shot(shot)) => {
+            let result = if shot.json {
+                shot::run(shot, &mut std::io::stderr().lock())
+            } else {
+                shot::run(shot, &mut std::io::stdout().lock())
+            };
+            finish("shot", shot.json, result, &shot.inputs())
+        }
+        None => {
+            // A measured run ends as a command does, with an outcome.
+            let measured = args.perf.perf_report.is_some() || args.offscreen;
+            match run_application(&args) {
+                Ok(None) => ExitClass::Ok.code(),
+                Ok(Some(outcome)) => finish("perf", args.json, Ok(outcome), &args.inputs()),
+                Err(e) if measured => finish("perf", args.json, Err(e), &args.inputs()),
+                Err(e) => {
+                    // The words `main` returning the error used to print.
+                    eprintln!("Error: {e:?}");
+                    classify(&e, &args.inputs()).class.code()
+                }
+            }
+        }
+    }
+}
+
+/// A command's end as `il_cli` ends one: an error is classified into its
+/// exit code, and with `--json` standard output carries exactly one envelope
+/// (the command's own text went to standard error).
+fn finish(name: &str, json: bool, result: anyhow::Result<Outcome>, inputs: &[PathBuf]) -> u8 {
+    let outcome = result.unwrap_or_else(|e| {
+        eprintln!("Error: {e:?}");
+        classify(&e, inputs)
+    });
+    let class = outcome.class;
+    if json {
+        print!("{}", Envelope::new(name, outcome).to_text());
+    }
+    class.code()
+}
+
+/// A command line clap refused. Help and version are not errors; anything
+/// else exits 2, with an envelope when `--json` was on the line.
+fn usage_error(e: &clap::Error, json: bool) -> u8 {
+    use clap::error::ErrorKind;
+    let _ = e.print();
+    if matches!(e.kind(), ErrorKind::DisplayHelp | ErrorKind::DisplayVersion) {
+        return ExitClass::Ok.code();
+    }
+    if json {
+        let text = e.to_string();
+        let first = text
+            .lines()
+            .next()
+            .unwrap_or("the command line does not parse");
+        let message = first.strip_prefix("error: ").unwrap_or(first);
+        let outcome = Outcome::failed(
+            ExitClass::Stopped,
+            serde_json::Value::Null,
+            DiagnosticOut::error(codes::USAGE, message),
+        );
+        print!("{}", Envelope::new("il_app", outcome).to_text());
+    }
+    ExitClass::Stopped.code()
+}
+
+/// A folder named on the command line must exist (exit code 2): the loader
+/// skips a missing mod folder by design, which would turn a mistyped root
+/// into a list of content errors.
+pub(crate) fn require_dirs<'a>(dirs: impl IntoIterator<Item = &'a PathBuf>) -> anyhow::Result<()> {
+    for dir in dirs {
+        if !dir.is_dir() {
+            return Err(CliError::new(
+                ExitClass::Stopped,
+                codes::NOT_FOUND,
+                format!("no such folder: {}", dir.display()),
+            )
+            .file(dir)
+            .into());
+        }
+    }
+    Ok(())
+}
+
+/// The line without a subcommand: the window, or a measured run with or
+/// without one. `Some` is the outcome of a measured run.
+fn run_application(args: &Args) -> anyhow::Result<Option<Outcome>> {
+    let plan = PerfPlan::from_args(&args.perf)?;
+    let size = args.size.as_deref().map(gfx::parse_size).transpose()?;
+    if let Some(plan) = &plan {
+        if args.replay.is_some() {
+            return Err(bad_argument(
+                "--perf-report measures a scenario, not a replay",
+            ));
+        }
+        if args.scenario.is_none() {
+            return Err(bad_argument("--perf-report needs a scenario to measure"));
+        }
+        if args.bench_sprites {
+            return Err(bad_argument(
+                "--perf-report and --bench-sprites are two measurements; ask for one",
+            ));
+        }
+        // Before the battle is stepped to `--from-tick`, which can take long.
+        let _ = plan;
+    }
+    if args.offscreen {
+        let (Some(plan), Some(scenario)) = (plan, args.scenario.as_ref()) else {
+            return Err(bad_argument(
+                "--offscreen runs only with --perf-report until the scripted application exists (T4-031)",
+            ));
+        };
+        require_dirs(std::iter::once(&args.content_root).chain(&args.mods))?;
+        let threads = match (args.threads, &args.settings) {
+            (Some(n), _) => n,
+            (None, Some(path)) => settings::load(path).0.threads,
+            (None, None) => settings::Settings::default().threads,
+        };
+        let run = OffscreenRun {
+            scenario,
+            content_root: &args.content_root,
+            mods: &args.mods,
+            threads,
+            ai: args.ai.iter().map(|p| il_core::PlayerId(*p)).collect(),
+            sim_thread: !args.single_thread_sim,
+            size: size.unwrap_or(gfx::DEFAULT_SIZE),
+            adapter: args.adapter,
+        };
+        let outcome = if args.json {
+            perf::run_offscreen(&run, plan, &mut std::io::stderr().lock())
+        } else {
+            perf::run_offscreen(&run, plan, &mut std::io::stdout().lock())
+        };
+        return outcome.map(Some);
+    }
+    if args.adapter != AdapterArg::Auto {
+        return Err(bad_argument(
+            "--adapter chooses the adapter of an offscreen run; a window takes the system's",
+        ));
+    }
+    run_windowed(args, plan, size)
+}
+
+/// The window: the main menu, a battle from a scenario, a replay, or a
+/// measured run of a scenario (T4-032).
+fn run_windowed(
+    args: &Args,
+    plan: Option<PerfPlan>,
+    size: Option<(u32, u32)>,
+) -> anyhow::Result<Option<Outcome>> {
+    // Agent Interface Spec §7 (D-9): the window is Windows-only until
+    // Phase 8. The renderer hands the surface no display handle, which
+    // only Windows does without.
+    if !cfg!(windows) {
+        return Err(CliError::new(
+            ExitClass::CapabilityMissing,
+            codes::CAPABILITY_MISSING,
+            "the windowed application runs on Windows only; on this system il_app runs the \
+             commands that need no window",
+        )
+        .into());
+    }
+    require_dirs(std::iter::once(&args.content_root).chain(&args.mods))?;
+    let (regs, hot_reload) = load_registries(&args.content_root, &args.mods)?;
+    regs.locale.set_show_keys(args.show_keys);
+    // T2-091: the settings file first; the command line wins where given.
+    let settings_path = args.settings.clone().unwrap_or_else(settings::default_path);
+    // A measured run does not depend on who runs it: the defaults, unless
+    // a settings file is named (Agent Interface Spec §7).
+    let (user_settings, warning) = if plan.is_some() && args.settings.is_none() {
+        (settings::Settings::default(), None)
+    } else {
+        settings::load(&settings_path)
+    };
+    if let Some(w) = warning {
+        eprintln!("settings: {w} (defaults used)");
+    }
+    let threads = args.threads.unwrap_or(user_settings.threads);
+    let measured = plan.is_some();
+    let mut launch = Launch {
+        content_root: args.content_root.clone(),
+        mods: args.mods.clone(),
+        scenarios_dir: args.scenarios_dir.clone(),
+        threads,
+        bench_sprites: args.bench_sprites,
+        ai: args.ai.iter().map(|p| il_core::PlayerId(*p)).collect(),
+        replays_dir: args
+            .replays_dir
+            .clone()
+            .unwrap_or_else(|| PathBuf::from(&user_settings.replays_dir)),
+        saves_dir: args
+            .saves_dir
+            .clone()
+            .unwrap_or_else(|| PathBuf::from(&user_settings.saves_dir)),
+        settings: user_settings,
+        settings_path,
+        mute: args.mute || measured,
+        single_thread_render: args.single_thread_render,
+        single_thread_sim: args.single_thread_sim,
+        window_size: size,
+        perf: None,
+        json: args.json,
+    };
+    let threaded = !args.single_thread_sim;
+    let state = match (&args.replay, &args.scenario) {
+        (None, Some(path)) if measured => {
+            let plan = plan.expect("measured");
+            let (session, seed, soldiers, regiments) =
+                perf::measured_session(path, regs.clone(), threads, launch.ai.clone(), &plan)?;
+            launch.perf = Some(PerfRun::new(
+                plan,
+                RunFacts {
+                    scenario: path.clone(),
+                    seed,
+                    soldiers,
+                    regiments,
+                    threads,
+                    sim_thread: threaded,
+                    render_thread: !args.single_thread_render,
+                    offscreen: false,
+                    vsync: false,
+                },
+            ));
+            AppState::Battle(Box::new(BattleHandle::new_measured(session, threaded)))
+        }
+        (Some(replay), _) => AppState::Battle(Box::new(BattleHandle::new(
+            replay_io::load_replay(replay, regs.clone(), threads)?,
+            threaded,
+        ))),
+        (None, Some(path)) => AppState::Battle(Box::new(BattleHandle::new(
+            start_battle(path, regs.clone(), threads, launch.ai.clone())?,
+            threaded,
+        ))),
+        (None, None) => {
+            let mut mods = vec![args.content_root.clone()];
+            mods.extend(args.mods.iter().cloned());
+            AppState::MainMenu(MenuState::scan(&args.scenarios_dir, mods))
+        }
+    };
+
+    let event_loop = EventLoop::new().context("creating the event loop")?;
+    let mut app = App::new(state, launch, regs, hot_reload);
+    event_loop
+        .run_app(&mut app)
+        .context("running the event loop")?;
+    match app.perf_result.take() {
+        Some(result) => result.map(Some),
+        None if measured => Err(stopped(
+            codes::FAILED,
+            "the window closed before the measurement was over; no report was written",
+        )),
+        None => Ok(None),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::CommandFactory;
+
+    #[test]
+    fn the_command_line_is_well_formed() {
+        Args::command().debug_assert();
+    }
+
+    #[test]
+    fn a_windowed_line_parses_with_its_defaults() {
+        let args = Args::try_parse_from([
+            "il_app",
+            "tests/scenarios/ai_skirmish_300.json5",
+            "--ai",
+            "1",
+            "--mod",
+            "mods/a",
+            "--threads",
+            "8",
+            "--single-thread-sim",
+        ])
+        .expect("the line parses");
+        assert_eq!(
+            args.scenario.as_deref(),
+            Some(std::path::Path::new(
+                "tests/scenarios/ai_skirmish_300.json5"
+            ))
+        );
+        assert_eq!(args.content_root, PathBuf::from("game"));
+        assert_eq!(args.scenarios_dir, PathBuf::from("tests/scenarios"));
+        assert_eq!(args.ai, [1]);
+        assert_eq!(args.threads, Some(8));
+        assert!(args.single_thread_sim && !args.single_thread_render && !args.mute);
+        assert_eq!(
+            args.inputs(),
+            [
+                PathBuf::from("tests/scenarios/ai_skirmish_300.json5"),
+                PathBuf::from("game"),
+                PathBuf::from("mods/a"),
+            ]
+        );
+    }
+
+    #[test]
+    fn help_exits_0_and_a_line_that_does_not_parse_exits_2() {
+        assert_eq!(main_from(["il_app", "--help"]), 0);
+        assert_eq!(main_from(["il_app", "--version"]), 0);
+        assert_eq!(main_from(["il_app", "--no-such-flag"]), 2);
+        assert_eq!(main_from(["il_app", "--threads", "many"]), 2);
+    }
+
+    /// Everything that can be wrong with the line is found before a window
+    /// opens: a folder or a file that does not exist stops the command.
+    #[cfg(windows)]
+    #[test]
+    fn a_missing_folder_or_scenario_exits_2_before_any_window() {
+        assert_eq!(main_from(["il_app", "--content-root", "no/such/root"]), 2);
+        let game = concat!(env!("CARGO_MANIFEST_DIR"), "/../../game");
+        assert_eq!(
+            main_from(["il_app", "no_such.json5", "--content-root", game]),
+            2
+        );
+        assert_eq!(
+            main_from(["il_app", "--replay", "no_such.ilrp", "--content-root", game]),
+            2
+        );
+    }
+
+    /// Off Windows there is no window: the capability is missing (exit 3).
+    #[cfg(not(windows))]
+    #[test]
+    fn the_window_is_a_missing_capability_off_windows() {
+        assert_eq!(main_from(["il_app"]), 3);
+        assert_eq!(main_from(["il_app", "no_such.json5"]), 3);
+    }
+
+    #[test]
+    fn require_dirs_names_the_folder_that_is_missing() {
+        let here = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        assert!(require_dirs([&here]).is_ok());
+        let missing = here.join("no_such_folder");
+        let err = require_dirs([&here, &missing]).expect_err("the folder is missing");
+        let outcome = classify(&err, &[]);
+        assert_eq!(outcome.class, ExitClass::Stopped);
+        assert!(err.to_string().contains("no_such_folder"));
+    }
+}

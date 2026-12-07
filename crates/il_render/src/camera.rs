@@ -39,6 +39,28 @@ impl Camera {
         }
     }
 
+    /// The camera that frames the world rectangle `min..max` in a
+    /// `screen`-sized image with `margin_m` metres to spare in all, under
+    /// `rotation` quarter turns: centred on the rectangle and zoomed out
+    /// until it fits, never in past `max_zoom` nor out past `MIN_ZOOM` (a
+    /// rectangle too large for that is cut off at the edges).
+    pub fn fit(
+        min: Vec2,
+        max: Vec2,
+        screen: Vec2,
+        margin_m: f32,
+        max_zoom: f32,
+        rotation: u8,
+    ) -> Self {
+        let mut cam = Self::new((min + max) * 0.5);
+        cam.rotation = rotation & 3;
+        // A quarter turn swaps which side of the rectangle runs across.
+        let extent = cam.rotate_to_view(max - min).abs() + Vec2::splat(margin_m);
+        let fit = (screen.x / extent.x).min(screen.y / (extent.y * cam.pitch));
+        cam.zoom = fit.clamp(Self::MIN_ZOOM, max_zoom.max(Self::MIN_ZOOM));
+        cam
+    }
+
     /// Rotates a world-space offset into view space (`R(−k·90°)`).
     pub fn rotate_to_view(&self, d: Vec2) -> Vec2 {
         match self.rotation & 3 {
@@ -203,6 +225,38 @@ mod tests {
         assert_eq!(cam.rotation, 3);
         cam.rotate(2);
         assert_eq!(cam.rotation, 1);
+    }
+
+    #[test]
+    fn fit_frames_a_rectangle_under_every_rotation() {
+        let (min, max) = (Vec2::new(100.0, 200.0), Vec2::new(500.0, 300.0));
+        for k in 0..4u8 {
+            let cam = Camera::fit(min, max, SCREEN, 20.0, Camera::MAX_ZOOM, k);
+            assert_eq!(cam.center, Vec2::new(300.0, 250.0));
+            assert_eq!(cam.rotation, k);
+            // The four corners are on screen, and one axis is filled to
+            // within the margin (the fit is as close as it can be).
+            let mut lo = SCREEN;
+            let mut hi = Vec2::ZERO;
+            for c in [min, max, Vec2::new(min.x, max.y), Vec2::new(max.x, min.y)] {
+                let s = cam.world_to_screen(c, 0.0, SCREEN);
+                assert!(s.x >= 0.0 && s.x <= SCREEN.x && s.y >= 0.0 && s.y <= SCREEN.y);
+                lo = lo.min(s);
+                hi = hi.max(s);
+            }
+            let used = (hi - lo) / SCREEN;
+            assert!(used.x.max(used.y) > 0.9, "k={k} used={used}");
+        }
+        // 400 m plus the margin across 1280 px; 100 m plus the margin down
+        // 800 px at pitch 0.5: the width decides.
+        let cam = Camera::fit(min, max, SCREEN, 20.0, Camera::MAX_ZOOM, 0);
+        assert!((cam.zoom - 1280.0 / 420.0).abs() < 1e-4);
+        // The caps: a point never zooms in past `max_zoom`, a huge rectangle
+        // never out past `MIN_ZOOM`.
+        let point = Camera::fit(min, min, SCREEN, 0.0, 12.0, 0);
+        assert_eq!(point.zoom, 12.0);
+        let huge = Camera::fit(Vec2::ZERO, Vec2::splat(1e5), SCREEN, 0.0, 12.0, 0);
+        assert_eq!(huge.zoom, Camera::MIN_ZOOM);
     }
 
     #[test]

@@ -32,7 +32,7 @@ use il_sim_battle::{
 };
 use il_ui::{EventLine, ProfilerStats};
 
-use crate::profiler::Profiler;
+use crate::profiler::{Profiler, TickSample};
 use crate::session::{BattleSession, EVENT_RING, SessionMode, TICK};
 
 /// How long before a tick is due the thread stops sleeping and yields
@@ -96,6 +96,9 @@ pub struct SimFrame {
     pub stats: ProfilerStats,
     /// Wall seconds spent stepping since the previous frame.
     pub step_seconds: f64,
+    /// The timing of every tick stepped since the previous frame, in a
+    /// measured run (T4-032); empty otherwise.
+    pub tick_samples: Vec<TickSample>,
 }
 
 impl SimFrame {
@@ -119,6 +122,7 @@ impl SimFrame {
             observer_side: None,
             stats: ProfilerStats::default(),
             step_seconds: 0.0,
+            tick_samples: Vec::new(),
         }
     }
 
@@ -130,6 +134,8 @@ impl SimFrame {
         std::mem::swap(&mut self.events, &mut older.events);
         older.lines.append(&mut self.lines);
         std::mem::swap(&mut self.lines, &mut older.lines);
+        older.tick_samples.append(&mut self.tick_samples);
+        std::mem::swap(&mut self.tick_samples, &mut older.tick_samples);
     }
 }
 
@@ -145,6 +151,7 @@ pub struct SimDriver {
     step_seconds: f64,
     lines_sent: u64,
     result: Option<Arc<BattleResult>>,
+    tick_samples: Vec<TickSample>,
 }
 
 impl SimDriver {
@@ -161,7 +168,15 @@ impl SimDriver {
             step_seconds: 0.0,
             lines_sent: 0,
             result: None,
+            tick_samples: Vec::new(),
         }
+    }
+
+    /// The driver of a measured run (T4-032): every tick's timing goes
+    /// out with the frames.
+    pub fn measured(mut self) -> Self {
+        self.profiler.record_every_tick();
+        self
     }
 
     pub fn session(&self) -> &BattleSession {
@@ -211,6 +226,8 @@ impl SimDriver {
             return 0;
         }
         self.step_seconds += before.elapsed().as_secs_f64();
+        self.profiler
+            .drain_recorded(self.session.world.tick().0, &mut self.tick_samples);
         let n = outputs.len() as u32;
         self.ticks += n;
         for o in outputs {
@@ -225,9 +242,15 @@ impl SimDriver {
         if mult <= 0.0 {
             return None;
         }
-        let since = self
-            .last
-            .map_or(0.0, |t| now.saturating_duration_since(t).as_secs_f64());
+        // Before the first pump there is no instant to measure from: the
+        // pump is due now, and it starts the clock. Counting "no time yet"
+        // as a whole tick still to wait never ended, so a battle that was
+        // sent no request in its first tick period never stepped and never
+        // answered a call (found closing T3-032, 2026-12-07).
+        let Some(last) = self.last else {
+            return Some(Duration::ZERO);
+        };
+        let since = now.saturating_duration_since(last).as_secs_f64();
         let left = (TICK - self.session.accumulator()) / mult - since;
         Some(Duration::from_secs_f64(left.max(0.0)))
     }
@@ -264,6 +287,8 @@ impl SimDriver {
         f.observer_side = s.observer_side();
         f.stats = self.profiler.stats();
         f.step_seconds = std::mem::take(&mut self.step_seconds);
+        f.tick_samples.clear();
+        f.tick_samples.append(&mut self.tick_samples);
     }
 }
 
@@ -434,8 +459,17 @@ impl BattleHandle {
     /// Captures the first frame, then starts the thread (or keeps the
     /// driver inline).
     pub fn new(session: BattleSession, threaded: bool) -> Self {
+        Self::start(SimDriver::new(session), threaded)
+    }
+
+    /// The handle of a measured run (T4-032): its frames carry the timing
+    /// of every tick (`SimFrame::tick_samples`).
+    pub fn new_measured(session: BattleSession, threaded: bool) -> Self {
+        Self::start(SimDriver::new(session).measured(), threaded)
+    }
+
+    fn start(mut driver: SimDriver, threaded: bool) -> Self {
         let now = Instant::now();
-        let mut driver = SimDriver::new(session);
         let mut frame = driver.blank(now);
         driver.fill(&mut frame, now);
         let s = driver.session();
@@ -740,6 +774,42 @@ mod tests {
         let mine: Vec<&EventLine> = h.events().iter().collect();
         let theirs: Vec<&EventLine> = reference.events().iter().collect();
         assert_eq!(mine, theirs);
+    }
+
+    /// A battle that is sent nothing still runs. Started straight from a
+    /// scenario the window sends its first request seconds later, if ever;
+    /// the thread's clock must start with the thread, and a call (the
+    /// window's close writes the replay through one) must be answered.
+    #[test]
+    fn a_thread_that_is_sent_nothing_still_steps_and_answers() {
+        let mut driver = SimDriver::new(skirmish(game_regs()));
+        let t0 = Instant::now();
+        assert_eq!(
+            driver.due_in(t0),
+            Some(Duration::ZERO),
+            "the first pump is due at once"
+        );
+        assert_eq!(driver.pump(t0), 0, "and it only starts the clock");
+        let left = driver.due_in(t0).expect("the battle runs");
+        assert!(left > Duration::from_millis(40), "{left:?}");
+        assert_eq!(
+            driver.due_in(t0 + Duration::from_millis(60)),
+            Some(Duration::ZERO)
+        );
+
+        let mut h = BattleHandle::new(skirmish(game_regs()), true);
+        let start = Instant::now();
+        while h.view().tick().0 < 3 {
+            assert!(
+                start.elapsed() < Duration::from_secs(30),
+                "the thread never stepped"
+            );
+            // An update sends the thread nothing.
+            h.update(Instant::now());
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let hashed = h.call(|s| s.hashes().len()).expect("the thread answers");
+        assert!(hashed >= 3, "{hashed}");
     }
 
     /// T3-032: the battle stepped on the thread, re-simulated inline from
