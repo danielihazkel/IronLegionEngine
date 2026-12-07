@@ -12,14 +12,14 @@
   "additionalProperties": false,
   "required": ["id", "atlas", "frame_w", "frame_h", "columns", "origin", "anims"],
   "properties": {
-    "$override": { "enum": ["merge", "replace"] },
-    "$delete": { "const": true },
-    "$from": { "$ref": "#/$defs/contentId" },
-    "deprecated": { "type": "string" },
-    "id": { "$ref": "#/$defs/contentId" },
+    "$override": { "enum": ["merge", "replace"], "description": "Override mode when an item with this id already exists. Default merge." },
+    "$delete": { "const": true, "description": "Remove the item with this id from the registry." },
+    "$from": { "$ref": "#/$defs/contentId", "description": "Copy this existing sprite set as the base for a new id, then merge the remaining fields." },
+    "deprecated": { "type": "string", "description": "Marks the item deprecated; message names the replacement." },
+    "id": { "$ref": "#/$defs/contentId", "description": "Content id." },
     "atlas": { "$ref": "#/$defs/assetPath", "description": "PNG path relative to the mod's assets_root." },
-    "frame_w": { "type": "integer", "minimum": 1, "maximum": 1024 },
-    "frame_h": { "type": "integer", "minimum": 1, "maximum": 1024 },
+    "frame_w": { "type": "integer", "minimum": 1, "maximum": 1024, "description": "Width of one frame in pixels." },
+    "frame_h": { "type": "integer", "minimum": 1, "maximum": 1024, "description": "Height of one frame in pixels." },
     "facings": { "type": "integer", "minimum": 1, "maximum": 16, "default": 8, "description": "Rows in the sheet, one per facing (8 for soldiers, REQ-RNDR-002)." },
     "columns": { "type": "integer", "minimum": 1, "maximum": 256, "description": "Frames per row." },
     "origin": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" }, "description": "Pixel of a frame that sits on the ground position." },
@@ -33,7 +33,7 @@
         "properties": {
           "first": { "type": "integer", "minimum": 0, "description": "First column of the animation." },
           "count": { "type": "integer", "minimum": 1, "description": "Number of frames." },
-          "fps": { "type": "number", "exclusiveMinimum": 0, "maximum": 120 }
+          "fps": { "type": "number", "exclusiveMinimum": 0, "maximum": 120, "description": "Frames per second the animation plays at." }
         }
       },
       "description": "Named animations; `idle` and `walk` are what Phase 1 plays."

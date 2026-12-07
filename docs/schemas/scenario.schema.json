@@ -13,9 +13,9 @@
       "type": "object",
       "description": "One unit group of a mixed regiment (SIM-FORM-012). Groups keep list order; a unit type may repeat.",
       "properties": {
-        "unit_type": { "$ref": "#/$defs/contentId" },
-        "count": { "type": "integer", "minimum": 1, "maximum": 32768 },
-        "experience": { "type": "integer", "minimum": 0, "maximum": 9, "default": 0 }
+        "unit_type": { "$ref": "#/$defs/contentId", "description": "Content id of the group's unit type." },
+        "count": { "type": "integer", "minimum": 1, "maximum": 32768, "description": "Soldiers in the group." },
+        "experience": { "type": "integer", "minimum": 0, "maximum": 9, "default": 0, "description": "The group's experience level, 0 to 9 (SIM-CMBT-017)." }
       },
       "required": ["unit_type", "count"],
       "additionalProperties": false
@@ -24,10 +24,10 @@
       "type": "object",
       "properties": {
         "id": { "type": "integer", "minimum": 0, "description": "Campaign regiment id, echoed in RegimentResult." },
-        "fatigue": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 },
+        "fatigue": { "type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "Starting fatigue of every soldier, from 0 (fresh) to 1 (SIM-FAT-001)." },
         "formation": { "$ref": "#/$defs/contentId", "description": "Default: the unit's first formation (the first group's for a composition)." },
         "position": { "$ref": "#/$defs/point", "description": "Pre-deploy override (PRD OQ-9): a placed regiment starts deployed." },
-        "facing_deg": { "type": "number" }
+        "facing_deg": { "type": "number", "description": "Anchor facing in degrees, counter-clockwise from +x, for a pre-deployed regiment; default 0." }
       },
       "required": ["id"]
     },
@@ -40,9 +40,9 @@
             {
               "type": "object",
               "properties": {
-                "unit_type": { "$ref": "#/$defs/contentId" },
-                "count": { "type": "integer", "minimum": 1, "maximum": 32768 },
-                "experience": { "type": "integer", "minimum": 0, "maximum": 9, "default": 0 }
+                "unit_type": { "$ref": "#/$defs/contentId", "description": "Content id of the regiment's unit type (the single-group shorthand)." },
+                "count": { "type": "integer", "minimum": 1, "maximum": 32768, "description": "Soldiers in the regiment." },
+                "experience": { "type": "integer", "minimum": 0, "maximum": 9, "default": 0, "description": "The regiment's experience level, 0 to 9 (SIM-CMBT-017)." }
               },
               "required": ["unit_type", "count"],
               "not": { "required": ["units"] }
@@ -50,7 +50,7 @@
             {
               "type": "object",
               "properties": {
-                "units": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/unitGroup" } }
+                "units": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/unitGroup" }, "description": "The unit groups of a mixed regiment in order; replaces unit_type, count and experience (SIM-FORM-012)." }
               },
               "required": ["units"],
               "not": { "anyOf": [ { "required": ["unit_type"] }, { "required": ["count"] }, { "required": ["experience"] } ] }
@@ -66,9 +66,9 @@
     "general": {
       "type": "object",
       "properties": {
-        "unit_type": { "$ref": "#/$defs/contentId" },
-        "rank": { "type": "integer", "minimum": 1, "maximum": 255, "default": 1 },
-        "name_key": { "type": "string" },
+        "unit_type": { "$ref": "#/$defs/contentId", "description": "Content id of the general's unit type, which must be of category general (SIM-GEN-001)." },
+        "rank": { "type": "integer", "minimum": 1, "maximum": 255, "default": 1, "description": "The general's rank; each rank above 1 widens the aura by general.aura_per_rank metres (SIM-GEN-002)." },
+        "name_key": { "type": "string", "description": "Localisation key of the general's name; optional, and not read by the simulation." },
         "bodyguard": { "type": "integer", "minimum": 0, "description": "The `id` of the regiment the general rides with (T2-043)." }
       },
       "required": ["unit_type"],
@@ -78,8 +78,8 @@
       "type": "object",
       "properties": {
         "arrival_tick": { "type": "integer", "minimum": 0, "description": "Ticks since the Battle phase began (SIM-FLOW-016)." },
-        "edge": { "$ref": "#/$defs/edge" },
-        "regiments": { "type": "array", "items": { "$ref": "#/$defs/regimentSetup" } }
+        "edge": { "$ref": "#/$defs/edge", "description": "The map edge the group enters from; the map must list it in reinforcement_edges for the side's deployment zone (SIM-FLOW-016)." },
+        "regiments": { "type": "array", "items": { "$ref": "#/$defs/regimentSetup" }, "description": "The regiments that arrive, in the shape of a side's regiments." }
       },
       "required": ["arrival_tick", "edge", "regiments"],
       "additionalProperties": false
@@ -87,13 +87,13 @@
     "side": {
       "type": "object",
       "properties": {
-        "faction": { "$ref": "#/$defs/contentId" },
+        "faction": { "$ref": "#/$defs/contentId", "description": "Content id of the side's faction." },
         "player": { "type": "integer", "minimum": 0, "maximum": 255, "description": "Owner player id; 255 is the engine AI." },
-        "deployment_zone": { "type": "integer", "minimum": 0, "maximum": 255, "default": 0 },
-        "ai_profile": { "$ref": "#/$defs/contentId" },
-        "general": { "$ref": "#/$defs/general" },
-        "regiments": { "type": "array", "items": { "$ref": "#/$defs/regimentSetup" } },
-        "reinforcements": { "type": "array", "items": { "$ref": "#/$defs/reinforcementGroup" }, "default": [] }
+        "deployment_zone": { "type": "integer", "minimum": 0, "maximum": 255, "default": 0, "description": "The map deployment polygon this side deploys in, matched against the map's deployment[].side (SIM-FLOW-011)." },
+        "ai_profile": { "$ref": "#/$defs/contentId", "description": "The AI profile the engine decides with for this side; the faction's ai_profile when absent (T2-080)." },
+        "general": { "$ref": "#/$defs/general", "description": "The side's general, who spawns as an extra soldier of the bodyguard regiment (SIM-GEN-001)." },
+        "regiments": { "type": "array", "items": { "$ref": "#/$defs/regimentSetup" }, "description": "The side's regiments at the start of the battle, in spawn order." },
+        "reinforcements": { "type": "array", "items": { "$ref": "#/$defs/reinforcementGroup" }, "default": [], "description": "Groups of regiments that arrive during the battle (SIM-FLOW-016)." }
       },
       "required": ["faction", "player", "general", "regiments"],
       "additionalProperties": false
@@ -102,14 +102,15 @@
       "type": "object",
       "description": "A scripted Command applied at Stage 0 of `tick`; `kind` is an externally tagged CommandKind: a bare variant name (\"ConfirmDeployment\") or a single-key object ({ Move: {...} }).",
       "properties": {
-        "tick": { "type": "integer", "minimum": 0 },
-        "player": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "seq": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "tick": { "type": "integer", "minimum": 0, "description": "The tick at whose Stage 0 the command is applied." },
+        "player": { "type": "integer", "minimum": 0, "maximum": 255, "description": "The player giving the command; 255 is the engine AI." },
+        "seq": { "type": "integer", "minimum": 0, "maximum": 65535, "description": "The player's sequence number; the commands of a tick are applied in (player, seq) order (SIM-CMD-001)." },
         "kind": {
           "oneOf": [
             { "type": "string", "minLength": 1 },
             { "type": "object", "minProperties": 1, "maxProperties": 1 }
-          ]
+          ],
+          "description": "The command as an externally tagged CommandKind: a bare variant name or a single-key object (Modding SDK 4.13; `il_cli describe commands` lists every kind with its fields)."
         }
       },
       "required": ["tick", "player", "seq", "kind"],
@@ -118,25 +119,26 @@
   },
   "type": "object",
   "properties": {
-    "map_id": { "$ref": "#/$defs/contentId" },
-    "seed": { "type": "integer", "minimum": 0 },
-    "weather": { "enum": ["clear", "rain", "fog"], "default": "clear" },
-    "time_of_day": { "type": "integer", "minimum": 0, "maximum": 23, "default": 12 },
-    "time_limit_ticks": { "type": "integer", "minimum": 1, "default": 48000 },
-    "reveal_deployment": { "type": "boolean", "default": false },
+    "map_id": { "$ref": "#/$defs/contentId", "description": "Content id of the battle map (content/maps/)." },
+    "seed": { "type": "integer", "minimum": 0, "description": "The battle's RNG seed; every random stream is derived from it (SIM-DET-001)." },
+    "weather": { "enum": ["clear", "rain", "fog"], "default": "clear", "description": "The battle's weather; inert until the weather rules of Phase 5." },
+    "time_of_day": { "type": "integer", "minimum": 0, "maximum": 23, "default": 12, "description": "Hour of the day, 0 to 23; inert until Phase 5." },
+    "time_limit_ticks": { "type": "integer", "minimum": 1, "default": 48000, "description": "Battle timer in ticks from the start of the Battle phase; 48,000 is 40 minutes at 20 ticks per second (SIM-FLOW-012)." },
+    "reveal_deployment": { "type": "boolean", "default": false, "description": "When true every side sees the whole field during the Deployment phase instead of deploying blind (SIM-VIS-006)." },
     "victory": {
       "type": "object",
-      "properties": { "timeout_winner": { "type": ["integer", "null"], "minimum": 0, "maximum": 255 } },
-      "additionalProperties": false
+      "properties": { "timeout_winner": { "type": ["integer", "null"], "minimum": 0, "maximum": 255, "description": "The side that wins when the timer expires; when null or absent battle_flow.timeout_winner decides (SIM-FLOW-013)." } },
+      "additionalProperties": false,
+      "description": "Victory settings of this battle."
     },
-    "sides": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/side" } },
-    "commands": { "type": "array", "items": { "$ref": "#/$defs/command" }, "default": [] },
+    "sides": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/side" }, "description": "The battle's sides in order; regiment ids count across them, side 0's regiments first." },
+    "commands": { "type": "array", "items": { "$ref": "#/$defs/command" }, "default": [], "description": "Scripted Commands, each applied at Stage 0 of its tick in (player, seq) order (SIM-CMD-001)." },
     "determinism": {
       "type": "object",
       "description": "The determinism test's budget for this file (default 10,000 / 5,000).",
       "properties": {
-        "ticks": { "type": "integer", "minimum": 1 },
-        "snapshot_at": { "type": "integer", "minimum": 0 }
+        "ticks": { "type": "integer", "minimum": 1, "description": "Ticks the determinism test runs this file (default 10,000)." },
+        "snapshot_at": { "type": "integer", "minimum": 0, "description": "Tick at which the determinism test snapshots, restores into a fresh world and runs on (default 5,000); below ticks." }
       },
       "required": ["ticks", "snapshot_at"],
       "additionalProperties": false
@@ -145,13 +147,13 @@
       "type": "object",
       "description": "Band files only (il_cli bands, Simulation Spec 15.3): seeds, seed_base, tick_limit, assertions, plus optional mods, pin_morale and harness lists. The clause kinds are documented in il_cli::bands.",
       "properties": {
-        "seeds": { "type": "integer", "minimum": 1 },
-        "seed_base": { "type": "integer", "minimum": 0 },
-        "tick_limit": { "type": "integer", "minimum": 1 },
-        "mods": { "type": "array", "items": { "type": "string" } },
-        "pin_morale": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 255 } },
-        "harness": { "type": "array", "items": { "type": "object" } },
-        "assertions": { "type": "array", "items": { "type": "object", "required": ["name", "kind"] } }
+        "seeds": { "type": "integer", "minimum": 1, "description": "Seeds per run; run i replaces the scenario's seed with seed_base + i." },
+        "seed_base": { "type": "integer", "minimum": 0, "description": "The seed of the first run." },
+        "tick_limit": { "type": "integer", "minimum": 1, "description": "Ticks after which each seed stops at the latest; it stops sooner once a side has no living soldiers." },
+        "mods": { "type": "array", "items": { "type": "string" }, "description": "Extra mod folders, relative to the band file, loaded for this file only after the game and the --mod folders." },
+        "pin_morale": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 255 }, "description": "Sides whose regiments keep morale 100 after every tick, for rows that measure something else." },
+        "harness": { "type": "array", "items": { "type": "object" }, "description": "Harness interventions applied before a named tick, never sim commands: { tick, kill_general } kills that side's general." },
+        "assertions": { "type": "array", "items": { "type": "object", "required": ["name", "kind"] }, "description": "Band clauses { name, kind, ... }; each must hold in between min_fraction and max_fraction of the seeds (default all)." }
       },
       "required": ["seeds", "seed_base", "tick_limit", "assertions"],
       "additionalProperties": false

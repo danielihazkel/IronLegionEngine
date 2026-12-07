@@ -347,6 +347,20 @@ pub fn merged_json<T: ContentKind>(
     diags.into_result(out)
 }
 
+/// The merged object of one singleton file (`content/<dir>/<stem>.json5`)
+/// as plain JSON, or `None` when no enabled mod ships it; for tools
+/// (`il_cli describe rules`, T4-011).
+pub fn merged_singleton_json(
+    set: &ModSet,
+    dir: &str,
+    stem: &str,
+) -> Result<Option<serde_json::Value>, Diagnostics> {
+    let mut sources = Sources::new();
+    let mut diags = Diagnostics::new();
+    let single = merge_singleton_file(set, dir, stem, &mut sources, &mut diags);
+    diags.into_result(single.value.map(|v| v.to_json()))
+}
+
 /// The outcome of a load: registries when there were no errors, plus every
 /// diagnostic (warnings included) either way.
 pub struct LoadReport {

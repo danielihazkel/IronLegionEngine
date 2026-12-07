@@ -23,11 +23,11 @@
   "additionalProperties": false,
   "required": ["id", "events", "roar", "zoom"],
   "properties": {
-    "$override": { "enum": ["merge", "replace"] },
-    "$delete": { "const": true },
-    "$from": { "$ref": "#/$defs/contentId" },
-    "deprecated": { "type": "string" },
-    "id": { "$ref": "#/$defs/contentId" },
+    "$override": { "enum": ["merge", "replace"], "description": "Override mode when an item with this id already exists. Default merge." },
+    "$delete": { "const": true, "description": "Remove the item with this id from the registry." },
+    "$from": { "$ref": "#/$defs/contentId", "description": "Copy this existing sound set as the base for a new id, then merge the remaining fields." },
+    "deprecated": { "type": "string", "description": "Marks the item deprecated; message names the replacement." },
+    "id": { "$ref": "#/$defs/contentId", "description": "Content id." },
     "events": {
       "type": "object",
       "additionalProperties": false,
@@ -56,7 +56,7 @@
       "required": ["sample", "ref_engaged"],
       "description": "The far-zoom battle roar: a seamless loop whose gain follows the engaged soldier count.",
       "properties": {
-        "sample": { "$ref": "#/$defs/assetPath" },
+        "sample": { "$ref": "#/$defs/assetPath", "description": "The roar loop, a WAV file under assets_root." },
         "ref_engaged": { "type": "integer", "minimum": 1, "description": "Engaged soldiers at which the roar reaches full gain." }
       }
     },
@@ -66,8 +66,8 @@
       "required": ["far", "near"],
       "description": "Camera pixels per metre: at or below far only the roar plays, at or above near the effects are at full gain; far must be below near.",
       "properties": {
-        "far": { "type": "number", "exclusiveMinimum": 0 },
-        "near": { "type": "number", "exclusiveMinimum": 0 }
+        "far": { "type": "number", "exclusiveMinimum": 0, "description": "Camera zoom in pixels per metre at or below which only the roar plays." },
+        "near": { "type": "number", "exclusiveMinimum": 0, "description": "Camera zoom in pixels per metre at or above which the individual effects play at full gain." }
       }
     },
     "max_voices": { "type": "integer", "minimum": 1, "maximum": 256, "default": 24, "description": "Concurrent plays over every event." },

@@ -64,6 +64,70 @@ enum Command {
     /// rules overrides; one row of outcome statistics per combination
     /// (T4-023).
     Sweep(SweepArgs),
+    /// Say what the engine has: content kinds, loaded items, rule tunables,
+    /// Commands, AI inputs, diagnostics (T4-011).
+    Describe(DescribeArgs),
+    /// Print a JSON Schema of `docs/schemas/` (T4-011).
+    Schema(SchemaArgs),
+}
+
+#[derive(Args)]
+struct DescribeArgs {
+    #[command(subcommand)]
+    what: DescribeWhat,
+}
+
+#[derive(Subcommand)]
+enum DescribeWhat {
+    /// Every content kind: where its files go, its schema, its section of
+    /// the Modding SDK Spec.
+    Kinds,
+    /// The loaded items of one kind, each merged over every mod.
+    Registry(DescribeRegistryArgs),
+    /// Every tunable of the rules files: its value, the game's own value,
+    /// its unit and the simulation rules that read it.
+    Rules(ContentArgs),
+    /// Every Command: its fields, the phases that take it, why it is
+    /// rejected, an example.
+    Commands,
+    /// Every input an AI consideration can read.
+    AiInputs,
+    /// Every diagnostic code with its explanation and fix.
+    Diagnostics,
+}
+
+#[derive(Args)]
+struct DescribeRegistryArgs {
+    /// The kind's folder under `content/`: units, formations, maps,
+    /// ai/profiles, … (`describe kinds` lists them).
+    #[arg(long)]
+    kind: String,
+    /// One item only, by its Content ID.
+    #[arg(long)]
+    id: Option<String>,
+    #[command(flatten)]
+    content: ContentArgs,
+}
+
+#[derive(Args)]
+struct ContentArgs {
+    /// Mod root with mod.json5 and content/.
+    #[arg(long, default_value = "game")]
+    content_root: PathBuf,
+    /// Extra mod roots loaded after the game, in order.
+    #[arg(long = "mod")]
+    mods: Vec<PathBuf>,
+}
+
+#[derive(Args)]
+struct SchemaArgs {
+    /// The schema's name (`unit-type`, `scenario`, `cli-output`), or the
+    /// kind it describes (`units`, `rules/combat`).
+    #[arg(required_unless_present = "list")]
+    name: Option<String>,
+    /// Print every schema's name and title instead.
+    #[arg(long, conflicts_with = "name")]
+    list: bool,
 }
 
 #[derive(Args)]
@@ -420,6 +484,15 @@ impl Command {
             Command::Inspect(_) => "inspect",
             Command::Plot(_) => "plot",
             Command::Sweep(_) => "sweep",
+            Command::Describe(a) => match a.what {
+                DescribeWhat::Kinds => "describe kinds",
+                DescribeWhat::Registry(_) => "describe registry",
+                DescribeWhat::Rules(_) => "describe rules",
+                DescribeWhat::Commands => "describe commands",
+                DescribeWhat::AiInputs => "describe ai-inputs",
+                DescribeWhat::Diagnostics => "describe diagnostics",
+            },
+            Command::Schema(_) => "schema",
         }
     }
 
@@ -454,10 +527,21 @@ impl Command {
             Command::Inspect(a) => with_content(&[&a.scenario], &a.content_root, &a.mods),
             Command::Plot(a) => with_content(&[&a.scenario], &a.content_root, &a.mods),
             Command::Sweep(a) => with_content(&[&a.scenario], &a.content_root, &a.mods),
+            Command::Describe(a) => match &a.what {
+                DescribeWhat::Registry(r) => {
+                    with_content(&[], &r.content.content_root, &r.content.mods)
+                }
+                DescribeWhat::Rules(c) => with_content(&[], &c.content_root, &c.mods),
+                DescribeWhat::Kinds
+                | DescribeWhat::Commands
+                | DescribeWhat::AiInputs
+                | DescribeWhat::Diagnostics => Vec::new(),
+            },
             Command::Genart(_)
             | Command::Genmap(_)
             | Command::Gensound(_)
-            | Command::Explain(_) => Vec::new(),
+            | Command::Explain(_)
+            | Command::Schema(_) => Vec::new(),
         }
     }
 }
@@ -896,6 +980,41 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
             let report = crate::sweep::sweep(&opts, out)?;
             Ok(Outcome::ok(report.data))
         }
+        Command::Describe(a) => {
+            use crate::describe::{DescribeOptions, What};
+            let (what, content) = match a.what {
+                DescribeWhat::Kinds => (What::Kinds, None),
+                DescribeWhat::Registry(r) => (
+                    What::Registry {
+                        kind: r.kind,
+                        id: r.id,
+                    },
+                    Some(r.content),
+                ),
+                DescribeWhat::Rules(c) => (What::Rules, Some(c)),
+                DescribeWhat::Commands => (What::Commands, None),
+                DescribeWhat::AiInputs => (What::AiInputs, None),
+                DescribeWhat::Diagnostics => (What::Diagnostics, None),
+            };
+            let (content_root, mods) = match content {
+                Some(c) => {
+                    require_dirs(std::iter::once(&c.content_root).chain(&c.mods))?;
+                    (c.content_root, c.mods)
+                }
+                None => (PathBuf::from("game"), Vec::new()),
+            };
+            let opts = DescribeOptions {
+                what,
+                content_root,
+                mods,
+            };
+            Ok(Outcome::ok(crate::describe::describe(&opts, out)?))
+        }
+        Command::Schema(a) => Ok(Outcome::ok(crate::schemas::schema(
+            a.name.as_deref(),
+            a.list,
+            out,
+        )?)),
     }
 }
 

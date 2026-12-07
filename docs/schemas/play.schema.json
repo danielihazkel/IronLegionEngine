@@ -28,7 +28,7 @@
           "oneOf": [{ "required": ["scenario"] }, { "required": ["setup"] }],
           "properties": {
             "id": true,
-            "request": { "const": "load" },
+            "request": { "const": "load", "description": "Load a battle from a scenario file or an inline setup, replacing any battle already loaded." },
             "scenario": { "$ref": "#/$defs/path", "description": "A scenario file (Modding SDK §4.13)." },
             "setup": { "type": "object", "description": "A scenario file's content given inline: a `BattleSetup` with an optional `commands` list, read exactly as a scenario file is (`scenario.schema.json` describes it)." },
             "seed": { "type": "integer", "minimum": 0, "description": "Replaces the setup's seed." },
@@ -48,7 +48,7 @@
           "oneOf": [{ "required": ["ticks"] }, { "required": ["until"] }],
           "properties": {
             "id": true,
-            "request": { "const": "step" },
+            "request": { "const": "step", "description": "Advance the battle by a number of ticks, or until a tick, a phase or an event." },
             "ticks": { "type": "integer", "minimum": 1, "maximum": 200000, "description": "How many ticks to step (20 ticks are one second of battle)." },
             "until": {
               "type": "object",
@@ -77,7 +77,7 @@
           "required": ["player", "kind"],
           "properties": {
             "id": true,
-            "request": { "const": "command" },
+            "request": { "const": "command", "description": "Queue one Command of a player the agent holds for the next tick." },
             "player": { "$ref": "#/$defs/player", "description": "The player giving the order: one the agent holds." },
             "kind": { "description": "The Command in the scenario file's shape: an externally tagged `CommandKind`, `{ \"Move\": { \"regiments\": [0], \"target\": [520, 150], \"speed\": \"Run\" } }` or the bare string of a variant without fields, `\"ConfirmDeployment\"` (Modding SDK §4.13; `il_cli describe commands`).", "oneOf": [{ "type": "string" }, { "type": "object", "minProperties": 1, "maxProperties": 1 }] }
           }
@@ -89,7 +89,7 @@
           "required": ["as"],
           "properties": {
             "id": true,
-            "request": { "const": "observe" },
+            "request": { "const": "observe", "description": "Return the state at the session's tick as a player or debug sees it, without advancing." },
             "as": { "oneOf": [{ "$ref": "#/$defs/player" }, { "const": "debug" }], "description": "A player the agent holds, for that player's fair view; or `debug`, which ends the session's `fair` mark." },
             "detail": { "enum": ["summary", "regiments", "soldiers"], "default": "regiments", "description": "How much to return." },
             "max_soldiers": { "type": "integer", "minimum": 1, "maximum": 32768, "default": 2000, "description": "Detail `soldiers`: the most soldiers to list; beyond it every k-th is listed." }
@@ -102,7 +102,7 @@
           "required": ["name"],
           "properties": {
             "id": true,
-            "request": { "const": "snapshot" },
+            "request": { "const": "snapshot", "description": "Keep the current moment under a name, and with a path also write it as a battle save." },
             "name": { "type": "string", "pattern": "^[a-z0-9_]+$", "maxLength": 64, "description": "The snapshot's name; a second snapshot of the same name replaces the first. A session keeps at most 16 names." },
             "path": { "$ref": "#/$defs/path", "description": "Also write the snapshot to this `.ilsv` file: a battle save that holds the recording so far and everything the session would still have fed, so `restore` with this path, or the application, continues it." }
           }
@@ -114,7 +114,7 @@
           "oneOf": [{ "required": ["name"] }, { "required": ["path"] }],
           "properties": {
             "id": true,
-            "request": { "const": "restore" },
+            "request": { "const": "restore", "description": "Go back to a named snapshot of this session, or load a battle save file." },
             "name": { "type": "string", "pattern": "^[a-z0-9_]+$", "maxLength": 64, "description": "A snapshot taken in this session." },
             "path": { "$ref": "#/$defs/path", "description": "A `.ilsv` battle save (a session's `snapshot` with a path, or the application's quick save); it replaces the session's battle and its named snapshots." },
             "threads": { "type": "integer", "minimum": 1, "maximum": 64, "description": "With `path`: the simulation's threads; the session's when left out, 1 in a session without a battle." }
@@ -124,7 +124,7 @@
           "title": "result",
           "description": "The `BattleResult` once the battle has ended.",
           "additionalProperties": false,
-          "properties": { "id": true, "request": { "const": "result" } }
+          "properties": { "id": true, "request": { "const": "result", "description": "Return the BattleResult once the battle has ended." } }
         },
         {
           "title": "record",
@@ -133,7 +133,7 @@
           "anyOf": [{ "required": ["replay"] }, { "required": ["scenario"] }],
           "properties": {
             "id": true,
-            "request": { "const": "record" },
+            "request": { "const": "record", "description": "Write the session so far as a replay, a scenario file, or both." },
             "replay": { "$ref": "#/$defs/path", "description": "Write the `.ilrp` replay here (`il_cli replay <file> --verify` re-simulates it)." },
             "scenario": { "$ref": "#/$defs/path", "description": "Write a scenario file here: the setup with every command the session fed, so that `il_cli run` on it reaches the session's hashes. Its first line is a comment with the session's `fair` mark, tick and hash." }
           }
@@ -142,7 +142,7 @@
           "title": "quit",
           "description": "Ends the session; the process exits 0 after the response. The end of the input does the same without a response.",
           "additionalProperties": false,
-          "properties": { "id": true, "request": { "const": "quit" } }
+          "properties": { "id": true, "request": { "const": "quit", "description": "End the session with exit code 0." } }
         }
       ]
     },

@@ -37,31 +37,20 @@ pub const DEFAULT_SEEDS: u32 = 10;
 
 /// The content kinds an override may name, by their folder under
 /// `content/`.
-const KINDS: [(&str, KindTag); 11] = [
-    ("units", KindTag::Unit),
-    ("formations", KindTag::Formation),
-    ("group_formations", KindTag::GroupFormation),
-    ("factions", KindTag::Faction),
-    ("zones", KindTag::Zone),
-    ("maps", KindTag::Map),
-    ("sprites", KindTag::SpriteSet),
-    ("sounds", KindTag::SoundSet),
-    ("abilities", KindTag::Ability),
-    ("ai/actions", KindTag::AiActionSet),
-    ("ai/profiles", KindTag::AiProfile),
-];
+fn kinds() -> Vec<(&'static str, KindTag)> {
+    KindTag::ALL
+        .into_iter()
+        .filter_map(|k| k.content_dir().map(|dir| (dir, k)))
+        .collect()
+}
 
 /// The rules files, by their name under `content/rules/`.
-const RULES: [(&str, KindTag); 8] = [
-    ("movement", KindTag::RulesMovement),
-    ("formation", KindTag::RulesFormation),
-    ("combat", KindTag::RulesCombat),
-    ("morale", KindTag::RulesMorale),
-    ("fatigue", KindTag::RulesFatigue),
-    ("general", KindTag::RulesGeneral),
-    ("visibility", KindTag::RulesVisibility),
-    ("battle_flow", KindTag::RulesBattleFlow),
-];
+fn rules_files() -> Vec<(&'static str, KindTag)> {
+    KindTag::ALL
+        .into_iter()
+        .filter_map(|k| k.rules_file().map(|file| (file, k)))
+        .collect()
+}
 
 /// Options of `il_cli sweep`.
 pub struct SweepOptions {
@@ -156,10 +145,11 @@ pub fn parse_override(spec: &str, regs: &Registries) -> anyhow::Result<Override>
         Some(rest) => {
             let mut parts = rest.split('.');
             let name = parts.next().unwrap_or_default();
-            let (file, kind) = RULES.iter().find(|(f, _)| *f == name).ok_or_else(|| {
+            let files = rules_files();
+            let (file, kind) = files.iter().find(|(f, _)| *f == name).ok_or_else(|| {
                 unknown(format!(
                     "--set {spec}: there is no rules file `{name}`; the files are {}",
-                    RULES.map(|(f, _)| f).join(", ")
+                    files.iter().map(|(f, _)| *f).collect::<Vec<_>>().join(", ")
                 ))
             })?;
             (
@@ -175,7 +165,8 @@ pub fn parse_override(spec: &str, regs: &Registries) -> anyhow::Result<Override>
             let dot = field[colon..].find('.').ok_or_else(shape)? + colon;
             let id = ContentId::new(&field[start..dot]).map_err(|_| shape())?;
             let folder = (start > 0).then(|| &field[..start - 1]);
-            let found: Vec<&(&str, KindTag)> = KINDS
+            let all = kinds();
+            let found: Vec<&(&str, KindTag)> = all
                 .iter()
                 .filter(|(dir, _)| folder.is_none_or(|f| f == *dir) && has(regs, dir, &id))
                 .collect();

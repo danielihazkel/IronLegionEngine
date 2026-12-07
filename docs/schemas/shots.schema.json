@@ -42,7 +42,7 @@
             { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 254 } }
           ]
         },
-        "camera": { "$ref": "#/$defs/camera" },
+        "camera": { "$ref": "#/$defs/camera", "description": "Where the camera looks for this shot." },
         "observer": { "type": ["integer", "null"], "minimum": 0, "default": null, "description": "Draw under this side's fog of war; null draws everything." },
         "overlays": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/overlay" }, "default": [], "description": "Debug overlays to draw on top." },
         "ui": { "type": "boolean", "default": false, "description": "Draw the battle UI over the world as the observer's player would see it." },

@@ -10,8 +10,6 @@
 
 use std::path::{Path, PathBuf};
 
-use serde_json::Value;
-
 /// Fields not read by a sim system, with the reason (kept while the reason
 /// holds; the Simulation Spec §15.1 table names the same phases).
 const ALLOWED_UNREAD: &[(&str, &str)] = &[
@@ -65,24 +63,6 @@ fn sources(dir: &Path, out: &mut String) {
     }
 }
 
-/// `(schema file, dotted property path)` for every leaf property.
-fn properties(schema: &Value, prefix: &str, file: &str, out: &mut Vec<(String, String)>) {
-    let Some(props) = schema.get("properties").and_then(Value::as_object) else {
-        return;
-    };
-    for (key, value) in props {
-        if key.starts_with('$') {
-            continue;
-        }
-        let path = format!("{prefix}{key}");
-        if value.get("properties").is_some() {
-            properties(value, &format!("{path}."), file, out);
-        } else {
-            out.push((file.to_owned(), path));
-        }
-    }
-}
-
 /// Whole-word occurrence of `word` in `text`.
 fn mentions(text: &str, word: &str) -> bool {
     let is_ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
@@ -100,23 +80,16 @@ fn every_rule_field_is_read_by_a_system_or_listed() {
     sources(&root.join("crates/il_sim_battle/src"), &mut src);
     sources(&root.join("crates/il_ai/src"), &mut src);
 
-    let mut props = Vec::new();
-    let mut files: Vec<PathBuf> = std::fs::read_dir(root.join("docs/schemas"))
-        .expect("schemas dir")
-        .map(|e| e.expect("entry").path())
-        .filter(|p| {
-            p.file_name()
-                .is_some_and(|n| n.to_string_lossy().starts_with("rules-"))
-        })
-        .collect();
-    files.sort();
+    // The one walker over the rules schemas, which `il_cli describe rules`
+    // lists by too (T4-011): `(schema file, dotted property path)`.
+    let fields = il_data::schema::rule_fields();
+    let mut files: Vec<&str> = fields.iter().map(|(k, _)| k.schema_file()).collect();
+    files.dedup();
     assert_eq!(files.len(), 8, "eight rules schemas: {files:?}");
-    for file in &files {
-        let text = std::fs::read_to_string(file).expect("schema readable");
-        let schema: Value = serde_json::from_str(&text).expect("schema is JSON");
-        let name = file.file_name().unwrap().to_string_lossy().into_owned();
-        properties(&schema, "", &name, &mut props);
-    }
+    let props: Vec<(String, String)> = fields
+        .iter()
+        .map(|(kind, path)| (kind.schema_file().to_owned(), path.clone()))
+        .collect();
     assert!(props.len() > 100, "{} rule fields found", props.len());
 
     let mut unread = Vec::new();

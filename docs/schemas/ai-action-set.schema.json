@@ -24,7 +24,7 @@
         {
           "type": "object", "additionalProperties": false, "required": ["type", "m"],
           "properties": {
-            "type": { "const": "linear" },
+            "type": { "const": "linear", "description": "A linear curve, sat(m * x + b) (SIM-AI-001)." },
             "m": { "$ref": "#/$defs/scalar", "description": "Slope." },
             "b": { "$ref": "#/$defs/scalar", "default": 0, "description": "Intercept." }
           },
@@ -33,15 +33,15 @@
         {
           "type": "object", "additionalProperties": false, "required": ["type"],
           "properties": {
-            "type": { "const": "quadratic" },
-            "k": { "$ref": "#/$defs/scalar", "default": 1 }
+            "type": { "const": "quadratic", "description": "A quadratic curve, sat(k * x * x) (SIM-AI-001)." },
+            "k": { "$ref": "#/$defs/scalar", "default": 1, "description": "Coefficient of x squared." }
           },
           "description": "sat(k * x * x)."
         },
         {
           "type": "object", "additionalProperties": false, "required": ["type", "k", "mid"],
           "properties": {
-            "type": { "const": "logistic" },
+            "type": { "const": "logistic", "description": "An algebraic sigmoid that is 0.5 at mid, with steepness k (SIM-AI-001)." },
             "k": { "$ref": "#/$defs/scalar", "description": "Steepness; negative decreases." },
             "mid": { "$ref": "#/$defs/scalar", "description": "The x at which the curve is 0.5." }
           },
@@ -50,8 +50,8 @@
         {
           "type": "object", "additionalProperties": false, "required": ["type", "threshold"],
           "properties": {
-            "type": { "const": "step" },
-            "threshold": { "$ref": "#/$defs/scalar" }
+            "type": { "const": "step", "description": "A step: 1 when x is at least threshold, else 0 (SIM-AI-001)." },
+            "threshold": { "$ref": "#/$defs/scalar", "description": "The normalised input at and above which the curve is 1." }
           },
           "description": "1 when x >= threshold, else 0."
         }
@@ -62,9 +62,9 @@
       "additionalProperties": false,
       "required": ["input", "curve"],
       "properties": {
-        "input": { "$ref": "#/$defs/input" },
+        "input": { "$ref": "#/$defs/input", "description": "The input this consideration reads, from the vocabulary of the set's scope (Simulation Spec 13.2, 13.3)." },
         "scale": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000000, "default": 1, "description": "The raw input value that maps to x = 1; the raw value is divided by it and clamped to 0..1. Inputs that are already fractions leave it at 1." },
-        "curve": { "$ref": "#/$defs/curve" }
+        "curve": { "$ref": "#/$defs/curve", "description": "The curve that maps the normalised input to a factor from 0 to 1 of the score." }
       }
     },
     "actionCommon": {
@@ -79,7 +79,7 @@
       "additionalProperties": false,
       "required": ["name", "kind"],
       "properties": {
-        "name": { "$ref": "#/$defs/actionCommon/name" },
+        "name": { "$ref": "#/$defs/actionCommon/name", "description": "Unique within the set; shown by the debug overlay." },
         "kind": {
           "enum": [
             "engage_nearest", "hold_position", "fall_back", "follow_centroid",
@@ -90,10 +90,10 @@
         },
         "ability": { "$ref": "#/$defs/contentId", "description": "use_ability only: the ability this action may use (the slot's ability must match)." },
         "layout": { "enum": ["line", "column", "square", "wedge", "phalanx", "loose", "custom"], "description": "switch_formation only: the unit's template with this layout is chosen." },
-        "base": { "$ref": "#/$defs/actionCommon/base" },
-        "threshold": { "$ref": "#/$defs/actionCommon/threshold" },
-        "noise": { "$ref": "#/$defs/actionCommon/noise" },
-        "considerations": { "$ref": "#/$defs/actionCommon/considerations" }
+        "base": { "$ref": "#/$defs/actionCommon/base", "description": "Score before the considerations." },
+        "threshold": { "$ref": "#/$defs/actionCommon/threshold", "description": "The action wins its channel only with a score of at least this; a channel whose best action falls short does nothing." },
+        "noise": { "$ref": "#/$defs/actionCommon/noise", "description": "score *= 1 + noise * (2u - 1) with u drawn from the AI stream; 0 draws nothing." },
+        "considerations": { "$ref": "#/$defs/actionCommon/considerations", "description": "Considerations whose curve values multiply into the score; none leaves the score at base (SIM-AI-001)." }
       },
       "allOf": [
         { "if": { "properties": { "kind": { "const": "use_ability" } } }, "then": { "required": ["ability"] } },
@@ -104,9 +104,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "$append": { "type": "array" },
-        "$remove": { "type": "array" },
-        "$replace": { "type": "array" }
+        "$append": { "type": "array", "description": "Elements added to the end of the existing list, after any $replace and $remove in the same object; duplicates are kept." },
+        "$remove": { "type": "array", "description": "Elements removed from the existing list: every equal element, compared by id when both are objects with an id." },
+        "$replace": { "type": "array", "description": "A list that replaces the existing one; applied before $remove and $append in the same object." }
       }
     }
   },
@@ -114,17 +114,18 @@
   "additionalProperties": false,
   "required": ["id", "scope", "actions"],
   "properties": {
-    "$override": { "enum": ["merge", "replace"] },
-    "$delete": { "const": true },
-    "$from": { "$ref": "#/$defs/contentId" },
-    "deprecated": { "type": "string" },
-    "id": { "$ref": "#/$defs/contentId" },
+    "$override": { "enum": ["merge", "replace"], "description": "Override mode when an item with this id already exists. Default merge." },
+    "$delete": { "const": true, "description": "Remove the item with this id from the registry." },
+    "$from": { "$ref": "#/$defs/contentId", "description": "Copy this existing action set as the base for a new id, then merge the remaining fields." },
+    "deprecated": { "type": "string", "description": "Marks the item deprecated; message names the replacement." },
+    "id": { "$ref": "#/$defs/contentId", "description": "Content id." },
     "scope": { "enum": ["regiment", "army"], "description": "Which decision maker uses the set." },
     "actions": {
       "oneOf": [
         { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/action" } },
         { "$ref": "#/$defs/listOp" }
-      ]
+      ],
+      "description": "The candidate actions, each competing in its kind's channel; or a list operation on an existing set's actions."
     }
   }
 }

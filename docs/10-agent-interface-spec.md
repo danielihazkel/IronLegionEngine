@@ -119,7 +119,7 @@ Worked examples for this section and for §5.1 are the files under `docs/schemas
 | `il_cli bench` | Per-stage tick cost, baseline comparison, peak memory | built (T1-080, T3-025) |
 | `il_cli genmap`, `genart`, `gensound` | Placeholder map, sheets and samples for the flagship | built; become recipes of `map` and `assets` (T4-041..043) and stay as aliases while the flagship's files reproduce byte for byte |
 | `--json` on every subcommand; `il_cli explain <code>`, `explain --list` | The output contract of §5.1 | built (T4-010) |
-| `il_cli describe …`, `il_cli schema <kind>` | List and describe kinds, fields, tunables, Commands, AI inputs, registries | T4-011 |
+| `il_cli describe <what>`, `il_cli schema <name>` | What the engine has: content kinds, loaded items, rule tunables, Commands, AI inputs, diagnostics; the JSON Schemas (§5.4) | built (T4-011) |
 | `il_cli new game <id>` | Scaffold `games/<id>/`, valid and playable at once | T4-012 |
 | `il_cli inspect <scenario>`, `il_cli plot <scenario>` | State and events at a tick as JSON; a schematic PNG without a GPU (§5.2) | built (T4-013) |
 | `il_cli sweep <scenario>` | A scenario over seeds and over combinations of content and rules overrides; outcome statistics per combination (§5.3) | built (T4-023) |
@@ -156,10 +156,10 @@ Worked examples for this section and for §5.1 are the files under `docs/schemas
 | Field | Meaning |
 |---|---|
 | `ok` | `true` exactly when `exit_code` is 0. |
-| `command` | The subcommand as typed (a nested one as `assets lint`); `il_cli` when the command line could not be parsed. |
+| `command` | The subcommand as typed (a nested one with its parent, `describe rules`); `il_cli` when the command line could not be parsed. |
 | `engine_version` | The workspace package version. |
 | `exit_code` | The process exit code, repeated so that a saved document explains itself. |
-| `data` | The command's result, shaped per command in the schema (`run`, `validate`, `bench`, `bands`, `autoresolve`, `replay`, the generators, `explain`; each later command adds its shape with its task). `null` when the command stopped before it had a result. |
+| `data` | The command's result, shaped per command in the schema (`run`, `validate`, `bench`, `bands`, `autoresolve`, `replay`, the generators, `explain`, `play`, `inspect`, `plot`, `sweep`, the six of `describe`, `schema`; each later command adds its shape with its task). `null` when the command stopped before it had a result. |
 | `diagnostics` | Every problem found, in the order met. When `ok` is false at least one entry has severity `error`: the reason for a failure is always here, even when `data` holds the detail (a band that did not hold, a replay that diverged, warnings that were denied). |
 
 A diagnostic always has `code`, `severity` (`error` or `warning`) and `message`, and has `file`, `line`, `column` (both 1-based), `field` (the path of the offending field inside the file), `expected` and `hint` when they are known. `message` is the sentence the text output prints; `hint` is the code's standing fix hint or a more specific one (a nearest match).
@@ -252,6 +252,27 @@ A frame is 64 to 4,096 pixels wide (its height follows the map's shape) and a st
 - **What is checked first.** The item exists in the loaded content, the rules file exists, and the field is one the kind's schema has: otherwise `cli.unknown_override` (exit code 2) names it and nothing runs. A value the schema refuses is found when the overlay is loaded and is reported as any content error is (exit code 1), with the generated file.
 
 The seeds are run by the band harness's own runner, so the row of a sweep without `--set` is, seed for seed, what `il_cli bands` runs for that file.
+
+### 5.4 Asking the engine what it has: `describe` and `schema` (T4-011)
+
+An agent that builds a game must not have to read the engine's source to learn what a unit file may hold or which Commands exist. `describe` answers from the engine's own tables, so the answer cannot be out of date; with `--json` each answer is the envelope's `data` (the `command` is the subcommand with its parent, `describe rules`).
+
+| Command | What it lists |
+|---|---|
+| `il_cli describe kinds` | Every content kind: its name in these tools (the folder of a kind with many items, `units`; `rules/<file>`; `manifest`; `input/bindings`), where a mod keeps its files, its schema, its section of the Modding SDK Spec, and whether it is a registry |
+| `il_cli describe registry --kind K [--id ID] [--content-root R] [--mod M]…` | The loaded items of a kind, each as one object after every mod's overrides, `$from` copies and list operations: the flagship's hastati as the engine holds them, written as an author would write them (Content IDs, not handles). Content that does not validate fails as it does everywhere (exit code 1) |
+| `il_cli describe rules [--content-root R] [--mod M]…` | Every tunable of the eight rules files: its name as `sweep --set` takes it (`rules.combat.projectile_cap`), the value in force, the game's own value before any `--mod` (`default`), its unit, the rules of the Simulation Spec its description names, the description, and the schema's type and bounds |
+| `il_cli describe commands` | Every Command kind: what it does, its fields (how each is written, whether it may be left out), the battle phases that take it, the codes the simulation rejects it with, and an example in the shape a scenario file and the play protocol's `command` request take |
+| `il_cli describe ai-inputs` | Every input a consideration of an AI action set can read: its scope, what it yields before the consideration's `scale`, and what it measures |
+| `il_cli describe diagnostics` | Every diagnostic code with its title, paragraph and fix: `explain --list` in full |
+| `il_cli schema <name>`, `il_cli schema --list` | A JSON Schema of `docs/schemas/` as its file is written; the name is the file's without `.schema.json` (`unit-type`, `scenario`, `cli-output`), or the kind's (`units`, `rules/combat`). With `--json`, `data.schema` is the schema |
+
+Two rules of the schemas make these answers complete, and tests hold both:
+
+- **Every property is described.** Each entry of a `properties` object in every file under `docs/schemas/` has a `description` that says what the field is, with its unit. (An entry written `true` or `false`, and an entry under `if`, `then`, `else`, `not` or `contains`, restates a property and is described where it is declared.)
+- **Every tunable states its unit.** Each field of a rules schema has `x-unit`, one of: `ticks` (20 a second), `m`, `m/s2`, `deg`, `deg/s`, `fraction` (a share where 1 is the whole: 0.15 is 15 %), `multiplier` (a factor on another value), `morale` (points of the 0 to 100 scale), `morale/s`, `fatigue` (the 0 to 1 scale), `fatigue/s`, `hp`, `count`, `number` (no dimension), `flag`, `choice`, `table` (an object of several values).
+
+A field an item leaves out is not in `describe registry`'s value; it takes the default its schema states.
 
 ## 6. The play protocol (T4-002; built by T4-020..022; campaign in T5-028)
 

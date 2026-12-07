@@ -687,7 +687,7 @@ An **AI action set** lists the candidate actions of one `scope` (`regiment` or `
 
 ### 4.9 Engine rule tunables — `content/rules/`
 
-Each file is one object of named tunables for one system. The Simulation Spec owns the names and defaults; this SDK only fixes the mechanism: a later mod's `rules/morale.json5` merges over earlier ones field by field. Example:
+Each file is one object of named tunables for one system. The Simulation Spec owns the names and defaults; this SDK only fixes the mechanism: a later mod's `rules/morale.json5` merges over earlier ones field by field. `il_cli describe rules` lists every tunable with the value in force, its unit (the schema's `x-unit`) and the rules that read it (T4-011). Example:
 
 ```json5
 // mymod/content/rules/morale.json5
@@ -951,6 +951,7 @@ mymod-1.2.0.zip
 ## 11. SDK versioning and deprecation policy
 
 - **Schema version.** Every schema under `schemas/` carries `"x-schema-version": N` and the engine's `schema_version` (also written to saves, §8) increments whenever any content or save struct changes shape. Content files do not declare a schema version; the engine's version applies.
+- **Descriptions.** Every property of every schema has a `description` that says what the field is, with its unit, and every tunable of a rules schema states its unit in `x-unit`; `tests/tests/content.rs` fails on one that does not (T4-011, Agent Interface Spec §5.4). `il_cli schema <name>` prints a schema and `il_cli describe` the tables built on them.
 - **Compatibility.** Within one engine MINOR series (e.g. `0.5.x`), content that validated once keeps validating. Fields are only added, never removed or retyped.
 - **Deprecation.** A field to be removed is first marked `"deprecated": "<message>"` in the schema. Using it produces a warning at load naming the file, line, and replacement, for at least two engine MINOR versions. After that it becomes an error. The flagship game's content is kept warning-free so it serves as the reference.
 - **Renames of Content IDs** in the flagship game follow the same rule with a `deprecated` alias item kept for two MINOR versions.

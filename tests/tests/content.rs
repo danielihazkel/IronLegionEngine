@@ -840,3 +840,97 @@ fn seeing_and_measuring_schemas_reject_what_the_spec_forbids() {
         },
     );
 }
+
+/// T4-011 (REQ-AGT-001): every property of every schema under
+/// `docs/schemas/` says what it is, so an agent that reads a schema (or
+/// `il_cli schema`) never meets a bare name. A property is an entry of a
+/// `properties` object. Two things are not: an entry written as `true` or
+/// `false`, which only allows or forbids a key, and an entry under `if`,
+/// `then`, `else`, `not` or `contains`, which restates a property to
+/// constrain it (it is described where it is declared).
+#[test]
+fn every_schema_property_has_a_description() {
+    fn walk(node: &serde_json::Value, path: &str, total: &mut usize, missing: &mut Vec<String>) {
+        match node {
+            serde_json::Value::Object(map) => {
+                for (key, value) in map {
+                    let here = format!("{path}/{key}");
+                    match (key.as_str(), value) {
+                        ("properties", serde_json::Value::Object(props)) => {
+                            for (name, prop) in props {
+                                let at = format!("{here}/{name}");
+                                if let serde_json::Value::Object(fields) = prop {
+                                    *total += 1;
+                                    let described = fields
+                                        .get("description")
+                                        .and_then(serde_json::Value::as_str)
+                                        .is_some_and(|d| !d.trim().is_empty());
+                                    if !described {
+                                        missing.push(at.clone());
+                                    }
+                                }
+                                walk(prop, &at, total, missing);
+                            }
+                        }
+                        ("if" | "then" | "else" | "not" | "contains", _) => {}
+                        _ => walk(value, &here, total, missing),
+                    }
+                }
+            }
+            serde_json::Value::Array(items) => {
+                for (i, item) in items.iter().enumerate() {
+                    walk(item, &format!("{path}/{i}"), total, missing);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let dir = il_tests::workspace_root().join("docs/schemas");
+    let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.to_string_lossy().ends_with(".schema.json"))
+        .collect();
+    files.sort();
+    assert!(files.len() >= 33, "{} schemas", files.len());
+    let mut total = 0;
+    let mut missing = Vec::new();
+    for file in &files {
+        let schema: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        let name = file.file_name().unwrap().to_string_lossy().into_owned();
+        let mut here = Vec::new();
+        walk(&schema, "", &mut total, &mut here);
+        missing.extend(here.into_iter().map(|p| format!("{name}: {p}")));
+    }
+    assert!(total > 1000, "{total} properties found");
+    assert!(
+        missing.is_empty(),
+        "schema properties without a description (say what the field is, with its unit):\n  {}",
+        missing.join("\n  ")
+    );
+}
+
+/// T4-011: every tunable of the rules schemas states its unit in `x-unit`,
+/// which `il_cli describe rules` prints beside the value.
+#[test]
+fn every_rules_tunable_states_its_unit() {
+    let mut missing = Vec::new();
+    for (kind, path) in il_data::schema::rule_fields() {
+        let mut node = &il_data::schema::schema(kind).raw;
+        for seg in path.split('.') {
+            node = &node["properties"][seg];
+        }
+        let unit = node.get("x-unit").and_then(serde_json::Value::as_str);
+        if !unit.is_some_and(|u| il_cli::describe::UNITS.contains(&u)) {
+            missing.push(format!("{}: {path} ({unit:?})", kind.schema_file()));
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "rules fields without an `x-unit` of the vocabulary {:?}:\n  {}",
+        il_cli::describe::UNITS,
+        missing.join("\n  ")
+    );
+}

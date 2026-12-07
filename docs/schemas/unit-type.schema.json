@@ -26,13 +26,16 @@
       "description": "List override operation. Only valid inside an override object.",
       "properties": {
         "$append": {
-          "type": "array"
+          "type": "array",
+          "description": "Elements added to the end of the existing list, after any $replace and $remove in the same object; duplicates are kept."
         },
         "$remove": {
-          "type": "array"
+          "type": "array",
+          "description": "Elements removed from the existing list: every equal element, compared by id when both are objects with an id."
         },
         "$replace": {
-          "type": "array"
+          "type": "array",
+          "description": "A list that replaces the existing one; applied before $remove and $append in the same object."
         }
       }
     },
@@ -349,19 +352,24 @@
       "description": "Sound paths under assets_root.",
       "properties": {
         "select": {
-          "$ref": "#/$defs/assetPath"
+          "$ref": "#/$defs/assetPath",
+          "description": "WAV path under assets_root for the select sound; not played before Phase 7."
         },
         "move": {
-          "$ref": "#/$defs/assetPath"
+          "$ref": "#/$defs/assetPath",
+          "description": "WAV path under assets_root for the move sound; not played before Phase 7."
         },
         "attack": {
-          "$ref": "#/$defs/assetPath"
+          "$ref": "#/$defs/assetPath",
+          "description": "WAV path under assets_root for the attack sound; not played before Phase 7."
         },
         "charge": {
-          "$ref": "#/$defs/assetPath"
+          "$ref": "#/$defs/assetPath",
+          "description": "WAV path under assets_root that replaces the sound set's charge samples for this unit's Charge events (T2-100)."
         },
         "die": {
-          "$ref": "#/$defs/assetPath"
+          "$ref": "#/$defs/assetPath",
+          "description": "WAV path under assets_root that replaces the sound set's death samples for this unit's SoldierDied events (T2-100)."
         }
       }
     },
@@ -412,19 +420,22 @@
             "type": "number",
             "minimum": -100,
             "maximum": 100,
-            "default": 0
+            "default": 0,
+            "description": "Attack added at this tier; parsed now, read from Phase 5."
           },
           "defence": {
             "type": "number",
             "minimum": -100,
             "maximum": 100,
-            "default": 0
+            "default": 0,
+            "description": "Defence added at this tier; parsed now, read from Phase 5."
           },
           "morale": {
             "type": "number",
             "minimum": -100,
             "maximum": 100,
-            "default": 0
+            "default": 0,
+            "description": "Morale added at this tier; parsed now, read from Phase 5."
           }
         }
       }

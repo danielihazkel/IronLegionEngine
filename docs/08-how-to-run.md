@@ -369,6 +369,24 @@ cargo run -q -p il_cli -- sweep tests/scenarios/bands/melee_cavalry_rear_charge.
 - Each combination is a small mod generated for the run. `--keep target/sweep` keeps them: a combination that works can be copied into the game as it is.
 - A field or an item that does not exist stops the command before anything runs (`cli.unknown_override`, exit code 2). `--json` gives the table with every seed's outcome.
 
+### 5f. Ask the engine what it has (`il_cli describe`, `il_cli schema`, T4-011)
+
+```
+cargo run -q -p il_cli -- describe kinds                                   # every content kind: folder, schema, SDK section
+cargo run -q -p il_cli -- describe registry --kind units --id rome:hastati # a loaded item, after every mod
+cargo run -q -p il_cli -- describe rules                                   # every tunable: value, unit, the rules that read it
+cargo run -q -p il_cli -- describe commands                                # every Command: fields, phases, rejections, an example
+cargo run -q -p il_cli -- describe ai-inputs                               # what an AI consideration can read
+cargo run -q -p il_cli -- describe diagnostics                             # every diagnostic code with its fix
+cargo run -q -p il_cli -- schema unit-type                                 # a JSON Schema; --list names them
+```
+
+- `describe registry` and `describe rules` read the game (`--content-root`, `game` unless given) and any `--mod` after it. A registry item is shown as one object after every override; a tunable shows the value in force and, when a mod changed it, the game's own.
+- A tunable's name is what `sweep --set` takes: `rules.combat.projectile_cap`. Its unit is in square brackets (`ticks` are simulation ticks, 20 a second; `fraction` is a share, 0.15 for 15 %).
+- `--kind` takes the folder under `content/` (`units`, `maps`, `ai/profiles`); `describe kinds` lists them.
+- `schema` takes the schema's name (`unit-type`, `scenario`, `cli-output`) or the kind's (`units`, `rules/combat`) and prints the file under `docs/schemas/` as it is written. Every field in every schema has a description.
+- Add `--json` to any of them for the table as data.
+
 ## 6. Mods
 
 A mod is a folder with a `mod.json5` and a `content/` tree (Modding SDK, `docs/06-modding-sdk-spec.md`). `tests/mods/speed_override/` is the smallest example: it changes one number of the hastati; `tests/mods/velites_wedge_only/` (T3-040) leaves the velites only the wedge so a mixed cohort's groups share no formation and the setup warning shows.

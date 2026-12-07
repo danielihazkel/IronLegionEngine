@@ -22,6 +22,7 @@ cargo run -q -p il_cli -- play                      # a battle played by lines: 
 cargo run -q -p il_cli -- inspect <scenario> --at-tick 2000 --every 500 --events   # the debug observation at ticks, the events, a regiment's trace, as JSON Lines under target/inspect/
 cargo run -q -p il_cli -- plot <scenario> --at-tick 2000 --out target/plot/x.png     # a schematic picture without a GPU, with a sidecar that says where each regiment is; --strip K, --fog PLAYER
 cargo run -q -p il_cli -- sweep <scenario> --seeds 10 --jobs 8 --set rome:hastati.speed_walk=1.4,1.6   # a scenario over seeds and combinations of content or rules overrides (rules.<file>.<field>=…); a row of outcomes each
+cargo run -q -p il_cli -- describe rules --json    # what the engine has: describe kinds | registry --kind K | rules | commands | ai-inputs | diagnostics; `schema <name>` prints a JSON Schema
 cargo run --release -p il_cli -- bench --soldiers 2000 --baseline benches/baseline.json
 cargo run -p il_app -- shot --list game/shots.json5 --out target/shots --json   # pictures of battles with no window: a PNG and a sidecar per shot; --adapter software needs no GPU
 cargo run --release -p il_app -- <scenario> --perf-report target/perf.json --from-tick 300 --ticks 600 --zoom-sweep 24,8,2 --assert "tick_ms.p95 <= 50"   # tick time and frame rates; add --offscreen where there is no window

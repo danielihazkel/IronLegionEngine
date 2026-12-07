@@ -14,7 +14,7 @@
     "size": { "$ref": "#/$defs/size", "description": "The image's width and height in pixels." },
     "kind": { "enum": ["battle", "ui"], "description": "battle: a battle tick drawn from a scenario, a replay or a snapshot. ui: the application's frame as a script reached it (a menu, or a battle with its UI)." },
     "engine_version": { "type": "string", "minLength": 1, "description": "The engine version that drew it." },
-    "adapter": { "$ref": "#/$defs/adapter" },
+    "adapter": { "$ref": "#/$defs/adapter", "description": "The graphics adapter that drew the image." },
     "frame": { "type": "integer", "minimum": 0, "description": "Index of the frame drawn, counted from the start of the run. 0 for `il_app shot`, which draws one frame." },
     "coverage": { "type": "number", "minimum": 0, "maximum": 1, "description": "Fraction of pixels that differ from the clear colour. 0 is a blank image; the not-blank check is coverage above 0." },
     "ui": { "type": "boolean", "description": "Whether the UI was drawn over the world." },

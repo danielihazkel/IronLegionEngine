@@ -56,7 +56,13 @@ fn envelope(args: &[&str], exit: i32) -> serde_json::Value {
     );
     assert_eq!(value["exit_code"], exit, "{line:?}");
     assert_eq!(value["ok"], exit == 0, "{line:?}");
-    assert_eq!(value["command"], args[0], "{line:?}");
+    // A nested subcommand is named with its parent (`describe rules`).
+    let command = if args[0] == "describe" {
+        args[..2].join(" ")
+    } else {
+        args[0].to_string()
+    };
+    assert_eq!(value["command"], command, "{line:?}");
     assert_eq!(value["engine_version"], env!("CARGO_PKG_VERSION"));
     value
 }
@@ -209,6 +215,16 @@ fn every_subcommand_speaks_the_envelope() {
         ],
         0,
     ));
+    rows.extend([
+        (vec!["describe", "kinds"], 0),
+        (vec!["describe", "registry", "--kind", "maps"], 0),
+        (vec!["describe", "rules"], 0),
+        (vec!["describe", "commands"], 0),
+        (vec!["describe", "ai-inputs"], 0),
+        (vec!["describe", "diagnostics"], 0),
+        (vec!["schema", "unit-type"], 0),
+        (vec!["schema", "--list"], 0),
+    ]);
     let covered: Vec<&str> = rows.iter().map(|(args, _)| args[0]).collect();
     for name in il_cli::cli::subcommand_names() {
         assert!(
@@ -341,6 +357,33 @@ fn every_subcommand_speaks_the_envelope() {
                 assert_eq!(rows[1]["combination"], "rome:hastati.speed_walk=2.0");
                 assert_ne!(rows[0]["content_hash"], rows[1]["content_hash"]);
                 assert_eq!(rows[0]["outcomes"][0]["end_tick"], 40);
+            }
+            "describe" => {
+                assert!(codes(&e).is_empty());
+                let d = &e["data"];
+                let rows = |key: &str| d[key].as_array().map_or(0, Vec::len);
+                match args[1] {
+                    "kinds" => assert_eq!(rows("kinds"), il_data::KindTag::ALL.len()),
+                    "registry" => {
+                        assert_eq!(d["kind"], "maps");
+                        assert!(rows("items") >= 1);
+                    }
+                    "rules" => assert_eq!(rows("fields"), il_data::schema::rule_fields().len()),
+                    "commands" => assert_eq!(rows("commands"), 17),
+                    "ai-inputs" => assert_eq!(rows("inputs"), il_cli::describe::INPUTS.len()),
+                    "diagnostics" => assert_eq!(rows("codes"), il_cli::codes::all().len()),
+                    other => panic!("describe row without checks: {other}"),
+                }
+            }
+            "schema" => {
+                assert!(codes(&e).is_empty());
+                if args[1] == "--list" {
+                    let listed = e["data"]["schemas"].as_array().unwrap().len();
+                    assert_eq!(listed, il_cli::schemas::all().len());
+                } else {
+                    assert_eq!(e["data"]["name"], "unit-type");
+                    assert!(e["data"]["schema"]["title"].is_string());
+                }
             }
             other => panic!("row without checks: {other}"),
         }

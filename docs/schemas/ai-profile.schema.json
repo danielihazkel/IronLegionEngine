@@ -13,9 +13,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "$append": { "type": "array" },
-        "$remove": { "type": "array" },
-        "$replace": { "type": "array" }
+        "$append": { "type": "array", "description": "Elements added to the end of the existing list, after any $replace and $remove in the same object; duplicates are kept." },
+        "$remove": { "type": "array", "description": "Elements removed from the existing list: every equal element, compared by id when both are objects with an id." },
+        "$replace": { "type": "array", "description": "A list that replaces the existing one; applied before $remove and $append in the same object." }
       }
     }
   },
@@ -30,11 +30,11 @@
     "reserve_offset", "commit_morale", "action_sets"
   ],
   "properties": {
-    "$override": { "enum": ["merge", "replace"] },
-    "$delete": { "const": true },
-    "$from": { "$ref": "#/$defs/contentId" },
-    "deprecated": { "type": "string" },
-    "id": { "$ref": "#/$defs/contentId" },
+    "$override": { "enum": ["merge", "replace"], "description": "Override mode when an item with this id already exists. Default merge." },
+    "$delete": { "const": true, "description": "Remove the item with this id from the registry." },
+    "$from": { "$ref": "#/$defs/contentId", "description": "Copy this existing AI profile as the base for a new id, then merge the remaining fields." },
+    "deprecated": { "type": "string", "description": "Marks the item deprecated; message names the replacement." },
+    "id": { "$ref": "#/$defs/contentId", "description": "Content id." },
     "name_key": { "$ref": "#/$defs/locKey", "description": "Display name (UI only)." },
     "aggression": { "$ref": "#/$defs/unitInterval", "description": "The `aggression` army input (SIM-AI-010)." },
     "general_aggression": { "$ref": "#/$defs/unitInterval", "description": "The bodyguard engages only while this exceeds the enemy's share of the strength ratio (SIM-AI-022)." },
@@ -69,18 +69,19 @@
       "required": ["army_strength_target"],
       "description": "Campaign personality (Phase 5; parsed and hashed now, unread until then).",
       "properties": {
-        "army_strength_target": { "type": "number", "minimum": 0, "maximum": 100 },
+        "army_strength_target": { "type": "number", "minimum": 0, "maximum": 100, "description": "Army strength the campaign AI recruits toward, relative to its neighbours (SIM-CAMP-050); Phase 5, parsed and hashed but unread." },
         "composition": {
           "type": "array", "default": [],
           "items": {
             "type": "object", "additionalProperties": false, "required": ["category", "fraction"],
             "properties": {
-              "category": { "enum": ["infantry", "cavalry", "ranged", "skirmisher", "general", "siege"] },
-              "fraction": { "$ref": "#/$defs/unitInterval" }
+              "category": { "enum": ["infantry", "cavalry", "ranged", "skirmisher", "general", "siege"], "description": "The unit category this share is for." },
+              "fraction": { "$ref": "#/$defs/unitInterval", "description": "Share of the army, 0 to 1, this category should make up." }
             }
-          }
+          },
+          "description": "Target share of the army per unit category when recruiting (SIM-CAMP-050); Phase 5, parsed and hashed but unread."
         },
-        "min_garrison": { "type": "integer", "minimum": 0, "maximum": 255, "default": 0 }
+        "min_garrison": { "type": "integer", "minimum": 0, "maximum": 255, "default": 0, "description": "Garrison below which the campaign AI never leaves a settlement (SIM-CAMP-051); Phase 5, parsed and hashed but unread." }
       }
     }
   }

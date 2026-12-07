@@ -8,11 +8,11 @@
   "additionalProperties": false,
   "required": ["period_ticks", "conceal_radius", "height_bonus", "eye_height", "los_sample", "memory_ticks"],
   "properties": {
-    "period_ticks": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Ticks between visibility updates per faction (SIM-VIS-004)." },
-    "conceal_radius": { "type": "number", "minimum": 0, "maximum": 1000, "description": "Metres within which a concealed regiment is still seen (SIM-VIS-003)." },
-    "height_bonus": { "type": "number", "minimum": 0, "maximum": 5, "description": "Line-of-sight radius bonus at full height advantage (SIM-VIS-001)." },
-    "eye_height": { "type": "number", "minimum": 0, "maximum": 10, "description": "Metres above the ground for line-of-sight segments (SIM-VIS-002)." },
-    "los_sample": { "type": "number", "exclusiveMinimum": 0, "maximum": 100, "description": "Metres between heightmap samples along a sight line (SIM-VIS-002)." },
-    "memory_ticks": { "type": "integer", "minimum": 0, "maximum": 1000000, "description": "Ticks a last-seen position is remembered for UI ghosts (SIM-VIS-005)." }
+    "period_ticks": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Ticks between visibility updates per faction (SIM-VIS-004).", "x-unit": "ticks" },
+    "conceal_radius": { "type": "number", "minimum": 0, "maximum": 1000, "description": "Metres within which a concealed regiment is still seen (SIM-VIS-003).", "x-unit": "m" },
+    "height_bonus": { "type": "number", "minimum": 0, "maximum": 5, "description": "Line-of-sight radius bonus at full height advantage (SIM-VIS-001).", "x-unit": "fraction" },
+    "eye_height": { "type": "number", "minimum": 0, "maximum": 10, "description": "Metres above the ground for line-of-sight segments (SIM-VIS-002).", "x-unit": "m" },
+    "los_sample": { "type": "number", "exclusiveMinimum": 0, "maximum": 100, "description": "Metres between heightmap samples along a sight line (SIM-VIS-002).", "x-unit": "m" },
+    "memory_ticks": { "type": "integer", "minimum": 0, "maximum": 1000000, "description": "Ticks a last-seen position is remembered for UI ghosts (SIM-VIS-005).", "x-unit": "ticks" }
   }
 }

@@ -20,13 +20,16 @@
       "additionalProperties": false,
       "properties": {
         "$append": {
-          "type": "array"
+          "type": "array",
+          "description": "Elements added to the end of the existing list, after any $replace and $remove in the same object; duplicates are kept."
         },
         "$remove": {
-          "type": "array"
+          "type": "array",
+          "description": "Elements removed from the existing list: every equal element, compared by id when both are objects with an id."
         },
         "$replace": {
-          "type": "array"
+          "type": "array",
+          "description": "A list that replaces the existing one; applied before $remove and $append in the same object."
         }
       }
     }
@@ -135,17 +138,20 @@
               "skirmisher",
               "general",
               "siege"
-            ]
+            ],
+            "description": "The unit category whose soldiers take this band's slots (SIM-FORM-013)."
           },
           "ranks_from": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 64
+            "maximum": 64,
+            "description": "First rank of the band, 1-based from the front, inclusive."
           },
           "ranks_to": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 64
+            "maximum": 64,
+            "description": "Last rank of the band, 1-based from the front, inclusive."
           }
         }
       }
@@ -194,12 +200,14 @@
           "x": {
             "type": "number",
             "minimum": -200,
-            "maximum": 200
+            "maximum": 200,
+            "description": "Offset along the front from the anchor in soldier diameters, right positive."
           },
           "y": {
             "type": "number",
             "minimum": -200,
-            "maximum": 200
+            "maximum": 200,
+            "description": "Offset forward from the anchor in soldier diameters; rear ranks are at negative y."
           }
         }
       }

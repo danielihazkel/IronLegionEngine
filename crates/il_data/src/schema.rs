@@ -90,53 +90,105 @@ impl KindTag {
         }
     }
 
-    fn source(self) -> &'static str {
+    /// The kind's schema: its file name under `docs/schemas/` and its text.
+    fn embedded(self) -> (&'static str, &'static str) {
+        macro_rules! embedded {
+            ($file:literal) => {
+                (
+                    $file,
+                    include_str!(concat!("../../../docs/schemas/", $file)),
+                )
+            };
+        }
         match self {
-            KindTag::Manifest => include_str!("../../../docs/schemas/mod-manifest.schema.json"),
-            KindTag::Unit => include_str!("../../../docs/schemas/unit-type.schema.json"),
-            KindTag::Formation => {
-                include_str!("../../../docs/schemas/formation-template.schema.json")
-            }
-            KindTag::GroupFormation => {
-                include_str!("../../../docs/schemas/group-formation.schema.json")
-            }
-            KindTag::Faction => include_str!("../../../docs/schemas/faction.schema.json"),
-            KindTag::Zone => include_str!("../../../docs/schemas/zone-type.schema.json"),
-            KindTag::Map => include_str!("../../../docs/schemas/map-def.schema.json"),
-            KindTag::SpriteSet => include_str!("../../../docs/schemas/sprite-set.schema.json"),
-            KindTag::SoundSet => include_str!("../../../docs/schemas/sound-set.schema.json"),
-            KindTag::Ability => include_str!("../../../docs/schemas/ability.schema.json"),
-            KindTag::AiActionSet => {
-                include_str!("../../../docs/schemas/ai-action-set.schema.json")
-            }
-            KindTag::AiProfile => include_str!("../../../docs/schemas/ai-profile.schema.json"),
-            KindTag::RulesMovement => {
-                include_str!("../../../docs/schemas/rules-movement.schema.json")
-            }
-            KindTag::RulesFormation => {
-                include_str!("../../../docs/schemas/rules-formation.schema.json")
-            }
-            KindTag::RulesCombat => {
-                include_str!("../../../docs/schemas/rules-combat.schema.json")
-            }
-            KindTag::RulesMorale => {
-                include_str!("../../../docs/schemas/rules-morale.schema.json")
-            }
-            KindTag::RulesFatigue => {
-                include_str!("../../../docs/schemas/rules-fatigue.schema.json")
-            }
-            KindTag::RulesGeneral => {
-                include_str!("../../../docs/schemas/rules-general.schema.json")
-            }
-            KindTag::RulesVisibility => {
-                include_str!("../../../docs/schemas/rules-visibility.schema.json")
-            }
-            KindTag::RulesBattleFlow => {
-                include_str!("../../../docs/schemas/rules-battle_flow.schema.json")
-            }
-            KindTag::InputBindings => {
-                include_str!("../../../docs/schemas/input-bindings.schema.json")
-            }
+            KindTag::Manifest => embedded!("mod-manifest.schema.json"),
+            KindTag::Unit => embedded!("unit-type.schema.json"),
+            KindTag::Formation => embedded!("formation-template.schema.json"),
+            KindTag::GroupFormation => embedded!("group-formation.schema.json"),
+            KindTag::Faction => embedded!("faction.schema.json"),
+            KindTag::Zone => embedded!("zone-type.schema.json"),
+            KindTag::Map => embedded!("map-def.schema.json"),
+            KindTag::SpriteSet => embedded!("sprite-set.schema.json"),
+            KindTag::SoundSet => embedded!("sound-set.schema.json"),
+            KindTag::Ability => embedded!("ability.schema.json"),
+            KindTag::AiActionSet => embedded!("ai-action-set.schema.json"),
+            KindTag::AiProfile => embedded!("ai-profile.schema.json"),
+            KindTag::RulesMovement => embedded!("rules-movement.schema.json"),
+            KindTag::RulesFormation => embedded!("rules-formation.schema.json"),
+            KindTag::RulesCombat => embedded!("rules-combat.schema.json"),
+            KindTag::RulesMorale => embedded!("rules-morale.schema.json"),
+            KindTag::RulesFatigue => embedded!("rules-fatigue.schema.json"),
+            KindTag::RulesGeneral => embedded!("rules-general.schema.json"),
+            KindTag::RulesVisibility => embedded!("rules-visibility.schema.json"),
+            KindTag::RulesBattleFlow => embedded!("rules-battle_flow.schema.json"),
+            KindTag::InputBindings => embedded!("input-bindings.schema.json"),
+        }
+    }
+
+    /// The name of the kind's schema file under `docs/schemas/` (T4-011).
+    pub fn schema_file(self) -> &'static str {
+        self.embedded().0
+    }
+
+    /// The kind's schema as its file is written, compiled into the binary.
+    pub fn schema_text(self) -> &'static str {
+        self.embedded().1
+    }
+
+    /// The folder under a mod's `content/` that holds the items of a
+    /// registry kind (`ContentKind::DIR` of its type); `None` for a kind
+    /// that is one file (the manifest, a rules file, the input bindings).
+    pub fn content_dir(self) -> Option<&'static str> {
+        match self {
+            KindTag::Unit => Some("units"),
+            KindTag::Formation => Some("formations"),
+            KindTag::GroupFormation => Some("group_formations"),
+            KindTag::Faction => Some("factions"),
+            KindTag::Zone => Some("zones"),
+            KindTag::Map => Some("maps"),
+            KindTag::SpriteSet => Some("sprites"),
+            KindTag::SoundSet => Some("sounds"),
+            KindTag::Ability => Some("abilities"),
+            KindTag::AiActionSet => Some("ai/actions"),
+            KindTag::AiProfile => Some("ai/profiles"),
+            KindTag::Manifest
+            | KindTag::RulesMovement
+            | KindTag::RulesFormation
+            | KindTag::RulesCombat
+            | KindTag::RulesMorale
+            | KindTag::RulesFatigue
+            | KindTag::RulesGeneral
+            | KindTag::RulesVisibility
+            | KindTag::RulesBattleFlow
+            | KindTag::InputBindings => None,
+        }
+    }
+
+    /// The name of a rules kind's file under `content/rules/`, without its
+    /// extension; `None` for any other kind.
+    pub fn rules_file(self) -> Option<&'static str> {
+        match self {
+            KindTag::RulesMovement => Some("movement"),
+            KindTag::RulesFormation => Some("formation"),
+            KindTag::RulesCombat => Some("combat"),
+            KindTag::RulesMorale => Some("morale"),
+            KindTag::RulesFatigue => Some("fatigue"),
+            KindTag::RulesGeneral => Some("general"),
+            KindTag::RulesVisibility => Some("visibility"),
+            KindTag::RulesBattleFlow => Some("battle_flow"),
+            KindTag::Manifest
+            | KindTag::Unit
+            | KindTag::Formation
+            | KindTag::GroupFormation
+            | KindTag::Faction
+            | KindTag::Zone
+            | KindTag::Map
+            | KindTag::SpriteSet
+            | KindTag::SoundSet
+            | KindTag::Ability
+            | KindTag::AiActionSet
+            | KindTag::AiProfile
+            | KindTag::InputBindings => None,
         }
     }
 }
@@ -156,9 +208,10 @@ static SCHEMAS: LazyLock<Vec<CompiledSchema>> = LazyLock::new(|| {
     KindTag::ALL
         .iter()
         .map(|kind| {
-            let raw: serde_json::Value = serde_json::from_str(kind.source()).unwrap_or_else(|e| {
-                panic!("embedded schema for {} is not JSON: {e}", kind.label())
-            });
+            let raw: serde_json::Value =
+                serde_json::from_str(kind.schema_text()).unwrap_or_else(|e| {
+                    panic!("embedded schema for {} is not JSON: {e}", kind.label())
+                });
             let validator = build(&raw)
                 .unwrap_or_else(|e| panic!("embedded schema for {} is invalid: {e}", kind.label()));
             CompiledSchema { raw, validator }
@@ -169,6 +222,44 @@ static SCHEMAS: LazyLock<Vec<CompiledSchema>> = LazyLock::new(|| {
 /// The compiled schema of a kind.
 pub fn schema(kind: KindTag) -> &'static CompiledSchema {
     &SCHEMAS[kind as usize]
+}
+
+/// Every tunable of the rules files as `(kind, dotted path)`: the leaf
+/// properties of the eight rules schemas, in the order of [`KindTag::ALL`]
+/// and of each schema's keys. A property that has `properties` of its own
+/// is a group (`w.casualty_rate` is a field of `w`); anything else is a
+/// leaf, a `$ref` to a table included (`state_mults.steady`). This is the
+/// one walker: `tests/tests/rules_fields_read.rs` checks that a system
+/// reads each field, and `il_cli describe rules` lists them (T4-011).
+pub fn rule_fields() -> Vec<(KindTag, String)> {
+    fn walk(
+        node: &serde_json::Value,
+        prefix: &str,
+        kind: KindTag,
+        out: &mut Vec<(KindTag, String)>,
+    ) {
+        let Some(props) = node.get("properties").and_then(|p| p.as_object()) else {
+            return;
+        };
+        for (key, value) in props {
+            if key.starts_with('$') {
+                continue;
+            }
+            let path = format!("{prefix}{key}");
+            if value.get("properties").is_some() {
+                walk(value, &format!("{path}."), kind, out);
+            } else {
+                out.push((kind, path));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for kind in KindTag::ALL {
+        if kind.rules_file().is_some() {
+            walk(&schema(kind).raw, "", kind, &mut out);
+        }
+    }
+    out
 }
 
 /// Resolves a local `$ref` (`#/$defs/x`) inside `root`.
@@ -484,6 +575,56 @@ pub fn validate_free(schema_source: &str, value: &serde_json::Value) -> Vec<Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T4-011: the folder a kind's table gives is the folder its type is
+    /// loaded from, the eleven registry kinds and the eight rules files
+    /// are told apart, and a schema's file name is the file its text came
+    /// from.
+    #[test]
+    fn the_kind_tables_are_the_loaders() {
+        use crate::registry::ContentKind;
+        fn dir<T: ContentKind>() -> (KindTag, &'static str) {
+            (T::TAG, T::DIR)
+        }
+        let loaded = [
+            dir::<crate::UnitType>(),
+            dir::<crate::FormationTemplate>(),
+            dir::<crate::GroupFormationTemplate>(),
+            dir::<crate::Faction>(),
+            dir::<crate::ZoneType>(),
+            dir::<crate::MapDef>(),
+            dir::<crate::SpriteSet>(),
+            dir::<crate::SoundSet>(),
+            dir::<crate::Ability>(),
+            dir::<crate::AiActionSet>(),
+            dir::<crate::AiProfile>(),
+        ];
+        for (kind, folder) in loaded {
+            assert_eq!(kind.content_dir(), Some(folder), "{}", kind.label());
+        }
+        let registries = KindTag::ALL.iter().filter(|k| k.content_dir().is_some());
+        assert_eq!(registries.count(), loaded.len());
+        let rules: Vec<&str> = KindTag::ALL.iter().filter_map(|k| k.rules_file()).collect();
+        assert_eq!(rules.len(), 8);
+        let schemas = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/schemas");
+        for kind in KindTag::ALL {
+            assert!(
+                kind.content_dir().is_none() || kind.rules_file().is_none(),
+                "{}",
+                kind.label()
+            );
+            let on_disk = std::fs::read_to_string(schemas.join(kind.schema_file())).unwrap();
+            assert_eq!(on_disk, kind.schema_text(), "{}", kind.schema_file());
+            if let Some(file) = kind.rules_file() {
+                assert_eq!(kind.schema_file(), format!("rules-{file}.schema.json"));
+            }
+        }
+        let fields = rule_fields();
+        assert!(fields.len() > 100, "{} rule fields", fields.len());
+        assert!(fields.contains(&(KindTag::RulesMorale, "w.casualty_rate".to_string())));
+        assert!(fields.contains(&(KindTag::RulesMorale, "state_mults.steady".to_string())));
+        assert!(fields.iter().all(|(k, _)| k.rules_file().is_some()));
+    }
 
     #[test]
     fn every_embedded_schema_compiles() {
