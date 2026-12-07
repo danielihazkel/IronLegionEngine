@@ -12,6 +12,7 @@ pub mod explain;
 pub mod genart;
 pub mod genmap;
 pub mod gensound;
+pub mod observe;
 pub mod output;
 pub mod play;
 pub mod replay;

@@ -123,7 +123,7 @@ Worked examples for this section and for §5.1 are the files under `docs/schemas
 | `il_cli new game <id>` | Scaffold `games/<id>/`, valid and playable at once | T4-012 |
 | `il_cli inspect <scenario>`, `il_cli plot` | State and events at a tick as JSON; a schematic PNG without a GPU | T4-013 |
 | `il_cli sweep` | A scenario over seeds and content overrides; outcome statistics | T4-023 |
-| `il_cli play` | The play protocol of §6 | built (T4-020): `load`, `step`, `command`, `result`, `quit`; `observe` with T4-021; `snapshot`, `restore`, `record` and `--script` with T4-022 |
+| `il_cli play` | The play protocol of §6 | built (T4-020, T4-021): `load`, `step`, `command`, `observe`, `result`, `quit`; `snapshot`, `restore`, `record` and `--script` with T4-022 |
 | `il_app shot`, `il_app --script`, `--perf-report`, `--audio-log`; `--offscreen` | Captures, the scripted application and its widget tree, the performance report, the sound log (§7) | T4-030..033 |
 | `il_cli assets import / pack / lint / sheet / gen` | The asset pipeline of §8 | T4-040..042 |
 | `il_cli map apply / check / plot` | Map scripts (§8.4) | T4-043 |
@@ -233,7 +233,7 @@ A session is JSON Lines on standard input and output: one request per line in, o
 - There is no wall clock. The battle advances only when a `step` asks, so an agent may think for as long as it likes between requests, and a session is as deterministic as a scenario file.
 - `--json` (the envelope of §5.1) is accepted only with `--script`; without it standard output is the session itself, and the line is refused before any input is read (`cli.bad_argument`, exit code 2).
 
-**As built (T4-020).** `load`, `step` (with its events and counts, filtered as §6.5 says), `command`, `result` and `quit`. `observe` arrives with T4-021 and `snapshot`, `restore`, `record` and `--script` with T4-022; until then a line that names one of them is answered `play.unknown_request`, and `play --json` is always refused. The tests are `crates/il_cli/tests/play.rs`.
+**As built (T4-020, T4-021).** `load`, `step` (with its events and counts, filtered as §6.5 says), `command`, `observe` (§6.3), `result` and `quit`. `snapshot`, `restore`, `record` and `--script` arrive with T4-022; until then a line that names one of them is answered `play.unknown_request`, and `play --json` is always refused. The tests are `crates/il_cli/tests/play.rs` and `observe.rs`.
 
 ### 6.2 Requests
 
@@ -269,6 +269,18 @@ A `load` that fails leaves the session as it was: a battle already loaded stays 
 | `soldiers` | plus `soldiers`: living soldiers in ascending id order, every k-th when there are more than `max_soldiers` (`sampled_every: k`); in the fair view those of own regiments and of enemies in view |
 
 An own regiment: `id` (the RegimentId a Command names), `side`, `unit`, `groups` (the unit groups of a mixed regiment with their living counts), `pos`, `facing`, `strength`, `initial`, `morale` (the whole number the selection card shows) and `morale_state`, `fatigue_state`, `order` (`kind`, `target`, `target_regiment`, `speed`), `engaged`, `formation`, `ranks`, `files`, `fire`, `volleys`, `abilities` (with cooldowns), `statuses`. An enemy in view: `id`, `side`, `unit`, `pos`, `facing`, `strength`, `routing`, `withdrawing`, and nothing else (owner's decision, 2026-12-07: what its sprites show a player today). A mark: `id`, `side`, `pos`, `facing`, `strength`, `seen_tick`.
+
+**As built (T4-021, `il_cli::observe`).** An observation is read from one captured `BattleFrame` and written field by field: the fair view lists what may be shown and is never the debug view with fields taken away. For a fair view the frame is captured without paths and plans, so they are not even asked of the sim.
+
+- `morale` is the whole number in the fair view and the value to four decimals in the debug view, as are `fatigue`, `integrity`, `energy` and a soldier's `hp` there.
+- `order.target` is the point of a `Move` or an `AttackMove` and null otherwise; `order.target_regiment` is the regiment of an `AttackRegiment` order and null otherwise.
+- An enemy's `routing` is true while its morale state is Routing or Shattered (its soldiers are seen running); `withdrawing` while its order is Withdraw.
+- A mark is the freshest memory among the player's sides; a regiment is in `enemies` or in `marks`, never in both, and in neither once the memory has faded (SIM-VIS-005).
+- `soldiers` lists living soldiers of the regiments the view lists whole or sees. A debug soldier's `ammo` is present only for a soldier that carries missiles.
+- `plans` has one entry per side the engine AI decides for; a battle with no engine side has an empty list.
+- `as` must be a player the agent holds, or `"debug"`: a player of no side is `play.unknown_player`, one the engine holds `play.not_your_player`.
+
+Measured on the target PC (`docs/evidence/phase4/observe_20k.json`, 2026-12-07): on the 20k fight, 1,500 ticks after first contact, an observation at `regiments` detail returns in 3.5 ms at most in the fair view (51 own regiments, 48 enemies in view, 32 kB) and 4.4 ms in the debug view (every regiment with its path, the plan; 65 kB), against a limit of 50 ms; the `soldiers` detail with its default cap of 2,000 takes 9.4 ms.
 
 ### 6.4 What the fair view never contains
 

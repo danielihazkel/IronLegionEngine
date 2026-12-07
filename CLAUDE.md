@@ -23,6 +23,7 @@ cargo run --release -p il_cli -- bench --soldiers 2000 --baseline benches/baseli
 cargo run -p il_app -- shot --list game/shots.json5 --out target/shots --json   # pictures of battles with no window: a PNG and a sidecar per shot; --adapter software needs no GPU
 cargo run --release -p il_app -- <scenario> --perf-report target/perf.json --from-tick 300 --ticks 600 --zoom-sweep 24,8,2 --assert "tick_ms.p95 <= 50"   # tick time and frame rates; add --offscreen where there is no window
 cargo test -p il_core -p il_data -p il_ai -p il_sim_battle -p il_sim_campaign -p il_save -p il_cli -p il_tests --no-default-features   # the headless half, what the Linux CI job runs
+cargo test --release -p il_cli --test timing -- --ignored --nocapture   # the agent tools' timing limits; the target PC only, never at push time
 ```
 
 ## Crate map

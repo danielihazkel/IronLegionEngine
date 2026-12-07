@@ -60,3 +60,11 @@ jobs:
           $line = (Get-Content target/nightly_20k.hashlog | Select-Object -Last 1)
           Write-Output "second run: $line"
           if ($line -ne "$ticks,$recorded") { throw "final hash differs: recorded $recorded, second run $line" }
+
+      # T4-021 (owner's decision of 2026-12-07): the agent tools' timing
+      # limits (an observation of the 20k fight under 50 ms) are held on the
+      # target PC, with the figures committed under docs/evidence/phase4/.
+      # A runner is not that PC, so here a miss only warns.
+      - name: Agent tool timings (warn-only)
+        continue-on-error: true
+        run: cargo test --release -p il_cli --test timing -- --ignored --nocapture

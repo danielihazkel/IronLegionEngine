@@ -20,14 +20,15 @@ use std::sync::Arc;
 use il_core::{PlayerId, RegimentId, SoldierId};
 use il_data::Registries;
 use il_sim_battle::{
-    BattleEvent, BattlePhase, BattleView, CommandKind, NoopObserver, Scenario,
-    components::MoraleState,
+    BattleEvent, BattleFrame, BattlePhase, BattleView, CommandKind, FrameStatics, NoopObserver,
+    Scenario, components::MoraleState,
 };
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use crate::autoresolve::AiPlayers;
 use crate::codes;
+use crate::observe::{Detail, View, frame_detail, observe, phase_name};
 use crate::output::{classify, display_path, game_fault};
 use crate::session::SessionCore;
 
@@ -44,7 +45,7 @@ pub const TICK_CAP: u32 = 200_000;
 pub const DEFAULT_MAX_TICKS: u32 = 12_000;
 
 /// The requests this build answers.
-const REQUESTS: [&str; 5] = ["load", "step", "command", "result", "quit"];
+const REQUESTS: [&str; 6] = ["load", "step", "command", "observe", "result", "quit"];
 
 /// Every `BattleEvent` variant by name, for `step { until: { event } }`.
 /// [`event_name`] is an exhaustive match, so a new variant does not compile
@@ -161,15 +162,6 @@ fn per_soldier(event: &BattleEvent) -> bool {
             | BattleEvent::SoldierWithdrew { .. }
             | BattleEvent::ProjectileLanded { .. }
     )
-}
-
-fn phase_name(phase: BattlePhase) -> &'static str {
-    match phase {
-        BattlePhase::Deployment => "Deployment",
-        BattlePhase::Battle => "Battle",
-        BattlePhase::Pursuit => "Pursuit",
-        BattlePhase::Ended => "Ended",
-    }
 }
 
 fn phase_of(name: &str) -> Option<BattlePhase> {
@@ -573,6 +565,11 @@ struct Session {
     agent: Vec<PlayerId>,
     /// True until a debug view, debug events or a restore is used.
     fair: bool,
+    /// What a frame of this battle shares with every other: the map, the
+    /// nav grid, the setup.
+    statics: Arc<FrameStatics>,
+    /// The frame an `observe` is read from, refilled at each one.
+    frame: BattleFrame,
 }
 
 impl Session {
@@ -716,6 +713,7 @@ impl Protocol {
             "load" => self.load(fields),
             "step" => self.step(fields),
             "command" => self.command(fields),
+            "observe" => self.observe(fields),
             "result" => self.result(fields),
             _ => {
                 fields.done(request)?;
@@ -826,11 +824,15 @@ impl Protocol {
             .iter()
             .map(ToString::to_string)
             .collect();
+        let statics = Arc::new(FrameStatics::of(&core.world));
+        let frame = BattleFrame::new(self.regs.clone(), statics.clone());
         self.session = Some(Session {
             core,
             players: players.into_iter().collect(),
             agent,
             fair: true,
+            statics,
+            frame,
         });
         let mut body = Map::new();
         body.insert("players".to_string(), Value::Array(rows));
@@ -1014,6 +1016,41 @@ impl Protocol {
             "queued".to_string(),
             json!({ "tick": command.tick.0, "seq": command.seq }),
         );
+        Ok(body)
+    }
+
+    fn observe(&mut self, mut f: Fields) -> Result<Map<String, Value>, PlayError> {
+        let session = self.session("observe")?;
+        let who = f.need("as")?;
+        let detail = f
+            .word("detail", &Detail::NAMES)?
+            .and_then(Detail::parse)
+            .unwrap_or(Detail::Regiments);
+        let max_soldiers = f.uint("max_soldiers", 1, 32_768)?.unwrap_or(2_000) as u32;
+        f.done("observe")?;
+        let view = match session.viewer(&who)? {
+            Viewer::Player(player) => View::Fair(player),
+            Viewer::Debug | Viewer::Nobody => View::Debug,
+        };
+        if view == View::Debug {
+            session.fair = false;
+        }
+        // The frame holds what the view may be shown and no more: paths and
+        // plans are captured for a debug view only.
+        session.frame.capture_into(
+            &session.core.world.view(),
+            &session.statics,
+            frame_detail(view),
+        );
+        let observation = observe(
+            &session.frame,
+            session.core.world.hash(),
+            view,
+            detail,
+            max_soldiers,
+        );
+        let mut body = Map::new();
+        body.insert("observation".to_string(), observation);
         Ok(body)
     }
 

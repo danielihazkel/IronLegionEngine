@@ -1,0 +1,32 @@
+{
+  "debug_regiments": {
+    "max_ms": 4.4,
+    "mean_ms": 4.1,
+    "p95_ms": 4.36,
+    "response_bytes": 64785,
+    "runs": 40
+  },
+  "enemies_in_view": 48,
+  "fair_regiments": {
+    "max_ms": 3.52,
+    "mean_ms": 3.26,
+    "p95_ms": 3.5,
+    "response_bytes": 31683,
+    "runs": 40
+  },
+  "fair_soldiers_sampled_2000": {
+    "max_ms": 9.43,
+    "mean_ms": 8.92,
+    "p95_ms": 9.31,
+    "response_bytes": 195589,
+    "runs": 40
+  },
+  "first_engaged_tick": 1792,
+  "limit_ms": 50.0,
+  "own_regiments": 51,
+  "own_regiments_engaged": 5,
+  "scenario": "tests/scenarios/large/perf_20k.json5",
+  "soldiers_alive": 19557,
+  "soldiers_killed": 485,
+  "tick": 3292
+}
