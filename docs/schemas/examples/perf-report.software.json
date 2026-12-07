@@ -1,0 +1,95 @@
+{
+  "report_version": 1,
+  "engine_version": "0.1.0",
+  "machine": {
+    "os": "Ubuntu 26.04 LTS",
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "logical_cores": 4
+  },
+  "scenario": "tests/scenarios/perf_10k.json5",
+  "seed": 10000,
+  "soldiers": 10000,
+  "regiments": 50,
+  "from_tick": 20,
+  "ticks": 200,
+  "threads": 4,
+  "sim_thread": false,
+  "render_thread": false,
+  "offscreen": true,
+  "vsync": false,
+  "size": [
+    1280,
+    800
+  ],
+  "adapter": {
+    "name": "llvmpipe (LLVM 19.1.1, 256 bits)",
+    "backend": "vulkan",
+    "kind": "software"
+  },
+  "tick_ms": {
+    "mean": 18.2,
+    "p95": 24.9,
+    "max": 33.0
+  },
+  "stages": [
+    {
+      "name": "Collision",
+      "ms": {
+        "mean": 2.9,
+        "p95": 3.8,
+        "max": 5.1
+      }
+    },
+    {
+      "name": "SoldierSteering",
+      "ms": {
+        "mean": 3.4,
+        "p95": 4.4,
+        "max": 6.0
+      }
+    }
+  ],
+  "sweep": [
+    {
+      "zoom": 12,
+      "tier": "reduced",
+      "ticks": 200,
+      "frames": 200,
+      "skipped": 0,
+      "fps": {
+        "mean": 9.6,
+        "low": 7.1,
+        "min": 4.7
+      },
+      "frame_ms": {
+        "mean": 104.2,
+        "p95": 140.8,
+        "max": 212.0
+      },
+      "drawn": {
+        "soldiers": 8600,
+        "blocks": 0
+      }
+    }
+  ],
+  "asserts": [
+    {
+      "expr": "tick_ms.p95 <= 50",
+      "metric": "tick_ms.p95",
+      "zoom": null,
+      "op": "<=",
+      "limit": 50,
+      "value": 24.9,
+      "passed": true
+    },
+    {
+      "expr": "fps.min >= 30",
+      "metric": "fps.min",
+      "zoom": null,
+      "op": ">=",
+      "limit": 30,
+      "value": null,
+      "passed": null
+    }
+  ]
+}

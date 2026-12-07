@@ -1,0 +1,141 @@
+{
+  "report_version": 1,
+  "engine_version": "0.1.0",
+  "machine": {
+    "os": "Windows 11 Pro 10.0.26100",
+    "cpu": "AMD Ryzen 7 7700X 8-Core Processor",
+    "logical_cores": 16
+  },
+  "scenario": "tests/scenarios/large/perf_20k.json5",
+  "seed": 20000,
+  "soldiers": 20000,
+  "regiments": 100,
+  "from_tick": 200,
+  "ticks": 1200,
+  "threads": 8,
+  "sim_thread": true,
+  "render_thread": true,
+  "offscreen": false,
+  "vsync": false,
+  "size": [
+    1920,
+    1080
+  ],
+  "adapter": {
+    "name": "NVIDIA GeForce RTX 4070",
+    "backend": "dx12",
+    "kind": "gpu"
+  },
+  "tick_ms": {
+    "mean": 31.4,
+    "p95": 41.0,
+    "max": 51.7
+  },
+  "sweep": [
+    {
+      "zoom": 4,
+      "tier": "aggregation",
+      "ticks": 400,
+      "frames": 2890,
+      "skipped": 12,
+      "fps": {
+        "mean": 144.5,
+        "low": 118.2,
+        "min": 51.8
+      },
+      "frame_ms": {
+        "mean": 6.92,
+        "p95": 8.46,
+        "max": 19.3
+      },
+      "build_ms": {
+        "mean": 1.1,
+        "p95": 1.6,
+        "max": 4.0
+      },
+      "render_ms": {
+        "mean": 1.2,
+        "p95": 1.9,
+        "max": 6.2
+      },
+      "drawn": {
+        "soldiers": 310,
+        "blocks": 100
+      }
+    },
+    {
+      "zoom": 12,
+      "tier": "reduced",
+      "ticks": 400,
+      "frames": 1608,
+      "skipped": 0,
+      "fps": {
+        "mean": 80.4,
+        "low": 61.0,
+        "min": 35.8
+      },
+      "frame_ms": {
+        "mean": 12.4,
+        "p95": 16.4,
+        "max": 27.9
+      },
+      "drawn": {
+        "soldiers": 14220,
+        "blocks": 0
+      }
+    },
+    {
+      "zoom": 32,
+      "tier": "detailed",
+      "ticks": 400,
+      "frames": 2204,
+      "skipped": 0,
+      "fps": {
+        "mean": 110.2,
+        "low": 84.7,
+        "min": 44.4
+      },
+      "frame_ms": {
+        "mean": 9.07,
+        "p95": 11.8,
+        "max": 22.5
+      },
+      "drawn": {
+        "soldiers": 2140,
+        "blocks": 0
+      }
+    }
+  ],
+  "asserts": [
+    {
+      "expr": "tick_ms.p95 <= 50",
+      "metric": "tick_ms.p95",
+      "zoom": null,
+      "op": "<=",
+      "limit": 50,
+      "value": 41.0,
+      "passed": true
+    },
+    {
+      "expr": "fps.min >= 30",
+      "metric": "fps.min",
+      "zoom": null,
+      "op": ">=",
+      "limit": 30,
+      "value": 35.8,
+      "passed": true
+    },
+    {
+      "expr": "fps.mean@<=4 >= 60",
+      "metric": "fps.mean",
+      "zoom": {
+        "op": "<=",
+        "value": 4
+      },
+      "op": ">=",
+      "limit": 60,
+      "value": 144.5,
+      "passed": true
+    }
+  ]
+}

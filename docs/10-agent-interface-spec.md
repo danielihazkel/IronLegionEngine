@@ -77,6 +77,7 @@ games/<id>/
   locale/          strings
   rules/           optional Rust crate: game rules behind engine traits (not before the first hook, see below)
   scenarios/       scenario files; scenarios/bands/ holds the outcome bands
+  app_scripts/     application scripts: UI flows run without a window (§7.2)
   shots.json5      the capture list (§7.1)
   accept.json5     the acceptance manifest (§10)
   BRIEF.md         the brief the game was built from
@@ -89,7 +90,7 @@ games/<id>/
 - **Selecting a game.** `--content-root games/<id>` on `il_cli` and `il_app`, where `game` is the default today; `--mod <dir>` adds roots after it. A game that builds on another root's content names it under `dependencies` in its manifest and lists that root in `accept.json5` `mods`.
 - **`accept.json5`** (`docs/schemas/accept.schema.json`) is what acceptance checks (§10): `scenarios` and `bands`, folders or single files (defaults `scenarios` and `scenarios/bands`); `band_seeds` (50); `shots` (`shots.json5`); extra `mods`; and `minimums`, the least the game must contain: counts of `factions`, `units`, `formations`, `abilities`, `maps`, `scenarios`, `bands` and `shots`, and `ability_effects`, the effect kinds that one of the game's abilities must use and one of its unit types must carry. Counts are of what the game folder itself defines, not of what it inherits. Every field is optional and `{}` accepts every default. Paths are relative to the game folder, use forward slashes and may climb out of it with `..`.
 - **A brief's minimums.** A brief ships a file of the same shape holding only `minimums` (`docs/briefs/<game>.accept.json5`). `il_cli accept --brief-manifest <file>` requires each of the game's own minimums to be at least the brief's, so a game cannot pass by lowering its own bar.
-- **`shots.json5`** (`docs/schemas/shots.schema.json`) is the capture list (§7.1): a default `size` and, per shot, a `name` (the file stem), a `scenario`, a `tick`, a `camera`, and optionally `seed`, `ai` (the players handed to the engine AI, or `"all"`), `observer` (the side whose fog of war applies), `overlays`, `ui` and `size`. A camera is a placement (`center` in metres, `zoom` in pixels per metre from 2 to 96, `rotation` in quarter turns) or a fit: `map`, `armies`, `army` with a `side`, or `regiment` with a `side` and a `regiment`, each with `margin_m` and `max_zoom`. Overlays carry the names of their bindings without the `debug_` prefix (docs/08 §3). T4-003's capture schema reuses this camera and overlay vocabulary and defines none of its own.
+- **`shots.json5`** (`docs/schemas/shots.schema.json`) is the capture list (§7.1): a default `size` and, per shot, a `name` (the file stem), a `scenario`, a `tick`, a `camera`, and optionally `seed`, `ai` (the players handed to the engine AI, or `"all"`), `observer` (the side whose fog of war applies), `overlays`, `ui` and `size`. A camera is a placement (`center` in metres, `zoom` in pixels per metre from 2 to 96, `rotation` in quarter turns) or a fit: `map`, `armies`, `army` with a `side`, or `regiment` with a `side` and a `regiment`, each with `margin_m` and `max_zoom`. Overlays carry the names of their bindings without the `debug_` prefix (docs/08 §3). The capture sidecar and the application script (§7) repeat this camera, overlay and size vocabulary, and a test holds the copies equal to this schema's.
 - **The flagship.** `game/accept.json5` names `../tests/scenarios` and `../tests/scenarios/bands`, and `game/shots.json5` lists its standard captures; T4-012 writes both. Their intended content is `docs/schemas/examples/accept.flagship.json5` and `shots.flagship.json5`.
 
 Worked examples for this section and for §5.1 are the files under `docs/schemas/examples/`, named `<schema>.<case>.json` or `.json5`. `tests/tests/content.rs` validates each against `docs/schemas/<schema>.schema.json` (`schema_examples_match_their_schemas`) and checks what the schemas must refuse.
@@ -123,7 +124,7 @@ Worked examples for this section and for §5.1 are the files under `docs/schemas
 | `il_cli inspect <scenario>`, `il_cli plot` | State and events at a tick as JSON; a schematic PNG without a GPU | T4-013 |
 | `il_cli sweep` | A scenario over seeds and content overrides; outcome statistics | T4-023 |
 | `il_cli play` | The play protocol of §6 | T4-020..022 |
-| capture (`shot`), the scripted application, the widget tree, the performance report, the sound log | §7 | T4-030..033 |
+| `il_app shot`, `il_app --script`, `--perf-report`, `--audio-log`; `--offscreen` | Captures, the scripted application and its widget tree, the performance report, the sound log (§7) | T4-030..033 |
 | `il_cli assets import / pack / lint / sheet / gen` | The asset pipeline of §8 | T4-040..042 |
 | `il_cli map apply / check / plot` | Map scripts (§8.4) | T4-043 |
 | `il_cli accept <game dir>` | Is this game complete and working? (§10) | T4-050 |
@@ -215,7 +216,7 @@ The three rows in bold changed their exit code in T4-010. They are the failures 
 | `check` | a check that ran and did not hold: a band, a replay, a bench comparison, denied warnings | `il_cli` |
 | `cli` | the invocation and the environment: usage, paths, caps, capabilities | `il_cli` |
 
-`asset`, `capture`, `play`, `accept` and `guard` are reserved for the tasks that build those commands. The codes live in a table beside the code that raises them (`il_data::codes`, `il_sim_battle::codes`, `il_cli::codes`; TDD §3.5), each entry with a title, a paragraph and a fix hint, made by a macro so that a code cannot exist without its entry. `il_cli explain <code>` prints one entry and `il_cli explain --list` all of them. The list of shipped codes (84 at T4-010) is a table in Modding SDK §3.6 that a test compares with `explain --list`: removing or renaming a code fails the test until the document changes too, and this section forbids that change.
+`asset`, `capture`, `app`, `play`, `accept` and `guard` are reserved for the tasks that build those commands (`app` is the scripted application of §7.2). The codes live in a table beside the code that raises them (`il_data::codes`, `il_sim_battle::codes`, `il_cli::codes`; TDD §3.5), each entry with a title, a paragraph and a fix hint, made by a macro so that a code cannot exist without its entry. `il_cli explain <code>` prints one entry and `il_cli explain --list` all of them. The list of shipped codes (84 at T4-010) is a table in Modding SDK §3.6 that a test compares with `explain --list`: removing or renaming a code fails the test until the document changes too, and this section forbids that change.
 
 ## 6. The play protocol (T4-002 completes, T4-020..022 build; campaign in T5-028)
 
@@ -234,23 +235,94 @@ The three rows in bold changed their exit code in T4-010. They are the failures 
 
 Rules: a session is as deterministic as a scenario file (commands are stamped at the session's own tick, and a recorded session replays to the same hashes); the fair view never contains what that player's fog hides; observations validate against `docs/schemas/observation.schema.json`; a batch mode reads the requests from a file. The protocol holds no wall clock: the agent may think for as long as it likes between steps.
 
-## 7. Seeing and measuring (T4-003 completes, T4-030..033 build)
+## 7. Seeing and measuring (T4-003; built by T4-030..033)
+
+The play protocol (§6) tells an agent what the simulation holds. This section is about what a player would see and hear, and how fast: a picture of any tick, the application driven like a player's hands would drive it, frame rates, and sound. Four decisions shape it (owner, 2026-12-07, T4-003):
+
+| | Question | Decision |
+|---|---|---|
+| 1 | Where does offscreen capture live (PRD OQ-11)? | In `il_app`, in an offscreen mode that opens no window and no audio device. `il_cli` stays free of GPU crates and builds anywhere; the price is that `il_app` must compile on Linux for the software-adapter job. |
+| 2 | What does a frame-rate assertion do on a software adapter? | It is not evaluated and the command exits 3. Tick-time assertions are evaluated on any machine. Frame rates are closed on a report made on the target machine and committed as evidence. |
+| 3 | How does a script name a widget? | By an explicit id or by the locale key of its label, both recorded by thin `il_ui` wrappers every frame. Not by the visible text and not through the accessibility tree. |
+| 4 | Which clock? | Simulation ticks and frame indexes only, in scripts, sidecars, widget trees and the sound log. Offscreen frames have a fixed length, so a run is repeatable. Wall-clock time appears only as measured values in the performance report. |
+
+**The offscreen application.** `il_app --offscreen` runs the application's own frame loop (the same states, the same `il_ui` panels, the same snapshot and scene builders, the same sound router) without a window and without an audio device, drawing into a texture of `--size WxH` (default 1280x800). Every frame lasts exactly one sixtieth of a second of application time and the simulation steps inline on that clock, three frames to a tick at normal speed, so the same inputs give the same ticks, frames, widget trees and sound log on every run and every machine. Images are equal from run to run on one adapter and one build; they are never compared across adapters. The machine's `settings.json5` is not read (the defaults apply, unless `--settings <file>` names one), so a result does not depend on who ran it. Offscreen builds and runs on Linux; the windowed application stays Windows-only until Phase 8 (D-9).
+
+**The adapter.** `--adapter auto|gpu|software`, default `auto`: a hardware adapter when the machine has one, else the software adapter (WARP on Windows, lavapipe on Linux; PRD A-7). `gpu` and `software` insist. When the adapter asked for does not exist the command exits 3 with `cli.capability_missing` and draws nothing (PRD R-10). Every output names the adapter that drew it, with `kind` `gpu` or `software`. CI passes `--adapter software` on both runners.
+
+**Output.** The commands of this section take `--json` and then print the envelope of §5.1 like every `il_cli` command (`il_app` reuses `il_cli::output`); their exit codes are §5.1's: 0, 1 for a check that did not hold or a fault in the game's files, 2 for the invocation, 3 for a missing capability. Their diagnostic codes ship with the tasks that build them, in the reserved areas `capture` and `app` and in `check`.
 
 ### 7.1 Captures
 
-A capture renders a battle at a tick, or a UI screen, into a PNG without a window, with a sidecar JSON saying what was drawn (tier, soldiers and blocks drawn, the camera, the adapter used). The camera is given as a centre, zoom and rotation, or as a fit (`map`, `army n`, `regiment r`). A game's `shots.json5` lists its standard captures: scenario, tick, camera, overlays. Adapter choice is explicit: a GPU when there is one, else the software adapter (PRD A-7); with neither, exit code 3. Captures are for inspection and for structural checks (not blank, the sidecar's counts equal the snapshot's); pixels are never compared across adapters. PRD OQ-11 (whether capture lives in `il_app` or `il_cli`) is T4-003's to settle; the proposed answer is `il_app`, which already links the renderer and the UI, so that `il_cli` stays free of GPU crates and builds anywhere.
+A capture is a PNG of a battle at a tick, or of the application's frame, with a sidecar JSON beside it that says what was drawn (`docs/schemas/capture.schema.json`). An agent reads the sidecar first and the pixels when it wants to look.
+
+```
+il_app shot <scenario> --tick N --out <dir> [--name S] [--camera '<json5>'] [--observer SIDE] [--overlay NAME]... [--ui] [--size WxH] [--seed N] [--ai P,...|all]
+il_app shot --replay <file.ilrp> --tick N --out <dir> ...
+il_app shot --list <shots.json5> --out <dir> [--only NAME]...
+```
+
+- **Reaching the tick.** The battle is stepped headless from the scenario, with its scripted commands and the players `--ai` hands to the engine, exactly as `il_cli run` steps it; a replay is re-simulated to the tick. The sidecar's `state_hash` is therefore the hash `il_cli run --hash-every` prints for that tick, which is how a picture is tied to a state. A snapshot of a play session (§6) is accepted in place of a scenario once T4-022 writes them.
+- **Drawing.** The frame is built the way the application builds it: `build_snapshot` with interpolation at the tick itself (nothing is blended toward the next tick), the animation time `tick × 50 ms`, the detail tier chosen from the zoom with the engine's default thresholds, the terrain, sprites, blocks, corpses, projectiles and deployment outlines, then the overlays asked for and, with `--ui`, the battle UI as the observer's player would see it. `--observer` applies that side's fog of war; without it everything is drawn.
+- **The camera** is `shots.schema.json`'s `camera`, given as JSON5 text: a placement (`{center: {x, y}, zoom, rotation}`) or a fit (`map`, `armies`, `army` with a `side`, `regiment` with a `side` and a `regiment`; `margin_m`, `max_zoom`). The default is `{fit: "armies"}`. Overlays are named as in `shots.json5`. The capture schema repeats that vocabulary and a test holds the copies equal.
+- **A list.** `--list` runs a game's `shots.json5` (§4): every entry becomes `<name>.png` and `<name>.json` under `--out`; paths inside the list are relative to the list's folder. Acceptance (§10) runs it.
+- **The sidecar** carries the image's path and size, the adapter, the frame index, `coverage` (the fraction of pixels that differ from the clear colour), where the picture came from (file, seed, content hash) and, for a battle, the tick and state hash, the camera as asked for and as placed, the tier, the observer, the overlays, `drawn` (soldiers, blocks, corpses, projectiles, ghosts, regiments, lines after culling) and `world` (the simulation's own counts: living soldiers, regiments, and the living soldiers the observer may see inside the camera's culling bounds).
+- **Structural checks**, made by the command on every capture, each an error diagnostic and exit 1: the image is not blank (`coverage` above 0); at the detailed and reduced tiers `drawn.soldiers` equals `world.in_view_soldiers`; at the aggregation tier at least one block is drawn when `world.in_view_soldiers` is above 0. They catch a renderer that draws nothing or the wrong things, on any adapter. What they do not catch (a wrong colour, a sprite facing backwards) an agent sees by opening the image.
+
+Worked examples: `docs/schemas/examples/capture.battle.json` and `capture.menu.json`.
 
 ### 7.2 The scripted application and the widget tree
 
-`il_app --script <file>` runs a list of steps (open a screen, click a widget named by its locale key or id, press a bound action, wait for ticks or for an event, capture, dump the widget tree), in a window or offscreen. The widget tree is JSON: id, rectangle, locale key, enabled, value. It is how an agent tests that a battle can be set up, fought and ended through the UI a human player will use.
+`il_app [scenario] --script <file> --out <dir> [--offscreen]` runs an application script (`docs/schemas/app-script.schema.json`): a list of steps performed in order, each through the input path a player's mouse and keys use, so that a script proves a flow works for a player and not merely that the code behind a button works.
+
+| Step | What it does |
+|---|---|
+| `open` | Goes to a menu screen: `main_menu`, `scenarios`, `custom_battle`, `settings`, `load`, `editor`. |
+| `click` | Presses and releases a mouse button on a widget, or on a ground point given in world metres (`button`, `modifiers`, `double`). |
+| `drag` | Presses at one ground point and releases at another over some frames: a box selection, a formation drag. |
+| `set` | Gives a widget a value: a checkbox, a slider, a text field, a choice. |
+| `key` | Triggers a bound action by its name in the input bindings (`pause`, `confirm_deployment`, `formation_2`), for one frame or held for several. |
+| `wait` | Lets the application run until one condition holds: `ticks`, `until_tick`, `frames`, an `event` of the battle, a `phase`, an application `state`, a `widget` existing. |
+| `shot` | Writes the current frame as a capture (§7.1), optionally moving the camera first. |
+| `tree` | Writes the current frame's widget tree. |
+| `assert` | Fails the run unless every condition given holds: a widget `exists`, is `enabled`, has a `value` or a `text`; the application `state`; the battle's `phase`; the `winner`. |
+| `quit` | Ends the run with success. |
+
+- **Naming a widget.** `{id: "menu.custom_battle"}` or `{key: "il.menu.custom_battle"}`, with `nth` when several widgets show the same key. Ids are dotted paths: the panel, the widget, then a row index or a content id where a list repeats it. Neither changes with the language, the UI scale or the layout. A widget that is not in the frame, is disabled, or is covered by another fails the step, as it would stop a player.
+- **Where ids come from.** Every widget the UI draws goes through a thin `il_ui` wrapper that takes its id and locale key and records, per frame, the widget's kind, text, rectangle, enabled state, value and parent. T4-031 moves the panels onto the wrappers and adds a test that fails on a panel calling the UI library directly, the way `locale_keys.rs` fails on a literal label.
+- **The widget tree** (`docs/schemas/widget-tree.schema.json`) is that record for one frame: the frame index, the tick, the application's state and screen, the size, the UI scale, the locale, and a flat list of widgets in draw order with `parent` giving the nesting.
+- **Ground points** are projected through the current camera, so a script does not depend on the image size; a point outside the view fails the step.
+- **Time.** A `wait` counts ticks or frames, never milliseconds. A wait on an event, a phase or a tick gives up after `timeout_ticks` (12,000 by default, ten minutes of battle), one on a state or a widget after `timeout_frames` (600), and a wait that gives up fails the run. Offscreen, frames have their fixed length and the run is repeatable; in a window the script runs in real time, which is for watching it, not for tests.
+- **Failure.** The first step that fails ends the run with exit 1 and a diagnostic naming the step's index, its `op` and why; a script file that does not match the schema is exit 1 before anything runs, with the usual file, line and field. With `--json`, `data` holds the steps run, the failed step or null, the captures and trees written, and the final state, tick and state hash.
+- **Where scripts live.** The flagship's under `tests/app_scripts/`, a game's under `games/<id>/app_scripts/` (§4). T4-031 adds them to what acceptance runs.
+
+Worked examples: `docs/schemas/examples/app-script.custom_battle.json5` and `widget-tree.main_menu.json`.
 
 ### 7.3 Performance capture
 
-`--perf-report <file>` runs a scenario for a number of ticks and writes frame rate, frame time and tick time (mean, p95, max), per zoom step when a sweep is asked for; `--assert` thresholds fail the command. On a software adapter the report is marked as not measuring the GPU.
+`il_app <scenario> --perf-report <file> [--from-tick T] [--ticks N] [--zoom-sweep z1,z2,...] [--stages] [--assert "<expr>"]...` steps the battle to `--from-tick`, then measures `--ticks` ticks and writes a report (`docs/schemas/perf-report.schema.json`): the machine and the adapter, the scenario and its size, the threads in use, tick time (mean, 95th percentile, maximum), and for each zoom step the detail tier, the frames drawn and skipped, the frame rate (`mean`, `low` from the 95th-percentile frame time, `min` from the longest), frame time, main-thread build time, render time, and what a frame of that step drew. With a sweep the measured ticks are shared equally among the zoom steps, in the order given; without one there is one step at the camera's zoom. `--stages` adds the tick broken down by schedule stage.
+
+- **What is measured where.** In a window the run uses the real threads and presents with vsync off; that is the measurement of the game. With `--offscreen` frames are drawn into the texture and not presented, and this mode alone runs on the wall clock rather than on fixed frames: it measures drawing without a display. On a software adapter the frame numbers are written but say nothing about the game, and the report's `adapter.kind` says so.
+- **Assertions.** `<metric>[@[<=|>=]<zoom>] <op> <number>`, with `op` one of `<`, `<=`, `>`, `>=`. Metrics: `tick_ms.mean`, `tick_ms.p95`, `tick_ms.max`; `fps.mean`, `fps.low`, `fps.min`; `frame_ms.mean`, `frame_ms.p95`, `frame_ms.max`. A frame metric holds when it holds at every zoom step, or at the steps the filter names: `@4` the step at zoom 4, `@<=4` every step at or below it, `@>=24` every step at or above it. Examples: `tick_ms.p95 <= 50`, `fps.min >= 30`, `fps.mean@<=4 >= 60`. An expression that does not parse, or a filter that matches no step, is exit 2.
+- **Outcome.** Each assertion is written into the report with the value measured and `passed`. A failed assertion is an error diagnostic (`check` area) and exit 1. On a software adapter an assertion on `fps` or `frame_ms` is not evaluated (`passed: null`) and the command exits 3, unless a tick-time assertion failed, which is exit 1; tick-time assertions are evaluated everywhere. The report is written in every case.
+- **What closes a frame-rate criterion.** A report made by this command on the target machine, in a window, committed under `docs/evidence/` (T4-032 reproduces the Phase 3 zoom sweep that way and closes T3-032 on it). CI, which has only software adapters, asserts tick times and checks the report's shape.
+
+This reverses a decision. T3-031 chose not to have a frame test without a window, the owner's zoom sweep being the evidence for frames. Since D-3 and D-6 an agent must be able to see a frame and a done-criterion must be a command: frames are now drawn and checked structurally in CI on a software adapter (§7.1, §7.2), and frame rates are measured by a command on a GPU instead of by the owner's eye. What stays of the old decision is its reason: a software adapter's frame rate is not asserted.
+
+Worked examples: `docs/schemas/examples/perf-report.gpu.json` and `perf-report.software.json`.
 
 ### 7.4 Sound
 
-`--audio-log <file>` writes every decision of the sound router (time, sound, gain, pan, why) with or without an audio device; `il_cli assets lint` measures every sample (peak, loudness, length, silence, DC offset, loop seam). Assertions on the log replace the listening check.
+`--audio-log <file>` on any `il_app` run (a window, `--offscreen`, a script, a capture, a performance run) writes the sound log: JSON Lines, a `header` record and then one record for every decision of the sound router, in the order taken (`docs/schemas/audio-log.schema.json` describes one line).
+
+- **`play`**: a sound was started: the frame, the tick, the sound event (`charge`, `clash`, `death`, ...), the battle event that caused it, the regiment and the world position when the event has them, the sample, its variant index, the gain, the pan and the sample's length.
+- **`drop`**: an event asked for a sound that was not started, with the reason: `culled` (outside the camera's view plus the set's pad), `interval` (inside the event's minimum interval, or a second one in the same frame), `event_voices`, `set_voices` (the voice caps), `frame_cap` (the frame's eight plays), `no_sample`, `zoom` (at or beyond the far zoom only the roar plays).
+- **`mix`**: the zoom mix: the camera's zoom, the zoom curve's weight, the engaged soldiers, and the target gains of the effects track and of the roar; written in a battle's first frame and whenever a gain has moved by more than 0.01.
+- **`header`**: the sound set, whether a device was open (`none` offscreen: the log records what would have been heard), the observer's side, and `frame_ms`, the fixed frame length the router's intervals and voice lengths were counted on (null in a window, where two runs differ).
+
+Records carry the frame index and the tick and no wall-clock value. Offscreen, the router counts time as `frame × frame_ms` and takes each sample's length from its WAV header, so the log is identical on every run and a test can assert on it: a charge shout for every charge, no individual effect at far zoom, the roar rising with the engaged count, the limits respected (T4-033 writes those tests in place of docs/08's listening check). The samples themselves are measured by `il_cli assets lint` (peak, loudness, length, silence, DC offset, loop seam; §8, T4-033 and T4-040).
+
+Worked examples: `docs/schemas/examples/audio-log.header.json`, `audio-log.play.json`, `audio-log.drop.json`, `audio-log.drop-unplaced.json` and `audio-log.mix.json`.
 
 ## 8. The asset pipeline (T4-004 completes, T4-040..043 build)
 

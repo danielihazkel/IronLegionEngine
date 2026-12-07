@@ -183,7 +183,16 @@ fn schema_examples_match_their_schemas() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    for schema in ["accept", "cli-output", "shots"] {
+    for schema in [
+        "accept",
+        "app-script",
+        "audio-log",
+        "capture",
+        "cli-output",
+        "perf-report",
+        "shots",
+        "widget-tree",
+    ] {
         assert!(seen.contains(schema), "no example for {schema}.schema.json");
     }
 }
@@ -316,4 +325,307 @@ fn shots_and_accept_schemas_reject_incomplete_entries() {
         "an absolute path"
     );
     assert!(!manifest("{ minimum: {} }").is_empty(), "an unknown field");
+}
+
+/// T4-003 (Agent Interface Spec §4, §7.1): the capture sidecar and the
+/// application script repeat the camera, overlay and size vocabulary of
+/// `shots.schema.json` (the validator follows no reference across files).
+/// The copies are held equal here, so there is one vocabulary.
+#[test]
+fn capture_and_script_schemas_share_the_shots_vocabulary() {
+    let defs = |name: &str| -> serde_json::Value {
+        let schema: serde_json::Value =
+            serde_json::from_str(&schema_text(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+        schema["$defs"].clone()
+    };
+    let shots = defs("shots");
+    for name in ["capture", "app-script"] {
+        let other = defs(name);
+        for def in ["camera", "overlay", "size"] {
+            assert!(!shots[def].is_null(), "shots.schema.json has no {def}");
+            assert_eq!(
+                other[def], shots[def],
+                "{name}.schema.json $defs.{def} differs from shots.schema.json"
+            );
+        }
+    }
+}
+
+/// T4-003: what the schemas of Agent Interface Spec §7 must refuse. Each
+/// case starts from a worked example that validates and breaks one thing.
+#[test]
+fn seeing_and_measuring_schemas_reject_what_the_spec_forbids() {
+    let example = |name: &str| -> serde_json::Value {
+        let path = il_tests::workspace_root()
+            .join("docs/schemas/examples")
+            .join(name);
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
+        json5_value(&text)
+    };
+    let problems = |schema: &str, value: &serde_json::Value| {
+        il_data::schema::validate_free(&schema_text(schema), value)
+    };
+    // `change` edits a valid example; the result must be refused.
+    let refused = |schema: &str, name: &str, why: &str, change: &dyn Fn(&mut serde_json::Value)| {
+        let mut value = example(name);
+        assert!(
+            problems(schema, &value).is_empty(),
+            "{name} must validate before it is broken"
+        );
+        change(&mut value);
+        assert!(!problems(schema, &value).is_empty(), "{schema}: {why}");
+    };
+
+    // The application script: one condition per wait, a target per click,
+    // a widget for every widget condition, no time in milliseconds.
+    let script = |steps: &str| {
+        problems(
+            "app-script",
+            &json5_value(&format!("{{ script_version: 1, steps: [{steps}] }}")),
+        )
+    };
+    for good in [
+        r#"{ op: "open", screen: "settings" }"#,
+        r#"{ op: "click", widget: { id: "menu.custom_battle" } }"#,
+        r#"{ op: "click", widget: { key: "il.menu.back", nth: 1 }, double: true }"#,
+        r#"{ op: "click", ground: { x: 10.5, y: 20 }, button: "right", modifiers: ["shift"] }"#,
+        r#"{ op: "set", widget: { id: "settings.vsync" }, value: false }"#,
+        r#"{ op: "key", action: "camera_pan_left", frames: 30 }"#,
+        r#"{ op: "wait", ticks: 20 }"#,
+        r#"{ op: "wait", event: "Ended", timeout_ticks: 4000 }"#,
+        r#"{ op: "wait", widget: { key: "il.result.back" } }"#,
+        r#"{ op: "shot", name: "a", camera: { fit: "map" } }"#,
+        r#"{ op: "tree", name: "a" }"#,
+        r#"{ op: "assert", state: "battle", phase: "Battle" }"#,
+        r#"{ op: "assert", widget: { id: "hud.pause" }, exists: false }"#,
+        r#"{ op: "quit" }"#,
+    ] {
+        assert!(script(good).is_empty(), "{good}: {:?}", script(good));
+    }
+    for (bad, why) in [
+        (r#"{ op: "tap", widget: { id: "a" } }"#, "an unknown step"),
+        (r#"{ op: "click" }"#, "a click on nothing"),
+        (
+            r#"{ op: "click", widget: { id: "a" }, ground: { x: 1, y: 2 } }"#,
+            "a click on two things",
+        ),
+        (
+            r#"{ op: "click", widget: { text: "Start" } }"#,
+            "a widget named by its text",
+        ),
+        (
+            r#"{ op: "click", at: { x: 640, y: 400 } }"#,
+            "a click on a pixel",
+        ),
+        (r#"{ op: "wait" }"#, "a wait for nothing"),
+        (
+            r#"{ op: "wait", ticks: 5, frames: 5 }"#,
+            "a wait for two things",
+        ),
+        (r#"{ op: "wait", ms: 500 }"#, "a wait in milliseconds"),
+        (r#"{ op: "wait", phase: "Melee" }"#, "an unknown phase"),
+        (r#"{ op: "assert" }"#, "an assertion of nothing"),
+        (
+            r#"{ op: "assert", enabled: true }"#,
+            "a widget condition without a widget",
+        ),
+        (
+            r#"{ op: "shot", name: "Front Line" }"#,
+            "a file stem with a space",
+        ),
+        (
+            r#"{ op: "shot", name: "a", camera: { fit: "army" } }"#,
+            "a fit without its side",
+        ),
+        (
+            r#"{ op: "key", action: "F5" }"#,
+            "a key in place of an action",
+        ),
+        (r#"{ op: "open", screen: "campaign" }"#, "an unknown screen"),
+    ] {
+        assert!(
+            !script(bad).is_empty(),
+            "app-script: {why} must be rejected: {bad}"
+        );
+    }
+    assert!(
+        !problems(
+            "app-script",
+            &json5_value("{ script_version: 1, steps: [] }")
+        )
+        .is_empty(),
+        "app-script: a script without steps"
+    );
+
+    // The capture sidecar.
+    refused(
+        "capture",
+        "capture.battle.json",
+        "a hash as a number",
+        &|v| {
+            v["battle"]["state_hash"] = serde_json::json!(71777214294589695u64);
+        },
+    );
+    refused("capture", "capture.battle.json", "an unknown tier", &|v| {
+        v["battle"]["tier"] = serde_json::json!("far");
+    });
+    refused(
+        "capture",
+        "capture.battle.json",
+        "a fit left as the placed camera",
+        &|v| {
+            v["battle"]["camera"] = serde_json::json!({ "fit": "armies" });
+        },
+    );
+    refused("capture", "capture.battle.json", "no adapter kind", &|v| {
+        v["adapter"].as_object_mut().unwrap().remove("kind");
+    });
+    refused(
+        "capture",
+        "capture.battle.json",
+        "no simulation counts",
+        &|v| {
+            v["battle"].as_object_mut().unwrap().remove("world");
+        },
+    );
+    refused(
+        "capture",
+        "capture.menu.json",
+        "a back-slashed image path",
+        &|v| {
+            v["image"] = serde_json::json!("target\\shots\\a.png");
+        },
+    );
+    refused("capture", "capture.menu.json", "coverage above 1", &|v| {
+        v["coverage"] = serde_json::json!(1.5);
+    });
+
+    // The widget tree.
+    refused(
+        "widget-tree",
+        "widget-tree.main_menu.json",
+        "a widget without `enabled`",
+        &|v| {
+            v["widgets"][1].as_object_mut().unwrap().remove("enabled");
+        },
+    );
+    refused(
+        "widget-tree",
+        "widget-tree.main_menu.json",
+        "an id with a space",
+        &|v| {
+            v["widgets"][1]["id"] = serde_json::json!("Custom battle");
+        },
+    );
+    refused(
+        "widget-tree",
+        "widget-tree.main_menu.json",
+        "an unknown kind",
+        &|v| {
+            v["widgets"][1]["kind"] = serde_json::json!("dropdown");
+        },
+    );
+    refused(
+        "widget-tree",
+        "widget-tree.main_menu.json",
+        "a wall-clock field",
+        &|v| {
+            v["time_ms"] = serde_json::json!(1234);
+        },
+    );
+
+    // The performance report.
+    refused(
+        "perf-report",
+        "perf-report.gpu.json",
+        "an unknown metric",
+        &|v| {
+            v["asserts"][0]["expr"] = serde_json::json!("fps.median >= 30");
+        },
+    );
+    refused(
+        "perf-report",
+        "perf-report.gpu.json",
+        "a zoom filter on a tick metric",
+        &|v| {
+            v["asserts"][0]["expr"] = serde_json::json!("tick_ms.p95@4 <= 50");
+        },
+    );
+    refused(
+        "perf-report",
+        "perf-report.gpu.json",
+        "an equality assertion",
+        &|v| {
+            v["asserts"][0]["expr"] = serde_json::json!("tick_ms.p95 == 50");
+        },
+    );
+    refused(
+        "perf-report",
+        "perf-report.gpu.json",
+        "no adapter kind",
+        &|v| {
+            v["adapter"].as_object_mut().unwrap().remove("kind");
+        },
+    );
+    refused(
+        "perf-report",
+        "perf-report.gpu.json",
+        "an empty sweep",
+        &|v| {
+            v["sweep"] = serde_json::json!([]);
+        },
+    );
+    refused(
+        "perf-report",
+        "perf-report.software.json",
+        "an outcome left out",
+        &|v| {
+            v["asserts"][1].as_object_mut().unwrap().remove("passed");
+        },
+    );
+
+    // The sound log: one record a line, no wall-clock value.
+    refused(
+        "audio-log",
+        "audio-log.play.json",
+        "a time in milliseconds",
+        &|v| {
+            v["time_ms"] = serde_json::json!(6866);
+        },
+    );
+    refused(
+        "audio-log",
+        "audio-log.play.json",
+        "a play without its gain",
+        &|v| {
+            v.as_object_mut().unwrap().remove("gain");
+        },
+    );
+    refused(
+        "audio-log",
+        "audio-log.play.json",
+        "an unknown sound event",
+        &|v| {
+            v["event"] = serde_json::json!("trumpet");
+        },
+    );
+    refused(
+        "audio-log",
+        "audio-log.drop.json",
+        "an unknown reason",
+        &|v| {
+            v["reason"] = serde_json::json!("rate limit");
+        },
+    );
+    refused("audio-log", "audio-log.mix.json", "a gain above 1", &|v| {
+        v["roar_gain"] = serde_json::json!(1.2);
+    });
+    refused(
+        "audio-log",
+        "audio-log.header.json",
+        "an unknown record",
+        &|v| {
+            v["record"] = serde_json::json!("note");
+        },
+    );
 }

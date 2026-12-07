@@ -1,0 +1,1 @@
+{ "record": "header", "log_version": 1, "engine_version": "0.1.0", "scenario": "tests/scenarios/ai_skirmish_300.json5", "seed": 300, "sound_set": "rome:battle", "device": "none", "frame_ms": 16.666666666666668, "observer": 0 }

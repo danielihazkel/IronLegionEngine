@@ -163,6 +163,10 @@ Terms are grouped by area. A term in *italics* inside a definition is itself def
 | **Sandbox** | *Retired with Lua (PRD v0.3).* It was the restricted Lua environment. |
 | **Play protocol** | The JSON Lines session `il_cli play` speaks: load, step, observe, command, snapshot, restore, result. How an Agent plays a battle or a campaign without a window (Agent Interface Spec §6). |
 | **Capture** | A battle tick or a UI screen rendered to a PNG without a window, with a sidecar file saying what was drawn (Agent Interface Spec §7.1). |
+| **Application script** | A JSON5 list of steps (`open`, `click`, `drag`, `set`, `key`, `wait`, `shot`, `tree`, `assert`, `quit`) that `il_app --script` performs through the input path a player uses. It counts time in ticks and frames (Agent Interface Spec §7.2). |
+| **Widget tree** | Every widget of one application frame as `il_ui` recorded it: id, locale key, text, rectangle, enabled, value. What a script's `tree` step writes and its `click` and `assert` steps read (Agent Interface Spec §7.2). |
+| **Performance report** | What `il_app --perf-report` writes: tick time and, per zoom step, frame rate and frame time, with the assertions given and their outcome (Agent Interface Spec §7.3). |
+| **Sound log** | The JSON Lines record of every decision of the sound router (played, dropped and why, the zoom mix), written with or without an audio device (Agent Interface Spec §7.4). |
 | **Recipe** | A JSON5 description from which a procedural generator draws a sprite sheet or synthesises a sound, the same bytes on every machine (Agent Interface Spec §8). |
 | **Map script** | A JSON5 list of the map editor's operations that `il_cli map apply` turns into a map, as the editor's Save would (Agent Interface Spec §8.4). |
 | **Guard** | `il_cli guard`: the one command that says whether the engine is still whole, and what CI runs (Agent Interface Spec §9). |

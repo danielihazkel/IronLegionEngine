@@ -1,0 +1,260 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/app-script.schema.json",
+  "title": "Iron Legion application script (il_app --script)",
+  "description": "A list of steps that drives the application the way a player's hands would (Agent Interface Spec §7.2, REQ-AGT-021): open a screen, click a named widget or a point on the ground, press a bound action, wait for the simulation, capture, dump the widget tree, assert. Time is counted in simulation ticks and frames only; a script never waits in milliseconds, so an offscreen run is repeatable.",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["script_version", "steps"],
+  "properties": {
+    "script_version": { "const": 1, "description": "Version of this file's shape." },
+    "name": { "type": "string", "pattern": "^[a-z0-9_]+$", "maxLength": 64, "description": "A name for the run, used in messages." },
+    "size": { "$ref": "#/$defs/size", "default": [1280, 800], "description": "Window or offscreen image size in pixels." },
+    "locale": { "type": "string", "pattern": "^[a-z]{2}(_[A-Z]{2})?$", "default": "en", "description": "The language the UI is shown in. Widgets are found by id or locale key, so a script runs unchanged in any language." },
+    "timeout_ticks": { "type": "integer", "minimum": 1, "default": 12000, "description": "Default limit, in simulation ticks, for a `wait` on an event, a phase or a tick." },
+    "timeout_frames": { "type": "integer", "minimum": 1, "default": 600, "description": "Default limit, in frames, for a `wait` on a widget or on the application's state." },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/step" },
+      "description": "The steps, run in order. The first step that fails ends the run with its index named."
+    }
+  },
+  "$defs": {
+    "size": {
+      "type": "array",
+      "prefixItems": [
+        { "type": "integer", "minimum": 64, "maximum": 4096 },
+        { "type": "integer", "minimum": 64, "maximum": 4096 }
+      ],
+      "items": false,
+      "minItems": 2,
+      "description": "Width and height in pixels."
+    },
+    "camera": {
+      "description": "Where the camera looks: an explicit placement, or a fit that frames something with a margin.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["center", "zoom"],
+          "properties": {
+            "center": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["x", "y"],
+              "properties": {
+                "x": { "type": "number", "description": "World x in metres." },
+                "y": { "type": "number", "description": "World y in metres." }
+              },
+              "description": "The world point at the centre of the image."
+            },
+            "zoom": { "type": "number", "minimum": 2, "maximum": 96, "description": "Pixels per metre; it also selects the detail tier." },
+            "rotation": { "type": "integer", "minimum": 0, "maximum": 3, "default": 0, "description": "Quarter turns." }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["fit"],
+          "properties": {
+            "fit": { "enum": ["map", "armies", "army", "regiment"], "description": "map: the whole map; armies: every living regiment; army: one side's regiments; regiment: one regiment." },
+            "side": { "type": "integer", "minimum": 0, "description": "The side, for army and regiment." },
+            "regiment": { "type": "integer", "minimum": 0, "description": "The regiment id, for regiment." },
+            "margin_m": { "type": "number", "minimum": 0, "default": 60, "description": "Metres kept free around what is framed." },
+            "max_zoom": { "type": "number", "minimum": 2, "maximum": 96, "default": 96, "description": "The fit never zooms in past this." },
+            "rotation": { "type": "integer", "minimum": 0, "maximum": 3, "default": 0, "description": "Quarter turns." }
+          },
+          "allOf": [
+            { "if": { "properties": { "fit": { "enum": ["army", "regiment"] } } }, "then": { "required": ["side"] } },
+            { "if": { "properties": { "fit": { "const": "regiment" } } }, "then": { "required": ["regiment"] } }
+          ]
+        }
+      ]
+    },
+    "overlay": {
+      "enum": ["nav_grid", "slots", "paths", "anchors", "spatial", "morale", "flow", "los", "ai"],
+      "description": "A debug overlay by the name of its binding without the debug_ prefix (docs/08 §3: F5 to F11, Ctrl+F5, Ctrl+F6)."
+    },
+    "widget": {
+      "description": "Names one widget of the current frame: by its id, or by its locale key (with `nth` when several widgets show the same key, counted from 0 in draw order).",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id"],
+          "properties": {
+            "id": { "type": "string", "pattern": "^[a-z0-9_]+(\\.[a-z0-9_:]+)*$", "description": "The widget's id as the widget tree lists it, e.g. `menu.scenarios.row.3`." }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["key"],
+          "properties": {
+            "key": { "type": "string", "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)+$", "description": "The locale key of the widget's label, e.g. `il.menu.custom_battle`." },
+            "nth": { "type": "integer", "minimum": 0, "default": 0, "description": "Which of the widgets with this key, in draw order." }
+          }
+        }
+      ]
+    },
+    "ground": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "number", "description": "World x in metres." },
+        "y": { "type": "number", "description": "World y in metres." }
+      },
+      "description": "A point on the battlefield in world metres; the application projects it through the current camera, so the script does not depend on the window's size."
+    },
+    "button": { "enum": ["left", "right"], "default": "left", "description": "The mouse button." },
+    "modifiers": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["shift", "ctrl", "alt"] },
+      "default": [],
+      "description": "Keys held during the click or drag."
+    },
+    "step": {
+      "description": "One step. `op` says which.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op", "screen"],
+          "properties": {
+            "op": { "const": "open", "description": "Go to a menu screen, as its button would." },
+            "screen": { "enum": ["main_menu", "scenarios", "custom_battle", "settings", "load", "editor"], "description": "The screen. From a battle or the editor `main_menu` quits to the menu." }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op"],
+          "properties": {
+            "op": { "const": "click", "description": "Press and release a mouse button on a widget or on a point of the ground." },
+            "widget": { "$ref": "#/$defs/widget" },
+            "ground": { "$ref": "#/$defs/ground" },
+            "button": { "$ref": "#/$defs/button" },
+            "modifiers": { "$ref": "#/$defs/modifiers" },
+            "double": { "type": "boolean", "default": false, "description": "A double click." }
+          },
+          "oneOf": [{ "required": ["widget"] }, { "required": ["ground"] }]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op", "from", "to"],
+          "properties": {
+            "op": { "const": "drag", "description": "Press at one ground point, move, release at another: a box selection with the left button, a formation drag with the right." },
+            "from": { "$ref": "#/$defs/ground" },
+            "to": { "$ref": "#/$defs/ground" },
+            "button": { "$ref": "#/$defs/button" },
+            "modifiers": { "$ref": "#/$defs/modifiers" },
+            "frames": { "type": "integer", "minimum": 2, "maximum": 600, "default": 6, "description": "Frames the drag takes from press to release." }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op", "widget", "value"],
+          "properties": {
+            "op": { "const": "set", "description": "Give a widget a value: a checkbox, a slider, a text field, a choice." },
+            "widget": { "$ref": "#/$defs/widget" },
+            "value": { "type": ["boolean", "number", "string"], "description": "The value, of the type the widget holds. A choice takes the locale key or the content id of the option." }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op", "action"],
+          "properties": {
+            "op": { "const": "key", "description": "Trigger a bound action, as its key would (Modding SDK §4.11)." },
+            "action": { "type": "string", "pattern": "^[a-z0-9_]+$", "description": "The action's name in the input bindings, e.g. `pause`, `formation_1`, `debug_paths`." },
+            "frames": { "type": "integer", "minimum": 1, "maximum": 600, "default": 1, "description": "Frames the key is held; more than 1 for held actions such as camera panning." }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op"],
+          "properties": {
+            "op": { "const": "wait", "description": "Let the application run until a condition holds. Exactly one condition." },
+            "ticks": { "type": "integer", "minimum": 1, "description": "This many simulation ticks from now." },
+            "until_tick": { "type": "integer", "minimum": 0, "description": "Until the battle reaches this tick." },
+            "frames": { "type": "integer", "minimum": 1, "description": "This many frames from now." },
+            "event": { "type": "string", "pattern": "^[A-Z][A-Za-z]+$", "description": "Until the battle emits an event of this kind, e.g. `Engaged`, `Ended`." },
+            "phase": { "enum": ["Deployment", "Battle", "Pursuit", "Ended"], "description": "Until the battle is in this phase." },
+            "state": { "enum": ["main_menu", "battle", "editor"], "description": "Until the application is in this state." },
+            "widget": { "$ref": "#/$defs/widget", "description": "Until this widget exists." },
+            "timeout_ticks": { "type": "integer", "minimum": 1, "description": "Limit in ticks for `until_tick`, `event` and `phase`; the script's default otherwise." },
+            "timeout_frames": { "type": "integer", "minimum": 1, "description": "Limit in frames for `state` and `widget`; the script's default otherwise." }
+          },
+          "oneOf": [
+            { "required": ["ticks"] },
+            { "required": ["until_tick"] },
+            { "required": ["frames"] },
+            { "required": ["event"] },
+            { "required": ["phase"] },
+            { "required": ["state"] },
+            { "required": ["widget"] }
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op", "name"],
+          "properties": {
+            "op": { "const": "shot", "description": "Write the current frame as <name>.png with its sidecar (capture.schema.json) into the output folder." },
+            "name": { "type": "string", "pattern": "^[a-z0-9_]+$", "maxLength": 64, "description": "File stem; unique in the script." },
+            "camera": { "$ref": "#/$defs/camera", "description": "Move the camera first. Default: the camera where the script left it." },
+            "overlays": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/overlay" }, "description": "Debug overlays to draw for this frame only." },
+            "ui": { "type": "boolean", "default": true, "description": "Draw the UI over the world." }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op", "name"],
+          "properties": {
+            "op": { "const": "tree", "description": "Write the current frame's widget tree as <name>.tree.json (widget-tree.schema.json) into the output folder." },
+            "name": { "type": "string", "pattern": "^[a-z0-9_]+$", "maxLength": 64, "description": "File stem; unique in the script." }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op"],
+          "minProperties": 2,
+          "properties": {
+            "op": { "const": "assert", "description": "Fail the run unless every condition given holds in the current frame." },
+            "widget": { "$ref": "#/$defs/widget", "description": "The widget the widget conditions are about." },
+            "exists": { "type": "boolean", "description": "The widget is, or is not, in the frame." },
+            "enabled": { "type": "boolean", "description": "The widget can, or cannot, be used." },
+            "value": { "type": ["boolean", "number", "string", "null"], "description": "The widget's value equals this." },
+            "text": { "type": "string", "description": "The widget's shown text, in the script's locale, equals this." },
+            "state": { "enum": ["main_menu", "battle", "editor"], "description": "The application is in this state." },
+            "phase": { "enum": ["Deployment", "Battle", "Pursuit", "Ended"], "description": "The battle is in this phase." },
+            "winner": { "type": ["integer", "null"], "minimum": 0, "description": "The ended battle's winning side; null for a draw." }
+          },
+          "dependentRequired": {
+            "exists": ["widget"],
+            "enabled": ["widget"],
+            "value": ["widget"],
+            "text": ["widget"]
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["op"],
+          "properties": {
+            "op": { "const": "quit", "description": "End the run with success. A script that runs out of steps ends the same way." }
+          }
+        }
+      ]
+    }
+  }
+}

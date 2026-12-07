@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/perf-report.schema.json",
+  "title": "Iron Legion performance report (il_app --perf-report)",
+  "description": "Tick time and frame rate over a scripted run (Agent Interface Spec §7.3, REQ-AGT-022). This file is the one place where wall-clock time appears as data: every number in milliseconds or frames per second was measured, and differs from run to run. Tick times are measured on any machine. Frame numbers are measured on any adapter but say something about the game only on a GPU (`adapter.kind`); an assertion on them is not evaluated on a software adapter.",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["report_version", "engine_version", "machine", "scenario", "seed", "soldiers", "regiments", "from_tick", "ticks", "threads", "sim_thread", "render_thread", "offscreen", "vsync", "size", "adapter", "tick_ms", "sweep", "asserts"],
+  "properties": {
+    "report_version": { "const": 1, "description": "Version of this file's shape." },
+    "engine_version": { "type": "string", "minLength": 1, "description": "The engine version measured." },
+    "machine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["os", "cpu", "logical_cores"],
+      "properties": {
+        "os": { "type": "string", "description": "Operating system and version." },
+        "cpu": { "type": "string", "description": "Processor name." },
+        "logical_cores": { "type": "integer", "minimum": 1, "description": "Logical processors." }
+      },
+      "description": "The machine measured, so that two reports are compared only when it is the same."
+    },
+    "scenario": { "type": "string", "minLength": 1, "pattern": "^[^\\\\]*$", "description": "The scenario run, as a path from the working directory with forward slashes." },
+    "seed": { "type": "integer", "minimum": 0, "description": "The battle's seed." },
+    "soldiers": { "type": "integer", "minimum": 0, "description": "Soldiers at the start." },
+    "regiments": { "type": "integer", "minimum": 0, "description": "Regiments at the start." },
+    "from_tick": { "type": "integer", "minimum": 0, "description": "The tick the battle was stepped to before measuring began (--from-tick)." },
+    "ticks": { "type": "integer", "minimum": 1, "description": "Ticks measured from there (--ticks), shared equally among the zoom steps." },
+    "threads": { "type": "integer", "minimum": 1, "description": "Worker threads of the simulation." },
+    "sim_thread": { "type": "boolean", "description": "Whether the simulation stepped on its own thread." },
+    "render_thread": { "type": "boolean", "description": "Whether the renderer ran on its own thread." },
+    "offscreen": { "type": "boolean", "description": "Whether frames were drawn into a texture instead of a window. Offscreen frames are not presented, so they measure drawing without the display." },
+    "vsync": { "type": "boolean", "description": "Whether presentation waited for the display. A measured run turns it off unless asked otherwise." },
+    "size": {
+      "type": "array",
+      "prefixItems": [
+        { "type": "integer", "minimum": 64, "maximum": 4096 },
+        { "type": "integer", "minimum": 64, "maximum": 4096 }
+      ],
+      "items": false,
+      "minItems": 2,
+      "description": "Width and height of the frame in pixels."
+    },
+    "adapter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "backend", "kind"],
+      "properties": {
+        "name": { "type": "string", "description": "The adapter's name as the graphics library reports it." },
+        "backend": { "type": "string", "description": "The graphics backend: dx12, vulkan, metal, gl." },
+        "kind": { "enum": ["gpu", "software"], "description": "gpu: a hardware adapter. software: WARP or lavapipe; the frame numbers do not measure the game." }
+      },
+      "description": "The graphics adapter that drew the frames."
+    },
+    "tick_ms": { "$ref": "#/$defs/spread", "description": "Time of one simulation tick over the measured ticks, in milliseconds." },
+    "stages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "ms"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "description": "The stage's name, as `il_cli bench` prints it." },
+          "ms": { "$ref": "#/$defs/spread", "description": "Time of the stage per tick, in milliseconds." }
+        }
+      },
+      "description": "The tick broken down by schedule stage, in schedule order. Present when asked for."
+    },
+    "sweep": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/step" },
+      "description": "One entry per zoom step, in the order run; a run without a sweep has one entry, at the camera's zoom."
+    },
+    "asserts": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/assert" },
+      "description": "The thresholds given with --assert, each with what was measured."
+    }
+  },
+  "$defs": {
+    "spread": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mean", "p95", "max"],
+      "properties": {
+        "mean": { "type": "number", "minimum": 0, "description": "The mean." },
+        "p95": { "type": "number", "minimum": 0, "description": "The 95th percentile, nearest rank." },
+        "max": { "type": "number", "minimum": 0, "description": "The largest sample." }
+      },
+      "description": "Mean, 95th percentile and maximum of a set of samples."
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["zoom", "tier", "ticks", "frames", "skipped", "fps", "frame_ms", "drawn"],
+      "properties": {
+        "zoom": { "type": "number", "minimum": 2, "maximum": 96, "description": "Camera zoom in pixels per metre during this step." },
+        "tier": { "enum": ["detailed", "reduced", "aggregation"], "description": "The detail tier that zoom selected." },
+        "ticks": { "type": "integer", "minimum": 1, "description": "Simulation ticks this step lasted." },
+        "frames": { "type": "integer", "minimum": 0, "description": "Frames drawn and handed to the display or the texture." },
+        "skipped": { "type": "integer", "minimum": 0, "description": "Frames built but replaced before the renderer took them; they are not counted in `frames`." },
+        "fps": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mean", "low", "min"],
+          "properties": {
+            "mean": { "type": "number", "minimum": 0, "description": "Frames divided by the step's wall time." },
+            "low": { "type": "number", "minimum": 0, "description": "The frame rate of the slowest twentieth of frames: 1000 divided by the 95th-percentile frame time." },
+            "min": { "type": "number", "minimum": 0, "description": "The frame rate of the slowest frame: 1000 divided by the longest frame time." }
+          },
+          "description": "Frames per second."
+        },
+        "frame_ms": { "$ref": "#/$defs/spread", "description": "Time from one drawn frame to the next, in milliseconds." },
+        "build_ms": { "$ref": "#/$defs/spread", "description": "Main-thread time to build a frame (snapshot, scene, UI), in milliseconds." },
+        "render_ms": { "$ref": "#/$defs/spread", "description": "Renderer time per frame (upload, draw, present or read-back), in milliseconds." },
+        "drawn": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["soldiers", "blocks"],
+          "properties": {
+            "soldiers": { "type": "integer", "minimum": 0, "description": "Sprites drawn in the step's last frame." },
+            "blocks": { "type": "integer", "minimum": 0, "description": "Regiment blocks drawn in the step's last frame." }
+          },
+          "description": "What a frame of this step held, so that a fast frame of an empty view is not mistaken for a fast game."
+        }
+      },
+      "description": "The frames of one zoom step."
+    },
+    "assert": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expr", "metric", "zoom", "op", "limit", "value", "passed"],
+      "properties": {
+        "expr": { "type": "string", "pattern": "^(tick_ms\\.(mean|p95|max)|(fps\\.(mean|low|min)|frame_ms\\.(mean|p95|max))(@(<=|>=)?[0-9]+(\\.[0-9]+)?)?) ?(<=|>=|<|>) ?[0-9]+(\\.[0-9]+)?$", "description": "The assertion as given: a metric, an optional zoom filter, a comparison, a number (`tick_ms.p95 <= 50`, `fps.min >= 30`, `fps.mean@<=4 >= 60`)." },
+        "metric": { "enum": ["tick_ms.mean", "tick_ms.p95", "tick_ms.max", "fps.mean", "fps.low", "fps.min", "frame_ms.mean", "frame_ms.p95", "frame_ms.max"], "description": "What was compared." },
+        "zoom": {
+          "description": "Which zoom steps a frame metric must hold at: `@4` the step at zoom 4, `@<=4` every step at or below it, `@>=24` every step at or above it. Null: every step; always null for tick metrics.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["op", "value"],
+              "properties": {
+                "op": { "enum": ["=", "<=", ">="], "description": "How a step's zoom is compared with `value`." },
+                "value": { "type": "number", "minimum": 2, "maximum": 96, "description": "The zoom, in pixels per metre." }
+              }
+            }
+          ]
+        },
+        "op": { "enum": ["<", "<=", ">", ">="], "description": "The comparison." },
+        "limit": { "type": "number", "description": "The threshold." },
+        "value": { "type": ["number", "null"], "description": "What was measured: over several steps, the worst step's value. Null when not evaluated." },
+        "passed": { "type": ["boolean", "null"], "description": "Whether the assertion held. Null: not evaluated, because it reads a frame metric and the adapter is software; the command then exits 3." }
+      },
+      "description": "One threshold and its outcome."
+    }
+  }
+}
