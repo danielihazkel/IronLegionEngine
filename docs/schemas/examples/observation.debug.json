@@ -1,0 +1,265 @@
+{
+  "v": 1,
+  "tick": 412,
+  "phase": "Battle",
+  "hash": "c2a7e9d4410b83f5",
+  "view": "debug",
+  "as": null,
+  "detail": "regiments",
+  "map": {
+    "id": "rome:test_field",
+    "size": [
+      800,
+      600
+    ]
+  },
+  "sides": [
+    {
+      "side": 0,
+      "player": 0,
+      "faction": "rome:rome",
+      "own": false,
+      "alive": 118,
+      "killed": 2,
+      "fled": 0
+    },
+    {
+      "side": 1,
+      "player": 255,
+      "faction": "greece:greece",
+      "own": false,
+      "alive": 117,
+      "killed": 3,
+      "fled": 0
+    }
+  ],
+  "regiments": [
+    {
+      "id": 0,
+      "side": 0,
+      "unit": "rome:hastati",
+      "groups": [
+        {
+          "unit": "rome:hastati",
+          "alive": 78
+        }
+      ],
+      "pos": [
+        468.2,
+        150.4
+      ],
+      "facing": 0.0012,
+      "strength": 78,
+      "initial": 80,
+      "morale": 91.37,
+      "morale_state": "Steady",
+      "fatigue_state": "Active",
+      "order": {
+        "kind": "Move",
+        "target": [
+          470,
+          150
+        ],
+        "target_regiment": null,
+        "speed": "Run"
+      },
+      "engaged": true,
+      "formation": "rome:line",
+      "ranks": 4,
+      "files": 20,
+      "fire": null,
+      "volleys": null,
+      "abilities": [],
+      "statuses": [],
+      "fatigue": 0.2841,
+      "integrity": 0.83,
+      "energy": 0,
+      "rout_count": 0,
+      "los_radius": 180,
+      "seen_by": [
+        0,
+        1
+      ],
+      "path": []
+    },
+    {
+      "id": 1,
+      "side": 0,
+      "unit": "rome:velites",
+      "groups": [
+        {
+          "unit": "rome:velites",
+          "alive": 40
+        }
+      ],
+      "pos": [
+        431.05,
+        151.9
+      ],
+      "facing": 0,
+      "strength": 40,
+      "initial": 40,
+      "morale": 100,
+      "morale_state": "Steady",
+      "fatigue_state": "Fresh",
+      "order": {
+        "kind": "Idle",
+        "target": null,
+        "target_regiment": null,
+        "speed": "Walk"
+      },
+      "engaged": false,
+      "formation": "rome:loose",
+      "ranks": 2,
+      "files": 20,
+      "fire": {
+        "mode": "FireAtWill",
+        "target": 2
+      },
+      "volleys": 5,
+      "abilities": [],
+      "statuses": [],
+      "fatigue": 0.1102,
+      "integrity": 0.97,
+      "energy": 0,
+      "rout_count": 0,
+      "los_radius": 220,
+      "seen_by": [
+        0,
+        1
+      ],
+      "path": []
+    },
+    {
+      "id": 2,
+      "side": 1,
+      "unit": "greece:hoplite",
+      "groups": [
+        {
+          "unit": "greece:hoplite",
+          "alive": 77
+        }
+      ],
+      "pos": [
+        489.75,
+        150.1
+      ],
+      "facing": 3.1416,
+      "strength": 77,
+      "initial": 80,
+      "morale": 88.02,
+      "morale_state": "Steady",
+      "fatigue_state": "Fresh",
+      "order": {
+        "kind": "Idle",
+        "target": null,
+        "target_regiment": null,
+        "speed": "Walk"
+      },
+      "engaged": true,
+      "formation": "rome:phalanx",
+      "ranks": 8,
+      "files": 10,
+      "fire": null,
+      "volleys": null,
+      "abilities": [],
+      "statuses": [],
+      "fatigue": 0.0514,
+      "integrity": 0.91,
+      "energy": 0,
+      "rout_count": 0,
+      "los_radius": 180,
+      "seen_by": [
+        0,
+        1
+      ],
+      "path": []
+    },
+    {
+      "id": 3,
+      "side": 1,
+      "unit": "persia:archer",
+      "groups": [
+        {
+          "unit": "persia:archer",
+          "alive": 40
+        }
+      ],
+      "pos": [
+        540,
+        150
+      ],
+      "facing": 3.1416,
+      "strength": 40,
+      "initial": 40,
+      "morale": 100,
+      "morale_state": "Steady",
+      "fatigue_state": "Fresh",
+      "order": {
+        "kind": "Idle",
+        "target": null,
+        "target_regiment": null,
+        "speed": "Walk"
+      },
+      "engaged": false,
+      "formation": "rome:loose",
+      "ranks": 2,
+      "files": 20,
+      "fire": {
+        "mode": "FireAtWill",
+        "target": 0
+      },
+      "volleys": 3,
+      "abilities": [],
+      "statuses": [],
+      "fatigue": 0.02,
+      "integrity": 1,
+      "energy": 0,
+      "rout_count": 0,
+      "los_radius": 220,
+      "seen_by": [
+        1
+      ],
+      "path": []
+    }
+  ],
+  "plans": [
+    {
+      "side": 1,
+      "stance": "Defend",
+      "decided_at": 400,
+      "target": [
+        455.3,
+        150.9
+      ],
+      "line": {
+        "anchor": [
+          500,
+          150
+        ],
+        "facing": 3.1416,
+        "width": 96
+      },
+      "formed": true,
+      "charging": false,
+      "assignments": [
+        {
+          "regiment": 2,
+          "role": "Line",
+          "slot": [
+            500,
+            150
+          ]
+        },
+        {
+          "regiment": 3,
+          "role": "Skirmish",
+          "slot": [
+            540,
+            150
+          ]
+        }
+      ]
+    }
+  ]
+}

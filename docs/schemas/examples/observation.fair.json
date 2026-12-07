@@ -1,0 +1,127 @@
+{
+  "v": 1,
+  "tick": 0,
+  "phase": "Battle",
+  "hash": "5b1f0c2a9d3e4f60",
+  "view": "fair",
+  "as": 0,
+  "detail": "regiments",
+  "map": {
+    "id": "rome:test_field",
+    "size": [
+      800,
+      600
+    ]
+  },
+  "sides": [
+    {
+      "side": 0,
+      "player": 0,
+      "faction": "rome:rome",
+      "own": true,
+      "alive": 120,
+      "killed": 0,
+      "fled": 0
+    },
+    {
+      "side": 1,
+      "player": 255,
+      "faction": "greece:greece",
+      "own": false,
+      "alive": 120,
+      "killed": 0,
+      "fled": 0
+    }
+  ],
+  "regiments": [
+    {
+      "id": 0,
+      "side": 0,
+      "unit": "rome:hastati",
+      "groups": [
+        {
+          "unit": "rome:hastati",
+          "alive": 80
+        }
+      ],
+      "pos": [
+        300,
+        150
+      ],
+      "facing": 0,
+      "strength": 80,
+      "initial": 80,
+      "morale": 100,
+      "morale_state": "Steady",
+      "fatigue_state": "Fresh",
+      "order": {
+        "kind": "Idle",
+        "target": null,
+        "target_regiment": null,
+        "speed": "Walk"
+      },
+      "engaged": false,
+      "formation": "rome:line",
+      "ranks": 4,
+      "files": 20,
+      "fire": null,
+      "volleys": null,
+      "abilities": [],
+      "statuses": []
+    },
+    {
+      "id": 1,
+      "side": 0,
+      "unit": "rome:velites",
+      "groups": [
+        {
+          "unit": "rome:velites",
+          "alive": 40
+        }
+      ],
+      "pos": [
+        320,
+        150
+      ],
+      "facing": 0,
+      "strength": 40,
+      "initial": 40,
+      "morale": 100,
+      "morale_state": "Steady",
+      "fatigue_state": "Fresh",
+      "order": {
+        "kind": "Idle",
+        "target": null,
+        "target_regiment": null,
+        "speed": "Walk"
+      },
+      "engaged": false,
+      "formation": "rome:loose",
+      "ranks": 2,
+      "files": 20,
+      "fire": {
+        "mode": "FireAtWill",
+        "target": null
+      },
+      "volleys": 8,
+      "abilities": [],
+      "statuses": []
+    }
+  ],
+  "enemies": [
+    {
+      "id": 2,
+      "side": 1,
+      "unit": "greece:hoplite",
+      "pos": [
+        520,
+        150
+      ],
+      "facing": 3.1416,
+      "strength": 80,
+      "routing": false,
+      "withdrawing": false
+    }
+  ],
+  "marks": []
+}

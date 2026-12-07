@@ -1076,3 +1076,37 @@ Determinism checklist for review of any sim change:
 7. New Commands validate ownership and phase and produce `CommandRejected` on failure.
 8. Stage placement follows SAD §6.2; moving a system across stages is an ADR.
 9. The determinism test and the affected scenario bands pass locally at 1 and 8 threads.
+
+## 19. Agent tools (`il_cli`)
+
+The headless commands an agent drives a game with (Agent Interface Spec §5, §6; REQ-AGT-001, 010, 012, 013). All of them live in `il_cli`, so none links a GPU, window, UI or audio crate, and all run in the Linux headless job (§17). This section is the design of T4-002; each paragraph names the task that builds it and is rewritten as built in that task's commit.
+
+**The session core** (`il_cli::session`, T4-020). One implementation of "a battle that is being played and recorded", used by `il_cli play`, `inspect`, `plot`, `autoresolve` and, through `il_app::session::BattleSession`, by the application:
+
+```rust
+pub struct SessionCore { pub world: BattleWorld, /* input_delay, seqs: BTreeMap<PlayerId, u16>, pending, script: ScriptedCommands,
+                                                    ai_players, command_log, ai_log, hashes, stem */ }
+impl SessionCore {
+    pub fn new(world: BattleWorld, script: ScriptedCommands, ai_players: Vec<PlayerId>) -> Self;
+    pub fn target_tick(&self) -> Tick;                                    // tick + 1 + input_delay
+    pub fn queue(&mut self, player: PlayerId, kind: CommandKind) -> Command;   // stamps target_tick and the player's next seq
+    pub fn step(&mut self, observer: &mut dyn StageObserver) -> StepOutput;    // pending, then the script, then the tick-1 hand-overs
+    pub fn replay(&self) -> Option<Replay>;  pub fn save(&self, local: PlayerId) -> Option<BattleSave>;
+    pub fn scenario(&self) -> Option<Scenario>;                           // the setup with every fed command
+    pub fn mark(&self) -> Mark;  pub fn rewind(&mut self, mark: &Mark) -> Result<(), RestoreError>;
+}
+```
+
+The order in which a tick's commands are fed (the queued ones, the script's, then at tick 1 one `TransferControl` per player handed to the engine AI, issued as the engine) is the order `BattleSession::step_once` used before the move, so a replay written after it is byte for byte the replay written before. `BattleSession` keeps what only a window needs: the wall-clock accumulator, speed and pause, the local player, playback's expected hashes, the event ring and the corpses. A `Mark` is a world snapshot with the lengths of the three logs, the sequence counters, the queued commands and the script's remainder; `rewind` restores the world, truncates the logs and puts the thread count back (a restored world comes back single-threaded, §4.6).
+
+**The play loop** (`il_cli::play`, T4-020..022). Reads a line, parses it into a typed request (`serde`, unknown fields denied), carries it out against `Option<Session { core, marks: BTreeMap<String, Mark>, agent: Vec<PlayerId>, fair: bool, frame: BattleFrame }>` and writes one response line; a failure is a `PlayError { code, message, hint }` turned into the error response, never a panic and never an exit. `step` loops `core.step` under the request's bound and, per tick, filters that tick's events for the request's view before the next tick changes what is visible (§6.5 of the spec). Rejections come from `StepOutput.rejected` with `RejectReason::code()`.
+
+**Observations** (`il_cli::observe`, T4-021). `observe(frame: &BattleFrame, who: Viewer, detail: Detail, max_soldiers: u32) -> serde_json::Value` builds the JSON of `observation.schema.json` from frame data alone: handles become Content IDs through the registries, `V2` is written as `[x, y]` rounded to a millimetre and angles to four decimals, a side's fog is `BattleFrame::visible` / `visible_regiments` / `seen`. `RegimentRow` gains the order's target (`order_target`, `order_target_regiment`, `order_speed`), read from the `Order` component in the query that already fills the row; it is view data, not hashed. Paths and plans are captured (`FrameDetail`) only for a debug observation. The fair view is built by listing what may be shown, never by removing from the debug view.
+
+**`inspect` and `plot`** (T4-013). `inspect` steps a `SessionCore` and writes debug observations, the events as JSON Lines, and a regiment's time series. `plot` draws a schematic picture on the CPU with `il_cli::raster`: integer and `Scalar` arithmetic only (no `f32`, no C-library maths, a committed sine table), so the same state gives the same bytes on every platform; it writes a sidecar with each regiment's position and pixel rectangle, which is what a test reads.
+
+**`sweep`** (T4-023). Runs a scenario over seeds and over every combination of `--set` overrides, each combination a generated overlay mod loaded after the game, through the band harness's `run_file`; overrides name a content item's field or a rules file's field and are checked against the kind's schema before anything runs.
+
+**`describe` and `schema`** (T4-011). `describe` prints what exists: content kinds (from `KindTag`), a registry's items as merged JSON (`il_data::pipeline::merged_json`), the rules tunables (from the rules schemas, with unit and SIM rule), the Commands (a table reached through an exhaustive `match` on `CommandKind`, so a new kind does not compile until it is described), the AI inputs, the diagnostic codes. `schema <name>` prints an embedded schema.
+
+Tests: the worked session and the observation examples validate against the schemas, and the schemas refuse the fair view's forbidden keys (`tests/tests/content.rs::{the_worked_play_session_is_a_session, play_and_observation_schemas_reject_what_the_spec_forbids}`, T4-002); the tests of each command arrive with it.

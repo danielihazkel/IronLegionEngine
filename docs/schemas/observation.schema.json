@@ -1,0 +1,289 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/observation.schema.json",
+  "title": "Iron Legion battle observation",
+  "description": "The state of a battle at a tick as an agent reads it (Agent Interface Spec §6.3, REQ-AGT-010, REQ-AGT-012). Returned by the `observe` request of `il_cli play` and written by `il_cli inspect`. Two views: `fair` is what the UI may show the player named in `as` (its own regiments, the enemies its side sees now, last-known marks of those it remembers); `debug` is everything, with exact values, paths and the engine AI's plans. Positions are `[x, y]` in metres, angles in radians counter-clockwise from +x, exactly what a Command takes.",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "tick", "phase", "hash", "view", "as", "detail", "map", "sides"],
+  "properties": {
+    "v": { "const": 1, "description": "Version of this shape." },
+    "tick": { "type": "integer", "minimum": 0, "description": "Ticks completed when the observation was taken." },
+    "phase": { "$ref": "#/$defs/phase", "description": "The battle phase at that tick." },
+    "hash": { "$ref": "#/$defs/hash", "description": "The state hash of that tick, as `il_cli run` prints it." },
+    "view": { "enum": ["fair", "debug"], "description": "fair: under the fog of the player in `as`. debug: everything." },
+    "as": { "type": ["integer", "null"], "minimum": 0, "maximum": 255, "description": "The player whose view this is; null in the debug view." },
+    "detail": { "enum": ["summary", "regiments", "soldiers"], "description": "summary: the header and `sides`. regiments: plus the regiment lists. soldiers: plus a sample of soldiers." },
+    "map": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "size"],
+      "description": "The battlefield.",
+      "properties": {
+        "id": { "$ref": "#/$defs/content_id", "description": "The map's Content ID." },
+        "size": { "$ref": "#/$defs/vec2", "description": "Width and height in metres; positions run from [0, 0] to this." }
+      }
+    },
+    "sides": {
+      "type": "array",
+      "description": "Every side's totals, as the HUD's casualties line shows them to every player.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["side", "player", "faction", "own", "alive", "killed", "fled"],
+        "properties": {
+          "side": { "type": "integer", "minimum": 0, "description": "Side index, the order of the setup's `sides`." },
+          "player": { "type": "integer", "minimum": 0, "maximum": 255, "description": "The player that owns the side now; 255 is the engine AI." },
+          "faction": { "$ref": "#/$defs/content_id", "description": "The side's faction." },
+          "own": { "type": "boolean", "description": "Whether the side belongs to the player in `as`. Always false in the debug view." },
+          "alive": { "type": "integer", "minimum": 0, "description": "Soldiers on the field." },
+          "killed": { "type": "integer", "minimum": 0, "description": "Soldiers dead." },
+          "fled": { "type": "integer", "minimum": 0, "description": "Soldiers who left the field routing or withdrawing." }
+        }
+      }
+    },
+    "regiments": {
+      "type": "array",
+      "description": "From detail `regiments` up. Fair view: the regiments of the player's sides. Debug view: every regiment of every side.",
+      "items": { "$ref": "#/$defs/regiment" }
+    },
+    "enemies": {
+      "type": "array",
+      "description": "Fair view, from detail `regiments` up: regiments of other sides that the player's side sees at this tick, with only what a player sees of them on screen.",
+      "items": { "$ref": "#/$defs/enemy" }
+    },
+    "marks": {
+      "type": "array",
+      "description": "Fair view, from detail `regiments` up: last-known marks of regiments the side saw earlier and does not see now (the ghost markers of the UI). They fade after the rules' memory time.",
+      "items": { "$ref": "#/$defs/mark" }
+    },
+    "soldiers": {
+      "type": "array",
+      "description": "Detail `soldiers`: every `sampled_every`-th living soldier in ascending id order. Fair view: soldiers of own regiments and of visible enemy regiments.",
+      "items": { "$ref": "#/$defs/soldier" }
+    },
+    "sampled_every": { "type": "integer", "minimum": 1, "description": "Detail `soldiers`: 1 when every soldier is listed, k when every k-th is, so that the list stays within the request's `max_soldiers`." },
+    "plans": {
+      "type": "array",
+      "description": "Debug view, from detail `regiments` up: the army plan of each side the engine AI decides for (what the debug overlay draws).",
+      "items": { "$ref": "#/$defs/plan" }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "view": { "const": "fair" } } },
+      "then": {
+        "description": "The fair view never carries the debug view's keys (Agent Interface Spec §6.4).",
+        "properties": {
+          "as": { "type": "integer" },
+          "plans": false,
+          "regiments": { "items": { "properties": { "fatigue": false, "integrity": false, "energy": false, "rout_count": false, "los_radius": false, "path": false, "seen_by": false } } },
+          "soldiers": { "items": { "properties": { "hp": false, "fatigue": false, "target": false, "ammo": false } } }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "view": { "const": "debug" } } },
+      "then": {
+        "description": "The debug view lists every regiment under `regiments` and has no fog lists.",
+        "properties": { "as": { "type": "null" }, "enemies": false, "marks": false }
+      }
+    }
+  ],
+  "$defs": {
+    "hash": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "A state hash: 16 lower-case hex digits." },
+    "content_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$", "description": "A Content ID, `namespace:item`." },
+    "vec2": { "type": "array", "prefixItems": [{ "type": "number" }, { "type": "number" }], "minItems": 2, "maxItems": 2, "description": "`[x, y]` in metres, rounded to a millimetre." },
+    "angle": { "type": "number", "description": "Radians, counter-clockwise from +x, rounded to four decimals." },
+    "phase": { "enum": ["Deployment", "Battle", "Pursuit", "Ended"], "description": "The battle phase (SIM-FLOW)." },
+    "morale_state": { "enum": ["Steady", "Unsettled", "Shaken", "Broken", "Routing", "Shattered"], "description": "The morale state (SIM-MOR)." },
+    "fatigue_state": { "enum": ["Fresh", "Active", "Tired", "Exhausted"], "description": "The fatigue state of the regiment's mean fatigue (SIM-FAT)." },
+    "regiment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "side", "unit", "groups", "pos", "facing", "strength", "initial", "morale", "morale_state", "fatigue_state", "order", "engaged", "formation", "ranks", "files", "fire", "volleys", "abilities", "statuses"],
+      "description": "A regiment as its owner's selection card and regiment card show it; the debug view adds the exact values.",
+      "properties": {
+        "id": { "type": "integer", "minimum": 0, "description": "RegimentId: the 0-based spawn order across sides. The id a Command names." },
+        "side": { "type": "integer", "minimum": 0, "description": "The regiment's side." },
+        "unit": { "$ref": "#/$defs/content_id", "description": "The unit type; for a mixed regiment, the first group's." },
+        "groups": {
+          "type": "array",
+          "minItems": 1,
+          "description": "The unit groups in the setup's order (one for a plain regiment), with the living soldiers of each.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["unit", "alive"],
+            "properties": {
+              "unit": { "$ref": "#/$defs/content_id", "description": "The group's unit type." },
+              "alive": { "type": "integer", "minimum": 0, "description": "Living soldiers of the group on the field." }
+            }
+          }
+        },
+        "pos": { "$ref": "#/$defs/vec2", "description": "The regiment's anchor: the centre of its front rank." },
+        "facing": { "$ref": "#/$defs/angle", "description": "The direction the formation faces." },
+        "strength": { "type": "integer", "minimum": 0, "description": "Living soldiers on the field." },
+        "initial": { "type": "integer", "minimum": 0, "description": "Soldiers the regiment spawned with." },
+        "morale": { "type": "number", "description": "Morale. Fair view: the whole number the selection card shows. Debug view: the exact value." },
+        "morale_state": { "$ref": "#/$defs/morale_state", "description": "The morale state." },
+        "fatigue_state": { "$ref": "#/$defs/fatigue_state", "description": "The fatigue state." },
+        "order": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "target", "target_regiment", "speed"],
+          "description": "The regiment's standing order.",
+          "properties": {
+            "kind": { "enum": ["Idle", "Move", "AttackMove", "AttackRegiment", "Withdraw"], "description": "What the regiment was told to do." },
+            "target": { "oneOf": [{ "$ref": "#/$defs/vec2" }, { "type": "null" }], "description": "The point of a Move or an AttackMove; null otherwise." },
+            "target_regiment": { "type": ["integer", "null"], "minimum": 0, "description": "The regiment an AttackRegiment order names; null otherwise." },
+            "speed": { "enum": ["Walk", "Run", "March"], "description": "The speed mode the regiment moves at." }
+          }
+        },
+        "engaged": { "type": "boolean", "description": "Whether the regiment is in melee." },
+        "formation": { "$ref": "#/$defs/content_id", "description": "The formation template in use." },
+        "ranks": { "type": "integer", "minimum": 0, "description": "Ranks of the formation now." },
+        "files": { "type": "integer", "minimum": 0, "description": "Files of the formation now." },
+        "fire": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["mode", "target"],
+              "properties": {
+                "mode": { "enum": ["FireAtWill", "Hold", "Target"], "description": "The fire mode." },
+                "target": { "type": ["integer", "null"], "minimum": 0, "description": "The regiment fired at under `Target`, or the one being fired at now; null when none." }
+              }
+            }
+          ],
+          "description": "The fire mode of a ranged unit; null for a unit that cannot shoot."
+        },
+        "volleys": { "type": ["integer", "null"], "minimum": 0, "description": "Volleys left, as the regiment card shows them; null for a unit that cannot shoot." },
+        "abilities": {
+          "type": "array",
+          "description": "The regiment's ability slots in order (slot n is `ability_n`).",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["ability", "cooldown_ticks"],
+            "properties": {
+              "ability": { "$ref": "#/$defs/content_id", "description": "The ability." },
+              "cooldown_ticks": { "type": "integer", "minimum": 0, "description": "Ticks until it can be used again; 0 is ready." }
+            }
+          }
+        },
+        "statuses": {
+          "type": "array",
+          "description": "The statuses active on the regiment.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["ability", "remaining_ticks", "stacks", "hostile"],
+            "properties": {
+              "ability": { "$ref": "#/$defs/content_id", "description": "The ability that applied the status." },
+              "remaining_ticks": { "type": "integer", "minimum": 0, "description": "Ticks until it expires." },
+              "stacks": { "type": "integer", "minimum": 1, "description": "How many times it is stacked." },
+              "hostile": { "type": "boolean", "description": "Whether an enemy applied it." }
+            }
+          }
+        },
+        "fatigue": { "type": "number", "description": "Debug view only: the exact mean fatigue of the regiment's soldiers, 0 to 1." },
+        "integrity": { "type": "number", "description": "Debug view only: formation integrity, 0 to 1 (SIM-FORM)." },
+        "energy": { "type": "number", "description": "Debug view only: the regiment's ability energy." },
+        "rout_count": { "type": "integer", "minimum": 0, "description": "Debug view only: how many times the regiment has routed." },
+        "los_radius": { "type": "number", "description": "Debug view only: the regiment's sight radius in metres at this tick." },
+        "seen_by": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "description": "Debug view only: the sides that see the regiment at this tick, its own included." },
+        "path": { "type": "array", "items": { "$ref": "#/$defs/vec2" }, "description": "Debug view only: the waypoints still ahead of the regiment; empty when it has no path." }
+      }
+    },
+    "enemy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "side", "unit", "pos", "facing", "strength", "routing", "withdrawing"],
+      "description": "A regiment of another side that the player's side sees now. Nothing but what its sprites show a player.",
+      "properties": {
+        "id": { "type": "integer", "minimum": 0, "description": "RegimentId, usable as a Command's target." },
+        "side": { "type": "integer", "minimum": 0, "description": "The regiment's side." },
+        "unit": { "$ref": "#/$defs/content_id", "description": "The unit type; for a mixed regiment, the first group's." },
+        "pos": { "$ref": "#/$defs/vec2", "description": "The regiment's anchor." },
+        "facing": { "$ref": "#/$defs/angle", "description": "The direction the formation faces." },
+        "strength": { "type": "integer", "minimum": 0, "description": "Living soldiers on the field." },
+        "routing": { "type": "boolean", "description": "Whether the regiment is running from the field." },
+        "withdrawing": { "type": "boolean", "description": "Whether the regiment is leaving the field in order." }
+      }
+    },
+    "mark": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "side", "pos", "facing", "strength", "seen_tick"],
+      "description": "Where the player's side last saw a regiment it does not see now.",
+      "properties": {
+        "id": { "type": "integer", "minimum": 0, "description": "RegimentId." },
+        "side": { "type": "integer", "minimum": 0, "description": "The regiment's side." },
+        "pos": { "$ref": "#/$defs/vec2", "description": "Its anchor when last seen." },
+        "facing": { "$ref": "#/$defs/angle", "description": "Its facing when last seen." },
+        "strength": { "type": "integer", "minimum": 0, "description": "Its headcount when last seen." },
+        "seen_tick": { "type": "integer", "minimum": 0, "description": "The tick it was last seen." }
+      }
+    },
+    "soldier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "regiment", "pos", "facing", "state"],
+      "description": "One soldier.",
+      "properties": {
+        "id": { "type": "integer", "minimum": 0, "description": "SoldierId." },
+        "regiment": { "type": "integer", "minimum": 0, "description": "The soldier's regiment." },
+        "pos": { "$ref": "#/$defs/vec2", "description": "Position at this tick." },
+        "facing": { "$ref": "#/$defs/angle", "description": "Facing at this tick." },
+        "state": { "enum": ["Idle", "MoveToSlot", "Fighting", "Routing", "Withdrawing"], "description": "What the soldier is doing." },
+        "hp": { "type": "number", "description": "Debug view only: hit points left." },
+        "fatigue": { "type": "number", "description": "Debug view only: the soldier's fatigue, 0 to 1." },
+        "target": { "type": ["integer", "null"], "minimum": 0, "description": "Debug view only: the soldier it fights, if any." },
+        "ammo": { "type": "integer", "minimum": 0, "description": "Debug view only: missiles left." }
+      }
+    },
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["side", "stance", "decided_at", "target", "line", "formed", "charging", "assignments"],
+      "description": "An engine side's army plan (SIM-AI-010..013).",
+      "properties": {
+        "side": { "type": "integer", "minimum": 0, "description": "The side the plan is for." },
+        "stance": { "enum": ["Attack", "Defend", "Hold", "Retreat"], "description": "The army's stance." },
+        "decided_at": { "type": "integer", "minimum": 0, "description": "The tick the stance was last decided." },
+        "target": { "$ref": "#/$defs/vec2", "description": "The point the plan aims at: the enemy's centre of mass, or the enemy deployment zones' before anyone is seen." },
+        "line": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["anchor", "facing", "width"],
+          "description": "The battle line the plan dresses the army on.",
+          "properties": {
+            "anchor": { "$ref": "#/$defs/vec2", "description": "The line's centre." },
+            "facing": { "$ref": "#/$defs/angle", "description": "The direction the line faces." },
+            "width": { "type": "number", "minimum": 0, "description": "The line's width in metres." }
+          }
+        },
+        "formed": { "type": "boolean", "description": "Whether the line counts as dressed: its mean slot error is under the profile's `line_tolerance`." },
+        "charging": { "type": "boolean", "description": "Whether the flank groups have been sent in (SIM-AI-011)." },
+        "assignments": {
+          "type": "array",
+          "description": "Each regiment's role in the plan.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["regiment", "role"],
+            "properties": {
+              "regiment": { "type": "integer", "minimum": 0, "description": "RegimentId." },
+              "role": { "enum": ["Line", "Skirmish", "Reserve", "Flank", "Counter", "Screen", "Committed", "Bodyguard"], "description": "The role." },
+              "slot": { "$ref": "#/$defs/vec2", "description": "The post the role stands at; absent for Committed and Bodyguard." },
+              "target": { "type": "integer", "minimum": 0, "description": "The regiment a Committed regiment attacks or a Flank regiment charges; absent otherwise." }
+            }
+          }
+        }
+      }
+    }
+  }
+}
