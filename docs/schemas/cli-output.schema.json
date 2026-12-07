@@ -56,7 +56,9 @@
     { "if": { "properties": { "command": { "const": "replay" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/replay" }] } } } },
     { "if": { "properties": { "command": { "enum": ["genmap", "genart", "gensound"] } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/written" }] } } } },
     { "if": { "properties": { "command": { "const": "explain" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/explain" }] } } } },
-    { "if": { "properties": { "command": { "const": "play" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/play" }] } } } }
+    { "if": { "properties": { "command": { "const": "play" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/play" }] } } } },
+    { "if": { "properties": { "command": { "const": "inspect" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/inspect" }] } } } },
+    { "if": { "properties": { "command": { "const": "plot" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/plot" }] } } } }
   ],
   "$defs": {
     "code": {
@@ -273,6 +275,49 @@
         "out": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }], "description": "The file the responses were written to (--out); null when they went to standard error beside this envelope." },
         "requests": { "type": "integer", "minimum": 0, "description": "Lines answered." },
         "refused": { "type": "integer", "minimum": 0, "description": "Of those, the lines answered `ok: false`." }
+      }
+    },
+    "tick_hash": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tick", "hash"],
+      "description": "A tick with its state hash, as `il_cli run` prints it.",
+      "properties": {
+        "tick": { "type": "integer", "minimum": 0, "description": "Ticks completed." },
+        "hash": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "The state hash of that tick." }
+      }
+    },
+    "inspect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scenario", "at_tick", "last_tick", "hash", "ended", "observations", "events", "traces", "written"],
+      "description": "Result of `il_cli inspect`: which ticks were observed and which files hold what. `observations.jsonl` has one debug observation (observation.schema.json) per line.",
+      "properties": {
+        "scenario": { "$ref": "#/$defs/path", "description": "The scenario file that was stepped." },
+        "at_tick": { "type": "integer", "minimum": 0, "description": "The tick asked for (--at-tick)." },
+        "last_tick": { "type": "integer", "minimum": 0, "description": "Where the battle stood when the inspection stopped: `at_tick`, or the tick the battle ended at." },
+        "hash": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "The state hash of `last_tick`." },
+        "ended": { "type": "boolean", "description": "The battle ended at or before `at_tick`." },
+        "observations": { "type": "array", "items": { "$ref": "#/$defs/tick_hash" }, "description": "The observations written, in order: the multiples of --every and the last tick." },
+        "events": { "type": ["integer", "null"], "minimum": 0, "description": "Events written to `events.jsonl` (--events); null without the flag." },
+        "traces": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "description": "The regiments followed tick by tick (--trace regiment R), each in `trace_regiment_<R>.jsonl`." },
+        "written": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "The files written." }
+      }
+    },
+    "plot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scenario", "image", "sidecar", "width", "height", "checksum", "ended", "frames"],
+      "description": "Result of `il_cli plot`: the picture and its sidecar (plot.schema.json), which says where each regiment was drawn.",
+      "properties": {
+        "scenario": { "$ref": "#/$defs/path", "description": "The scenario file that was stepped." },
+        "image": { "$ref": "#/$defs/path", "description": "The PNG written (--out)." },
+        "sidecar": { "$ref": "#/$defs/path", "description": "The JSON written beside it." },
+        "width": { "type": "integer", "minimum": 1, "description": "The picture's width in pixels." },
+        "height": { "type": "integer", "minimum": 1, "description": "The picture's height in pixels." },
+        "checksum": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "FNV-1a (64 bits) of the PNG's bytes." },
+        "ended": { "type": "boolean", "description": "The battle ended before the last frame's tick; that frame shows where it ended." },
+        "frames": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/tick_hash" }, "description": "The frames from left to right." }
       }
     }
   }

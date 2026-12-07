@@ -17,7 +17,11 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
+use il_cli::autoresolve::AiPlayers;
+use il_cli::observe::{View, frame_detail};
 use il_cli::play::{Line, Protocol};
+use il_cli::plot::{Look, draw, terrain};
+use il_sim_battle::{BattleEvent, BattleFrame, NoopObserver};
 use serde_json::{Value, json};
 
 fn root() -> PathBuf {
@@ -154,5 +158,111 @@ fn an_observation_of_the_20k_fight_returns_in_under_50_ms() {
         worst(&debug_ms) < LIMIT_MS,
         "a debug observation took {} ms",
         worst(&debug_ms)
+    );
+}
+
+/// T4-013: a plot of the 20k fight takes under a second: the ground, every
+/// regiment and the PNG's bytes, at the default 1,024 pixels, from a state
+/// already stepped to (stepping is the simulation's time, measured
+/// elsewhere). Taken at the moment of the observation timing above, 1,500
+/// ticks after the first regiments engage; once plain and once under a
+/// player's fog, which shades every pixel against every regiment's sight.
+#[test]
+#[ignore = "timing: release, on the target PC (see the file's header)"]
+fn a_plot_of_the_20k_fight_takes_under_a_second() {
+    const LIMIT_MS: f64 = 1000.0;
+    const WIDTH: u32 = 1024;
+    let regs = il_cli::load_registries(&root().join("game")).unwrap_or_else(|e| panic!("{e:#}"));
+    let (mut core, _) = il_cli::inspect::open(
+        &root().join("tests/scenarios/large/perf_20k.json5"),
+        regs,
+        8,
+        &AiPlayers::parse("none").unwrap(),
+    )
+    .unwrap_or_else(|e| panic!("{e:#}"));
+    let mut met = None;
+    while met.is_none() && core.world.tick().0 < 12_000 {
+        let out = core.step(&mut NoopObserver);
+        if out
+            .events
+            .iter()
+            .any(|e| matches!(e, BattleEvent::Engaged { .. }))
+        {
+            met = Some(core.world.tick().0);
+        }
+    }
+    let met = met.expect("the armies meet");
+    for _ in 0..1500 {
+        core.step(&mut NoopObserver);
+    }
+    let frame = BattleFrame::capture(&core.world, frame_detail(View::Debug));
+    let hash = core.world.hash();
+    let living = frame.regiments().filter(|r| r.soldier_count > 0).count();
+    assert!(frame.soldier_count() > 15_000, "this is the 20k fight");
+    let player = frame.setup().expect("a setup").sides[0].player;
+
+    let time = |look: &Look| -> (Vec<f64>, usize, usize) {
+        let (mut bytes, mut drawn) = (0, 0);
+        let ms = (0..10)
+            .map(|_| {
+                let start = Instant::now();
+                let ground = terrain(&frame, WIDTH);
+                let picture = draw(&frame, hash, look, &ground);
+                let png = il_cli::genart::encode_png(
+                    picture.canvas.rgba(),
+                    picture.canvas.width(),
+                    picture.canvas.height(),
+                )
+                .expect("a PNG");
+                let took = start.elapsed().as_secs_f64() * 1000.0;
+                bytes = png.len();
+                drawn = picture
+                    .regiments
+                    .iter()
+                    .filter(|r| r["drawn"] == "rect" || r["drawn"] == "dots")
+                    .count();
+                took
+            })
+            .collect();
+        (ms, bytes, drawn)
+    };
+    let plain = Look::default();
+    let fogged = Look {
+        fog: Some(player),
+        ..Look::default()
+    };
+    let (plain_ms, plain_bytes, plain_drawn) = time(&plain);
+    let (fog_ms, fog_bytes, fog_drawn) = time(&fogged);
+    assert_eq!(plain_drawn, living, "every living regiment is drawn");
+    assert!(fog_drawn <= plain_drawn && fog_drawn > 0);
+
+    let report = json!({
+        "scenario": "tests/scenarios/large/perf_20k.json5",
+        "tick": core.world.tick().0,
+        "first_engaged_tick": met,
+        "soldiers_alive": frame.soldier_count(),
+        "regiments_living": living,
+        "width": WIDTH,
+        "limit_ms": LIMIT_MS,
+        "plain": summary(plain_ms.clone(), plain_bytes),
+        "fog": summary(fog_ms.clone(), fog_bytes),
+        "regiments_drawn_under_fog": fog_drawn,
+    });
+    let text = serde_json::to_string_pretty(&report).unwrap();
+    println!("{text}");
+    let dir = root().join("target/timing");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("plot_20k.json"), format!("{text}\n")).unwrap();
+
+    let worst = |ms: &[f64]| ms.iter().copied().fold(0.0, f64::max);
+    assert!(
+        worst(&plain_ms) < LIMIT_MS,
+        "a plot took {} ms",
+        worst(&plain_ms)
+    );
+    assert!(
+        worst(&fog_ms) < LIMIT_MS,
+        "a plot under a fog took {} ms",
+        worst(&fog_ms)
     );
 }

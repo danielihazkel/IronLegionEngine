@@ -121,7 +121,7 @@ Worked examples for this section and for §5.1 are the files under `docs/schemas
 | `--json` on every subcommand; `il_cli explain <code>`, `explain --list` | The output contract of §5.1 | built (T4-010) |
 | `il_cli describe …`, `il_cli schema <kind>` | List and describe kinds, fields, tunables, Commands, AI inputs, registries | T4-011 |
 | `il_cli new game <id>` | Scaffold `games/<id>/`, valid and playable at once | T4-012 |
-| `il_cli inspect <scenario>`, `il_cli plot` | State and events at a tick as JSON; a schematic PNG without a GPU | T4-013 |
+| `il_cli inspect <scenario>`, `il_cli plot <scenario>` | State and events at a tick as JSON; a schematic PNG without a GPU (§5.2) | built (T4-013) |
 | `il_cli sweep` | A scenario over seeds and content overrides; outcome statistics | T4-023 |
 | `il_cli play` | The play protocol of §6 | built (T4-020..022): `load`, `step`, `command`, `observe`, `snapshot`, `restore`, `result`, `record`, `quit`; `--script` and `--out` run a session from a file |
 | `il_app shot`, `il_app --script`, `--perf-report`, `--audio-log`; `--offscreen` | Captures, the scripted application and its widget tree, the performance report, the sound log (§7) | T4-030..033 |
@@ -217,6 +217,29 @@ The three rows in bold changed their exit code in T4-010. They are the failures 
 | `cli` | the invocation and the environment: usage, paths, caps, capabilities | `il_cli` |
 
 `asset`, `app`, `play`, `accept` and `guard` are reserved for the tasks that build those commands (`app` is the scripted application of §7.2); `capture` shipped with T4-030 (§7.1). The codes live in a table beside the code that raises them (`il_data::codes`, `il_sim_battle::codes`, `il_cli::codes`; TDD §3.5), each entry with a title, a paragraph and a fix hint, made by a macro so that a code cannot exist without its entry. `il_cli explain <code>` prints one entry and `il_cli explain --list` all of them. The list of shipped codes (84 at T4-010, 92 at T4-030, 93 at T4-032) is a table in Modding SDK §3.6 that a test compares with `explain --list`: removing or renaming a code fails the test until the document changes too, and this section forbids that change.
+
+### 5.2 Looking inside a battle: `inspect` and `plot` (T4-013)
+
+Both step a scenario file as `il_cli run` steps it (its own commands fed; `--ai all` or `--ai 1,2` hands players to the engine AI at tick 1, as `autoresolve --ai` does; the default is `none`) and stop at `--at-tick N`. A battle that ends before N is looked at where it ended, and the envelope says `ended: true`. Neither links a GPU crate, and both run in the Linux headless job.
+
+`il_cli inspect <scenario> --at-tick N [--every K] [--detail summary|regiments|soldiers] [--max-soldiers M] [--events] [--trace regiment R]… [--out DIR]` writes into `DIR` (default `target/inspect/<scenario stem>/`):
+
+- `observations.jsonl`: the debug observation of §6.3 ([`schemas/observation.schema.json`](schemas/observation.schema.json), `view: "debug"`), one line per tick observed: every multiple of K up to N with `--every`, and always the last tick.
+- `events.jsonl`, with `--events`: every event of every tick as `{ "tick", "event" }`, the event as the play protocol prints it in the debug view (§6.5).
+- `trace_regiment_<R>.jsonl`, with `--trace regiment R` (repeatable): one line per tick, `{ "tick", "hash", "regiment" }`, the regiment's row of the debug view (position, facing, strength, morale and its state, fatigue, order, engaged, path). It answers when a regiment's morale fell, or where it stopped and why.
+
+The text output is `tick,hash` per observation (the hashes `il_cli run --hash-every` prints for those ticks) and a `wrote` line per file; `--json` carries the same as `data`. The observation counts a soldier that withdrew among those who left the field, as the casualties line of the HUD does, and `autoresolve`'s `BattleResult` among the survivors; everything else is the same count (`tests/tests/inspect.rs` reconciles the two for every scenario of the test set).
+
+`il_cli plot <scenario> --at-tick N --out F.png [--width 1024] [--strip K] [--path R]… [--fog PLAYER]` draws the battle from above, north up, on the CPU, and writes a sidecar `F.json` ([`schemas/plot.schema.json`](schemas/plot.schema.json)) beside the picture:
+
+- **The ground.** Each zone in its `colour`, the rivers in blue, and the height as shading: lighter above the map's mean height, darker below.
+- **The regiments.** Each one that stands in formation is the rectangle of its formation (files by ranks at the formation's spacing; the anchor is the middle of the front rank) in its side's colour, with a tick ahead of its front and its id on a small plate behind it. The colours are a fixed palette by side index (blue, red, gold, purple, …), so two sides of one faction still differ. A routing regiment is drawn as its soldiers, one dot each; a soldier that runs from a regiment still in formation is a darker dot; each side's general is a ringed disc. The tick stands in the top-left corner.
+- **`--strip K`** lays K frames side by side at the ticks N/K, 2N/K, …, N: a battle's course in one picture.
+- **`--path R`** (repeatable) draws what is left of regiment R's path; under a fog, only while the viewer sees that regiment.
+- **`--fog PLAYER`** draws the battle as the sides that player has in the setup know it: their own regiments, the enemy regiments they see now, a grey diamond where they last saw one they have lost, and nothing of the rest. The ground beyond the sight radius of every one of their regiments is shaded. The shading is a guide (a radius, not the line of sight over hills); which regiments are drawn is exact.
+- **The sidecar** has, per frame, the tick, the state hash, the phase and the frame's place in the picture, and per regiment its id, side, position, facing and strength exactly as `inspect` prints them, how it was drawn (`rect`, `dots`, `mark`, `none`), its colour, the rectangle's corners and its pixel bounds. A world point `[x, y]` falls in the pixel `[origin.x + floor(x / map.size[0] × frame_size[0]), floor((map.size[1] - y) / map.size[1] × frame_size[1])]`. This is what a test, or an agent that cannot look at a PNG, reads.
+
+A frame is 64 to 4,096 pixels wide (its height follows the map's shape) and a strip has 16 frames at most. The picture is made with integer arithmetic only: a position is taken to the millimetre and an angle to 1/1024 of a turn through a committed sine table, so one state gives the same bytes on every platform, and the sidecar's `checksum` (FNV-1a of the PNG's bytes) names them. The simulation's own results differ between Windows and Linux from the first tick on (PRD OQ-12), so the check both CI jobs make is of the tick-0 plot of the Valley Crossing skirmish against one committed checksum; a plot of a later tick is checked on each system against that system's `inspect` output.
 
 ## 6. The play protocol (T4-002; built by T4-020..022; campaign in T5-028)
 

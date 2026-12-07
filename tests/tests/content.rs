@@ -219,6 +219,7 @@ fn schema_examples_match_their_schemas() {
         "observation",
         "perf-report",
         "play",
+        "plot",
         "shots",
         "widget-tree",
     ] {

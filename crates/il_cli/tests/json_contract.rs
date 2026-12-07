@@ -95,6 +95,10 @@ fn every_subcommand_speaks_the_envelope() {
     let requests = requests.to_str().unwrap();
     let responses = scratch.join("responses.jsonl");
     let responses = responses.to_str().unwrap();
+    let inspect_dir = scratch.join("inspect");
+    let inspect_dir = inspect_dir.to_str().unwrap();
+    let picture = scratch.join("plot.png");
+    let picture = picture.to_str().unwrap();
     let skirmish = "tests/scenarios/ai_skirmish_300.json5";
 
     // (arguments, exit code); in order: `replay` reads what `autoresolve` wrote.
@@ -158,6 +162,38 @@ fn every_subcommand_speaks_the_envelope() {
         // with a script only (the refusal without one is in `play.rs`); a
         // line the session refuses is the session's business, not exit 1.
         (vec!["play", "--script", requests, "--out", responses], 0),
+        (
+            vec![
+                "inspect",
+                skirmish,
+                "--at-tick",
+                "40",
+                "--every",
+                "20",
+                "--events",
+                "--trace",
+                "regiment",
+                "0",
+                "--out",
+                inspect_dir,
+            ],
+            0,
+        ),
+        (
+            vec![
+                "plot",
+                skirmish,
+                "--at-tick",
+                "40",
+                "--strip",
+                "2",
+                "--width",
+                "200",
+                "--out",
+                picture,
+            ],
+            0,
+        ),
     ];
     let covered: Vec<&str> = rows.iter().map(|(args, _)| args[0]).collect();
     for name in il_cli::cli::subcommand_names() {
@@ -241,6 +277,44 @@ fn every_subcommand_speaks_the_envelope() {
                 assert_eq!(lines.len(), 3);
                 assert_eq!(lines[1]["tick"], 5);
                 assert_eq!(lines[2]["error"]["code"], "play.unknown_request");
+            }
+            "inspect" => {
+                assert!(codes(&e).is_empty());
+                let d = &e["data"];
+                assert_eq!(d["at_tick"], 40);
+                assert_eq!(d["last_tick"], 40);
+                assert_eq!(d["ended"], false);
+                assert_eq!(d["traces"], serde_json::json!([0]));
+                let seen = d["observations"].as_array().unwrap();
+                assert_eq!(seen.len(), 2);
+                assert_eq!(seen[1]["tick"], 40);
+                assert_eq!(seen[1]["hash"], d["hash"]);
+                let written = d["written"].as_array().unwrap();
+                assert_eq!(written.len(), 3);
+                for (file, name) in written.iter().zip([
+                    "observations.jsonl",
+                    "events.jsonl",
+                    "trace_regiment_0.jsonl",
+                ]) {
+                    let file = file.as_str().unwrap();
+                    assert!(file.ends_with(name), "{file}");
+                    assert!(std::path::Path::new(inspect_dir).join(name).is_file());
+                }
+            }
+            "plot" => {
+                assert!(codes(&e).is_empty());
+                let d = &e["data"];
+                assert_eq!(d["width"], 2 * 200 + 4);
+                assert_eq!(d["ended"], false);
+                let frames = d["frames"].as_array().unwrap();
+                assert_eq!(frames.len(), 2);
+                assert_eq!(frames[0]["tick"], 20);
+                assert_eq!(frames[1]["tick"], 40);
+                assert!(d["image"].as_str().unwrap().ends_with("plot.png"));
+                assert!(d["sidecar"].as_str().unwrap().ends_with("plot.json"));
+                let bytes = std::fs::read(picture).unwrap();
+                assert_eq!(&bytes[1..4], b"PNG");
+                assert_eq!(d["checksum"], il_cli::plot::checksum(&bytes));
             }
             other => panic!("row without checks: {other}"),
         }

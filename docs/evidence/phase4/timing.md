@@ -27,3 +27,19 @@ each kind, each timed from the request line to the response line as a session pr
 The limit is 50 ms for the first two; the test fails over it. The third is recorded for the reader and has no
 limit. A first sitting the same day, taken 300 ticks after first contact (one regiment engaged), gave 3.4 ms and
 4.3 ms at most: the cost follows the number of regiments and soldiers, not the fighting.
+
+## A plot of the 20k fight (T4-013), 2026-12-07
+
+`plot_20k.json`. The same battle at the same moment (tick 3,292, the state hash of the observation timing's
+session: 19,557 soldiers alive, 102 regiments with a living soldier), stepped in process by `il_cli::inspect::open`
+on eight threads. Ten plots of each kind at the default 1,024 pixels (1,024 by 1,024 for this map), each timed from
+the captured state to the PNG's bytes: the ground (every pixel's zone, river and height), every regiment, and the
+encoding. Stepping to the tick is the simulation's time and is not in the figure.
+
+| Plot | Mean | p95 | Max | PNG |
+|---|---|---|---|---|
+| `plot --at-tick 3292` | 115.6 ms | 137.7 ms | 137.7 ms | 162 kB |
+| the same with `--fog` for side 0's player (99 of 102 regiments drawn) | 154.9 ms | 161.2 ms | 161.2 ms | 144 kB |
+
+The limit is one second for both; the test fails over it. In the file, `response_bytes` is the PNG's size. The fog
+costs a distance test per pixel against each of the viewer's regiments.

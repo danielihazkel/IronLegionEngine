@@ -531,7 +531,7 @@ fn positions_as_pairs(value: &mut Value) {
 }
 
 /// A value of the sim as the protocol prints it.
-fn sim_json<T: Serialize>(value: &T) -> Value {
+pub(crate) fn sim_json<T: Serialize>(value: &T) -> Value {
     let mut json = serde_json::to_value(value).unwrap_or(Value::Null);
     positions_as_pairs(&mut json);
     json

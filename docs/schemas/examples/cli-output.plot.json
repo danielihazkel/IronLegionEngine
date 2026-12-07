@@ -1,0 +1,22 @@
+{
+  "ok": true,
+  "command": "plot",
+  "engine_version": "0.1.0",
+  "exit_code": 0,
+  "data": {
+    "checksum": "023d1b640d3b810f",
+    "ended": false,
+    "frames": [
+      {
+        "hash": "e97ee0e5844cf122",
+        "tick": 0
+      }
+    ],
+    "height": 768,
+    "image": "target/plot/valley_0.png",
+    "scenario": "tests/scenarios/valley_crossing_skirmish.json5",
+    "sidecar": "target/plot/valley_0.json",
+    "width": 1024
+  },
+  "diagnostics": []
+}

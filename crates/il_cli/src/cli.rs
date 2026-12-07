@@ -54,6 +54,91 @@ enum Command {
     /// Play a battle over JSON Lines: a request per line on standard input,
     /// a response per line on standard output (T4-020).
     Play(PlayArgs),
+    /// Write what is inside a battle at chosen ticks: the debug observation
+    /// of the play protocol, the events, a regiment's time series (T4-013).
+    Inspect(InspectArgs),
+    /// Draw a schematic picture of a battle from above, without a GPU: a
+    /// PNG and a sidecar that says where each regiment is (T4-013).
+    Plot(PlotArgs),
+}
+
+#[derive(Args)]
+struct InspectArgs {
+    /// Scenario file: a BattleSetup plus optional scripted commands.
+    scenario: PathBuf,
+    /// The last tick looked at; a battle that ends first is observed where
+    /// it ended.
+    #[arg(long, value_name = "TICK")]
+    at_tick: u32,
+    /// Also observe every multiple of this many ticks on the way.
+    #[arg(long, value_name = "TICKS")]
+    every: Option<u32>,
+    /// Players the engine AI takes at tick 1: `none` (default: the scenario
+    /// as written, its scripted commands fed), `all` or `1,2`.
+    #[arg(long, default_value = "none")]
+    ai: String,
+    /// How much of each observation: `summary`, `regiments` or `soldiers`.
+    #[arg(long, default_value = "regiments")]
+    detail: String,
+    /// The most soldiers listed at detail `soldiers` (beyond it, every k-th).
+    #[arg(long, default_value_t = 2000)]
+    max_soldiers: u32,
+    /// Write every event of every tick to `events.jsonl`.
+    #[arg(long)]
+    events: bool,
+    /// Follow a regiment tick by tick: `--trace regiment 3` (repeatable).
+    #[arg(long, num_args = 2, value_names = ["KIND", "ID"], action = clap::ArgAction::Append)]
+    trace: Vec<String>,
+    /// The folder written into (default `target/inspect/<scenario stem>`).
+    #[arg(long, value_name = "DIR")]
+    out: Option<PathBuf>,
+    /// Worker threads; 1 runs the single-threaded executor.
+    #[arg(long, default_value_t = 1)]
+    threads: usize,
+    /// Mod root with mod.json5 and content/.
+    #[arg(long, default_value = "game")]
+    content_root: PathBuf,
+    /// Extra mod roots loaded after the game, in order.
+    #[arg(long = "mod")]
+    mods: Vec<PathBuf>,
+}
+
+#[derive(Args)]
+struct PlotArgs {
+    /// Scenario file: a BattleSetup plus optional scripted commands.
+    scenario: PathBuf,
+    /// The tick of the picture (of a strip's last frame); a battle that
+    /// ends first is drawn where it ended.
+    #[arg(long, value_name = "TICK")]
+    at_tick: u32,
+    /// The PNG to write; the sidecar is the same path ending `.json`.
+    #[arg(long, value_name = "FILE")]
+    out: PathBuf,
+    /// A frame's width in pixels (64 to 4096); its height follows the map.
+    #[arg(long, default_value_t = 1024)]
+    width: u32,
+    /// Lay this many frames side by side, at equal steps up to the tick.
+    #[arg(long, default_value_t = 1, value_name = "FRAMES")]
+    strip: u32,
+    /// Draw this regiment's path (repeatable).
+    #[arg(long = "path", value_name = "REGIMENT")]
+    paths: Vec<u32>,
+    /// Draw what this player's sides see, and shade what they do not.
+    #[arg(long, value_name = "PLAYER")]
+    fog: Option<u8>,
+    /// Players the engine AI takes at tick 1: `none` (default: the scenario
+    /// as written, its scripted commands fed), `all` or `1,2`.
+    #[arg(long, default_value = "none")]
+    ai: String,
+    /// Worker threads; 1 runs the single-threaded executor.
+    #[arg(long, default_value_t = 1)]
+    threads: usize,
+    /// Mod root with mod.json5 and content/.
+    #[arg(long, default_value = "game")]
+    content_root: PathBuf,
+    /// Extra mod roots loaded after the game, in order.
+    #[arg(long = "mod")]
+    mods: Vec<PathBuf>,
 }
 
 #[derive(Args)]
@@ -295,6 +380,8 @@ impl Command {
             Command::Replay(_) => "replay",
             Command::Explain(_) => "explain",
             Command::Play(_) => "play",
+            Command::Inspect(_) => "inspect",
+            Command::Plot(_) => "plot",
         }
     }
 
@@ -326,6 +413,8 @@ impl Command {
                 let script: Vec<&PathBuf> = a.script.iter().collect();
                 with_content(&script, &a.content_root, &a.mods)
             }
+            Command::Inspect(a) => with_content(&[&a.scenario], &a.content_root, &a.mods),
+            Command::Plot(a) => with_content(&[&a.scenario], &a.content_root, &a.mods),
             Command::Genart(_)
             | Command::Genmap(_)
             | Command::Gensound(_)
@@ -695,6 +784,62 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
             };
             let report = crate::play::play_as_asked(&opts, out)?;
             Ok(Outcome::ok(crate::play::data(&opts, &report)))
+        }
+        Command::Inspect(a) => {
+            require_dirs(std::iter::once(&a.content_root).chain(&a.mods))?;
+            let detail = crate::observe::Detail::parse(&a.detail).ok_or_else(|| {
+                crate::output::bad_argument(format!(
+                    "--detail {}: the levels are summary, regiments and soldiers",
+                    a.detail
+                ))
+            })?;
+            let mut trace = Vec::new();
+            for pair in a.trace.chunks(2) {
+                let id = pair.get(1).and_then(|id| id.parse::<u32>().ok());
+                match (pair[0].as_str(), id) {
+                    ("regiment", Some(id)) => trace.push(id),
+                    _ => {
+                        return Err(crate::output::bad_argument(format!(
+                            "--trace {}: write `--trace regiment <id>`",
+                            pair.join(" ")
+                        )));
+                    }
+                }
+            }
+            let opts = crate::inspect::InspectOptions {
+                scenario: a.scenario,
+                at_tick: a.at_tick,
+                every: a.every,
+                ai: crate::autoresolve::AiPlayers::parse(&a.ai)?,
+                detail,
+                max_soldiers: a.max_soldiers,
+                events: a.events,
+                trace,
+                out: a.out,
+                threads: a.threads,
+                content_root: a.content_root,
+                mods: a.mods,
+            };
+            let report = crate::inspect::inspect(&opts, out)?;
+            Ok(Outcome::ok(crate::inspect::data(&opts, &report)))
+        }
+        Command::Plot(a) => {
+            require_dirs(std::iter::once(&a.content_root).chain(&a.mods))?;
+            let opts = crate::plot::PlotOptions {
+                scenario: a.scenario,
+                at_tick: a.at_tick,
+                out: a.out,
+                width: a.width,
+                strip: a.strip,
+                paths: a.paths,
+                fog: a.fog,
+                ai: crate::autoresolve::AiPlayers::parse(&a.ai)?,
+                threads: a.threads,
+                content_root: a.content_root,
+                mods: a.mods,
+            };
+            let report = crate::plot::plot(&opts, out)?;
+            Ok(Outcome::ok(crate::plot::data(&opts, &report)))
         }
     }
 }

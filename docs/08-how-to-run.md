@@ -335,7 +335,24 @@ cargo run -q -p il_cli -- play
 - `snapshot` keeps the moment under a name and `restore` goes back to it (the world, the queued commands and the recording), so two orders can be tried from one moment: `{"request": "snapshot", "name": "before_charge"}`, and later `{"request": "restore", "name": "before_charge"}`. A session keeps sixteen names. With `"path": "saves/quick.ilsv"` the snapshot is also written as a battle save: `{"request": "restore", "path": "saves/quick.ilsv"}` continues it in any session, without a `load` before it, and in the window `Ctrl+L` continues that file (§4g).
 - `record` writes the session so far: `{"request": "record", "replay": "target/play/x.ilrp", "scenario": "target/play/x.json5"}`. `cargo run -p il_cli -- replay target/play/x.ilrp --verify` re-simulates the replay, and `cargo run -p il_cli -- run target/play/x.json5 --ticks N --hash-every N` prints the session's hash for its last tick N, so a playtest becomes a test scenario by copying the file. A restore or a debug view ends the session's `fair` mark, and both files say which mark they had.
 - A session from a file: `cargo run -q -p il_cli -- play --script session.jsonl --out responses.jsonl` (add `--json` for one envelope with the number of requests answered and refused). `docs/schemas/examples/play.session.jsonl` is such a session with its responses, line by line.
-- The timing limits of the agent tools are measured on the target PC, in release, and never at push time: `cargo test --release -p il_cli --test timing -- --ignored --nocapture` (an observation of the 20k fight under 50 ms; about four minutes, most of it stepping to the fight). The figures go to `target/timing/`; the recorded ones are in `docs/evidence/phase4/`.
+- The timing limits of the agent tools are measured on the target PC, in release, and never at push time: `cargo test --release -p il_cli --test timing -- --ignored --nocapture` (an observation of the 20k fight under 50 ms and a plot of it under a second; about four minutes each, most of it stepping to the fight). The figures go to `target/timing/`; the recorded ones are in `docs/evidence/phase4/`.
+
+### 5d. Look inside a battle (`il_cli inspect`, `il_cli plot`, T4-013)
+
+Two commands show what happens inside a battle without a window or a GPU. Both step the scenario as `il_cli run` does (`--ai all` or `--ai 1,2` to let the engine AI play, as in `autoresolve`) and stop at `--at-tick`; a battle that ends first is looked at where it ended.
+
+```
+cargo run -q -p il_cli -- inspect tests/scenarios/valley_crossing_skirmish.json5 --at-tick 2000 --every 500 --events --trace regiment 0
+cargo run -q -p il_cli -- plot tests/scenarios/valley_crossing_skirmish.json5 --at-tick 2000 --out target/plot/valley.png
+cargo run -q -p il_cli -- plot tests/scenarios/phases_all_four.json5 --at-tick 3600 --strip 3 --width 600 --path 0 --fog 1 --out target/plot/strip.png
+```
+
+- `inspect` writes into `target/inspect/<scenario>/` (or `--out DIR`): `observations.jsonl`, one line per observed tick (every `--every` ticks and the last), each the debug observation of §5c (`docs/schemas/observation.schema.json`): every regiment with exact morale, fatigue, order, path and who sees it, and the engine AI's plans; `events.jsonl` with `--events`, every event with its tick; `trace_regiment_0.jsonl` with `--trace regiment 0`, that regiment's row tick by tick. It prints `tick,hash` for each observation, the hashes `il_cli run --hash-every` prints.
+- `--detail summary` keeps only the side totals, `--detail soldiers` adds the soldiers (capped by `--max-soldiers`, 2,000 unless given).
+- `plot` writes a PNG and, beside it, a `.json` sidecar (`docs/schemas/plot.schema.json`). North is up. The ground is each zone in its colour, the rivers, and the height as light and dark; each regiment is the rectangle of its formation in its side's colour (side 0 blue, side 1 red) with a tick ahead of its front and its id beside it; routing soldiers are dots; a general is a ringed disc; the tick is in the corner.
+- `--strip 3` puts three moments side by side (here ticks 1,200, 2,400 and 3,600); `--path 0` draws regiment 0's path (under a fog, only while the viewer sees it); `--fog 1` draws what player 1's sides know (their own regiments, the enemies they see, a grey diamond where they last saw one) and shades the ground beyond their sight. `--width` is a frame's width in pixels, 1,024 unless given, up to 4,096 for a large map.
+- The sidecar says where each regiment is in the picture: its position, facing and strength as `inspect` prints them, how it was drawn, and its pixel bounds. Read it when the picture cannot be looked at.
+- The same state gives the same PNG, byte for byte, on Windows and Linux; the sidecar's `checksum` names the bytes.
 
 ## 6. Mods
 
