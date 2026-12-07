@@ -4,10 +4,10 @@
 |---|---|
 | **Version** | 0.1 |
 | **Status** | Draft for review |
-| **Upstream** | [PRD v0.2](01-prd.md) · [Glossary](00-glossary.md) |
+| **Upstream** | [PRD v0.3](01-prd.md) · [Glossary](00-glossary.md) |
 | **Downstream** | [Simulation Spec](03-simulation-spec.md) · [TDD](04-tdd.md) · [Networking Spec](05-networking-spec.md) · [Modding SDK](06-modding-sdk-spec.md) |
 
-> **Agent-first revision (2026-12-07, PRD v0.3).** The engine's primary user is now an AI agent that builds a game from a brief (ADR-017), and Lua is retired (ADR-018, which supersedes ADR-010). §2, §4, §11 and §12 below carry the change. `il_script` in §5.1, the §5.2 graph, §5.3 and the "Lua hooks" of §6.3 describe the retired design until T4-005 removes them; the crates Phase 4 adds (`il_assets`, `il_mapedit`, the games registry) and `games/` enter §5 with their tasks. The agent-facing design is owned by the [Agent Interface Spec](10-agent-interface-spec.md).
+> **Agent-first revision (2026-12-07, PRD v0.3).** The engine's primary user is now an AI agent that builds a game from a brief (ADR-017), and Lua is retired (ADR-018, which supersedes ADR-010). §2, §4, §5, §6.3, §9.1, §11 and §12 carry the change: T4-005 took the never-built scripting crate out of the crate view and put the game's event and mission traits in its place. The crates Phase 4 adds (`il_assets`, `il_mapedit`, the games registry) and `games/` enter §5 with their tasks. The agent-facing design is owned by the [Agent Interface Spec](10-agent-interface-spec.md).
 
 ## 1. Purpose and scope
 
@@ -79,7 +79,6 @@ IronLegionEngine/
     il_render/               wgpu device, instanced sprite pipeline, terrain pipeline, isometric camera, LOD, interpolation, debug overlays
     il_ui/                   egui panels (battle, campaign, deployment, menus), input mapping -> Commands, selection model
     il_audio/                audio engine wrapper, event -> sound mapping, zoom-based mixing
-    il_script/               mlua sandbox, Lua API surface, event hooks (retired 2026-12-07, ADR-018; never built)
     il_save/                 snapshot container format, JSON header, schema versions, migrations, replay files
     il_net/                  lockstep session, transport trait, hash exchange, resync (Phase 8)
     il_editor/               map editor (Phase 3, T3-060); unit and formation editors (Phase 7); a presentation crate that may write files
@@ -88,9 +87,8 @@ IronLegionEngine/
   game/
     mod.json5                the flagship game as a mod
     content/                 units, factions, formations, technologies, buildings, abilities, maps, locale, ai
-    scripts/                 Lua (retired 2026-12-07, ADR-018)
     assets/                  sprites, atlases, sounds, music
-    rules/                   Rust crate `game_rules` for game-specific rule implementations behind engine traits (expected to stay near-empty)
+    rules/                   Rust crate `game_rules` for game-specific rule implementations behind engine traits: campaign events and missions from Phase 7 (ADR-018); empty today
   games/
     <id>/                    agent-made games, each the same shape as game/ (Agent Interface Spec §4; arrives with T4-012)
   docs/
@@ -135,7 +133,6 @@ flowchart TD
     save[il_save] -.-> simb
     save -.-> simc
     audio[il_audio] -.-> core
-    script[il_script] -.-> simc
     net[il_net] -.-> simb
     editor[il_editor] --> ui
     editor --> render
@@ -144,7 +141,6 @@ flowchart TD
     editor -->|NavGrid, LoadedMap| simb
     app -.-> save
     app -.-> audio
-    app -.-> script
     app -.-> net
     app --> editor
     app -.-> simc
@@ -154,15 +150,16 @@ flowchart TD
     game_rules -.-> simc
 ```
 
-Hard rules, enforced by `tests/tests/dep_rules.rs` (five tests over every `Cargo.toml`, all three dependency tables; cargo-deny is not used, T0-002):
+Hard rules, enforced by `tests/tests/dep_rules.rs` (six tests over every `Cargo.toml`, all three dependency tables; cargo-deny is not used, T0-002):
 
-- Sim crates (`il_core`, `il_data`, `il_ai`, `il_sim_battle`, `il_sim_campaign`) must not depend on `wgpu`, `winit`, `egui`, `egui-wgpu`, `egui-winit`, any audio crate (`kira`, `rodio`, `cpal`), `rand`, `glam`, `game_rules`, or any non-sim workspace crate (`il_render`, `il_ui`, `il_audio`, `il_app`, `il_cli`, `il_save`, `il_net`, `il_editor`, `il_script`). Clock and filesystem use are not manifest facts, so clippy carries them: `disallowed_methods` bans `Instant::now` and `SystemTime::now` in the sim crates and in `il_cli` (its bench `StageTimer` is the one marked exception, §9.3), and `il_sim_battle`'s clippy bans `std::fs` (the loader in `il_data` runs only at load).
+- Sim crates (`il_core`, `il_data`, `il_ai`, `il_sim_battle`, `il_sim_campaign`) must not depend on `wgpu`, `winit`, `egui`, `egui-wgpu`, `egui-winit`, any audio crate (`kira`, `rodio`, `cpal`), `rand`, `glam`, `game_rules`, or any non-sim workspace crate (`il_render`, `il_ui`, `il_audio`, `il_app`, `il_cli`, `il_save`, `il_net`, `il_editor`). Clock and filesystem use are not manifest facts, so clippy carries them: `disallowed_methods` bans `Instant::now` and `SystemTime::now` in the sim crates and in `il_cli` (its bench `StageTimer` is the one marked exception, §9.3), and `il_sim_battle`'s clippy bans `std::fs` (the loader in `il_data` runs only at load).
 - Presentation crates `il_render`, `il_ui` and `il_audio` (T2-100) may depend on `il_core`, `il_data` and `il_sim_battle` and on nothing else in the workspace; `il_render` never depends on `winit`, `il_ui` never on `wgpu`, `il_audio` on neither nor on `egui`. They read the sim only through `BattleWorld::view() -> BattleView` and never hold `&mut`.
 - `il_editor` (T3-003 rule, the crate arrives in T3-060) is a presentation crate that may depend on `il_core`, `il_data`, `il_sim_battle` (for `NavGrid` and `LoadedMap` only), `il_render` and `il_ui`, and never on `il_app` or on any other workspace crate; unlike the other presentation crates it may write files (it saves maps into a mod folder), so its own `clippy.toml` re-allows `std::fs` the way il_data's does. `dep_rules.rs` lists it with that allowed set; the crate arrived with T3-060 and `ARRIVES_LATER` is empty. `il_app` depends on it (the `Editor` state, TDD §15).
 - No `il_*` crate depends on `game/` or on `game_rules`.
 - A game's rules crate (`game/rules` today, `games/<id>/rules` once one exists; T4-001) implements traits that the sim crates define and runs inside the simulation. Of the workspace it may depend on the sim crates only, and it obeys their bans on GPU, window, UI and audio crates, `rand` and `glam` (`game_rules_crates_depend_only_on_sim_crates`). The crate that will hand rules crates to the binaries, `games_registry`, is **not built** until a first trait exists (Agent Interface Spec §4, PRD OQ-10): it sits outside the `il_` prefix, depends on every rules crate, and only `il_cli` and `il_app` depend on it.
 - `il_sim_campaign` will depend on `il_sim_battle` only for the shared `BattleSetup` and `BattleResult` types (they live in `il_sim_battle::interface`).
 - Every sim crate manifest must exist, so a renamed crate fails the test instead of escaping it.
+- No manifest of the workspace names `il_script` or `mlua`, and no `crates/il_script` exists: the scripting host is retired (ADR-018), so the crate is forbidden where it used to be listed as one that arrives later (T4-005).
 
 ### 5.3 Crate responsibilities and requirement coverage
 
@@ -171,17 +168,17 @@ Hard rules, enforced by `tests/tests/dep_rules.rs` (five tests over every `Cargo
 | `il_core` | Stable ids, `Scalar`, deterministic math, RNG streams, `StateHash`, `Tick`, `Turn`, event base types, tracing spans | REQ-TECH-009, REQ-TECH-010, REQ-SIM-004, REQ-SIM-005 |
 | `il_data` | JSON5 parse, schema validation with diagnostics, manifest, load order, override/merge (including `$from` inheritance), `Registry<T>`, `Handle<T>`, `ContentId`, localisation strings, mod list hash and content registry hash (used by saves and multiplayer handshake), hot reload (dev) | REQ-VIS-004, REQ-MOD-001, 004..008, REQ-LOC-001, REQ-SAVE-002, REQ-TEST-005 |
 | `il_sim_battle` | Battle ECS world; formation, movement, collision, combat, projectile, morale, fatigue, ability, visibility, battle-flow systems; Command application; Events; snapshot; hash; `BattleSetup`/`BattleResult` | REQ-SIM-*, REQ-FORM-*, REQ-PATH-001..007, 009, REQ-CMBT-*, REQ-ABIL-*, REQ-MOR-*, REQ-FAT-*, REQ-NET-001..003 |
-| `il_sim_campaign` | Turn engine, provinces, armies, economy, diplomacy, research, recruitment, experience, battle trigger, `BattleResult` application, campaign Commands and Events, snapshot, hash | REQ-CAMP-*, REQ-PATH-008, REQ-SIM-002, REQ-SIM-062, REQ-SIM-064 |
+| `il_sim_campaign` | Turn engine, provinces, armies, economy, diplomacy, research, recruitment, experience, battle trigger, `BattleResult` application, campaign Commands and Events, snapshot, hash; from Phase 7 the event and mission traits a game's rules crate implements (TDD §13) | REQ-CAMP-*, REQ-PATH-008, REQ-SIM-002, REQ-SIM-062, REQ-SIM-064, REQ-MOD-012 |
 | `il_ai` | Utility-AI core (response curves, scoring, per-channel selection with deterministic tie-break, decision cadence helpers) over the `il_data::ai` content kinds; the soldier FSM stayed in `il_sim_battle` | REQ-AI-001, 005, 006, 007 |
 | `il_render` | wgpu setup, atlases, instance buffers, isometric projection, camera, interpolation, LOD tiers, terrain, projectiles, debug overlays, profiler overlay | REQ-RNDR-*, REQ-TOOL-003 |
 | `il_ui` | egui panels, selection, input mapping, drag-formation gesture, Command emission, minimap, cards | REQ-UI-*, REQ-INP-* |
 | `il_audio` | Event-driven sound playback (the event router with rate limits and a camera listener), zoom mixing between the roar loop and the individual effects, the kira engine; music state arrives with Phase 5 | REQ-AUD-001, 002 |
-| `il_script` | Lua sandbox, API bindings for campaign events, missions, triggers | REQ-MOD-002, 003, REQ-TECH-007 |
 | `il_save` | Save container, header, versioning, migrations, replay format | REQ-SAVE-*, REQ-TECH-006 |
 | `il_net` | Lockstep session, transport trait, input delay, hash exchange, resync | REQ-NET-004..007 |
 | `il_editor` | Map editor, unit editor, formation editor | REQ-TOOL-004, 005, REQ-MOD-009 |
 | `il_app` | Window, event loop, app state machine, accumulator, wiring | REQ-SIM-021, REQ-RNDR-003 |
 | `il_cli` | Headless runner, hash printing, benchmarks, desync report | REQ-TOOL-001, 002, 007, REQ-TEST-002 |
+| `game/rules`, `games/<id>/rules` | A game's own Rust behind engine traits, inside the simulation: campaign events, missions, triggers and scenario logic (Phase 7; empty until then) | REQ-VIS-020, REQ-MOD-012 |
 
 ## 6. Runtime view
 
@@ -271,7 +268,7 @@ The exact system list per stage is owned by the TDD; this ordering is architectu
 PlayerPhase        player issues campaign Commands (move, recruit, build, diplomacy, research, end turn)
 AIPhase            for each AI faction in fixed order: utility AI -> campaign Commands
 Resolution         movement (province graph), interceptions -> battles (each yields BattleResult, applied immediately),
-                   economy, research, recruitment, replenishment, diplomacy attitude update, events (Lua hooks, Phase 7)
+                   economy, research, recruitment, replenishment, diplomacy attitude update, events (the game's event and mission traits, Phase 7; TDD §13)
 EndTurn            hash, autosave, advance turn counter
 ```
 
@@ -331,6 +328,7 @@ Determinism rules for parallelism inside the sim (REQ-SIM-007, 008):
 - No `Instant::now()`, `SystemTime`, `HashMap` iteration, `thread_rng`, or pointer-address-dependent ordering in sim crates. `HashMap` is allowed for lookup only; iteration uses `BTreeMap` or sorted `Vec`.
 - Entity ids used for ordering are the sim's own stable `SoldierId`/`RegimentId` (monotonic, never reused within a battle), not `bevy_ecs::Entity`.
 - All trig and sqrt go through `Scalar` methods so a fixed-point implementation can substitute table-driven versions.
+- A game's rules crate is simulation code (ADR-018): its event and mission logic runs inside the campaign turn, changes state only through campaign Commands, draws from its own seeded RNG stream, keeps its state in the campaign snapshot and hash, and is reviewed against the same checklist. There is no sandbox and no instruction budget to fall back on; the dependency test of §5.2 and the lints are what hold it.
 - Compiler: `-C target-cpu` is never set for sim crates in release profiles; no `fast-math` style flags; SIMD only via explicit, deterministic code paths (none planned).
 
 ### 9.2 Error handling
@@ -409,6 +407,6 @@ Determinism rules for parallelism inside the sim (REQ-SIM-007, 008):
 | T-14 | `TransferControl` from a player who does not own `from` is rejected as `WrongPhase` rather than a dedicated reason (noted in T2-050) | Debt | il_sim_battle | Give it a `NotOwner`-style reason when the multiplayer drop-to-AI path (Phase 8) needs to tell the two apart. |
 | T-15 | Two engine armies of 50 regiments never meet on the 1,600 m `rome:wide_field` (T3-024): each plan strikes the enemy line's edge away from the enemy cavalry (SIM-AI-011, T3-010), so with the cavalry on opposite wings the two lines slide to opposite ends of the field; with both cavalry wings on the same end the lines converge but never dress, because the plan's line width (`0.6 ×` the enemy frontage, about 300 m) gives 16 regiments of 200 no room to stand in their own formations and the forward lag never falls under `2 × line_tolerance`. On the 800 m test field the room caps the width and the double line folds it, which hid both. | Debt | il_sim_battle (`ai::army`) | The 20k fight bench uses a scripted attacker against the engine (the perf_10k shape). Candidates for a later AI task: size the line from the own regiments' formation widths (or set their ranks to fit the slots) and take the strike side from the enemy centroid when the lines are narrower than the field; both are rule changes to SIM-AI-011 and go through the bands. |
 | T-16 | The sim stepped on the main thread, so the frame rate at 20k was bounded by the tick, not by rendering (T3-024/T3-031, 2026-09-14): with the render thread at 1.2 ms per frame the 20k fight presented 26 to 38 frames per second at far zoom in the melee, the 41 ms tick (51.7 max) leaving nine milliseconds of every fifty to the frame and a tick over 50 ms making the accumulator step two in one frame. | Built (T3-032); closes on the owner's sweep | il_app | The owner chose the sim thread (2026-10-01) over sim LOD: the session steps on its own thread and hands the main thread an owned `BattleFrame` per published tick (§6.1, §8), the main thread interpolating between them. The numbers of the re-run sweep (`docs/evidence/phase3/lod_20k.md`) close this row at the Phase 3 audit (T3-080). |
-| T-17 | Documents downstream of PRD v0.3 still describe the retired Lua host and human-first editors under banners (this document's §5 and §6.3, TDD §13, Modding SDK §1, §5, §6, §9) | Debt | docs | T4-005 rewrites them. |
+| T-17 | Documents downstream of PRD v0.3 described the retired Lua host and human-first editors under banners (this document's §5 and §6.3, TDD §13, Modding SDK §1, §5, §6, §9) | Closed (T4-005) | docs | Rewritten: the scripting crate is out of §5, TDD §13 sketches the event and mission traits, Modding SDK §5 is "Events and missions"; `tests/tests/docs_rules.rs` fails on a mention of the retired design that is not marked as such. |
 | T-18 | Checks that rested on the owner's eye or ear (Agent Interface Spec §3, last row) have no command twin yet, and CI compares two runs of one build rather than a committed hash golden, so a deterministic but changed result passes | Debt | tests | T4-052 (the twins), T4-051 (the goldens under the guard). |
 | T-19 | `il_editor`'s document and tools link the renderer and the UI, so no headless tool can make a map except through a Rust test | Debt | il_editor | T4-043 splits out `il_mapedit`. |

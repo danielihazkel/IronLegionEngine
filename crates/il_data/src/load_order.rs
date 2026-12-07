@@ -510,7 +510,6 @@ mod tests {
                 load_after: after.iter().map(|s| (*s).to_string()).collect(),
                 load_before: before.iter().map(|s| (*s).to_string()).collect(),
                 content_root: "content".into(),
-                scripts_root: "scripts".into(),
                 assets_root: "assets".into(),
                 locales: vec![],
                 namespaces: vec![],

@@ -56,7 +56,7 @@ Phases 0 to 2 are complete and Phase 3 is built except for its exit audit (24 of
 | Sound: `gensound` (T2-100) | placeholder samples for the flagship's sound set | Regenerate only | The same gap for sound; music has no generator at all | T4-042, T5-060 |
 | Saves and replays (T2-101, T3-070) | yes | `replay --verify` yes; the quick save is a key press | Covered by the play protocol's snapshot | T4-022 |
 | Game-specific Rust (`game/rules`) | an empty crate | Unproven: nothing shows how a second game's crate reaches the binaries (PRD OQ-10) | | T4-001, T4-071 |
-| Lua host (`il_script`) | never built | — | Retired (D-12); the SDK §5 and TDD §13 text is rewritten as traits | T4-005 |
+| Lua host (`il_script`) | never built | — | Retired (D-12); SDK §5 and TDD §13 now describe the event and mission traits | done (T4-005) |
 | Tests and CI (T0-051, nightly) | Windows runners | `cargo test --workspace` (about 8 minutes), clippy, fmt | No single command equal to what CI runs; no Linux | T4-014, T4-051 |
 | Documents | the source of truth, kept in step with the code | Yes, for engine work | docs/08 is a set of walkthroughs for a person at a window; nothing describes the loop from a brief to an accepted game | T4-052, T4-060 |
 | Done-criteria that needed the owner | T1-062 (the M4 check, never signed off), T2-090, T2-091, T2-100, T3-024, T3-025, T3-030, T3-031 ticked on the owner's observation; T3-032 and T3-064 still open | — | Each gets a command twin; the ticks stand | T4-052; T3-032 by T4-032, T3-064 by T4-030 |

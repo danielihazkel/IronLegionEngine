@@ -43,7 +43,7 @@ Phase 3 pass (T3-022, T3-023; 2026-09-11, the same machine, `docs/evidence/phase
 
 ---
 
-> **Agent-first revision (2026-12-07, PRD v0.3).** §13 (the Lua host) is retired and is rewritten by T4-005 as the event and mission traits of REQ-MOD-012. Phase 4 adds §19 "Agent tools" (T4-002) and extends §10.1 (the offscreen target), §12 (the sound log), §15 (the application script and its flags), §16 (the editor core without a GPU) and §17 (the Linux job, the guard, the hash goldens); each arrives with its task in the [task list](09-tasks-phase-3-5.md#phase-4--agent-interface). The agent-facing design is owned by the [Agent Interface Spec](10-agent-interface-spec.md).
+> **Agent-first revision (2026-12-07, PRD v0.3).** §13 no longer describes a Lua host (retired, SAD ADR-018): since T4-005 it sketches the event and mission traits of REQ-MOD-012. Phase 4 adds §19 "Agent tools" (T4-002) and extends §10.1 (the offscreen target), §12 (the sound log), §15 (the application script and its flags), §16 (the editor core without a GPU) and §17 (the Linux job, the guard, the hash goldens); each arrives with its task in the [task list](09-tasks-phase-3-5.md#phase-4--agent-interface). The agent-facing design is owned by the [Agent Interface Spec](10-agent-interface-spec.md).
 
 ## 1. Workspace, crates, dependencies
 
@@ -106,7 +106,6 @@ Phase 0 pins (T0-003) are the versions in the table; later phases pin their own 
 | `serde_json` | 1 | save headers, schema validation input | il_data, il_sim_battle, il_cli, tests (il_save when it arrives) |
 | `jsonschema` | 0.56 (`default-features = false`; 0.53 in Phase 2) | content validation, draft 2020-12 | il_data |
 | `postcard` | 1.1 (feature `use-std`) | snapshot encoding (OQ-2 resolved in Phase 0) | il_sim_battle (il_save when it arrives) |
-| ~~`mlua`~~ | — | *retired 2026-12-07 with Lua (SAD ADR-018); never added to the workspace* | — |
 | `glam` | 0.33.7 (0.33.6 in Phase 1) | render-side math only (never in sim) | il_render, il_ui, il_app |
 | `png`, `bytemuck`, `pollster` | 0.18.1 / 1 / 0.4 | atlas files, GPU buffer casts, blocking on device creation | il_render; il_cli uses `png` only (`genart`) |
 | `xxhash-rust` (`xxh3`) | 0.8 | state hash | il_core |
@@ -798,7 +797,7 @@ pub enum CampaignEvent { TurnStarted, TurnEnded, BattleRequested { id: BattleId,
 
 Entities: `Faction { id, treasury: i64, research: Option<(Handle<Technology>, u16)>, known_techs: BitSet, personality: Handle<AiProfile>, player: Option<PlayerId> }`, `Province { id, owner, terrain: Handle<ZoneType>, resources, population: u32, tax_level: u8, public_order: i16, buildings: Vec<Handle<Building>>, construction: Option<(Handle<Building>, u16)>, recruiting: Vec<(Handle<UnitType>, u16)>, neighbours: Vec<Edge> }`, `Army { id, faction, province, general: Option<General>, regiments: Vec<CampaignRegiment>, movement_left: u16, path: Vec<ProvinceId>, state: ArmyState }`, `CampaignRegiment { id: u32, unit: Handle<UnitType>, count: u16, experience: u8, fatigue: S }`, `Relations { matrix: Vec<Relation> /* n×n */, attitude: Vec<S> }`.
 
-Systems in `end_turn` (sequential, id order): `ai_phase` (SIM-CAMP-050/051 per faction), `move_armies` (SIM-CAMP-011, interception → `BattleRequested`, pause), `economy` (SIM-CAMP-020..023), `research`, `recruitment`, `replenish`, `diplomacy_update` (SIM-CAMP-031), `events` (Lua hooks Phase 7), `hash`, autosave trigger event.
+Systems in `end_turn` (sequential, id order): `ai_phase` (SIM-CAMP-050/051 per faction), `move_armies` (SIM-CAMP-011, interception → `BattleRequested`, pause), `economy` (SIM-CAMP-020..023), `research`, `recruitment`, `replenish`, `diplomacy_update` (SIM-CAMP-031), `events` (the game's `CampaignRules`, §13; Phase 7), `hash`, autosave trigger event.
 
 Campaign pathfinding: Dijkstra on `Province.neighbours` with edge cost; graph ≤ 500 nodes.
 
@@ -898,23 +897,40 @@ pub struct AudioEngine;       // kira: try_new() -> Result<Self, String>; load(s
 
 Budget: < 0.5 ms per frame (the router walks the frame's events once; a 10k battle emits a few hundred a tick). Tests (`crates/il_audio/src/router.rs`, `engine.rs`): the zoom curve's endpoints and geometric midpoint, the roar gain, only-the-roar at far zoom, the interval and the per-event and global voice caps, culling and panning, the cavalry fallback and the unit override, the stable variant, `Ended` → victory/defeat/phase, `reset`, `decibels`, and `AudioEngine::try_new` returning without a panic with or without a device. `il_cli gensound` (`crates/il_cli/src/gensound.rs`) writes the eighteen placeholder samples (22,050 Hz mono 16-bit, under 1 MB together) and `game/content/sounds/battle.json5`; its tests check the WAV headers, the normalisation, the roar's seam and that the set names every file.
 
-## 13. Scripting (`il_script`) — retired
+## 13. Events and missions (game rules)
 
-> **Retired (2026-12-07; PRD v0.3 retires REQ-TECH-007 and REQ-MOD-002, SAD ADR-018).** No Lua host is built. Campaign events and missions are game Rust in the game's rules crate behind engine traits (REQ-MOD-012, Phase 7); T4-005 rewrites this section as those traits. The text below is the retired design, kept until then.
+Satisfies REQ-MOD-012. **A sketch: nothing here is built.** The traits arrive in Phase 7 with the first game that needs them, together with the registry that hands a game's rules crate to the binaries (Agent Interface Spec §4, PRD OQ-10). Until T4-005 this section described an embedded scripting host; that design is retired (SAD ADR-018) and its text is in the repository's history.
+
+Campaign events, missions, quests, triggers and scenario logic are Rust in the game's rules crate (`game/rules`, `games/<id>/rules`). The crate implements traits defined in `il_sim_campaign`, the crate that calls them, so it depends on sim crates only (SAD §5.2, `game_rules_crates_depend_only_on_sim_crates`).
 
 ```rust
-pub struct ScriptHost { lua: Lua, handlers: BTreeMap<EventName, Vec<RegistryKey>>, pending: Vec<CampaignCommand> }
-impl ScriptHost {
-    pub fn new(regs: &Registries, set: &ModSet) -> Result<Self, ScriptError>;   // builds sandbox: strips io/os/package/require/debug; installs `il` table
-    pub fn dispatch(&mut self, ev: &CampaignEvent, view: &CampaignView) -> Vec<CampaignCommand>;  // handlers may only queue Commands
+// il_sim_campaign (Phase 7). One rules object per campaign: the game's.
+pub trait CampaignRules: Send + Sync {
+    /// Called for every CampaignEvent of the turn, in emission order, in the `events` step of `end_turn` (§9).
+    /// Reads through the view; changes the campaign only by what it puts in `out`.
+    fn on_event(&mut self, ev: &CampaignEvent, view: &CampaignView, rng: &mut RngStream, out: &mut RulesOutput);
+    /// The rules' own state (mission progress, flags, counters) for the campaign save's `rules_state` (§14).
+    fn save(&self) -> Vec<u8>;
+    fn restore(&mut self, bytes: &[u8]) -> Result<(), RulesError>;
+    /// Folded into the campaign hash, so rules state that differs between two runs is a divergence.
+    fn hash_state(&self, h: &mut StateHasher);
 }
+pub struct RulesOutput { pub commands: Vec<CampaignCommand>, pub missions: Vec<MissionChange>, pub notices: Vec<Notice> }
+pub struct Notice { pub key: String /* a locale key */, pub params: Vec<(String, String)>, pub to: FactionId }
+pub struct Mission { pub id: ContentId, pub faction: FactionId, pub title_key: String, pub description_key: String, pub objective: Objective, pub reward: Vec<CampaignCommand>, pub turns_left: Option<u16> }
+pub enum Objective { CaptureProvince(ProvinceId), DestroyFaction(FactionId), OwnProvinces(u16), Research(Handle<Technology>), Custom }
+pub enum MissionChange { Offer(Mission), Complete(ContentId), Fail(ContentId) }
+pub struct NoRules;   // the default: a game without a rules crate has no events and no missions
 ```
 
-- Sandbox: `il.rng` seeded from `(campaign_seed, turn)`; `os.time`, `os.clock`, `math.random` removed; instruction budget per handler via `set_hook` (`script.max_instructions` = 1e6) then error.
-- Scripts run in the `events` step of `end_turn` in mod load order then handler registration order; their output is Commands applied in that same order, so the campaign hash covers script effects.
-- Battle: no Lua (REQ-MOD-003). `battle_start`/`battle_end` hooks run in the campaign around the battle.
+- **Where it runs.** The `events` step of `end_turn`, after `diplomacy_update` and before `hash`. The engine hands over the turn's events in the order they were emitted; the Commands in `out` are stamped with the turn and applied in the order queued, so a replay feeds them like any other Command and the campaign hash covers their effect.
+- **Determinism.** Rules code is simulation code and is reviewed against §18: no clock, no file system, no `HashMap` iteration, arithmetic through `Scalar`. Its randomness is the `RngStream` it is handed, derived from the campaign seed, the turn and the stream name `rules`, so a draw there moves no other system's results. There is no sandbox and no instruction budget; the dependency test and the lints of the sim crates are what hold it.
+- **Missions.** The engine keeps the list of offered missions in the campaign state, evaluates the standard objectives itself each turn and applies the reward Commands on completion; a `Custom` objective is completed or failed by the rules. Titles, descriptions and notices are locale keys (Modding SDK §7).
+- **State.** `save` and `restore` carry the rules' own state through the campaign save (`rules_state`, §14); a save written by an older version of a game's rules is that game's to migrate.
+- **Battles.** No trait is called inside the battle tick. `BattleRequested` and the application of a `BattleResult` are campaign events the rules see like any other; battle behaviour stays data plus engine Rust (SAD ADR-018).
+- **Mods.** A mod that is not a game carries no code. What a mod changes about events and missions is the data the rules read (mission texts, rewards and thresholds exposed as content).
 
-Tests: sandbox escape attempts fail; instruction budget triggers; handler order determinism.
+Tests, when built: a fixture rules crate under `tests/` whose two runs of one campaign give equal hashes at one and eight threads, a save and restore in the middle of a mission that continues the hash sequence, a deliberate difference in rules state caught by the hash, and `dep_rules.rs` over the fixture.
 
 ## 14. Save and replay (`il_save`)
 
@@ -934,7 +950,7 @@ pub struct BattleSave { pub snapshot: Vec<u8> /* postcard Snapshot */, pub repla
 pub fn verify(&Replay, Arc<Registries>, threads) -> Result<VerifyReport { ticks, divergence: Option<Divergence { tick, expected, got }> }, SaveError>;
 ```
 
-- Campaign save (Phase 5) = header + campaign snapshot + `script_state: Option<String>` (the Lua `il.state` table as JSON, Modding SDK §5) + (if mid-battle) battle snapshot and the pending `BattleId`.
+- Campaign save (Phase 5, T5-040) = header + campaign snapshot + `rules_state: Option<Vec<u8>>` (what the game's `CampaignRules::save` returned, §13; `None` until Phase 7) + (if mid-battle) battle snapshot and the pending `BattleId`.
 - On load: registries rebuilt from the header's mod list (REQ-SAVE-004: missing required mod → refuse; different versions → warn); handles inside snapshots are stored as ContentIds and re-resolved during restore. A unit ContentId that no longer exists resolves to the engine placeholder `il:missing_unit` and is flagged in the UI; missing buildings and technologies are dropped; a missing faction aborts the load (Modding SDK §8). In Phase 2 the app and `il_cli replay --verify` load the content they were given and refuse a file whose `content_registry_hash` differs (`--force` verifies anyway).
 - Replay recording is on in every battle (T2-101): the session keeps the fed commands, the AI's commands and every tick's hash in memory and writes `replays/<scenario-stem>-<YYYYMMDD-HHMMSS>.ilrp` once, at `Ended`, on Quit, on a load over the battle and on the window closing (a crash loses it; nothing is written per tick). Playback and verification run with the AI **on** and feed `commands` only, so the AI regenerates `ai_commands` and the hashes match bit for bit (with the AI off the hashed outbox would differ, §8.5); `ai_commands` is kept for the Phase 3 viewer and the network path. `il_app --replay <file>` is a watch-only playback (no local commands; the title shows `replay tick/ticks`, `replay OK` or `replay MISMATCH at tick N`; it stops at the recording's end). `il_cli autoresolve --record-replay F` records a headless battle and `il_cli replay F --verify [--threads T] [--force]` re-simulates it and prints `verified N ticks` or `divergence at tick T: expected X got Y` (exit 1); without `--verify` the header prints as JSON.
 - Battle quick save (REQ-SAVE-006): `quick_save` (Ctrl+S) writes `saves/quick.ilsv` (a `BattleSave`); `quick_load` (Ctrl+L) or the main menu's Load screen (T2-091) rebuilds the session from the snapshot with the logs, hashes and the script's remainder, so the hash sequence continues unchanged and the replay written at the end covers the battle from tick 0. A quick save is refused after `Ended` and in a playback. Checkpoints every 1,200 ticks arrive with the Phase 3 viewer.
@@ -1019,6 +1035,7 @@ As built (T1-070): `il_app::state::AppState::{MainMenu(MenuState), Battle(Box<Ba
 | Replay verify (T2-101) | `il_cli autoresolve tests/scenarios/ai_skirmish_300.json5 --record-replay F` then `il_cli replay F --verify --threads 8` (the generated file is the `tests/replays/` of the plan; nothing binary is committed); every push runs the in-process recording, verification, save/load and playback tests (`crates/il_cli/tests/replay.rs`, `crates/il_app/src/session.rs`) | nightly (`.github/workflows/nightly.yml`) | REQ-SAVE-005, REQ-SAVE-006 |
 | Replay at scale (T3-070) | `il_cli autoresolve tests/scenarios/large/perf_20k.json5 --ai none --threads 8 --record-replay F` to the battle's end, `il_cli replay F --verify --threads 8` (prints `verified N ticks` and `final hash H`), then `il_cli run` of the same file for `N` ticks whose last hash line must be `N,H`; the app playback (`--replay F`, `replay OK`) is the docs/08 §4g check | nightly | REQ-SAVE-005, Phase 3 exit criterion |
 | Output contract (T4-010): the built binary run with `--json` for every subcommand (a subcommand without a row fails), standard output one document valid against `docs/schemas/cli-output.schema.json`, the exit code equal to the envelope's; the failures of both classes (content errors exit 1 with code, file and line; a missing path, a refused flag value, an unknown code and an unparsable line exit 2); `run`'s text lines equal `data.hashes`; Modding SDK §3.6's table equals `explain --list`. The broken-mod corpus, 32 folders | `crates/il_cli/tests/json_contract.rs`, `tests/tests/broken_mods.rs`, unit tests in `il_cli::{output, cli, explain, codes}` | every push | REQ-AGT-002, REQ-MOD-007 |
+| Document rules (T4-005): every line of `docs/*.md` that names the retired scripting design (`Lua`, `mlua`, `il_script`, `ScriptHost`, `scripts_root`, `script_state`, as whole words) says it is retired, superseded or dropped, or sits in a change log or in the closed task list of Phases 0 to 2, and no schema names it; every `§` the README's traceability matrix cites is a heading of the document in its column; no `Cargo.toml` names `il_script` or `mlua` | `tests/tests/docs_rules.rs`, `tests/tests/dep_rules.rs` (`no_manifest_names_the_retired_scripting_crates`), `crates/il_data/src/manifest.rs` (`the_retired_scripts_root_is_an_unknown_field`) | every push | REQ-MOD-012, SAD ADR-018 |
 | Linux headless (T4-014): clippy with warnings denied and the tests of `il_core`, `il_data`, `il_ai`, `il_sim_battle`, `il_sim_campaign`, `il_save`, `il_cli` and `il_tests` with `--no-default-features` (everything of `il_tests` but `editor.rs`: determinism, results, content, dependency rules, hot reload, layout goldens, the band smoke); `il_cli validate game/ --deny-warnings`; the release double-run of the four flagship scenarios at one and eight threads; one `bench --memory` for the `sysinfo` peak. No system package is installed. Three tests whose committed goldens went through the platform's maths library are split: the half that asserts the committed bytes carries `#[cfg_attr(not(windows), ignore = "golden recorded on Windows; platform libm (PRD OQ-12)")]` (`fresh_world_hash_is_golden` in `il_sim_battle/tests/hash.rs`, `committed_sheets_match_the_generator` in `il_cli/tests/genart.rs`, `the_committed_test_field_regenerates_byte_for_byte` in `il_cli/src/genmap.rs`) and the half that asserts repeatability runs everywhere (`fresh_world_hash_is_stable`, `the_generator_is_repeatable`, `heights_are_deterministic_and_bounded`). They are marked by kind, not by what one runner printed. The goldens without libm (`tests/golden/layouts.json`, `il_core`'s hash and RNG goldens, the `il_ai` curves, the HPA\* gates) are asserted on both platforms | `.github/workflows/ci.yml` job `linux-headless` | every push | REQ-PLAT-006, REQ-TEST-002 |
 | Cross-machine hash compare | since T4-014 every CI run: the job `hash-compare` sets the Windows and the Linux one-thread hash logs of the four flagship scenarios side by side in the run summary (equal, or the first line that differs) and never fails (REQ-PLAT-004 asks for determinism per platform only; PRD OQ-12 records the answer). Between two machines of one platform: the manual runbook, `il_cli run --hash-log` on both and `il_cli desync-report` | every push (informational); the runbook before Phase 8 | REQ-TEST-006 |
 

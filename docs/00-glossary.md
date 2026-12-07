@@ -167,6 +167,8 @@ Terms are grouped by area. A term in *italics* inside a definition is itself def
 | **Map script** | A JSON5 list of the map editor's operations that `il_cli map apply` turns into a map, as the editor's Save would (Agent Interface Spec §8.4). |
 | **Guard** | `il_cli guard`: the one command that says whether the engine is still whole, and what CI runs (Agent Interface Spec §9). |
 | **Acceptance** | `il_cli accept <game folder>`: the one command that says whether a game is complete and working (Agent Interface Spec §10). |
+| **Envelope** | The one JSON document a command prints on standard output with `--json`: `ok`, `command`, `engine_version`, `exit_code`, `data`, `diagnostics` (Agent Interface Spec §5.1). |
+| **Diagnostic code** | The stable name of one kind of problem, `area.problem` (`content.unknown_reference`), carried by every diagnostic and explained by `il_cli explain <code>`. Never renamed once shipped (Modding SDK §3.6). |
 
 ## Rendering and UI
 

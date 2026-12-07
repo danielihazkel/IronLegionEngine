@@ -12,6 +12,8 @@
 //! - A game's rules crate (`game/rules`, `games/<id>/rules`) runs inside the
 //!   simulation: of the workspace it may depend on the sim crates only, and
 //!   it obeys their bans on GPU, window, UI, audio and `rand` (T4-001).
+//! - No scripting language is embedded (SAD ADR-018): no manifest names the
+//!   crates of the retired design (T4-005).
 
 use std::path::{Path, PathBuf};
 
@@ -44,7 +46,6 @@ const FORBIDDEN_IN_SIM: &[&str] = &[
     "il_save",
     "il_net",
     "il_editor",
-    "il_script",
 ];
 
 /// Presentation crates and the workspace crates each may depend on (SAD §5.2).
@@ -291,4 +292,66 @@ fn game_rules_crates_depend_only_on_sim_crates() {
     for bad in ["il_render", "il_cli", "il_app", "il_save", "egui", "rand"] {
         assert_eq!(game_rules_violations("x", &deps(&[bad])).len(), 1, "{bad}");
     }
+}
+
+/// Every `Cargo.toml` of the workspace: the root, each crate, the tests and
+/// benches packages, and the game rules crates.
+fn every_manifest_path() -> Vec<PathBuf> {
+    let root = workspace_root();
+    let mut paths = vec![
+        root.join("Cargo.toml"),
+        root.join("tests/Cargo.toml"),
+        root.join("benches/Cargo.toml"),
+        root.join("game/rules/Cargo.toml"),
+    ];
+    for parent in ["crates", "games"] {
+        let Ok(entries) = std::fs::read_dir(root.join(parent)) else {
+            continue;
+        };
+        for entry in entries {
+            let dir = entry.expect("readable entry").path();
+            for manifest in [dir.join("Cargo.toml"), dir.join("rules/Cargo.toml")] {
+                if manifest.is_file() {
+                    paths.push(manifest);
+                }
+            }
+        }
+    }
+    paths.sort();
+    paths
+}
+
+/// T4-005 (SAD ADR-018, PRD v0.3): no scripting language is embedded. The
+/// crate the retired design named was never built; it is not tolerated as
+/// "arrives later" any more but forbidden: no manifest names `il_script` or
+/// `mlua`, in any table, and no such crate folder exists.
+#[test]
+fn no_manifest_names_the_retired_scripting_crates() {
+    const RETIRED: &[&str] = &["il_script", "mlua"];
+    let root = workspace_root();
+    assert!(
+        !root.join("crates/il_script").exists(),
+        "crates/il_script exists: the scripting host is retired (SAD ADR-018)"
+    );
+    let paths = every_manifest_path();
+    assert!(paths.len() > 10, "found only {} manifests", paths.len());
+    let mut violations = Vec::new();
+    for path in paths {
+        let text =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        for (i, line) in text.lines().enumerate() {
+            let code = line.split('#').next().unwrap_or("");
+            let named = code
+                .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+                .any(|word| RETIRED.contains(&word));
+            if named {
+                violations.push(format!("{}:{}: {}", path.display(), i + 1, line.trim()));
+            }
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "manifests naming a retired scripting crate:\n  {}",
+        violations.join("\n  ")
+    );
 }

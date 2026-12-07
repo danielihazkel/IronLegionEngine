@@ -29,7 +29,6 @@ pub struct Manifest {
     pub load_after: Vec<String>,
     pub load_before: Vec<String>,
     pub content_root: String,
-    pub scripts_root: String,
     pub assets_root: String,
     pub locales: Vec<String>,
     /// Extra ContentId namespaces; honoured only for the flagship game.
@@ -68,8 +67,6 @@ struct RawManifest {
     load_before: Vec<String>,
     #[serde(default = "default_content_root")]
     content_root: String,
-    #[serde(default = "default_scripts_root")]
-    scripts_root: String,
     #[serde(default = "default_assets_root")]
     assets_root: String,
     #[serde(default)]
@@ -80,9 +77,6 @@ struct RawManifest {
 
 fn default_content_root() -> String {
     "content".to_string()
-}
-fn default_scripts_root() -> String {
-    "scripts".to_string()
 }
 fn default_assets_root() -> String {
     "assets".to_string()
@@ -220,7 +214,6 @@ pub fn read_manifest(root: &Path, is_game: bool) -> Result<ManifestWithPath, Dia
         load_after: raw.load_after,
         load_before: raw.load_before,
         content_root: raw.content_root,
-        scripts_root: raw.scripts_root,
         assets_root: raw.assets_root,
         locales: raw.locales,
         namespaces: if is_game { raw.namespaces } else { Vec::new() },
@@ -318,6 +311,24 @@ mod tests {
         assert!(err.0[0].message.contains("bogus"), "{err}");
         let err = read_manifest(&scratch("syntax", "{ id: }"), false).unwrap_err();
         assert_eq!((err.0[0].line, err.0[0].col), (1, 7));
+    }
+
+    /// The folder of the retired scripts left the manifest in T4-005: a mod
+    /// that still names it is told so like any other unknown field.
+    #[test]
+    fn the_retired_scripts_root_is_an_unknown_field() {
+        let err = read_manifest(
+            &scratch(
+                "scripts_root",
+                "{ id: \"a\", name_key: \"a.b\", version: \"0.1.0\", engine_version: \"*\",\n  scripts_root: \"scripts\" }",
+            ),
+            false,
+        )
+        .unwrap_err();
+        assert_eq!(err.0.len(), 1, "{err}");
+        assert_eq!(err.0[0].code, crate::codes::UNKNOWN_FIELD);
+        assert_eq!(err.0[0].line, 2);
+        assert!(err.0[0].message.contains("scripts_root"), "{err}");
     }
 
     #[test]
