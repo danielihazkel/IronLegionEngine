@@ -25,3 +25,11 @@ is recorded as unmet by construction in docs/09.
 
 The app run (`cargo run --release -p il_app -- tests/scenarios/large/cap_32768.json5 --threads 8`) is the owner's
 check. Taken by the owner and reported on 2026-10-01: no crash and no panic (no peak figure was recorded for the app).
+
+## Re-run at the Phase 3 audit (T3-080, 2026-12-07)
+
+The same command on the finished Phase 3 code: 32,768 soldiers in 162 regiments, 3,000 ticks, no panic, peak working
+set **53 MB**. Tick 50.7 ms mean, 60.0 p95, 84.8 max (SoldierSteering 13.4, Collision 10.0, Stage 1 4.9, Events + Hash
+5.0 ms): about twice the figures above, on a day when the 20k fight read the same as it did then
+(`bench_close.md`). The cause was not traced (SAD §12 T-20); the cap's requirements are that it runs
+(REQ-PERF-004) and stays under 4 GB (REQ-PERF-007).

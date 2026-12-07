@@ -477,6 +477,60 @@ fn a_bad_map_names_its_field_and_cannot_be_saved() {
     assert!(s.save().is_some());
 }
 
+/// The namespace warning follows the loader's rule (Modding SDK §3.5): a
+/// mod owns its id, the game also the namespaces it declares. A new map in
+/// the target mod's own namespace draws no warning; one in another's does.
+#[test]
+fn a_new_map_in_the_targets_own_namespace_draws_no_warning() {
+    let game = il_tests::game_root();
+    let regs = Arc::new(
+        il_data::load_roots(std::slice::from_ref(&game)).unwrap_or_else(|d| panic!("{d}")),
+    );
+    let warned = |s: &EditorSession| -> Vec<String> {
+        s.diagnostics
+            .iter()
+            .filter(|d| d.severity == il_data::Severity::Warning && d.field == "id")
+            .map(|d| d.message.clone())
+            .collect()
+    };
+    let out = scratch_mod("namespace");
+
+    // A mod: its id, and nothing else.
+    let mut s = blank_session(&regs, "edt:new_valley", [400.0, 300.0]);
+    s.target = out.display().to_string();
+    s.refresh_diagnostics();
+    assert_eq!(s.target_namespaces(), Some(vec!["edt".to_string()]));
+    assert!(warned(&s).is_empty(), "{:?}", s.diagnostics);
+    let mut s = blank_session(&regs, "greece:new_valley", [400.0, 300.0]);
+    s.target = out.display().to_string();
+    s.refresh_diagnostics();
+    assert_eq!(warned(&s).len(), 1, "{:?}", s.diagnostics);
+    assert!(warned(&s)[0].contains("(edt)"), "{:?}", warned(&s));
+
+    // The game: its id and the culture namespaces it declares.
+    s.target = game.display().to_string();
+    s.refresh_diagnostics();
+    assert_eq!(
+        s.target_namespaces(),
+        Some(vec![
+            "rome".to_string(),
+            "greece".to_string(),
+            "persia".to_string()
+        ])
+    );
+    assert!(warned(&s).is_empty(), "{:?}", s.diagnostics);
+    let mut s = blank_session(&regs, "edt:new_valley", [400.0, 300.0]);
+    s.target = game.display().to_string();
+    s.refresh_diagnostics();
+    assert_eq!(warned(&s).len(), 1, "{:?}", s.diagnostics);
+
+    // No target, or a folder that is no mod: nothing to compare with.
+    s.target = String::new();
+    s.refresh_diagnostics();
+    assert_eq!(s.target_namespaces(), None);
+    assert!(warned(&s).is_empty());
+}
+
 /// The T3-061 budget: a dab and its patches stay under 2 ms on the
 /// 1600 × 1200 m map at a 100 m radius. Release only, by hand:
 /// `cargo test --release -p il_tests --test editor -- --ignored --nocapture`.

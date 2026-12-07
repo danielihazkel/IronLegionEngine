@@ -37,7 +37,7 @@ Since PRD v0.3 the engine's primary user is an AI agent that builds a game from 
 
 ## 3. What is built, seen from the agent (review of 2026-12-07)
 
-Phases 0 to 2 are complete and Phase 3 is built except for its exit audit (24 of 27 task boxes ticked; the three open ones wait on checks only the owner could make). The table reads that work as an agent would meet it today.
+Phases 0 to 3 are complete. When this table was written Phase 3 was built except for its exit audit (24 of 27 task boxes ticked; the three open ones waited on checks only the owner could make); it closed on 2026-12-07 through the performance report and the offscreen capture (D-7; T3-032, T3-064, T3-080). The table reads that work as an agent would meet it today.
 
 | Area | Built | Usable by an agent today | Gap | Closed by |
 |---|---|---|---|---|

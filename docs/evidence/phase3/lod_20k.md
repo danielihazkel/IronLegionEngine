@@ -41,3 +41,8 @@ rates are not capped at the display's 60), the camera aimed at the melee when ea
 The tick over those 1,200 ticks: 30.1 ms mean, 39.3 ms p95, 48.8 ms max. The four assertions of T3-032 hold
 (`fps.mean >= 30`, `fps.low >= 30`, `fps.mean@<=4 >= 60`, `tick_ms.mean <= 50`): the frame no longer waits
 for the tick.
+
+The late melee, measured at the Phase 3 audit (T3-080) because the whole-fight bench shows its ticks are the heavy
+ones: `lod_20k_threaded_late.json`, ticks 3,301 to 5,700, 400 ticks a zoom, the same four assertions holding.
+387 to 532 FPS mean and 186 to 211 FPS low across the six zooms; the tick 30.4 ms mean, 39.7 p95, 54.0 max
+(`bench_close.md` has the table).

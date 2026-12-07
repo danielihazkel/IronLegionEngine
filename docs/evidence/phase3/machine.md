@@ -78,3 +78,13 @@ was healthy again; on 2026-10-01 the owner took that re-record as done and ticke
 - `lod_20k.md`: the 20k fight's frame rate at every zoom tier (T3-031).
 - `memory_32k.md`: the 32,768 cap run (T3-025).
 - `profiler_10k_threaded.png`: the render thread (T3-030). Taken 2026-09-14 by the owner: `cargo run --release -p il_app -- tests/scenarios/perf_10k.json5 --threads 8` at tick 1,967 in the melee (9,884 alive, 9,409 drawn at zoom 2.5): 60 FPS; the render thread's frame 2.20 ms with 129 frames presented per second; the sim tick 28.51 ms mean (30.23 ms in the title's window). The single-thread shot of the same battle (`../phase2/profiler_10k.png`, tick 7,163 in the pursuit phase, 5,301 alive) reads 60 FPS, frame 16.69 ms, tick 14.78 ms mean, main-thread build 4.58 ms plus render 11.69 ms.
+
+## Phase 3 audit (T3-080, 2026-12-07)
+
+Same PC; Windows 11 Pro is now build 10.0.26300, rustc 1.98.1, Balanced power plan. `bench_close.md` holds two
+sittings of every bench key on the finished Phase 3 code, the 32,768 cap run and the late-melee frame-rate report.
+
+A correction to the T3-022 note above: `benches/baseline.json` does not hold a re-record made after T3-022. Its
+last change is T3-024's `perf_20k` key (2026-09-11); the keys 2000, 10000, 20000 and `perf_10k` are the T3-021
+recording of 2026-09-10 (tick 27.62 ms and Collision 11.5 ms at 20k). The audit did not re-record it either: that
+evening's headless clock read like the slow sittings on the large keys (`bench_close.md`). SAD §12 T-21.

@@ -1,6 +1,6 @@
 # How to run and operate the engine
 
-Everything here works on the code as it stands (Phase 3 built, its close-out open): one rendered battlefield, regiments you can select and move, melee, ranged fire, morale, the engine AI, the map editor. Commands are run from the repository root in PowerShell or Git Bash.
+Everything here works on the code as it stands (Phases 0 to 3 complete; Phase 4, the agent interface, under way): one rendered battlefield, regiments you can select and move, melee, ranged fire, morale, the engine AI, the map editor. Commands are run from the repository root in PowerShell or Git Bash.
 
 > **For an agent (PRD v0.3, 2026-12-07).** §5 (the headless tools) and §8 (tests and checks) are yours today; §2 to §4 are walkthroughs for a person at a window, and since REQ-TEST-007 they are optional spot checks that gate no task. Phase 4 gives each of them a command twin (an application script, a capture, a performance report, a sound log; T4-052) and adds the tools the [Agent Interface Spec](10-agent-interface-spec.md) §5 lists as planned. The spec's §3 says what an agent can and cannot do with the engine as it stands.
 
@@ -215,7 +215,7 @@ Things that would be wrong: a charge still audible at the strategic zoom (only t
 cargo run --release -p il_app -- --mod path/to/mymod --threads 8
 ```
 
-`path/to/mymod` is a mod folder with a `mod.json5` that declares its namespace (copy `tests/mods/sdk_example/mymod/` and add `namespaces: ["mymod"]`); to put the map in the game itself, use `game` as the target folder at the end instead.
+`path/to/mymod` is a mod folder with a `mod.json5` that declares its namespace (copy `tests/mods/sdk_example/mymod/`; a mod's namespace is its `id`, so a map named `mymod:river_valley` saves there without a warning); to put the map in the game itself, use `game` as the target folder at the end instead.
 
 1. Main menu → **Map editor** → **New map**: id `mymod:river_valley`, size 1200 × 900, height cell 4, ground `rome:open` → Create. The map opens framed, with a deployment band per side along the south and north edges.
 2. **Height brush**, Raise, radius about 120 m, strength 4: drag a ridge across the north-west; Smooth over it once; Flatten (click on the valley floor first) where the river will run.
@@ -264,7 +264,7 @@ cargo run -p il_cli -- explain --list
 - `autoresolve <scenario.json5>` runs the scenario to its end (or `--max-ticks`) with the engine AI commanding every side (`--ai all`, the default; the file's scripted commands are dropped with a note) and prints the `BattleResult` as JSON (`--report F` writes it to a file); `--ai none` replays the scripted commands instead, `--ai 1` hands over player 1 only; exit code 2 when the battle did not end (T2-082). The AI band rows `ai_vs_passive` and `ai_vs_charge` (50 seeds each since T3-011; the passive row is the Phase 2 exit criterion, at least 70 % of seeds since the owner's decision of 2026-09-10) run with the others under `bands`. The summary line counts the rejected commands; a file with an engine-owned side may reject a few (the one-tick race of SIM-CMD-005), a file whose commands are all scripted must reject none, and the nightly checks both.
 - `autoresolve --record-replay <file>` also writes the battle's replay; `replay <file> --verify` re-simulates a replay (from the app or from `autoresolve`) with the loaded content and prints `verified N ticks`, or the first divergent tick with both hashes and exit code 1 (T2-101). Without `--verify` it prints the file's header (engine and schema versions, mods, content hash, time written, tick count). A replay written by different content is refused unless `--force`; `--threads 8` proves the recording on the parallel executor; `--verify` also prints the recording's `final hash` (T3-070), which `il_cli run --ticks N --hash-every N` of the same file must print on its last line. The nightly workflow records `ai_skirmish_300` and the 20k fight `large/perf_20k` (`--ai none`, so the file's scripted attacker stays; two engine armies never meet on the wide field) to their ends, verifies both on eight threads and compares the 20k recording's final hash with a second run.
 - `genmap`, `genart` and `gensound` regenerate the test map, the placeholder sprite sheets (and the one-frame block sheet `rome:sprites_blocks` the far zoom tier draws, T3-031) and the placeholder battle sounds with their sound set (T2-100); commit the output. `genmap --preset plains --size W H` (T3-024) writes a flat field with gentle rises and no river or zones at any size, one deployment band per side along the south and north edges; `rome:wide_field` (1600 × 1200 m, seed 20) is the committed one for the 20k and 32k runs. The default preset `test_field` is fixed at 800 × 600 m and regenerates the Phase 1 map byte for byte (a test checks it).
-- The large scenarios live under `tests/scenarios/large/` (`perf_20k.json5`, the 20,000-soldier fight of two engine armies on `rome:wide_field`, and `cap_32768.json5`, T3-025): the push-time corpora that walk `tests/scenarios/` do not descend into it (the result and determinism tests would take an hour on them in debug), the schema test does, and the 20k determinism test names its file (T3-026). `bench --scenario tests/scenarios/large/perf_20k.json5 --ticks 6000 --threads 8` times the whole battle to its end (the baseline key `perf_20k`); `docs/evidence/phase3/bench_perf_20k.md` holds the table.
+- The large scenarios live under `tests/scenarios/large/` (`perf_20k.json5`, the 20,000-soldier fight on `rome:wide_field`, side 0 attack-moving by script into the engine AI's side 1, and `cap_32768.json5`, T3-025): the push-time corpora that walk `tests/scenarios/` do not descend into it (the result and determinism tests would take an hour on them in debug), the schema test does, and the 20k determinism test names its file (T3-026). `bench --scenario tests/scenarios/large/perf_20k.json5 --ticks 6000 --threads 8` times the whole battle to its end (the baseline key `perf_20k`); `docs/evidence/phase3/bench_perf_20k.md` holds the table.
 
 Criterion micro-benches:
 
@@ -326,7 +326,7 @@ In `dev` builds the app watches every loaded mod folder. Edit a number in `game/
 
 ```
 cargo test --workspace                                   # everything, including the determinism corpus (about 8 minutes)
-cargo test -p il_tests --test determinism                # just determinism: the classic scenarios (10,000 ticks), the band files (1,500) and the 10k fight (800), three tests side by side
+cargo test -p il_tests --test determinism                # just determinism: the classic scenarios (10,000 ticks), the band files (1,500), the 10k fight (800) and the 20k fight (400), four tests side by side
 cargo test --release -p il_tests --test scenarios -- --ignored --nocapture   # the 50-seed outcome bands, the two AI files run twice (nightly; minutes)
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check

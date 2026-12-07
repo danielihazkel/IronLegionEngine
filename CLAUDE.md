@@ -5,7 +5,7 @@ Rust 2D strategy engine: turn-based campaign, real-time battles of tens of thous
 ## Read first
 - `docs/README.md` is the map. The docs are the source of truth; if code and docs disagree, fix the docs in the same commit.
 - `docs/08-how-to-run.md` is how a person runs and operates the engine; keep it current when commands or keys change.
-- `docs/09-tasks-phase-3-5.md` is the active task list (Phase 3's close-out, Phase 4 the agent interface, Phase 5 the campaign; `docs/07-tasks-phase-0-2.md` holds Phases 0–2). Tick a box only when its **Done when** holds, and a Done when is a command you can run and read, never a check by the owner's eye (REQ-TEST-007).
+- `docs/09-tasks-phase-3-5.md` is the active task list (Phase 3, closed 2026-12-07; Phase 4 the agent interface; Phase 5 the campaign; `docs/07-tasks-phase-0-2.md` holds Phases 0–2). Tick a box only when its **Done when** holds, and a Done when is a command you can run and read, never a check by the owner's eye (REQ-TEST-007).
 - `docs/10-agent-interface-spec.md` is the agent-first plan: the locked decisions, what is built as an agent meets it, the game folder, the command surface, the proof game.
 - `docs/04-tdd.md` §18 is the determinism checklist; every sim change is reviewed against it.
 
