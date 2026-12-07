@@ -1,0 +1,20 @@
+{
+  "ok": false,
+  "command": "autoresolve",
+  "engine_version": "0.1.0",
+  "exit_code": 2,
+  "data": null,
+  "diagnostics": [
+    {
+      "code": "cli.not_found",
+      "severity": "error",
+      "file": "games/canaan/scenarios/merom.json5",
+      "line": null,
+      "column": null,
+      "field": null,
+      "message": "no such file",
+      "expected": null,
+      "hint": "Check the path; it is read relative to the directory the command runs in."
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+// What a brief ships beside itself (docs/briefs/<game>.accept.json5): only
+// the minimums the game is held to.
+{
+  minimums: {
+    factions: 2,
+    units: 6,
+    maps: 1,
+    scenarios: 2,
+    bands: 4,
+    shots: 4,
+    ability_effects: ["fear"],
+  },
+}

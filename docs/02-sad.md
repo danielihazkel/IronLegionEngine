@@ -91,6 +91,8 @@ IronLegionEngine/
     scripts/                 Lua (retired 2026-12-07, ADR-018)
     assets/                  sprites, atlases, sounds, music
     rules/                   Rust crate `game_rules` for game-specific rule implementations behind engine traits (expected to stay near-empty)
+  games/
+    <id>/                    agent-made games, each the same shape as game/ (Agent Interface Spec §4; arrives with T4-012)
   docs/
   tests/                     workspace integration tests: determinism, scenario outcomes, content validation
   benches/                   criterion benchmarks per system at 2k/10k/20k
@@ -152,12 +154,13 @@ flowchart TD
     game_rules -.-> simc
 ```
 
-Hard rules, enforced by `tests/tests/dep_rules.rs` (four tests over every `Cargo.toml`, all three dependency tables; cargo-deny is not used, T0-002):
+Hard rules, enforced by `tests/tests/dep_rules.rs` (five tests over every `Cargo.toml`, all three dependency tables; cargo-deny is not used, T0-002):
 
 - Sim crates (`il_core`, `il_data`, `il_ai`, `il_sim_battle`, `il_sim_campaign`) must not depend on `wgpu`, `winit`, `egui`, `egui-wgpu`, `egui-winit`, any audio crate (`kira`, `rodio`, `cpal`), `rand`, `glam`, `game_rules`, or any non-sim workspace crate (`il_render`, `il_ui`, `il_audio`, `il_app`, `il_cli`, `il_save`, `il_net`, `il_editor`, `il_script`). Clock and filesystem use are not manifest facts, so clippy carries them: `disallowed_methods` bans `Instant::now` and `SystemTime::now` in the sim crates and in `il_cli` (its bench `StageTimer` is the one marked exception, §9.3), and `il_sim_battle`'s clippy bans `std::fs` (the loader in `il_data` runs only at load).
 - Presentation crates `il_render`, `il_ui` and `il_audio` (T2-100) may depend on `il_core`, `il_data` and `il_sim_battle` and on nothing else in the workspace; `il_render` never depends on `winit`, `il_ui` never on `wgpu`, `il_audio` on neither nor on `egui`. They read the sim only through `BattleWorld::view() -> BattleView` and never hold `&mut`.
 - `il_editor` (T3-003 rule, the crate arrives in T3-060) is a presentation crate that may depend on `il_core`, `il_data`, `il_sim_battle` (for `NavGrid` and `LoadedMap` only), `il_render` and `il_ui`, and never on `il_app` or on any other workspace crate; unlike the other presentation crates it may write files (it saves maps into a mod folder), so its own `clippy.toml` re-allows `std::fs` the way il_data's does. `dep_rules.rs` lists it with that allowed set; the crate arrived with T3-060 and `ARRIVES_LATER` is empty. `il_app` depends on it (the `Editor` state, TDD §15).
 - No `il_*` crate depends on `game/` or on `game_rules`.
+- A game's rules crate (`game/rules` today, `games/<id>/rules` once one exists; T4-001) implements traits that the sim crates define and runs inside the simulation. Of the workspace it may depend on the sim crates only, and it obeys their bans on GPU, window, UI and audio crates, `rand` and `glam` (`game_rules_crates_depend_only_on_sim_crates`). The crate that will hand rules crates to the binaries, `games_registry`, is **not built** until a first trait exists (Agent Interface Spec §4, PRD OQ-10): it sits outside the `il_` prefix, depends on every rules crate, and only `il_cli` and `il_app` depend on it.
 - `il_sim_campaign` will depend on `il_sim_battle` only for the shared `BattleSetup` and `BattleResult` types (they live in `il_sim_battle::interface`).
 - Every sim crate manifest must exist, so a renamed crate fails the test instead of escaping it.
 
@@ -383,7 +386,7 @@ Determinism rules for parallelism inside the sim (REQ-SIM-007, 008):
 | ADR-014 | Utility AI with data-defined considerations | Deterministic, cheap, moddable through weights. Consequence: emergent but sometimes opaque behaviour; needs debug visualisation. |
 | ADR-015 | Isometric fixed-pitch with snap rotation | Sprite art with 8 facings is tractable; free rotation is not. Consequence: PRD "smooth rotation" removed. |
 | ADR-016 | *Reserved for T5-002* (statistical auto-resolve as the campaign default) | |
-| ADR-017 | The primary user is an AI agent; every creator capability is headless first (2026-12-07) | A coding agent can write files and run commands but cannot judge a window by eye, and the project has one human. Consequence: tools print one JSON envelope with stable codes; battles and campaigns are playable through a protocol; frames, UI flows, frame rates and sound are checkable by command; done-criteria never wait for the owner (REQ-TEST-007); agent-made games live in `games/` and the agent may change the engine under one guard command that CI also runs. Tools made only for humans are Could. |
+| ADR-017 | The primary user is an AI agent; every creator capability is headless first (2026-12-07) | A coding agent can write files and run commands but cannot judge a window by eye, and the project has one human. Consequence: tools print one JSON envelope with stable codes; battles and campaigns are playable through a protocol; frames, UI flows, frame rates and sound are checkable by command; done-criteria never wait for the owner (REQ-TEST-007); agent-made games live in `games/` and the agent may change the engine under one guard command that CI also runs. Tools made only for humans are Could. Crate level (T4-001): `il_cli` is the one front door, and `il_app` is used only where a real frame or a UI flow is under test; the diagnostic code tables sit with the crate that raises the problem (`il_data::codes`, `il_sim_battle::codes`, `il_cli::codes`, TDD §3.5), so the sim crates gain no dependency; game Rust reaches the binaries only through `games_registry`, built with the first hook. |
 | ADR-018 | No embedded scripting language: campaign events and missions are game Rust behind engine traits (2026-12-07, supersedes ADR-010) | Lua existed for modders who could not write Rust; the primary user can. Consequence: one language, compile-time checks, event code under the determinism checklist with its state in the campaign snapshot; no sandbox and no hot reload for event logic; `il_script` and `mlua` are never added. |
 
 ## 12. Risks and technical debt register

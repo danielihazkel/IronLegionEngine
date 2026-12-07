@@ -1,0 +1,49 @@
+{
+  "ok": false,
+  "command": "validate",
+  "engine_version": "0.1.0",
+  "exit_code": 1,
+  "data": {
+    "roots": ["game", "games/canaan"],
+    "mods": ["rome", "canaan"],
+    "errors": 2,
+    "warnings": 1,
+    "content_hash": null,
+    "mod_list_hash": null
+  },
+  "diagnostics": [
+    {
+      "code": "schema.wrong_type",
+      "severity": "error",
+      "file": "games/canaan/content/units/slingers.json5",
+      "line": 7,
+      "column": 15,
+      "field": "speed_walk",
+      "message": "wrong type",
+      "expected": "number",
+      "hint": "Give the field a value of the expected type; `il_cli schema unit-type` shows the field."
+    },
+    {
+      "code": "content.unknown_reference",
+      "severity": "error",
+      "file": "games/canaan/content/factions/israel.json5",
+      "line": 12,
+      "column": 5,
+      "field": "units[2]",
+      "message": "unknown reference canaan:shofar_bearer (unit type)",
+      "expected": null,
+      "hint": "nearest: canaan:shofar_bearers"
+    },
+    {
+      "code": "mod.engine_version_outside_range",
+      "severity": "warning",
+      "file": "games/canaan/mod.json5",
+      "line": 5,
+      "column": 3,
+      "field": "engine_version",
+      "message": "engine 0.1.0 is outside the range this mod targets",
+      "expected": null,
+      "hint": "Set engine_version to a range that contains the engine's version."
+    }
+  ]
+}

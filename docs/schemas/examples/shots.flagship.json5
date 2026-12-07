@@ -1,0 +1,26 @@
+// What game/shots.json5 holds for the flagship.
+{
+  size: [1280, 800],
+  shots: [
+    // The whole field at the far tier: one block per regiment.
+    { name: "skirmish_field", scenario: "../tests/scenarios/ai_skirmish_300.json5", tick: 600, camera: { fit: "map" } },
+    // The melee up close, under side 0's fog, with the morale rings.
+    {
+      name: "valley_melee",
+      scenario: "../tests/scenarios/valley_crossing_skirmish.json5",
+      tick: 2000,
+      camera: { fit: "armies", margin_m: 40, max_zoom: 24 },
+      observer: 0,
+      overlays: ["morale"],
+    },
+    // The bridge, explicitly placed, a quarter turn round, with the battle UI.
+    {
+      name: "valley_bridge",
+      scenario: "../tests/scenarios/valley_crossing_skirmish.json5",
+      tick: 2000,
+      camera: { center: { x: 600, y: 440 }, zoom: 12, rotation: 1 },
+      ui: true,
+      size: [1920, 1080],
+    },
+  ],
+}

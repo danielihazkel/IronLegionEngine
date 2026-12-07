@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/accept.schema.json",
+  "title": "Iron Legion acceptance manifest (accept.json5)",
+  "description": "What `il_cli accept <game folder>` checks (Agent Interface Spec §10, REQ-AGT-041). Every path is relative to the game folder, with forward slashes. A brief ships a file of the same shape holding only `minimums`; acceptance run with --brief-manifest requires the game's own minimums to be at least the brief's.",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "mods": {
+      "type": "array",
+      "default": [],
+      "items": { "$ref": "#/$defs/path" },
+      "description": "Extra mod roots loaded after the game folder for every check."
+    },
+    "scenarios": {
+      "type": "array",
+      "default": ["scenarios"],
+      "items": { "$ref": "#/$defs/path" },
+      "description": "Folders (walked one level, *.json5) or single files: the scenarios run for determinism (twice at one thread, once at eight, once through a restore; each file's own `determinism` block sets its budget) and for the result reconciliation."
+    },
+    "bands": {
+      "type": "array",
+      "default": ["scenarios/bands"],
+      "items": { "$ref": "#/$defs/path" },
+      "description": "Folders of outcome band files (Simulation Spec §15.3). They join the determinism corpus too."
+    },
+    "band_seeds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "default": 50,
+      "description": "Seeds per band file in a full run; --quick runs one seed for 200 ticks and evaluates no clause."
+    },
+    "shots": {
+      "$ref": "#/$defs/path",
+      "default": "shots.json5",
+      "description": "The capture list (shots.schema.json)."
+    },
+    "minimums": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What the game must contain at least. Counts are of items the game folder itself defines (its namespaces), not of what it inherits.",
+      "properties": {
+        "factions": { "type": "integer", "minimum": 0, "description": "Faction definitions." },
+        "units": { "type": "integer", "minimum": 0, "description": "Unit types, generals included." },
+        "formations": { "type": "integer", "minimum": 0, "description": "Formation templates." },
+        "abilities": { "type": "integer", "minimum": 0, "description": "Abilities." },
+        "maps": { "type": "integer", "minimum": 0, "description": "Battle maps." },
+        "scenarios": { "type": "integer", "minimum": 0, "description": "Scenario files outside the band folders." },
+        "bands": { "type": "integer", "minimum": 0, "description": "Band files." },
+        "shots": { "type": "integer", "minimum": 0, "description": "Entries in the capture list." },
+        "ability_effects": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z_]+$" },
+          "description": "Effect kinds (Modding SDK §4.9) that at least one of the game's abilities must use, each of them given to at least one of its unit types."
+        }
+      }
+    }
+  },
+  "$defs": {
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)[^\\\\]*$",
+      "description": "A path relative to the game folder, forward slashes; `..` is allowed (the flagship's scenarios live in ../tests/scenarios)."
+    }
+  }
+}

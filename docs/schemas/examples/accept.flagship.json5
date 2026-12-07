@@ -1,0 +1,9 @@
+// What game/accept.json5 holds for the flagship: its scenarios live under
+// tests/scenarios/ (the large files are left to the nightly).
+{
+  scenarios: ["../tests/scenarios"],
+  bands: ["../tests/scenarios/bands"],
+  band_seeds: 50,
+  shots: "shots.json5",
+  minimums: { factions: 3, units: 8, maps: 3, scenarios: 7, bands: 11, shots: 3 },
+}

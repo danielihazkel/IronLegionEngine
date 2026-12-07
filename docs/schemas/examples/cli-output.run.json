@@ -1,0 +1,18 @@
+{
+  "ok": true,
+  "command": "run",
+  "engine_version": "0.1.0",
+  "exit_code": 0,
+  "data": {
+    "scenario": "tests/scenarios/idle_1000.json5",
+    "threads": 1,
+    "hashes": [
+      { "tick": 1000, "hash": "5d0c1f6a9be24c07" },
+      { "tick": 2000, "hash": "b81e77a03c5f9d12" }
+    ],
+    "ended": null,
+    "rejected": 0,
+    "snapshot": null
+  },
+  "diagnostics": []
+}

@@ -9,6 +9,9 @@
 //!   sees the window library, the UI never sees the GPU library, and the
 //!   audio crate sees neither (T2-100). `il_editor` (T3-003) may also
 //!   depend on `il_render` and `il_ui`, never on `il_app`.
+//! - A game's rules crate (`game/rules`, `games/<id>/rules`) runs inside the
+//!   simulation: of the workspace it may depend on the sim crates only, and
+//!   it obeys their bans on GPU, window, UI, audio and `rand` (T4-001).
 
 use std::path::{Path, PathBuf};
 
@@ -67,6 +70,21 @@ const PRESENTATION_FORBIDDEN: &[(&str, &[&str])] = &[
     ("il_render", &["winit"]),
     ("il_ui", &["wgpu"]),
     ("il_audio", &["wgpu", "winit", "egui"]),
+];
+
+/// External crates a game's rules crate may never pull in (the sim crates'
+/// own bans; T4-001, Agent Interface Spec §4).
+const FORBIDDEN_IN_GAME_RULES: &[&str] = &[
+    "wgpu",
+    "winit",
+    "egui",
+    "egui-wgpu",
+    "egui-winit",
+    "kira",
+    "rodio",
+    "cpal",
+    "rand",
+    "glam",
 ];
 
 const DEP_TABLES: &[&str] = &["dependencies", "dev-dependencies", "build-dependencies"];
@@ -194,5 +212,83 @@ fn every_sim_crate_manifest_is_present() {
     let names: Vec<String> = crate_manifests().into_iter().map(|(n, _)| n).collect();
     for sim in SIM_CRATES {
         assert!(names.iter().any(|n| n == sim), "missing crate {sim}");
+    }
+}
+
+/// `game/rules/Cargo.toml` and every `games/<id>/rules/Cargo.toml`, as
+/// (path from the workspace root, manifest).
+fn game_rules_manifests() -> Vec<(String, toml::Table)> {
+    let root = workspace_root();
+    let mut paths = vec![root.join("game/rules/Cargo.toml")];
+    if let Ok(entries) = std::fs::read_dir(root.join("games")) {
+        for entry in entries {
+            let manifest = entry
+                .expect("readable entry")
+                .path()
+                .join("rules/Cargo.toml");
+            if manifest.is_file() {
+                paths.push(manifest);
+            }
+        }
+    }
+    paths.sort();
+    paths
+        .into_iter()
+        .map(|path| {
+            let text = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            let table: toml::Table = text.parse().expect("manifest parses as TOML");
+            let shown = path
+                .strip_prefix(&root)
+                .expect("under the workspace root")
+                .to_string_lossy()
+                .replace('\\', "/");
+            (shown, table)
+        })
+        .collect()
+}
+
+/// What a rules crate with these dependencies breaks, one line per edge.
+fn game_rules_violations(manifest: &str, deps: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for dep in deps {
+        let engine_crate = dep.starts_with("il_");
+        if (engine_crate && !SIM_CRATES.contains(&dep.as_str()))
+            || FORBIDDEN_IN_GAME_RULES.contains(&dep.as_str())
+        {
+            out.push(format!("{manifest} depends on {dep}"));
+        }
+    }
+    out
+}
+
+/// T4-001 (SAD §5.2, REQ-MOD-012): game Rust sits behind engine traits and
+/// runs inside the simulation, so a rules crate depends on sim crates and on
+/// nothing presentation-side. The flagship's crate is checked today and any
+/// `games/<id>/rules` from the moment its folder exists.
+#[test]
+fn game_rules_crates_depend_only_on_sim_crates() {
+    let manifests = game_rules_manifests();
+    assert!(
+        manifests
+            .iter()
+            .any(|(path, _)| path == "game/rules/Cargo.toml"),
+        "the flagship's rules crate is missing"
+    );
+    let mut violations = Vec::new();
+    for (path, table) in &manifests {
+        violations.extend(game_rules_violations(path, &dependency_names(table)));
+    }
+    assert!(
+        violations.is_empty(),
+        "SAD §5.2 game rules crate violations:\n  {}",
+        violations.join("\n  ")
+    );
+
+    // The rule bites: sim crates pass, everything presentation-side fails.
+    let deps = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    assert!(game_rules_violations("x", &deps(&["il_core", "il_sim_campaign", "serde"])).is_empty());
+    for bad in ["il_render", "il_cli", "il_app", "il_save", "egui", "rand"] {
+        assert_eq!(game_rules_violations("x", &deps(&[bad])).len(), 1, "{bad}");
     }
 }

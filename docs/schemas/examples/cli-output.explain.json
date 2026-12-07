@@ -1,0 +1,17 @@
+{
+  "ok": true,
+  "command": "explain",
+  "engine_version": "0.1.0",
+  "exit_code": 0,
+  "data": {
+    "codes": [
+      {
+        "code": "content.unknown_reference",
+        "title": "A content id that no loaded mod defines",
+        "explain": "A field names another content item by id (a unit type in a faction, a formation in a unit, a zone type in a map) and no item of that kind with that id exists once every mod is merged.",
+        "hint": "Correct the id (the message lists the nearest matches), or define the item, or add the mod that defines it to the roots."
+      }
+    ]
+  },
+  "diagnostics": []
+}

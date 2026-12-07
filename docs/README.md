@@ -67,7 +67,7 @@ The original LaTeX PRD (`../iron_legion_engine_prd.tex`) is v0.1 and is kept for
 | Networking | NET | §6.1, §11 | §2, §3 | §4 | all | — |
 | Tooling | TOOL | §5 | — | §16, §17 | §5 | §6 |
 | Testing | TEST | §9 | §15 | §17 | §5 | §3 |
-| Agent interface | AGT | §2, §4, §11 ADR-017 | — | §19 (T4-002); §10.1, §12, §15, §16, §17 as Phase 4 builds them | — | §4.17, §6.3 (T4-004); the area is owned by the [Agent Interface Spec](10-agent-interface-spec.md) |
+| Agent interface | AGT | §2, §4, §5.2 (game rules crates), §11 ADR-017 | — | §3.5 (diagnostic codes, T4-001); §19 (T4-002); §10.1, §12, §15, §16, §17 as Phase 4 builds them | — | §4.17, §6.3 (T4-004); the area is owned by the [Agent Interface Spec](10-agent-interface-spec.md) |
 
 ## Status legend
 

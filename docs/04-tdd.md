@@ -77,7 +77,7 @@ lto = "thin"
 # never: -C target-cpu=native, never fast-math (Rust has none by default; keep it that way)
 ```
 
-Dependency rules are enforced by `tests/tests/dep_rules.rs`, which parses every `crates/il_*/Cargo.toml`; cargo-deny is not used (T0-002).
+Dependency rules are enforced by `tests/tests/dep_rules.rs`, which parses every `crates/il_*/Cargo.toml` and, since T4-001, the manifest of every game rules crate (`game/rules`, `games/<id>/rules`); cargo-deny is not used (T0-002).
 
 Feature flags (as built at the end of Phase 1):
 
@@ -324,6 +324,25 @@ Budget: load of the flagship game < 1 s; not per tick.
 - Locale: a miss returns the key and is recorded once; the fallback chain; `fmt` placeholders; `show_keys`.
 - Schemas: every embedded schema compiles; manifests validate.
 - Hot reload (`tests/tests/hot_reload_sim.rs`): an edited number is swapped into a running `BattleWorld` between ticks with the index layout preserved; a structural change is reported; a failing edit keeps the old registries.
+
+### 3.5 Diagnostic codes (T4-001 design; T4-010 builds it)
+
+The output contract (Agent Interface Spec §5.1, REQ-AGT-002) gives every diagnostic a stable code of the form `area.problem`. Each table lives beside the code that raises the problem, so no crate gains a dependency for it:
+
+```rust
+// il_data::codes (planned)
+pub struct Code(&'static str);      // private field: only the codes! macro makes one
+pub struct CodeInfo { pub code: Code, pub title: &'static str, pub explain: &'static str, pub hint: &'static str }
+codes! { UNKNOWN_REFERENCE = "content.unknown_reference", "<title>", "<paragraph>", "<fix hint>"; /* … */ }
+// expands to the constants and to `pub const ALL: &[CodeInfo]`: a code cannot exist without its explain entry
+impl Diagnostic { pub fn new(code: Code, file: impl Into<PathBuf>, message: impl Into<String>) -> Self; }
+// replaces `file_level(file, message)`, so the compiler lists every site; Diagnostic gains `code: Code` and `hint: Option<String>`
+```
+
+- `il_data::codes` holds the areas `schema`, `content`, `merge`, `mod` and `locale`. `Display` of a `Diagnostic` does not print the code or the hint, so every line of text output stays as it is.
+- `il_sim_battle::codes` holds `setup` and `command`: `SetupError::code()`, `SetupWarning::code()`, `RejectReason::code()` and `AbilityFail::code()` are methods over exhaustive matches, so a new variant does not compile without a code. The enums' serialised shapes do not change and a code is never hashed or stored, so no state hash moves (§18).
+- `il_cli::codes` holds `check` and `cli`; `il_cli explain` chains the three `ALL` tables.
+- Tests (T4-010): codes are unique across the tables and match the grammar; every entry has a title, a paragraph and a hint; the table of shipped codes in Modding SDK §3.6 equals `explain --list`, which is how "never renamed, never reused" is kept; a corpus of broken mods under `tests/mods/broken/` yields every `il_data` code a file can reach, at its file and line.
 
 ## 4. Battle simulation core (`il_sim_battle`)
 

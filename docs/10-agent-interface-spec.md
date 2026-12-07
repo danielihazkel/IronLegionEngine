@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Version** | 0.1 |
-| **Status** | Draft. §1 to §4 and §12 are decided; §5 to §11 state the shape and are completed by the spec-first tasks T4-001 to T4-004 before their implementing tasks start. |
+| **Status** | Draft. §1 to §5.1 and §12 are decided (T4-001 completed §4 and §5.1 on 2026-12-07); §6 to §11 state the shape and are completed by the spec-first tasks T4-002 to T4-004 before their implementing tasks start. |
 | **Upstream** | [PRD](01-prd.md) §1, §3, §4, §4.1 (REQ-VIS-007, 024, 025, 030..033, REQ-AGT-*), §5 (REQ-PLAT-006), §29 (REQ-TEST-007) |
 | **Tasks** | [Task list, Phase 4](09-tasks-phase-3-5.md#phase-4--agent-interface) |
 | **Glossary** | [00-glossary.md](00-glossary.md) |
@@ -75,7 +75,7 @@ games/<id>/
   assets_src/      what the pipeline reads: recipes and imported sources (§8)
   maps_src/        map scripts (§8.4)
   locale/          strings
-  rules/           optional Rust crate, a workspace member: game rules behind engine traits
+  rules/           optional Rust crate: game rules behind engine traits (not before the first hook, see below)
   scenarios/       scenario files; scenarios/bands/ holds the outcome bands
   shots.json5      the capture list (§7.1)
   accept.json5     the acceptance manifest (§10)
@@ -84,9 +84,23 @@ games/<id>/
   CLAUDE.md        from the template (§11)
 ```
 
-The flagship gains `game/accept.json5` and `game/shots.json5`; its scenarios stay under `tests/scenarios/` and the manifest names that folder.
+**What makes a folder a game** (T4-001, decided 2026-12-07). A game is a mod root (Modding SDK §2) that also carries `accept.json5`. The manifest gains no field for it: `docs/schemas/mod-manifest.schema.json` is unchanged and stays closed to unknown fields, because a second place that says "this is a game" could only disagree with the files that are there.
 
-T4-001 completes this section: the manifest fields a game adds to a mod's, how a game is selected (`--content-root games/<id>` today), and PRD OQ-10, how a game's `rules` crate reaches `il_cli` and `il_app`. The proposed answer is one compiled-in registry of games behind a trait in a new crate that both binaries link, chosen by the content root's manifest id, because one launcher per game would multiply the binaries the guard must build.
+- **Selecting a game.** `--content-root games/<id>` on `il_cli` and `il_app`, where `game` is the default today; `--mod <dir>` adds roots after it. A game that builds on another root's content names it under `dependencies` in its manifest and lists that root in `accept.json5` `mods`.
+- **`accept.json5`** (`docs/schemas/accept.schema.json`) is what acceptance checks (§10): `scenarios` and `bands`, folders or single files (defaults `scenarios` and `scenarios/bands`); `band_seeds` (50); `shots` (`shots.json5`); extra `mods`; and `minimums`, the least the game must contain: counts of `factions`, `units`, `formations`, `abilities`, `maps`, `scenarios`, `bands` and `shots`, and `ability_effects`, the effect kinds that one of the game's abilities must use and one of its unit types must carry. Counts are of what the game folder itself defines, not of what it inherits. Every field is optional and `{}` accepts every default. Paths are relative to the game folder, use forward slashes and may climb out of it with `..`.
+- **A brief's minimums.** A brief ships a file of the same shape holding only `minimums` (`docs/briefs/<game>.accept.json5`). `il_cli accept --brief-manifest <file>` requires each of the game's own minimums to be at least the brief's, so a game cannot pass by lowering its own bar.
+- **`shots.json5`** (`docs/schemas/shots.schema.json`) is the capture list (§7.1): a default `size` and, per shot, a `name` (the file stem), a `scenario`, a `tick`, a `camera`, and optionally `seed`, `ai` (the players handed to the engine AI, or `"all"`), `observer` (the side whose fog of war applies), `overlays`, `ui` and `size`. A camera is a placement (`center` in metres, `zoom` in pixels per metre from 2 to 96, `rotation` in quarter turns) or a fit: `map`, `armies`, `army` with a `side`, or `regiment` with a `side` and a `regiment`, each with `margin_m` and `max_zoom`. Overlays carry the names of their bindings without the `debug_` prefix (docs/08 §3). T4-003's capture schema reuses this camera and overlay vocabulary and defines none of its own.
+- **The flagship.** `game/accept.json5` names `../tests/scenarios` and `../tests/scenarios/bands`, and `game/shots.json5` lists its standard captures; T4-012 writes both. Their intended content is `docs/schemas/examples/accept.flagship.json5` and `shots.flagship.json5`.
+
+Worked examples for this section and for §5.1 are the files under `docs/schemas/examples/`, named `<schema>.<case>.json` or `.json5`. `tests/tests/content.rs` validates each against `docs/schemas/<schema>.schema.json` (`schema_examples_match_their_schemas`) and checks what the schemas must refuse.
+
+**The game rules crate** (PRD OQ-10, resolved 2026-12-07: the mechanism is decided, and it is built with the first hook). Game-specific Rust (REQ-VIS-020, REQ-MOD-012) lives in `games/<id>/rules/`, the flagship's in `game/rules/` (crate `game_rules`, empty today). It reaches the binaries through one compiled-in registry:
+
+- The traits a game implements are defined in the sim crate that calls them: campaign events and missions in `il_sim_campaign`, a battle hook in `il_sim_battle` if one is ever needed. A rules crate therefore depends on sim crates and on nothing presentation-side, and its code is under the determinism checklist (TDD §18). `dep_rules.rs` checks `game/rules` today and every `games/<id>/rules` from the moment it exists (SAD §5.2).
+- One crate outside the `il_` prefix, `games_registry`, depends on every rules crate and holds a list, kept by hand, of manifest id and constructor. `il_cli` and `il_app` ask it for the rules of the content root's manifest `id`; a game without an entry gets the engine's defaults. No `il_*` manifest names a rules crate, so REQ-VIS-020 holds exactly as `dep_rules.rs` checks it; the registry is the one place where the engine's binaries and a game's code meet.
+- The manifest gains `rules_crate` (the crate's name) at the same time, so that acceptance fails a game whose manifest names a crate the registry does not hold.
+- Rejected: one launcher binary per game (it multiplies what the guard builds and gives each game its own `il_cli`), and a build script that scans `games/` (the build would depend on which folders exist, and a scaffold command can edit a list).
+- **Nothing of this is built yet.** No trait for a game to implement exists, so a registry would hold nothing. `il_cli new game` scaffolds data-only games (T4-012 has no `--rules`), and the proof game's engine change, the `fear` effect, is an engine rule driven by data, not a hook. The task that adds the first trait (the event and mission traits of Phase 7, REQ-MOD-012) adds `games_registry`, the manifest field, the `--rules` scaffold and the `games/*/rules` workspace members.
 
 **Engine changes made for a game** (REQ-VIS-025) follow the repository's rules without exception: the rule text first in the Simulation Spec or TDD, the code, the determinism checklist (TDD §18), tests, documents in the same commit, the guard green (§9). The game's `BUILD_REPORT.md` lists each such commit. A change that moves a flagship hash golden or an outcome band is a rule change and says so in its commit.
 
@@ -99,7 +113,7 @@ T4-001 completes this section: the manifest fields a game adds to a mod's, how a
 | `il_cli validate <roots…>` | Load and check content; diagnostics with file, line, column | built (T1-027) |
 | `il_cli run <scenario>` | Step a battle, print tick hashes, snapshot and restore | built (T0-040) |
 | `il_cli autoresolve <scenario>` | Fight to the end with the engine AI; `BattleResult` as JSON; record a replay | built (T2-071, T2-101) |
-| `il_cli bands <dir>` | Outcome bands over seeds; `--json` report | built (T2-110) |
+| `il_cli bands <dir>` | Outcome bands over seeds; a report file with `--report` (§5.1) | built (T2-110) |
 | `il_cli replay <file> --verify` | Re-simulate a recording | built (T2-101) |
 | `il_cli bench` | Per-stage tick cost, baseline comparison, peak memory | built (T1-080, T3-025) |
 | `il_cli genmap`, `genart`, `gensound` | Placeholder map, sheets and samples for the flagship | built; become recipes of `map` and `assets` (T4-041..043) and stay as aliases while the flagship's files reproduce byte for byte |
@@ -115,12 +129,92 @@ T4-001 completes this section: the manifest fields a game adds to a mod's, how a
 | `il_cli accept <game dir>` | Is this game complete and working? (§10) | T4-050 |
 | `il_cli guard` | Is the engine still whole? What CI runs (§9) | T4-051 |
 
-### 5.1 Output contract (T4-001 completes, T4-010 builds)
+### 5.1 Output contract (T4-001; T4-010 builds it)
 
-- Every subcommand takes `--json` and then prints exactly one JSON document on standard output: `{ ok, command, engine_version, data, diagnostics: [{ code, severity, file, line, column, field, message, hint }] }`. Human-readable text goes to standard error. `docs/schemas/cli-output.schema.json` describes the envelope and each command's `data`.
-- Exit codes are the same for every subcommand: 0 success; 1 the thing checked failed (a diagnostic of severity error, a band that did not hold, a hash mismatch); 2 the command could not do its job (a battle that did not end, a file not found); 3 a capability is missing on this machine (no graphics adapter, no audio device). An agent must be able to tell "my game is wrong" from "this sandbox cannot do that".
-- Diagnostic codes are stable identifiers, one per kind of problem, each with a paragraph and a fix hint that `il_cli explain` prints. A code is never reused.
-- Output is deterministic: no timestamps or absolute paths inside `data` unless the command is about them, map and list order fixed.
+**The switch.** Every subcommand takes `--json`. With it the command prints exactly one JSON document on standard output, the envelope below, and everything written for a person (progress, tables, the hash lines of `run`) goes to standard error. Without it the output is what it was before Phase 4, byte for byte: CI and the tests read it. Raw report files are written by `--report <PATH>` on `bands`, `bench` and `autoresolve`. Until T4-010 that flag is spelled `--json <PATH>`; it is renamed so that `--json` means one thing everywhere (decision, owner, 2026-12-07). The files keep their shape.
+
+**The envelope** (`docs/schemas/cli-output.schema.json`; whole examples in `docs/schemas/examples/cli-output.*.json`):
+
+```json
+{
+  "ok": false,
+  "command": "validate",
+  "engine_version": "0.1.0",
+  "exit_code": 1,
+  "data": { "roots": ["game", "games/canaan"], "mods": ["rome", "canaan"], "errors": 1, "warnings": 0,
+            "content_hash": null, "mod_list_hash": null },
+  "diagnostics": [
+    { "code": "content.unknown_reference", "severity": "error",
+      "file": "games/canaan/content/factions/israel.json5", "line": 12, "column": 5, "field": "units[2]",
+      "message": "unknown reference canaan:shofar_bearer (unit type)",
+      "expected": null, "hint": "nearest: canaan:shofar_bearers" }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `ok` | `true` exactly when `exit_code` is 0. |
+| `command` | The subcommand as typed (a nested one as `assets lint`); `il_cli` when the command line could not be parsed. |
+| `engine_version` | The workspace package version. |
+| `exit_code` | The process exit code, repeated so that a saved document explains itself. |
+| `data` | The command's result, shaped per command in the schema (`run`, `validate`, `bench`, `bands`, `autoresolve`, `replay`, the generators, `explain`; each later command adds its shape with its task). `null` when the command stopped before it had a result. |
+| `diagnostics` | Every problem found, in the order met. When `ok` is false at least one entry has severity `error`: the reason for a failure is always here, even when `data` holds the detail (a band that did not hold, a replay that diverged, warnings that were denied). |
+
+A diagnostic always has `code`, `severity` (`error` or `warning`) and `message`, and has `file`, `line`, `column` (both 1-based), `field` (the path of the offending field inside the file), `expected` and `hint` when they are known. `message` is the sentence the text output prints; `hint` is the code's standing fix hint or a more specific one (a nearest match).
+
+Rules that hold for every command:
+
+- **Paths.** `file`, and every path in `data`, can be opened from the directory the command ran in: relative to it when the file lies under it, absolute otherwise, always with forward slashes. (The text output keeps its mod-relative form, `badmod/content/units/broken.json5:4:3`.)
+- **Numbers.** A hash is a string of sixteen lowercase hexadecimal digits, as the text output prints it, and so is any other value that can exceed 2^53; ticks, counts and ids are JSON numbers.
+- **Determinism.** The same input gives the same bytes: keys in a fixed order, lists in a defined order, and no timestamp, duration or absolute path in `data` unless the command is about them (the timings of `bench`, the time written in a replay header).
+- **Warnings** never change the exit code unless the command was asked to deny them (`validate --deny-warnings`).
+- **A command line that does not parse** still prints an envelope under `--json`: `command` is `il_cli`, `data` is `null`, there is one `cli.usage` diagnostic and the exit code is 2. `--help` and `--version` print text and exit 0 either way.
+- **Compatibility.** Within a schema version (`x-schema-version`) fields are only added; a removal or a rename raises the version.
+
+**Exit codes** are the same for every subcommand, so that an agent can tell "my game is wrong" from "I called it wrong" from "this machine cannot do that":
+
+| Code | Meaning | What the agent does |
+|---|---|---|
+| 0 | The command did its job and found nothing wrong | goes on |
+| 1 | A fault in the game's files: what was checked is wrong | fixes the files the diagnostics name |
+| 2 | Anything else that stopped the command | fixes the invocation or the environment, or raises a cap |
+| 3 | A capability is missing on this machine (no graphics adapter, no audio device) | runs it elsewhere; the game is not at fault |
+
+A command that ran to its end with an error diagnostic exits 1; one that was stopped exits with the code of what stopped it. The failures the tool has today, by kind (the second column is the exit code before T4-010):
+
+| Failure | Before | Contract | Diagnostic area |
+|---|---|---|---|
+| Content does not load: a diagnostic of severity error from the data pipeline, in `validate` or in any command that loads registries | 1 | 1 | `schema`, `content`, `merge`, `mod`, `locale` |
+| `validate --deny-warnings` with a warning | 1 | 1 | `check`, beside the warnings |
+| A scenario or band file that does not parse, lacks a block or holds a bad value | 1 | 1 | `schema` |
+| A battle the simulation refuses to set up (`SetupError`) | 1 | 1 | `setup` |
+| `bands`: an assertion did not hold | 1 | 1 | `check` |
+| `replay --verify`: a hash diverged | 1 | 1 | `check` |
+| `bench --strict`: a stage slower than the baseline allows | 1 | 1 | `check` |
+| **A path given on the command line does not exist, or cannot be read or written** | 1 | **2** | `cli` |
+| **A flag value the command refuses** (`bench --soldiers`, `genmap --size`, `--ai`, an unknown preset) | 1 | **2** | `cli` |
+| **`replay`: the file is not a replay, is of another schema version, or was recorded with other content** (without `--force`) | 1 | **2** | `cli` |
+| A command line that does not parse | 2 | 2 | `cli` |
+| `autoresolve`: the tick cap was reached before the battle ended | 2 | 2 | `cli` |
+
+The three rows in bold change their exit code in T4-010. They are the failures of a wrong invocation, and neither CI nor a test reads their old value.
+
+**Diagnostic codes.** A code is `area.problem` in lower case with underscores (`content.unknown_reference`, `setup.over_cap`): a name, not a number, so that a transcript reads without a lookup (decision, owner, 2026-12-07). There is one code per kind of problem whose fix differs. A code is never renamed and never reused once shipped; one that is no longer raised stays in the list, marked retired.
+
+| Area | Problems in | Raised by |
+|---|---|---|
+| `schema` | one file's own text and shape: syntax, type, range, an unknown or a missing field | `il_data` |
+| `content` | what the files say together: ids, references, duplicates, cross-field rules | `il_data` |
+| `merge` | override directives (`$from`, `$override`, `$delete`, the list directives) | `il_data` |
+| `mod` | manifests, dependencies, load order | `il_data` |
+| `locale` | string tables | `il_data` |
+| `setup` | a battle the simulation refuses or adjusts (`SetupError`, `SetupWarning`) | `il_sim_battle` |
+| `command` | a Command the simulation rejects (`RejectReason`, `AbilityFail`) | `il_sim_battle` |
+| `check` | a check that ran and did not hold: a band, a replay, a bench comparison, denied warnings | `il_cli` |
+| `cli` | the invocation and the environment: usage, paths, caps, capabilities | `il_cli` |
+
+`map`, `asset`, `capture`, `play`, `accept` and `guard` are reserved for the tasks that build those commands. The codes live in a table beside the code that raises them (`il_data::codes`, `il_sim_battle::codes`, `il_cli::codes`; TDD §3.5), each entry with a title, a paragraph and a fix hint, made by a macro so that a code cannot exist without its entry. `il_cli explain <code>` prints one entry and `il_cli explain --list` all of them. The list of shipped codes is a table in Modding SDK §3.6 that a test compares with `explain --list` (both arrive with T4-010): removing or renaming a code fails the test until the document changes too, and this section forbids that change.
 
 ## 6. The play protocol (T4-002 completes, T4-020..022 build; campaign in T5-028)
 
