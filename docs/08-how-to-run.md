@@ -354,6 +354,21 @@ cargo run -q -p il_cli -- plot tests/scenarios/phases_all_four.json5 --at-tick 3
 - The sidecar says where each regiment is in the picture: its position, facing and strength as `inspect` prints them, how it was drawn, and its pixel bounds. Read it when the picture cannot be looked at.
 - The same state gives the same PNG, byte for byte, on Windows and Linux; the sidecar's `checksum` names the bytes.
 
+### 5e. Try a change over many seeds (`il_cli sweep`, T4-023)
+
+`sweep` runs one scenario for many seeds and for every combination of the values you give, and prints a row per combination: who won how often, each side's losses, when the armies met.
+
+```
+cargo run -q -p il_cli -- sweep tests/scenarios/sweep/hastati_advance.json5 --seeds 10 --jobs 8 --set rome:hastati.speed_walk=1.6,2.4,3.2
+cargo run -q -p il_cli -- sweep tests/scenarios/bands/melee_cavalry_rear_charge.json5 --set rules.combat.projectile_cap=0,100 --set rome:hastati.speed_run=4.0,5.0
+```
+
+- `--set <content id>.<field>=<v1,v2,…>` changes a field of a content item (`rome:hastati.speed_walk`), `--set rules.<file>.<field>=…` a field of a rules file (`rules.combat.projectile_cap`). Several `--set` multiply: the second command runs four combinations. Without `--set` there is one row, the scenario as written.
+- A row reads `combination | content hash | seeds | side 0 win … lost mean±spread fled mean±spread routed … | side 1 … | draw | contact | end | rejected`: the fraction of seeds each side won, the dead and the fled per side, how many of its regiments routed, the mean tick of first contact and of the end, and the commands the simulation refused (not 0 on a scripted scenario means its orders did not run).
+- A scenario file runs `--seeds` seeds (10 unless given) from its own seed; a band file brings its own seeds, tick limit and mods. `--seed-base`, `--max-ticks` and `--jobs` (seeds in parallel) change that.
+- Each combination is a small mod generated for the run. `--keep target/sweep` keeps them: a combination that works can be copied into the game as it is.
+- A field or an item that does not exist stops the command before anything runs (`cli.unknown_override`, exit code 2). `--json` gives the table with every seed's outcome.
+
 ## 6. Mods
 
 A mod is a folder with a `mod.json5` and a `content/` tree (Modding SDK, `docs/06-modding-sdk-spec.md`). `tests/mods/speed_override/` is the smallest example: it changes one number of the hastati; `tests/mods/velites_wedge_only/` (T3-040) leaves the velites only the wedge so a mixed cohort's groups share no formation and the setup warning shows.

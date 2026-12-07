@@ -20,6 +20,7 @@ pub mod plot;
 pub mod raster;
 pub mod replay;
 pub mod session;
+pub mod sweep;
 pub mod validate;
 
 use std::io::Write;

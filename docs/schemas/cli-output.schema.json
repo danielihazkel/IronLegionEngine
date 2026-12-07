@@ -58,7 +58,8 @@
     { "if": { "properties": { "command": { "const": "explain" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/explain" }] } } } },
     { "if": { "properties": { "command": { "const": "play" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/play" }] } } } },
     { "if": { "properties": { "command": { "const": "inspect" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/inspect" }] } } } },
-    { "if": { "properties": { "command": { "const": "plot" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/plot" }] } } } }
+    { "if": { "properties": { "command": { "const": "plot" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/plot" }] } } } },
+    { "if": { "properties": { "command": { "const": "sweep" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/sweep" }] } } } }
   ],
   "$defs": {
     "code": {
@@ -318,6 +319,66 @@
         "checksum": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "FNV-1a (64 bits) of the PNG's bytes." },
         "ended": { "type": "boolean", "description": "The battle ended before the last frame's tick; that frame shows where it ended." },
         "frames": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/tick_hash" }, "description": "The frames from left to right." }
+      }
+    },
+    "mean_spread": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mean", "spread"],
+      "description": "A count over the seeds of a row.",
+      "properties": {
+        "mean": { "type": "number", "minimum": 0, "description": "The mean over the seeds." },
+        "spread": { "type": "number", "minimum": 0, "description": "The standard deviation over the seeds (of the population; 0 for one seed)." }
+      }
+    },
+    "sweep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scenario", "seeds", "seed_base", "tick_limit", "kept", "rows"],
+      "description": "Result of `il_cli sweep`: one row per combination of overrides.",
+      "properties": {
+        "scenario": { "$ref": "#/$defs/path", "description": "The scenario or band file that was run." },
+        "seeds": { "type": "integer", "minimum": 1, "description": "Seeds per row." },
+        "seed_base": { "type": "integer", "minimum": 0, "description": "The first seed; seed i of a row is `seed_base + i`." },
+        "tick_limit": { "type": "integer", "minimum": 1, "description": "Every seed stops here at the latest (and as soon as a side has no soldier left)." },
+        "kept": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }], "description": "The folder the generated overlay mods were kept in (--keep), or null: they were removed." },
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "description": "The combinations in order, the first --set varying slowest.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["combination", "overrides", "content_hash", "seeds", "draw", "sides", "first_contact", "end_tick", "rejected", "outcomes"],
+            "properties": {
+              "combination": { "type": "string", "description": "The overrides of this row as text, or `(as written)` for a sweep without --set." },
+              "overrides": { "type": "object", "description": "The overrides of this row: each --set's field as written, with the value this row gave it." },
+              "content_hash": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "The content registry hash of the content this row ran with: two rows with one hash ran the same content." },
+              "seeds": { "type": "integer", "minimum": 1, "description": "Seeds run." },
+              "draw": { "type": "number", "minimum": 0, "maximum": 1, "description": "The fraction of seeds no side won." },
+              "sides": {
+                "type": "array",
+                "description": "One entry per side of the setup.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["side", "win", "lost", "fled", "routed"],
+                  "properties": {
+                    "side": { "type": "integer", "minimum": 0, "description": "The side's index in the setup." },
+                    "win": { "type": "number", "minimum": 0, "maximum": 1, "description": "The fraction of seeds this side won: it had soldiers left and every other side had none, or a strictly smaller fraction of its own left (the rule of the band files' `winner` assertion)." },
+                    "lost": { "$ref": "#/$defs/mean_spread", "description": "Soldiers dead at the end." },
+                    "fled": { "$ref": "#/$defs/mean_spread", "description": "Soldiers that fled the field." },
+                    "routed": { "type": "number", "minimum": 0, "description": "The mean number of the side's regiments that routed at least once." }
+                  }
+                }
+              },
+              "first_contact": { "type": ["number", "null"], "minimum": 0, "description": "The mean tick of the first melee contact, over the seeds that had one; null when no seed had." },
+              "end_tick": { "type": "number", "minimum": 0, "description": "The mean tick the seeds stopped at." },
+              "rejected": { "type": "integer", "minimum": 0, "description": "Commands the sim rejected, over all seeds: more than 0 on a scripted scenario means its orders were not carried out." },
+              "outcomes": { "type": "array", "items": { "type": "object" }, "description": "What each seed produced, as the band report writes it (seed, end_tick, rejected, initial, survivors, fled, first_contact, first_rout, hash)." }
+            }
+          }
+        }
       }
     }
   }

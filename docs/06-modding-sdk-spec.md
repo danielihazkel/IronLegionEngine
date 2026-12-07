@@ -320,6 +320,7 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `cli.not_found` | A path that does not exist |
 | `cli.tick_cap_reached` | The battle did not end within the tick cap |
 | `cli.unknown_code` | A diagnostic code that does not exist |
+| `cli.unknown_override` | An override of a field or an item that does not exist |
 | `cli.unreadable` | A file that cannot be read or written |
 | `cli.usage` | A command line that does not parse |
 | `command.ability_bad_target` | A target the ability does not take |

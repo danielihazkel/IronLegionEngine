@@ -60,6 +60,43 @@ enum Command {
     /// Draw a schematic picture of a battle from above, without a GPU: a
     /// PNG and a sidecar that says where each regiment is (T4-013).
     Plot(PlotArgs),
+    /// Run a scenario over many seeds and every combination of content and
+    /// rules overrides; one row of outcome statistics per combination
+    /// (T4-023).
+    Sweep(SweepArgs),
+}
+
+#[derive(Args)]
+struct SweepArgs {
+    /// A scenario file, or a band file (its seeds, tick limit, mods and
+    /// harness are used; its assertions are not evaluated).
+    scenario: PathBuf,
+    /// Seeds per combination (default: the band file's count, or 10).
+    #[arg(long)]
+    seeds: Option<u32>,
+    /// The first seed (default: the band file's, or the scenario's own).
+    #[arg(long, value_name = "SEED")]
+    seed_base: Option<u64>,
+    /// A field and the values to try: `rome:hastati.speed_walk=1.4,1.6` for
+    /// a content item, `rules.combat.projectile_cap=0,100` for a rules
+    /// file. Repeatable; every combination is run.
+    #[arg(long = "set", value_name = "FIELD=V1,V2")]
+    sets: Vec<String>,
+    /// Seeds run in parallel on this many OS threads.
+    #[arg(long, default_value_t = 1)]
+    jobs: usize,
+    /// Stop every seed here at the latest.
+    #[arg(long)]
+    max_ticks: Option<u32>,
+    /// Keep the generated overlay mods in this folder.
+    #[arg(long, value_name = "DIR")]
+    keep: Option<PathBuf>,
+    /// Mod root with mod.json5 and content/.
+    #[arg(long, default_value = "game")]
+    content_root: PathBuf,
+    /// Extra mod roots loaded after the game, in order.
+    #[arg(long = "mod")]
+    mods: Vec<PathBuf>,
 }
 
 #[derive(Args)]
@@ -382,6 +419,7 @@ impl Command {
             Command::Play(_) => "play",
             Command::Inspect(_) => "inspect",
             Command::Plot(_) => "plot",
+            Command::Sweep(_) => "sweep",
         }
     }
 
@@ -415,6 +453,7 @@ impl Command {
             }
             Command::Inspect(a) => with_content(&[&a.scenario], &a.content_root, &a.mods),
             Command::Plot(a) => with_content(&[&a.scenario], &a.content_root, &a.mods),
+            Command::Sweep(a) => with_content(&[&a.scenario], &a.content_root, &a.mods),
             Command::Genart(_)
             | Command::Genmap(_)
             | Command::Gensound(_)
@@ -840,6 +879,22 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
             };
             let report = crate::plot::plot(&opts, out)?;
             Ok(Outcome::ok(crate::plot::data(&opts, &report)))
+        }
+        Command::Sweep(a) => {
+            require_dirs(std::iter::once(&a.content_root).chain(&a.mods))?;
+            let opts = crate::sweep::SweepOptions {
+                scenario: a.scenario,
+                seeds: a.seeds,
+                seed_base: a.seed_base,
+                sets: a.sets,
+                jobs: a.jobs,
+                max_ticks: a.max_ticks,
+                keep: a.keep,
+                content_root: a.content_root,
+                mods: a.mods,
+            };
+            let report = crate::sweep::sweep(&opts, out)?;
+            Ok(Outcome::ok(report.data))
         }
     }
 }

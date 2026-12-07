@@ -195,6 +195,20 @@ fn every_subcommand_speaks_the_envelope() {
             0,
         ),
     ];
+    let mut rows = rows;
+    rows.push((
+        vec![
+            "sweep",
+            "tests/scenarios/sweep/hastati_advance.json5",
+            "--seeds",
+            "1",
+            "--max-ticks",
+            "40",
+            "--set",
+            "rome:hastati.speed_walk=1.6,2.0",
+        ],
+        0,
+    ));
     let covered: Vec<&str> = rows.iter().map(|(args, _)| args[0]).collect();
     for name in il_cli::cli::subcommand_names() {
         assert!(
@@ -315,6 +329,18 @@ fn every_subcommand_speaks_the_envelope() {
                 let bytes = std::fs::read(picture).unwrap();
                 assert_eq!(&bytes[1..4], b"PNG");
                 assert_eq!(d["checksum"], il_cli::plot::checksum(&bytes));
+            }
+            "sweep" => {
+                assert!(codes(&e).is_empty());
+                let d = &e["data"];
+                assert_eq!(d["seeds"], 1);
+                assert_eq!(d["tick_limit"], 40);
+                assert!(d["kept"].is_null());
+                let rows = d["rows"].as_array().unwrap();
+                assert_eq!(rows.len(), 2);
+                assert_eq!(rows[1]["combination"], "rome:hastati.speed_walk=2.0");
+                assert_ne!(rows[0]["content_hash"], rows[1]["content_hash"]);
+                assert_eq!(rows[0]["outcomes"][0]["end_tick"], 40);
             }
             other => panic!("row without checks: {other}"),
         }

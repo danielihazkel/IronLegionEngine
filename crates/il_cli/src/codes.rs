@@ -62,6 +62,9 @@ il_data::codes! {
     NOT_A_SAVE = "cli.not_a_save", "A file that is not a battle save this build reads",
         "The file is no save file at all, a replay or another kind of save, or a battle save written with another save format version.",
         "Give a `.ilsv` file written by this build: the application's quick save, or the `path` of a play session's `snapshot`.";
+    UNKNOWN_OVERRIDE = "cli.unknown_override", "An override of a field or an item that does not exist",
+        "`il_cli sweep --set` names a content item the loaded content does not have, a rules file that does not exist, or a field the kind's schema does not have. Nothing was run.",
+        "Check the spelling against `il_cli describe` (or the kind's schema under `docs/schemas/`): `<content id>.<field>` for an item, `rules.<file>.<field>` for a rules file.";
     UNKNOWN_CODE = "cli.unknown_code", "A diagnostic code that does not exist",
         "`il_cli explain` was asked for a code that is not in the engine's tables.",
         "Run `il_cli explain --list` for every code.";
