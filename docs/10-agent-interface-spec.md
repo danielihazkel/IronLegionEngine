@@ -123,7 +123,7 @@ Worked examples for this section and for §5.1 are the files under `docs/schemas
 | `il_cli new game <id>` | Scaffold `games/<id>/`, valid and playable at once | T4-012 |
 | `il_cli inspect <scenario>`, `il_cli plot` | State and events at a tick as JSON; a schematic PNG without a GPU | T4-013 |
 | `il_cli sweep` | A scenario over seeds and content overrides; outcome statistics | T4-023 |
-| `il_cli play` | The play protocol of §6 | specified (T4-002); built by T4-020..022 |
+| `il_cli play` | The play protocol of §6 | built (T4-020): `load`, `step`, `command`, `result`, `quit`; `observe` with T4-021; `snapshot`, `restore`, `record` and `--script` with T4-022 |
 | `il_app shot`, `il_app --script`, `--perf-report`, `--audio-log`; `--offscreen` | Captures, the scripted application and its widget tree, the performance report, the sound log (§7) | T4-030..033 |
 | `il_cli assets import / pack / lint / sheet / gen` | The asset pipeline of §8 | T4-040..042 |
 | `il_cli map apply / check / plot` | Map scripts (§8.4) | T4-043 |
@@ -231,7 +231,9 @@ A session is JSON Lines on standard input and output: one request per line in, o
 - A request that cannot be carried out answers `ok: false` with `error: { code, message, hint }` and changes nothing: the session goes on. The codes are in §6.7; `il_cli explain <code>` says more. A line that is not JSON, not an object, or longer than 1 MiB is `play.bad_request`.
 - The end of the input, or `quit`, ends the session with exit code 0. Nothing a line contains can make the process exit otherwise or hang: every `step` is bounded.
 - There is no wall clock. The battle advances only when a `step` asks, so an agent may think for as long as it likes between requests, and a session is as deterministic as a scenario file.
-- `--json` (the envelope of §5.1) is accepted only with `--script`; without it standard output is the session itself.
+- `--json` (the envelope of §5.1) is accepted only with `--script`; without it standard output is the session itself, and the line is refused before any input is read (`cli.bad_argument`, exit code 2).
+
+**As built (T4-020).** `load`, `step` (with its events and counts, filtered as §6.5 says), `command`, `result` and `quit`. `observe` arrives with T4-021 and `snapshot`, `restore`, `record` and `--script` with T4-022; until then a line that names one of them is answered `play.unknown_request`, and `play --json` is always refused. The tests are `crates/il_cli/tests/play.rs`.
 
 ### 6.2 Requests
 
@@ -249,7 +251,9 @@ A session is JSON Lines on standard input and output: one request per line in, o
 
 `load` replaces any session already loaded and leaves the battle at tick 0, in the Deployment phase when a regiment has no position and in Battle otherwise; the deployment is played with the same requests (`Deploy`, `ConfirmDeployment` as Commands). A player is the agent's unless it is 255 (the engine AI) or named in `ai`.
 
-`step` stops early when the battle ends (`stopped: "ended"`); a `step` after the end steps nothing. `until: { tick: N }` with N not after the session's tick steps nothing. `until: { event }` stops after the tick in which an event of that kind happens as the `as` view may know it (§6.5), so stepping cannot reveal what the view hides.
+`step` stops early when the battle ends (`stopped: "ended"`); a `step` after the end steps nothing. `until: { tick: N }` with N not after the session's tick steps nothing. `until: { event }` stops after the tick in which an event of that kind happens as the `as` view may know it (§6.5), so stepping cannot reveal what the view hides. The condition asked for is looked at first: a `step` until the phase `Ended`, or until the event `Ended`, that reaches it stopped for the `phase` or the `event`, and `stopped: "ended"` says that the battle ended before what was asked for came. With `ticks`, a `max_ticks` given as well is a second bound. A `step` without `as` reports for the agent's lowest player; when the engine holds every player (`ai: "all"`) it reports what every player knows, the first row of §6.5's table.
+
+A `load` that fails leaves the session as it was: a battle already loaded stays loaded. Fields are checked before anything is done, in every request: a field the request does not have, a missing one, a wrong type or a value out of range is `play.bad_field`, with the field named in the message, and nothing changes.
 
 ### 6.3 Observations
 
@@ -282,7 +286,7 @@ The totals in `sides` are for every side, hidden regiments included: the HUD sho
 
 ### 6.5 Events
 
-Each `step` response carries the events of the ticks it stepped, each as `{ tick, event }` with the event externally tagged (`{ "Engaged": { "regiment": 3 } }`). Per-soldier events are many (every death, every man who left the field, every missile that came down), so by default they come as `counts`: per regiment the soldiers who `died`, `fled` and `withdrew`, and `projectiles_hit`. `events: "all"` lists them too; `events: "none"` returns the counts alone.
+Each `step` response carries the events of the ticks it stepped, each as `{ tick, event }` with the event externally tagged (`{ "Engaged": { "regiment": 3 } }`). Per-soldier events are many (every death, every man who left the field, every missile that came down), so by default they come as `counts`: per regiment the soldiers who `died`, `fled` and `withdrew`, and `projectiles_hit`. `events: "all"` lists them too; `events: "none"` returns the counts alone. A position inside an event or a rejection is written `[x, y]`, as everywhere in the protocol.
 
 In a fair view an event is known when the table says so, judged with the visibility of the tick it happened in:
 
@@ -318,8 +322,8 @@ Every response carries `fair`. It is true from `load` until the session first as
 | `play.bad_field` | a field is missing, unknown, of the wrong type or out of range; a `kind` that is no `CommandKind` |
 | `play.no_session` | anything but `load` and `quit` before a `load` |
 | `play.unknown_player` | a player no side of the setup has |
-| `play.not_your_player` | a command or a fair view for a player the engine AI holds |
-| `play.unknown_snapshot` | `restore` of a name this session never took |
+| `play.not_your_player` | a command or a fair view for a player the engine AI holds: player 255 in every battle, or one handed over with `ai` |
+| `play.unknown_snapshot` | `restore` of a name this session never took (with T4-022) |
 | `play.no_result` | `result` before the battle has ended |
 | `play.battle_ended` | `command` after the battle has ended |
 

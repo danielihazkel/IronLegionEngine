@@ -293,7 +293,7 @@ Warnings (do not stop loading):
 
 Every diagnostic carries a stable code of the form `area.problem` (Agent Interface Spec §5.1). The text form above does not print it. `il_cli <command> --json` prints it with every diagnostic, beside a fix hint and a `file` that opens from the working directory, and `il_cli explain <code>` prints the paragraph behind it. A code is never renamed and never reused; one that is no longer raised stays in this table, marked retired. The table is compared with `il_cli explain --list` by `crates/il_cli/tests/json_contract.rs`, and `tests/mods/broken/<code>/` holds the smallest mod that raises each code a file can reach (`tests/tests/broken_mods.rs`).
 
-The areas: `schema` (one file's own text and shape), `content` (what the files say together), `merge` (override directives), `mod` (manifests and load order), `locale`, `map` (the map editor's checks), `setup` (a battle the simulation refuses or adjusts), `command` (a Command it rejects), `capture` (a capture that cannot be drawn as asked; `il_app shot`, T4-030), `check` (a check that ran and did not hold) and `cli` (the invocation and the environment).
+The areas: `schema` (one file's own text and shape), `content` (what the files say together), `merge` (override directives), `mod` (manifests and load order), `locale`, `map` (the map editor's checks), `setup` (a battle the simulation refuses or adjusts), `command` (a Command it rejects), `capture` (a capture that cannot be drawn as asked; `il_app shot`, T4-030), `check` (a check that ran and did not hold), `cli` (the invocation and the environment) and `play` (a request of a play session that was not carried out; it is the `error` of that request's response and never an exit code: `il_cli play`, T4-020, Agent Interface Spec §6.7).
 
 <!-- codes:begin -->
 | Code | Problem |
@@ -368,6 +368,14 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `mod.namespaces_ignored` | `namespaces` on a mod that is not the game |
 | `mod.soft_edge_dropped` | A load-order preference that was dropped |
 | `mod.unknown_enabled` | An enabled mod that was not found |
+| `play.bad_field` | A request with a field it cannot take |
+| `play.bad_request` | A line that is not a request |
+| `play.battle_ended` | A command after the battle ended |
+| `play.no_result` | A result asked for before the battle ended |
+| `play.no_session` | A request before any battle is loaded |
+| `play.not_your_player` | A player the engine AI holds |
+| `play.unknown_player` | A player the battle does not have |
+| `play.unknown_request` | A request the protocol does not have |
 | `schema.bad_format` | A string of the wrong form |
 | `schema.invalid_value` | A value the schema refuses |
 | `schema.loader_mismatch` | The schema accepted what the loader cannot read |

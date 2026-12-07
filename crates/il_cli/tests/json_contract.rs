@@ -137,6 +137,9 @@ fn every_subcommand_speaks_the_envelope() {
         (vec!["gensound", "--mod-root", mod_root], 0),
         (vec!["genmap", "--mod-root", mod_root], 0),
         (vec!["explain", "--list"], 0),
+        // A session's standard output is its responses: no envelope fits
+        // beside them, so `--json` is refused before a line is read.
+        (vec!["play"], 2),
     ];
     let covered: Vec<&str> = rows.iter().map(|(args, _)| args[0]).collect();
     for name in il_cli::cli::subcommand_names() {
@@ -199,6 +202,10 @@ fn every_subcommand_speaks_the_envelope() {
             "explain" => {
                 let listed = e["data"]["codes"].as_array().unwrap().len();
                 assert_eq!(listed, il_cli::codes::all().len());
+            }
+            "play" => {
+                assert_eq!(codes(&e), ["cli.bad_argument"]);
+                assert!(e["data"].is_null());
             }
             other => panic!("row without checks: {other}"),
         }

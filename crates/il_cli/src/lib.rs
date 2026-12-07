@@ -13,7 +13,9 @@ pub mod genart;
 pub mod genmap;
 pub mod gensound;
 pub mod output;
+pub mod play;
 pub mod replay;
+pub mod session;
 pub mod validate;
 
 use std::io::Write;

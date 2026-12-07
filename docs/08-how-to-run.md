@@ -307,6 +307,32 @@ cargo run -p il_app -- tests/scenarios/ai_skirmish_300.json5 --offscreen --adapt
 - `--offscreen` measures with no window on any machine, Linux included: tick times mean what they mean in a window, frame times measure drawing without a display. `--adapter software` asks for WARP or lavapipe. CI runs this form.
 - The first three commands are the evidence of the 2k, 10k and 20k tiers (PRD §6.1); their reports are in `docs/evidence/phase3/`.
 
+### 5c. Play a battle over the protocol (`il_cli play`, T4-020)
+
+`il_cli play` holds one battle and plays it by lines: one JSON request per line on standard input, one JSON response per line on standard output (Agent Interface Spec §6, `docs/schemas/play.schema.json`). It is what an agent uses to give orders during a battle and see what comes of them; a person can type the lines too.
+
+```
+cargo run -q -p il_cli -- play
+{"request": "load", "scenario": "tests/scenarios/phases_all_four.json5"}
+{"request": "command", "player": 0, "kind": "ConfirmDeployment"}
+{"request": "command", "player": 1, "kind": "ConfirmDeployment"}
+{"request": "step", "until": {"phase": "Battle"}}
+{"request": "command", "player": 0, "kind": {"SetSpeedMode": {"regiments": [0, 1], "mode": "Run"}}}
+{"request": "command", "player": 0, "kind": {"AttackMove": {"regiments": [0, 1], "target": [400, 480]}}}
+{"request": "step", "until": {"event": "Engaged"}, "max_ticks": 4000}
+{"request": "step", "until": {"phase": "Ended"}, "max_ticks": 20000}
+{"request": "result"}
+{"request": "quit"}
+```
+
+- This session confirms both deployments, sends player 0's two regiments across the field at a run, steps until they are engaged (tick 3,564) and then to the end (tick 4,313), and prints the result.
+- Every response starts `{ "v": 1, "id", "ok", "request", "tick", "hash", "phase", "fair" }`: where the battle stands after the request. The hash is the one `il_cli run` prints for that tick.
+- `load` takes a scenario file (or `setup`, the same content inline), and optionally `seed`, `threads`, `ai` (`"none"`, the default; `"all"`; or a list of players the engine AI plays) and `script: true` to have the file's own commands fed. Its response lists the players and who controls each.
+- `command` queues one Command for the next tick and answers how it was stamped (`queued: { tick, seq }`). The simulation judges a command when its tick is stepped: the `step` that runs that tick lists a refused command in `rejected` with its `command.*` code.
+- `step` takes `ticks`, or `until` a `tick`, a `phase` or an `event` (bounded by `max_ticks`, 12,000 unless given). It returns what happened: regiment- and battle-level events in full, the per-soldier ones as counts (`events: "all"` lists those too, `"none"` returns the counts alone), filtered to what the player may know; `as: "debug"` lists everything and ends the session's `fair` mark.
+- A line that cannot be carried out is answered `ok: false` with `error: { code, message, hint }` and the session goes on; `il_cli explain play.bad_field` explains a code. The end of the input or `quit` ends the session with exit code 0.
+- A file of requests is piped in: `Get-Content session.jsonl | cargo run -q -p il_cli -- play > responses.jsonl`. `observe` (what a player sees) arrives with T4-021; snapshots, recording and `--script` with T4-022.
+
 ## 6. Mods
 
 A mod is a folder with a `mod.json5` and a `content/` tree (Modding SDK, `docs/06-modding-sdk-spec.md`). `tests/mods/speed_override/` is the smallest example: it changes one number of the hastati; `tests/mods/velites_wedge_only/` (T3-040) leaves the velites only the wedge so a mixed cohort's groups share no formation and the setup warning shows.

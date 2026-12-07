@@ -51,6 +51,19 @@ enum Command {
     Replay(ReplayArgs),
     /// Print what a diagnostic code means and how to fix it (T4-010).
     Explain(ExplainArgs),
+    /// Play a battle over JSON Lines: a request per line on standard input,
+    /// a response per line on standard output (T4-020).
+    Play(PlayArgs),
+}
+
+#[derive(Args)]
+struct PlayArgs {
+    /// Mod root with mod.json5 and content/.
+    #[arg(long, default_value = "game")]
+    content_root: PathBuf,
+    /// Extra mod roots loaded after the game, in order.
+    #[arg(long = "mod")]
+    mods: Vec<PathBuf>,
 }
 
 #[derive(Args)]
@@ -274,6 +287,7 @@ impl Command {
             Command::Autoresolve(_) => "autoresolve",
             Command::Replay(_) => "replay",
             Command::Explain(_) => "explain",
+            Command::Play(_) => "play",
         }
     }
 
@@ -301,6 +315,7 @@ impl Command {
             Command::Autoresolve(a) => with_content(&[&a.scenario], &a.content_root, &a.mods),
             Command::Replay(a) => with_content(&[&a.file], &a.content_root, &a.mods),
             Command::Validate(a) => a.roots.clone(),
+            Command::Play(a) => with_content(&[], &a.content_root, &a.mods),
             Command::Genart(_)
             | Command::Genmap(_)
             | Command::Gensound(_)
@@ -338,9 +353,9 @@ where
     let name = cli.command.name();
     let inputs = cli.command.inputs();
     let result = if json {
-        dispatch(cli.command, &mut std::io::stderr().lock())
+        dispatch(cli.command, json, &mut std::io::stderr().lock())
     } else {
-        dispatch(cli.command, &mut std::io::stdout().lock())
+        dispatch(cli.command, json, &mut std::io::stdout().lock())
     };
     let outcome = result.unwrap_or_else(|e| {
         // The words `main` returning the error used to print.
@@ -425,7 +440,10 @@ fn generated(
     Ok(Outcome::ok(written(&String::from_utf8_lossy(&text))))
 }
 
-fn dispatch(command: Command, out: &mut dyn Write) -> anyhow::Result<Outcome> {
+/// Runs one subcommand, writing its text to `out`. `json` says that the
+/// caller prints an envelope on standard output afterwards, which a command
+/// whose standard output is its own stream has to know.
+fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result<Outcome> {
     match command {
         Command::Run(a) => {
             require_dirs(std::iter::once(&a.content_root).chain(&a.mods))?;
@@ -648,6 +666,22 @@ fn dispatch(command: Command, out: &mut dyn Write) -> anyhow::Result<Outcome> {
         Command::Explain(a) => {
             let entries = crate::explain::explain(a.code.as_deref(), a.list, out)?;
             Ok(Outcome::ok(crate::explain::data(&entries)))
+        }
+        Command::Play(a) => {
+            // Standard output is the session itself, one response per line,
+            // so there is no place for an envelope beside it (§6.1).
+            if json {
+                return Err(crate::output::bad_argument(
+                    "play: standard output is the session's responses, so `--json` cannot add an envelope to it",
+                ));
+            }
+            require_dirs(std::iter::once(&a.content_root).chain(&a.mods))?;
+            let opts = crate::play::PlayOptions {
+                content_root: a.content_root,
+                mods: a.mods,
+            };
+            let report = crate::play::play(&opts, &mut std::io::stdin().lock(), out)?;
+            Ok(Outcome::ok(crate::play::data(&opts, &report)))
         }
     }
 }

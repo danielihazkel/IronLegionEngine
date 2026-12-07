@@ -30,7 +30,7 @@
             "id": true,
             "request": { "const": "load" },
             "scenario": { "$ref": "#/$defs/path", "description": "A scenario file (Modding SDK §4.13)." },
-            "setup": { "type": "object", "description": "A scenario file's content given inline: a `BattleSetup` with an optional `commands` list. Validated as `scenario.schema.json`." },
+            "setup": { "type": "object", "description": "A scenario file's content given inline: a `BattleSetup` with an optional `commands` list, read exactly as a scenario file is (`scenario.schema.json` describes it)." },
             "seed": { "type": "integer", "minimum": 0, "description": "Replaces the setup's seed." },
             "threads": { "type": "integer", "minimum": 1, "maximum": 64, "default": 1, "description": "Worker threads of the sim. The results do not depend on it." },
             "ai": {

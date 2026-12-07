@@ -55,7 +55,8 @@
     { "if": { "properties": { "command": { "const": "autoresolve" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/autoresolve" }] } } } },
     { "if": { "properties": { "command": { "const": "replay" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/replay" }] } } } },
     { "if": { "properties": { "command": { "enum": ["genmap", "genart", "gensound"] } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/written" }] } } } },
-    { "if": { "properties": { "command": { "const": "explain" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/explain" }] } } } }
+    { "if": { "properties": { "command": { "const": "explain" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/explain" }] } } } },
+    { "if": { "properties": { "command": { "const": "play" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/play" }] } } } }
   ],
   "$defs": {
     "code": {
@@ -259,6 +260,17 @@
             }
           }
         }
+      }
+    },
+    "play": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["content_root", "requests", "refused"],
+      "description": "Result of `il_cli play`: what a session came to. The session itself is the JSON Lines of play.schema.json; an envelope is printed only when the responses go to a file, since standard output is otherwise the session.",
+      "properties": {
+        "content_root": { "$ref": "#/$defs/path", "description": "The game the session loaded its content from." },
+        "requests": { "type": "integer", "minimum": 0, "description": "Lines answered." },
+        "refused": { "type": "integer", "minimum": 0, "description": "Of those, the lines answered `ok: false`." }
       }
     }
   }
