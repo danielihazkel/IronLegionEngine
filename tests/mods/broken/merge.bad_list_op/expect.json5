@@ -1,0 +1,6 @@
+// What this folder must yield when loaded after game/ (tests/tests/broken_mods.rs).
+{
+  expect: [
+    { code: "merge.bad_list_op", file: "content/units/x.json5", line: 4 },
+  ],
+}

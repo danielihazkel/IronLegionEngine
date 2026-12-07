@@ -5,6 +5,7 @@
 
 pub mod abilities;
 pub mod ai;
+pub mod codes;
 pub mod combat;
 pub mod command;
 pub mod components;

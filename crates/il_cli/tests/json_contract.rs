@@ -1,0 +1,317 @@
+//! T4-010 (REQ-AGT-002, Agent Interface Spec §5.1): the output contract on
+//! the built binary. Every subcommand runs with `--json`; its standard output
+//! must be exactly one document that validates against
+//! `docs/schemas/cli-output.schema.json`, and its exit code must be the
+//! envelope's. A subcommand without a row here fails the test, so a new one
+//! cannot ship without `--json`.
+
+use std::path::PathBuf;
+use std::process::{Command, Output};
+
+const SCHEMA: &str = include_str!("../../../docs/schemas/cli-output.schema.json");
+const SDK: &str = include_str!("../../../docs/06-modding-sdk-spec.md");
+
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .expect("the workspace root exists")
+}
+
+/// A fresh folder under `target/` for what the rows write.
+fn scratch() -> PathBuf {
+    let dir = root().join("target/il_cli_test/json_contract");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("scratch folder");
+    dir
+}
+
+/// Runs the binary from the workspace root.
+fn il_cli(args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_il_cli"))
+        .current_dir(root())
+        .args(args)
+        .output()
+        .expect("il_cli runs")
+}
+
+/// Runs `args` with `--json` and returns the envelope after checking the
+/// contract: one JSON document on standard output, valid against the schema,
+/// `exit_code` equal to the process's and to `exit`.
+fn envelope(args: &[&str], exit: i32) -> serde_json::Value {
+    let mut line = args.to_vec();
+    line.push("--json");
+    let out = il_cli(&line);
+    let stdout = String::from_utf8(out.stdout).expect("UTF-8 on standard output");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let value: serde_json::Value = serde_json::from_str(&stdout).unwrap_or_else(|e| {
+        panic!("{line:?}: standard output is not one JSON document ({e}):\n{stdout}\n{stderr}")
+    });
+    let problems = il_data::schema::validate_free(SCHEMA, &value);
+    assert!(problems.is_empty(), "{line:?}: {problems:?}\n{stdout}");
+    assert_eq!(
+        out.status.code(),
+        Some(exit),
+        "{line:?}\n{stdout}\n{stderr}"
+    );
+    assert_eq!(value["exit_code"], exit, "{line:?}");
+    assert_eq!(value["ok"], exit == 0, "{line:?}");
+    assert_eq!(value["command"], args[0], "{line:?}");
+    assert_eq!(value["engine_version"], env!("CARGO_PKG_VERSION"));
+    value
+}
+
+fn codes(envelope: &serde_json::Value) -> Vec<String> {
+    envelope["diagnostics"]
+        .as_array()
+        .expect("diagnostics is a list")
+        .iter()
+        .map(|d| d["code"].as_str().expect("a code").to_string())
+        .collect()
+}
+
+#[test]
+fn every_subcommand_speaks_the_envelope() {
+    let scratch = scratch();
+    let replay = scratch.join("contract.ilrp");
+    let replay = replay.to_str().unwrap();
+    let mod_root = scratch.join("mod");
+    let mod_root = mod_root.to_str().unwrap();
+    let band = "tests/scenarios/bands/melee_cavalry_rear_charge.json5";
+    let skirmish = "tests/scenarios/ai_skirmish_300.json5";
+
+    // (arguments, exit code); in order: `replay` reads what `autoresolve` wrote.
+    let rows: Vec<(Vec<&str>, i32)> = vec![
+        (
+            vec![
+                "run",
+                "tests/scenarios/idle_1000.json5",
+                "--ticks",
+                "20",
+                "--hash-every",
+                "10",
+            ],
+            0,
+        ),
+        (vec!["validate", "game", "--deny-warnings", "--verbose"], 0),
+        (
+            vec![
+                "bench",
+                "--soldiers",
+                "200",
+                "--ticks",
+                "5",
+                "--threads",
+                "1",
+            ],
+            0,
+        ),
+        // Sixty ticks are not a battle: the band cannot hold, which is exit 1.
+        (
+            vec![
+                "bands",
+                band,
+                "--seeds",
+                "1",
+                "--max-ticks",
+                "60",
+                "--jobs",
+                "1",
+            ],
+            1,
+        ),
+        // A tick cap reached is exit 2; the replay is written all the same.
+        (
+            vec![
+                "autoresolve",
+                skirmish,
+                "--max-ticks",
+                "30",
+                "--record-replay",
+                replay,
+            ],
+            2,
+        ),
+        (vec!["replay", replay, "--verify"], 0),
+        (vec!["genart", "--mod-root", mod_root], 0),
+        (vec!["gensound", "--mod-root", mod_root], 0),
+        (vec!["genmap", "--mod-root", mod_root], 0),
+        (vec!["explain", "--list"], 0),
+    ];
+    let covered: Vec<&str> = rows.iter().map(|(args, _)| args[0]).collect();
+    for name in il_cli::cli::subcommand_names() {
+        assert!(
+            covered.contains(&name.as_str()),
+            "subcommand `{name}` has no row in json_contract.rs: add one, with --json"
+        );
+    }
+
+    for (args, exit) in &rows {
+        let e = envelope(args, *exit);
+        match args[0] {
+            "run" => {
+                assert_eq!(e["data"]["scenario"], "tests/scenarios/idle_1000.json5");
+                // The text mode prints the same hashes, one `tick,hash` line each.
+                let text = il_cli(args);
+                let lines: Vec<String> = String::from_utf8(text.stdout)
+                    .unwrap()
+                    .lines()
+                    .map(str::to_string)
+                    .collect();
+                let from_json: Vec<String> = e["data"]["hashes"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|h| format!("{},{}", h["tick"], h["hash"].as_str().unwrap()))
+                    .collect();
+                assert_eq!(lines.len(), 2);
+                assert_eq!(lines, from_json);
+            }
+            "validate" => {
+                assert_eq!(e["data"]["mods"], serde_json::json!(["rome"]));
+                assert_eq!(e["data"]["counts"]["units"], 8);
+                assert!(e["data"]["content_hash"].is_string());
+            }
+            "bench" => assert_eq!(e["data"]["report"]["soldiers"], 200),
+            "bands" => {
+                assert_eq!(codes(&e), ["check.band_not_held"]);
+                assert!(e["data"]["failed"].as_u64().unwrap() >= 1);
+            }
+            "autoresolve" => {
+                assert_eq!(codes(&e), ["cli.tick_cap_reached"]);
+                assert_eq!(e["data"]["ended"], false);
+                assert!(e["data"]["result"].is_null());
+            }
+            "replay" => {
+                assert_eq!(e["data"]["verify"]["ticks"], 30);
+                assert!(e["data"]["verify"]["divergence"].is_null());
+                assert!(e["data"]["verify"]["final_hash"].is_string());
+            }
+            "genart" | "gensound" | "genmap" => {
+                let written = e["data"]["written"].as_array().unwrap();
+                assert!(!written.is_empty(), "{}", args[0]);
+                for w in written {
+                    let path = w["path"].as_str().unwrap();
+                    assert!(root().join(path).is_file(), "{path}");
+                    assert!(w["bytes"].as_u64().unwrap() > 0, "{path}");
+                }
+            }
+            "explain" => {
+                let listed = e["data"]["codes"].as_array().unwrap().len();
+                assert_eq!(listed, il_cli::codes::all().len());
+            }
+            other => panic!("row without checks: {other}"),
+        }
+    }
+}
+
+#[test]
+fn failures_fall_into_their_exit_classes() {
+    // 1: the game's files are at fault; each diagnostic has its code, a file
+    // that opens from the working directory, and a line.
+    let e = envelope(&["validate", "game", "tests/fixtures"], 1);
+    assert_eq!(
+        codes(&e),
+        [
+            "schema.not_allowed",
+            "schema.out_of_range",
+            "schema.unknown_field"
+        ]
+    );
+    for d in e["diagnostics"].as_array().unwrap() {
+        let file = d["file"].as_str().unwrap();
+        assert_eq!(file, "tests/fixtures/bad_mod/content/units/broken.json5");
+        assert!(root().join(file).is_file());
+        assert!(d["hint"].as_str().is_some_and(|h| !h.is_empty()));
+    }
+    assert_eq!(e["diagnostics"][0]["line"], 4);
+    assert_eq!(e["diagnostics"][2]["hint"], "nearest: armour");
+    assert_eq!(e["data"]["errors"], 3);
+
+    // Content that does not load fails every command that needs it, the same way.
+    let broken = envelope(
+        &[
+            "run",
+            "tests/scenarios/idle_1000.json5",
+            "--ticks",
+            "1",
+            "--content-root",
+            "tests/mods/broken/content.missing_file",
+        ],
+        1,
+    );
+    assert!(codes(&broken).contains(&"content.missing_file".to_string()));
+
+    // 2: the invocation is at fault.
+    let e = envelope(&["run", "tests/scenarios/no_such.json5", "--ticks", "1"], 2);
+    assert_eq!(codes(&e), ["cli.not_found"]);
+    assert_eq!(e["diagnostics"][0]["file"], "tests/scenarios/no_such.json5");
+    assert!(e["data"].is_null());
+
+    let e = envelope(&["validate", "no/such/root"], 2);
+    assert_eq!(codes(&e), ["cli.not_found"]);
+
+    let e = envelope(&["bench", "--soldiers", "150"], 2);
+    assert_eq!(codes(&e), ["cli.bad_argument"]);
+
+    let e = envelope(&["explain", "content.unknown_refrence"], 2);
+    assert_eq!(codes(&e), ["cli.unknown_code"]);
+    assert!(
+        e["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("did you mean content.unknown_reference?")
+    );
+
+    // A command line that does not parse still prints an envelope, as `il_cli`.
+    let out = il_cli(&["run", "--tick", "3", "--json"]);
+    assert_eq!(out.status.code(), Some(2));
+    let value: serde_json::Value = serde_json::from_slice(&out.stdout).expect("an envelope");
+    assert!(il_data::schema::validate_free(SCHEMA, &value).is_empty());
+    assert_eq!(value["command"], "il_cli");
+    assert_eq!(codes(&value), ["cli.usage"]);
+
+    // Without --json the same failures keep their text and the new exit codes.
+    let out = il_cli(&["run", "tests/scenarios/no_such.json5", "--ticks", "1"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(out.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&out.stderr).starts_with("Error: reading scenario "));
+    assert_eq!(il_cli(&["run", "--tick", "3"]).status.code(), Some(2));
+    assert_eq!(il_cli(&["--help"]).status.code(), Some(0));
+    assert_eq!(
+        il_cli(&["explain", "--help", "--json"]).status.code(),
+        Some(0)
+    );
+}
+
+/// The shipped codes are the table in Modding SDK §3.6: a code that is
+/// renamed or removed fails here until the document changes too, and the
+/// document's rule forbids that change (Agent Interface Spec §5.1).
+#[test]
+fn the_sdk_table_lists_exactly_the_shipped_codes() {
+    let begin = SDK
+        .find("<!-- codes:begin -->")
+        .expect("the table's begin marker");
+    let end = SDK
+        .find("<!-- codes:end -->")
+        .expect("the table's end marker");
+    let documented: Vec<(String, String)> = SDK[begin..end]
+        .lines()
+        .filter(|l| l.starts_with("| `"))
+        .map(|l| {
+            let cells: Vec<&str> = l.trim().trim_matches('|').split(" | ").collect();
+            (
+                cells[0].trim().trim_matches('`').to_string(),
+                cells[1].trim().to_string(),
+            )
+        })
+        .collect();
+    let shipped: Vec<(String, String)> = il_cli::codes::all()
+        .iter()
+        .map(|i| (i.code.as_str().to_string(), i.title.to_string()))
+        .collect();
+    assert_eq!(
+        documented, shipped,
+        "docs/06-modding-sdk-spec.md §3.6 and `il_cli explain --list` differ"
+    );
+}

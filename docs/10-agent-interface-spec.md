@@ -117,7 +117,7 @@ Worked examples for this section and for §5.1 are the files under `docs/schemas
 | `il_cli replay <file> --verify` | Re-simulate a recording | built (T2-101) |
 | `il_cli bench` | Per-stage tick cost, baseline comparison, peak memory | built (T1-080, T3-025) |
 | `il_cli genmap`, `genart`, `gensound` | Placeholder map, sheets and samples for the flagship | built; become recipes of `map` and `assets` (T4-041..043) and stay as aliases while the flagship's files reproduce byte for byte |
-| `--json` on every subcommand; `il_cli explain <code>` | The output contract of §5.1 | T4-010 |
+| `--json` on every subcommand; `il_cli explain <code>`, `explain --list` | The output contract of §5.1 | built (T4-010) |
 | `il_cli describe …`, `il_cli schema <kind>` | List and describe kinds, fields, tunables, Commands, AI inputs, registries | T4-011 |
 | `il_cli new game <id>` | Scaffold `games/<id>/`, valid and playable at once | T4-012 |
 | `il_cli inspect <scenario>`, `il_cli plot` | State and events at a tick as JSON; a schematic PNG without a GPU | T4-013 |
@@ -129,9 +129,9 @@ Worked examples for this section and for §5.1 are the files under `docs/schemas
 | `il_cli accept <game dir>` | Is this game complete and working? (§10) | T4-050 |
 | `il_cli guard` | Is the engine still whole? What CI runs (§9) | T4-051 |
 
-### 5.1 Output contract (T4-001; T4-010 builds it)
+### 5.1 Output contract (T4-001; built in T4-010)
 
-**The switch.** Every subcommand takes `--json`. With it the command prints exactly one JSON document on standard output, the envelope below, and everything written for a person (progress, tables, the hash lines of `run`) goes to standard error. Without it the output is what it was before Phase 4, byte for byte: CI and the tests read it. Raw report files are written by `--report <PATH>` on `bands`, `bench` and `autoresolve`. Until T4-010 that flag is spelled `--json <PATH>`; it is renamed so that `--json` means one thing everywhere (decision, owner, 2026-12-07). The files keep their shape.
+**The switch.** Every subcommand takes `--json`. With it the command prints exactly one JSON document on standard output, the envelope below, and everything written for a person (progress, tables, the hash lines of `run`) goes to standard error. Without it the output is what it was before Phase 4, byte for byte: CI and the tests read it. Raw report files are written by `--report <PATH>` on `bands`, `bench` and `autoresolve`. Before T4-010 that flag was spelled `--json <PATH>`; it was renamed so that `--json` means one thing everywhere (decision, owner, 2026-12-07). The files keep their shape.
 
 **The envelope** (`docs/schemas/cli-output.schema.json`; whole examples in `docs/schemas/examples/cli-output.*.json`):
 
@@ -166,7 +166,7 @@ A diagnostic always has `code`, `severity` (`error` or `warning`) and `message`,
 Rules that hold for every command:
 
 - **Paths.** `file`, and every path in `data`, can be opened from the directory the command ran in: relative to it when the file lies under it, absolute otherwise, always with forward slashes. (The text output keeps its mod-relative form, `badmod/content/units/broken.json5:4:3`.)
-- **Numbers.** A hash is a string of sixteen lowercase hexadecimal digits, as the text output prints it, and so is any other value that can exceed 2^53; ticks, counts and ids are JSON numbers.
+- **Numbers.** A hash is a string of sixteen lowercase hexadecimal digits, as the text output prints it, so that no reader rounds it; ticks, counts, ids and seeds are JSON numbers, as scenario files write them.
 - **Determinism.** The same input gives the same bytes: keys in a fixed order, lists in a defined order, and no timestamp, duration or absolute path in `data` unless the command is about them (the timings of `bench`, the time written in a replay header).
 - **Warnings** never change the exit code unless the command was asked to deny them (`validate --deny-warnings`).
 - **A command line that does not parse** still prints an envelope under `--json`: `command` is `il_cli`, `data` is `null`, there is one `cli.usage` diagnostic and the exit code is 2. `--help` and `--version` print text and exit 0 either way.
@@ -198,7 +198,7 @@ A command that ran to its end with an error diagnostic exits 1; one that was sto
 | A command line that does not parse | 2 | 2 | `cli` |
 | `autoresolve`: the tick cap was reached before the battle ended | 2 | 2 | `cli` |
 
-The three rows in bold change their exit code in T4-010. They are the failures of a wrong invocation, and neither CI nor a test reads their old value.
+The three rows in bold changed their exit code in T4-010. They are the failures of a wrong invocation, and neither CI nor a test read their old value. A folder named on the command line (`--content-root`, `--mod`, the roots of `validate`) that does not exist is one of them: before, the loader skipped it and reported the content as missing.
 
 **Diagnostic codes.** A code is `area.problem` in lower case with underscores (`content.unknown_reference`, `setup.over_cap`): a name, not a number, so that a transcript reads without a lookup (decision, owner, 2026-12-07). There is one code per kind of problem whose fix differs. A code is never renamed and never reused once shipped; one that is no longer raised stays in the list, marked retired.
 
@@ -209,12 +209,13 @@ The three rows in bold change their exit code in T4-010. They are the failures o
 | `merge` | override directives (`$from`, `$override`, `$delete`, the list directives) | `il_data` |
 | `mod` | manifests, dependencies, load order | `il_data` |
 | `locale` | string tables | `il_data` |
+| `map` | a map document: the map editor's checks (`il_cli map check` prints them from T4-043 on) | `il_editor`, from `il_data`'s table |
 | `setup` | a battle the simulation refuses or adjusts (`SetupError`, `SetupWarning`) | `il_sim_battle` |
 | `command` | a Command the simulation rejects (`RejectReason`, `AbilityFail`) | `il_sim_battle` |
 | `check` | a check that ran and did not hold: a band, a replay, a bench comparison, denied warnings | `il_cli` |
 | `cli` | the invocation and the environment: usage, paths, caps, capabilities | `il_cli` |
 
-`map`, `asset`, `capture`, `play`, `accept` and `guard` are reserved for the tasks that build those commands. The codes live in a table beside the code that raises them (`il_data::codes`, `il_sim_battle::codes`, `il_cli::codes`; TDD §3.5), each entry with a title, a paragraph and a fix hint, made by a macro so that a code cannot exist without its entry. `il_cli explain <code>` prints one entry and `il_cli explain --list` all of them. The list of shipped codes is a table in Modding SDK §3.6 that a test compares with `explain --list` (both arrive with T4-010): removing or renaming a code fails the test until the document changes too, and this section forbids that change.
+`asset`, `capture`, `play`, `accept` and `guard` are reserved for the tasks that build those commands. The codes live in a table beside the code that raises them (`il_data::codes`, `il_sim_battle::codes`, `il_cli::codes`; TDD §3.5), each entry with a title, a paragraph and a fix hint, made by a macro so that a code cannot exist without its entry. `il_cli explain <code>` prints one entry and `il_cli explain --list` all of them. The list of shipped codes (84 at T4-010) is a table in Modding SDK §3.6 that a test compares with `explain --list`: removing or renaming a code fails the test until the document changes too, and this section forbids that change.
 
 ## 6. The play protocol (T4-002 completes, T4-020..022 build; campaign in T5-028)
 

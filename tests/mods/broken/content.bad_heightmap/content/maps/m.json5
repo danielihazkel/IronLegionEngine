@@ -1,0 +1,5 @@
+{
+  id: "brk:m",
+  $from: "rome:test_field",
+  heightmap: { path: "maps/no_such.hgt" },
+}

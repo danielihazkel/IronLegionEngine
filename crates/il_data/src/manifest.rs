@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use crate::codes::{self, Code};
 use crate::diagnostic::{Diagnostic, Diagnostics};
 use crate::json5::{FileId, parse_json5};
 use crate::schema::KindTag;
@@ -109,14 +110,19 @@ pub fn read_manifest(root: &Path, is_game: bool) -> Result<ManifestWithPath, Dia
     let text = match std::fs::read_to_string(&path) {
         Ok(t) => t,
         Err(e) => {
-            diags.push(Diagnostic::file_level(&path, format!("cannot read: {e}")));
+            diags.push(Diagnostic::new(
+                codes::UNREADABLE,
+                &path,
+                format!("cannot read: {e}"),
+            ));
             return Err(diags);
         }
     };
     let value = match parse_json5(&text, FileId(0)) {
         Ok(v) => v,
         Err(e) => {
-            diags.push(Diagnostic::file_level(&path, e.message).at(e.span.line, e.span.col));
+            diags
+                .push(Diagnostic::new(codes::SYNTAX, &path, e.message).at(e.span.line, e.span.col));
             return Err(diags);
         }
     };
@@ -127,14 +133,18 @@ pub fn read_manifest(root: &Path, is_game: bool) -> Result<ManifestWithPath, Dia
         Ok(r) => r,
         Err(e) => {
             if schema_ok {
-                diags.push(Diagnostic::file_level(&path, e.to_string()));
+                diags.push(Diagnostic::new(
+                    codes::LOADER_MISMATCH,
+                    &path,
+                    e.to_string(),
+                ));
             }
             return Err(diags);
         }
     };
-    let field_diag = |field: &str, message: String| {
+    let field_diag = |code: Code, field: &str, message: String| {
         let (line, col) = value.key_span(field).map_or((1, 1), |s| (s.line, s.col));
-        Diagnostic::file_level(&path, message)
+        Diagnostic::new(code, &path, message)
             .at(line, col)
             .field(field)
     };
@@ -144,8 +154,12 @@ pub fn read_manifest(root: &Path, is_game: bool) -> Result<ManifestWithPath, Dia
         Err(e) => {
             if schema_ok {
                 diags.push(
-                    field_diag("version", format!("invalid version {:?}: {e}", raw.version))
-                        .expected("MAJOR.MINOR.PATCH"),
+                    field_diag(
+                        codes::BAD_VERSION,
+                        "version",
+                        format!("invalid version {:?}: {e}", raw.version),
+                    )
+                    .expected("MAJOR.MINOR.PATCH"),
                 );
             }
             semver::Version::new(0, 0, 0)
@@ -156,6 +170,7 @@ pub fn read_manifest(root: &Path, is_game: bool) -> Result<ManifestWithPath, Dia
         Err(e) => {
             diags.push(
                 field_diag(
+                    codes::BAD_VERSION,
                     "engine_version",
                     format!(
                         "cannot parse engine version range {:?}: {e}",
@@ -175,6 +190,7 @@ pub fn read_manifest(root: &Path, is_game: bool) -> Result<ManifestWithPath, Dia
                 version,
             }),
             Err(e) => diags.push(field_diag(
+                codes::BAD_VERSION,
                 "dependencies",
                 format!(
                     "dependencies[{i}].version: cannot parse range {:?}: {e}",
@@ -187,6 +203,7 @@ pub fn read_manifest(root: &Path, is_game: bool) -> Result<ManifestWithPath, Dia
         // Not an error: the field is simply ignored outside game/ (SDK §3.5).
         diags.push(
             field_diag(
+                codes::NAMESPACES_IGNORED,
                 "namespaces",
                 "namespaces are honoured only for the flagship game at game/; ignored".to_string(),
             )

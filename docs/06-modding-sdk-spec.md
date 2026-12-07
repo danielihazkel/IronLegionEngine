@@ -291,6 +291,101 @@ Warnings (do not stop loading):
 - Manifest `engine_version` range does not include the running engine.
 - A mod overrides an item that no enabled mod defines (the override is ignored).
 
+#### Diagnostic codes (T4-010)
+
+Every diagnostic carries a stable code of the form `area.problem` (Agent Interface Spec §5.1). The text form above does not print it. `il_cli <command> --json` prints it with every diagnostic, beside a fix hint and a `file` that opens from the working directory, and `il_cli explain <code>` prints the paragraph behind it. A code is never renamed and never reused; one that is no longer raised stays in this table, marked retired. The table is compared with `il_cli explain --list` by `crates/il_cli/tests/json_contract.rs`, and `tests/mods/broken/<code>/` holds the smallest mod that raises each code a file can reach (`tests/tests/broken_mods.rs`).
+
+The areas: `schema` (one file's own text and shape), `content` (what the files say together), `merge` (override directives), `mod` (manifests and load order), `locale`, `map` (the map editor's checks), `setup` (a battle the simulation refuses or adjusts), `command` (a Command it rejects), `check` (a check that ran and did not hold) and `cli` (the invocation and the environment).
+
+<!-- codes:begin -->
+| Code | Problem |
+|---|---|
+| `check.band_not_held` | An outcome band that did not hold |
+| `check.bench_regression` | A stage slower than the baseline allows |
+| `check.replay_diverged` | A replay that no longer reproduces |
+| `check.warnings_denied` | Warnings, with warnings denied |
+| `cli.bad_argument` | A flag value the command refuses |
+| `cli.capability_missing` | This machine cannot do that |
+| `cli.content_differs` | A replay recorded with other content |
+| `cli.failed` | The command stopped |
+| `cli.not_a_replay` | A file that is not a replay this build reads |
+| `cli.not_found` | A path that does not exist |
+| `cli.tick_cap_reached` | The battle did not end within the tick cap |
+| `cli.unknown_code` | A diagnostic code that does not exist |
+| `cli.unreadable` | A file that cannot be read or written |
+| `cli.usage` | A command line that does not parse |
+| `command.ability_bad_target` | A target the ability does not take |
+| `command.ability_engaged` | An ability that cannot be used in melee |
+| `command.ability_moving` | An ability that cannot be used on the move |
+| `command.ability_no_energy` | Not enough energy for the ability |
+| `command.ability_not_owned` | An ability the regiment does not have |
+| `command.ability_on_cooldown` | An ability that is still cooling down |
+| `command.ability_out_of_range` | A target beyond the ability's range |
+| `command.formation_not_allowed` | A formation the regiment's unit does not have |
+| `command.invalid_target` | A target that cannot be attacked |
+| `command.not_implemented` | A command kind the simulation does not handle |
+| `command.not_owner` | A command for another player's regiment |
+| `command.not_ranged` | A fire order for a unit that cannot shoot |
+| `command.not_visible` | A target the commander cannot see |
+| `command.outside_deployment_zone` | A deployment outside the side's zone |
+| `command.routing` | A command for a regiment that is routing |
+| `command.stale_tick` | A command stamped with the wrong tick |
+| `command.unknown_content` | A command that names content that is not loaded |
+| `command.unknown_regiment` | A command for a regiment that does not exist |
+| `command.wrong_phase` | A command the battle phase does not allow |
+| `content.bad_heightmap` | A heightmap sidecar that is missing or of the wrong size |
+| `content.duplicate_id` | Two items of one kind with the same id in one mod |
+| `content.inconsistent` | Fields of one item that contradict each other |
+| `content.missing_file` | A required single file that no mod ships |
+| `content.unknown_reference` | A content id that no loaded mod defines |
+| `content.unsupported_effect` | An ability effect the engine does not execute yet |
+| `content.wrong_namespace` | New content outside the mod's own namespace |
+| `locale.wrong_value` | A locale entry that is not text |
+| `map.deployment_far_from_edge` | A deployment zone far from its reinforcement edge |
+| `map.invalid_zones` | Zone polygons the map cannot hold |
+| `map.no_deployment_zone` | A side with a reinforcement edge and no deployment polygon |
+| `map.river_without_crossing` | A river with no ford and no bridge |
+| `merge.bad_directive` | A merge directive that is malformed or not allowed here |
+| `merge.bad_list_op` | A list operation that is malformed or applied to a non-list |
+| `merge.from_cycle` | Items that derive from each other in a circle |
+| `merge.from_existing` | `$from` on an id that already exists |
+| `merge.from_too_deep` | A chain of `$from` that is too long |
+| `merge.from_unknown` | `$from` names an item that does not exist |
+| `merge.target_missing` | An override or a delete whose target does not exist |
+| `mod.bad_version` | A version or version range that does not parse |
+| `mod.dependency_version` | A dependency of the wrong version |
+| `mod.duplicate_id` | Two enabled mods with the same id |
+| `mod.engine_version_outside_range` | A mod that targets another engine version |
+| `mod.load_order_cycle` | Mods that must each load before the other |
+| `mod.missing_dependency` | A dependency that is not loaded |
+| `mod.namespaces_ignored` | `namespaces` on a mod that is not the game |
+| `mod.soft_edge_dropped` | A load-order preference that was dropped |
+| `mod.unknown_enabled` | An enabled mod that was not found |
+| `schema.bad_format` | A string of the wrong form |
+| `schema.invalid_value` | A value the schema refuses |
+| `schema.loader_mismatch` | The schema accepted what the loader cannot read |
+| `schema.missing_field` | A required field is absent |
+| `schema.not_allowed` | A value that is not one of the allowed ones |
+| `schema.out_of_range` | A number outside its allowed range |
+| `schema.syntax` | Text that is not JSON5 |
+| `schema.unknown_field` | A field the schema does not know |
+| `schema.unreadable` | A file or folder that cannot be read |
+| `schema.wrong_count` | A list with too few or too many items |
+| `schema.wrong_shape` | A file whose top level has the wrong shape |
+| `schema.wrong_type` | A value of the wrong JSON type |
+| `setup.bad_general` | A side whose general cannot be placed |
+| `setup.bad_map` | A map the simulation cannot install |
+| `setup.both_unit_forms` | A regiment written in both of its forms |
+| `setup.empty_regiment` | A regiment or unit group with no soldiers |
+| `setup.missing_zone` | The map lacks a zone or an edge the setup uses |
+| `setup.no_shared_formation` | A mixed regiment whose groups share no formation |
+| `setup.no_sides` | A battle without a side |
+| `setup.out_of_map` | A regiment placed outside the map |
+| `setup.over_cap` | More soldiers than the engine simulates |
+| `setup.too_many_sides` | More sides than a battle can hold |
+| `setup.unknown_content` | The setup names content that is not loaded |
+<!-- codes:end -->
+
 ---
 
 ## 4. Tier 1 content reference

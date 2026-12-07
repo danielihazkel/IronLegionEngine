@@ -1,0 +1,6 @@
+// What this folder must yield when loaded after game/ (tests/tests/broken_mods.rs).
+{
+  expect: [
+    { code: "mod.engine_version_outside_range" },
+  ],
+}

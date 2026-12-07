@@ -48,7 +48,7 @@ jobs:
       - name: Record, verify and re-run the 20k fight
         shell: pwsh
         run: |
-          cargo run --release -p il_cli -- autoresolve tests/scenarios/large/perf_20k.json5 --ai none --threads 8 --record-replay target/nightly_20k.ilrp --json target/nightly_20k.json
+          cargo run --release -p il_cli -- autoresolve tests/scenarios/large/perf_20k.json5 --ai none --threads 8 --record-replay target/nightly_20k.ilrp --report target/nightly_20k.json
           if ($LASTEXITCODE -ne 0) { throw "autoresolve failed or the battle did not end" }
           $verify = cargo run --release -p il_cli -- replay target/nightly_20k.ilrp --verify --threads 8
           if ($LASTEXITCODE -ne 0) { throw "the 20k replay did not verify: $verify" }

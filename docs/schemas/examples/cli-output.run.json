@@ -4,15 +4,21 @@
   "engine_version": "0.1.0",
   "exit_code": 0,
   "data": {
-    "scenario": "tests/scenarios/idle_1000.json5",
-    "threads": 1,
-    "hashes": [
-      { "tick": 1000, "hash": "5d0c1f6a9be24c07" },
-      { "tick": 2000, "hash": "b81e77a03c5f9d12" }
-    ],
     "ended": null,
+    "hashes": [
+      {
+        "hash": "784599b01941c988",
+        "tick": 1000
+      },
+      {
+        "hash": "9c764aa14f1cecc3",
+        "tick": 2000
+      }
+    ],
     "rejected": 0,
-    "snapshot": null
+    "scenario": "tests/scenarios/idle_1000.json5",
+    "snapshot": null,
+    "threads": 1
   },
   "diagnostics": []
 }

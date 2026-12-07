@@ -1,0 +1,24 @@
+{
+  "ok": false,
+  "command": "autoresolve",
+  "engine_version": "0.1.0",
+  "exit_code": 2,
+  "data": {
+    "ended": false,
+    "replay": null,
+    "result": null
+  },
+  "diagnostics": [
+    {
+      "code": "cli.tick_cap_reached",
+      "severity": "error",
+      "file": "tests/scenarios/ai_skirmish_300.json5",
+      "line": null,
+      "column": null,
+      "field": null,
+      "message": "the battle did not end within the tick cap",
+      "expected": null,
+      "hint": "Raise `--max-ticks`, or look at why the battle stalls (`il_cli run` prints where it stands)."
+    }
+  ]
+}

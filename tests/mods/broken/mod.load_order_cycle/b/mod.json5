@@ -1,0 +1,8 @@
+// Broken on purpose: mod.load_order_cycle (tests/tests/broken_mods.rs).
+{
+  id: "cycb",
+  name_key: "cycb.mod.name",
+  version: "0.1.0",
+  engine_version: "*",
+  dependencies: [{ id: "cyca", version: "*" }],
+}

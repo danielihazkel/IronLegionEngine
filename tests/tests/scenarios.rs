@@ -74,7 +74,7 @@ fn check_rejections(first: &BandReport, opts: &BandOptions) {
         assert!(a.ai_driven, "{name}");
         let mut again = opts.clone();
         again.dir = path.clone();
-        again.json = None;
+        again.report = None;
         let second = run_bands(&again, &mut std::io::sink()).unwrap_or_else(|e| panic!("{e:#}"));
         let b = &second.files[0];
         assert_eq!(a.outcomes.len(), b.outcomes.len(), "{name}: seed count");

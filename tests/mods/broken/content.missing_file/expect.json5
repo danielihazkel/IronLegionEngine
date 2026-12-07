@@ -1,0 +1,8 @@
+// What this folder must yield when loaded after game/ (tests/tests/broken_mods.rs).
+{
+  // Loaded as the only root: the folder stands in for the game.
+  alone: true,
+  expect: [
+    { code: "content.missing_file", file: "content/rules/combat.json5", line: 1 },
+  ],
+}

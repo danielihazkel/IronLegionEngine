@@ -1,0 +1,8 @@
+{
+  id: "brk:f",
+  name_key: "brk.factions.f.name",
+  culture: "latin",
+  colour_primary: "#202020",
+  colour_secondary: "#e0e0e0",
+  units: 5,
+}

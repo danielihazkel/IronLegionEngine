@@ -21,13 +21,15 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use anyhow::{Context, anyhow, bail};
+use anyhow::{Context, bail};
 use il_core::{StateHash, Tick};
 use il_data::Registries;
 use il_data::json5::{FileId, parse_json5};
 use il_sim_battle::components::{MoraleState, SoldierState};
 use il_sim_battle::{BattleWorld, Scenario, ScriptedCommands, Snapshot, StepOutput};
 use serde::{Deserialize, Serialize};
+
+use crate::output::{CliError, ExitClass, file_fault, game_fault, in_file};
 
 /// Options of `il_cli bands`.
 #[derive(Clone, Debug)]
@@ -41,7 +43,7 @@ pub struct BandOptions {
     /// Seeds run in parallel on this many OS threads (each world single-threaded).
     pub jobs: usize,
     /// Write the report as JSON.
-    pub json: Option<PathBuf>,
+    pub report: Option<PathBuf>,
     /// Mod root holding `mod.json5` and `content/`.
     pub content_root: PathBuf,
     /// Extra mod folders loaded after the game.
@@ -55,7 +57,7 @@ impl BandOptions {
             seeds: None,
             max_ticks: None,
             jobs: 1,
-            json: None,
+            report: None,
             content_root: PathBuf::from("game"),
             mods: Vec::new(),
         }
@@ -369,12 +371,17 @@ fn parse_after(s: &str) -> anyhow::Result<After> {
         return Ok(After::Contact);
     }
     if let Some(n) = s.strip_prefix("tick:") {
-        return n
-            .parse()
-            .map(After::Tick)
-            .map_err(|_| anyhow!("bad `after` value {s:?}: expected \"contact\" or \"tick:N\""));
+        return n.parse().map(After::Tick).map_err(|_| bad_after(s));
     }
-    bail!("bad `after` value {s:?}: expected \"contact\" or \"tick:N\"")
+    Err(bad_after(s))
+}
+
+/// A band file's `after` that is neither form: a fault of the file (exit 1).
+fn bad_after(s: &str) -> anyhow::Error {
+    game_fault(
+        il_data::codes::INVALID_VALUE,
+        format!("bad `after` value {s:?}: expected \"contact\" or \"tick:N\""),
+    )
 }
 
 /// How one assertion fared over the seeds.
@@ -446,23 +453,48 @@ fn parse_band_file(path: &Path) -> anyhow::Result<(Scenario, Bands)> {
     let text = std::fs::read_to_string(path)
         .with_context(|| format!("reading band file {}", path.display()))?;
     let value = parse_json5(&text, FileId(0))
-        .map_err(|e| anyhow!("{e}"))
+        .map_err(|e| {
+            anyhow::Error::from(
+                CliError::new(ExitClass::GameFault, il_data::codes::SYNTAX, e.to_string())
+                    .at(e.span.line, e.span.col)
+                    .file(path),
+            )
+        })
         .with_context(|| format!("parsing band file {}", path.display()))?;
     let json = value.to_json();
-    let bands_value = json
-        .get("bands")
-        .cloned()
-        .ok_or_else(|| anyhow!("{}: no `bands` block", path.display()))?;
-    let scenario: Scenario =
-        serde_json::from_value(json).map_err(|e| anyhow!("{}: {e}", path.display()))?;
-    let bands: Bands = serde_json::from_value(bands_value)
-        .map_err(|e| anyhow!("{}: bands: {e}", path.display()))?;
+    let bands_value = json.get("bands").cloned().ok_or_else(|| {
+        file_fault(
+            il_data::codes::MISSING_FIELD,
+            path,
+            format!("{}: no `bands` block", path.display()),
+        )
+    })?;
+    let scenario: Scenario = serde_json::from_value(json).map_err(|e| {
+        file_fault(
+            il_data::codes::INVALID_VALUE,
+            path,
+            format!("{}: {e}", path.display()),
+        )
+    })?;
+    let bands: Bands = serde_json::from_value(bands_value).map_err(|e| {
+        file_fault(
+            il_data::codes::INVALID_VALUE,
+            path,
+            format!("{}: bands: {e}", path.display()),
+        )
+    })?;
     if bands.seeds == 0 {
-        bail!("{}: bands.seeds must be at least 1", path.display());
+        return Err(file_fault(
+            il_data::codes::OUT_OF_RANGE,
+            path,
+            format!("{}: bands.seeds must be at least 1", path.display()),
+        ));
     }
     for a in &bands.assertions {
         if let AssertionKind::RoutWithin { after, .. } = &a.kind {
-            parse_after(after).with_context(|| format!("{}: {}", path.display(), a.name))?;
+            parse_after(after)
+                .map_err(|e| in_file(e, path))
+                .with_context(|| format!("{}: {}", path.display(), a.name))?;
         }
     }
     Ok((scenario, bands))
@@ -480,7 +512,13 @@ pub fn band_files(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
         .collect();
     files.sort();
     if files.is_empty() {
-        bail!("no band files under {}", dir.display());
+        return Err(CliError::new(
+            ExitClass::Stopped,
+            crate::codes::NOT_FOUND,
+            format!("no band files under {}", dir.display()),
+        )
+        .file(dir)
+        .into());
     }
     Ok(files)
 }
@@ -1032,9 +1070,12 @@ pub fn run_bands(opts: &BandOptions, out: &mut dyn Write) -> anyhow::Result<Band
             .iter()
             .position(|f| stem(&f.file) == reference)
             .ok_or_else(|| {
-                anyhow!(
-                    "{}: a cross-file clause names {reference}, which is not among the band files run",
-                    report.files[fi].file
+                game_fault(
+                    il_data::codes::INVALID_VALUE,
+                    format!(
+                        "{}: a cross-file clause names {reference}, which is not among the band files run",
+                        report.files[fi].file
+                    ),
                 )
             })?;
         let file_mean = mean_lost(&report.files[fi].outcomes, side);
@@ -1103,7 +1144,7 @@ pub fn run_bands(opts: &BandOptions, out: &mut dyn Write) -> anyhow::Result<Band
             String::new()
         }
     )?;
-    if let Some(path) = &opts.json {
+    if let Some(path) = &opts.report {
         std::fs::write(path, serde_json::to_string_pretty(&report)?)
             .with_context(|| format!("writing {}", path.display()))?;
     }

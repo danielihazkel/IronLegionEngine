@@ -22,8 +22,10 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, bail};
+use anyhow::Context;
 use il_core::{S, Scalar, V2};
+
+use crate::output::bad_argument;
 use il_data::{
     ContentId, DeploymentZone, HeightmapRef, MapDef, MapEdge, MapSize, ReinforcementEdge, River,
     ZonePolygon, heightmap_path_for, write_map,
@@ -55,7 +57,9 @@ impl Preset {
         match text.trim() {
             "test_field" => Ok(Preset::TestField),
             "plains" => Ok(Preset::Plains),
-            other => bail!("unknown preset {other:?}; expected test_field or plains"),
+            other => Err(bad_argument(format!(
+                "unknown preset {other:?}; expected test_field or plains"
+            ))),
         }
     }
 
@@ -409,10 +413,15 @@ pub fn map_json5(preset: Preset, id: &str, item: &str, seed: u64, size: [f32; 2]
 pub fn resolve_size(preset: Preset, size: Option<[f32; 2]>) -> anyhow::Result<[f32; 2]> {
     let size = size.unwrap_or_else(|| preset.default_size());
     if preset == Preset::TestField && size != preset.default_size() {
-        bail!("the test_field preset is fixed at {WIDTH} x {HEIGHT} m");
+        return Err(bad_argument(format!(
+            "the test_field preset is fixed at {WIDTH} x {HEIGHT} m"
+        )));
     }
     if !(size[0] > 0.0 && size[1] > 0.0) {
-        bail!("--size must be positive, got {} x {}", size[0], size[1]);
+        return Err(bad_argument(format!(
+            "--size must be positive, got {} x {}",
+            size[0], size[1]
+        )));
     }
     Ok(size)
 }
@@ -423,7 +432,7 @@ pub fn generate(opts: &GenmapOptions, out: &mut dyn Write) -> anyhow::Result<()>
         .id
         .split_once(':')
         .map(|(_, item)| item)
-        .ok_or_else(|| anyhow::anyhow!("map id {:?} is not <namespace>:<item>", opts.id))?;
+        .ok_or_else(|| bad_argument(format!("map id {:?} is not <namespace>:<item>", opts.id)))?;
     let size = resolve_size(opts.preset, opts.size)?;
     let content = opts.mod_root.join("content/maps");
     let assets = opts.mod_root.join("assets/maps");

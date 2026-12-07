@@ -15,7 +15,7 @@ fn options(dir: &Path) -> BenchOptions {
     let mut o = BenchOptions::new(2_000, 5);
     o.threads = 1;
     o.content_root = game_root();
-    o.json = Some(dir.join("report.json"));
+    o.report = Some(dir.join("report.json"));
     o
 }
 

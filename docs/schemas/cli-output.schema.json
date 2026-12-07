@@ -66,7 +66,7 @@
     "hash": {
       "type": "string",
       "pattern": "^[0-9a-f]{16}$",
-      "description": "A 64-bit hash as sixteen lowercase hexadecimal digits. Sixty-four-bit values are never JSON numbers."
+      "description": "A 64-bit hash as sixteen lowercase hexadecimal digits; never a JSON number."
     },
     "path": {
       "type": "string",
@@ -142,7 +142,7 @@
         "warnings": { "type": "integer", "minimum": 0, "description": "Diagnostics of severity warning." },
         "content_hash": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hash" }], "description": "The content registry hash when the load succeeded." },
         "mod_list_hash": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hash" }], "description": "The mod list hash when the load succeeded." },
-        "counts": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 }, "description": "Loaded items per content kind (with --verbose)." }
+        "counts": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 }, "description": "Loaded items per registry; empty when the load failed." }
       }
     },
     "bench": {

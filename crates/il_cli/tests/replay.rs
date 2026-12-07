@@ -27,7 +27,7 @@ fn record(path: &Path, ticks: u32) {
         scenario: root().join("tests/scenarios/ai_skirmish_300.json5"),
         max_ticks: Some(ticks),
         threads: 1,
-        json: None,
+        report: None,
         content_root: root().join("game"),
         mods: Vec::new(),
         ai: AiPlayers::All,

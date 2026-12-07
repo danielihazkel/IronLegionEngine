@@ -6,9 +6,13 @@
 pub mod autoresolve;
 pub mod bands;
 pub mod bench;
+pub mod cli;
+pub mod codes;
+pub mod explain;
 pub mod genart;
 pub mod genmap;
 pub mod gensound;
+pub mod output;
 pub mod replay;
 pub mod validate;
 
@@ -16,11 +20,13 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use anyhow::{Context, anyhow};
+use anyhow::Context;
 use il_core::{StateHash, Tick};
 use il_data::Registries;
 use il_data::json5::{FileId, parse_json5};
-use il_sim_battle::{BattleEvent, BattleSetup, BattleWorld, Scenario, Snapshot};
+use il_sim_battle::{BattleEvent, BattleSetup, BattleWorld, Scenario, SetupWarning, Snapshot};
+
+use crate::output::{CliError, ContentError, ExitClass, game_fault, in_file};
 
 /// Options of `il_cli run`.
 #[derive(Clone, Debug)]
@@ -66,13 +72,20 @@ impl RunOptions {
 pub fn load_scenario(path: &Path) -> anyhow::Result<Scenario> {
     let text = std::fs::read_to_string(path)
         .with_context(|| format!("reading scenario {}", path.display()))?;
-    parse_scenario(&text).with_context(|| format!("parsing scenario {}", path.display()))
+    parse_scenario(&text)
+        .map_err(|e| in_file(e, path))
+        .with_context(|| format!("parsing scenario {}", path.display()))
 }
 
 /// [`load_scenario`] on text already in memory.
 pub fn parse_scenario(text: &str) -> anyhow::Result<Scenario> {
-    let value = parse_json5(text, FileId(0)).map_err(|e| anyhow!("{e}"))?;
-    serde_json::from_value(value.to_json()).map_err(|e| anyhow!("{e}"))
+    // A scenario that does not read is a fault of the game's files (exit 1).
+    let value = parse_json5(text, FileId(0)).map_err(|e| {
+        CliError::new(ExitClass::GameFault, il_data::codes::SYNTAX, e.to_string())
+            .at(e.span.line, e.span.col)
+    })?;
+    serde_json::from_value(value.to_json())
+        .map_err(|e| game_fault(il_data::codes::INVALID_VALUE, e.to_string()))
 }
 
 /// The setup half of a scenario file.
@@ -93,9 +106,14 @@ pub fn load_registries_with_mods(
 ) -> anyhow::Result<Arc<Registries>> {
     let mut roots = vec![content_root.to_path_buf()];
     roots.extend(mods.iter().cloned());
-    Registries::load_roots(&roots)
-        .map(Arc::new)
-        .map_err(|d| anyhow!("content errors in {}:\n{d}", content_root.display()))
+    Registries::load_roots(&roots).map(Arc::new).map_err(|d| {
+        ContentError {
+            content_root: content_root.to_path_buf(),
+            roots,
+            diagnostics: d,
+        }
+        .into()
+    })
 }
 
 /// Path of the snapshot `--snapshot-at` writes: `snapshot.bin` beside the
@@ -110,6 +128,26 @@ pub fn snapshot_path(scenario: &Path) -> PathBuf {
 /// cadence, also writing them as `tick,hash` lines to `out` (or the hash
 /// log). The hash is 16 lower-case hex digits.
 pub fn run(opts: &RunOptions, out: &mut dyn Write) -> anyhow::Result<Vec<(Tick, StateHash)>> {
+    run_report(opts, out).map(|report| report.hashes)
+}
+
+/// Everything `il_cli run --json` reports (T4-010).
+#[derive(Clone, Debug)]
+pub struct RunReport {
+    /// One entry per printed hash line.
+    pub hashes: Vec<(Tick, StateHash)>,
+    /// The tick the battle ended on and its winner, when it ended in the run.
+    pub ended: Option<(u32, Option<u8>)>,
+    /// Commands the simulation rejected.
+    pub rejected: u32,
+    /// The snapshot `--snapshot-at` wrote.
+    pub snapshot: Option<PathBuf>,
+    /// The setup's warnings (also printed on standard error).
+    pub warnings: Vec<SetupWarning>,
+}
+
+/// [`run`] with the whole report: the same lines are written to `out`.
+pub fn run_report(opts: &RunOptions, out: &mut dyn Write) -> anyhow::Result<RunReport> {
     let regs = load_registries_with_mods(&opts.content_root, &opts.mods)?;
     let scenario = load_scenario(&opts.scenario)?;
     let mut script = scenario.script();
@@ -127,7 +165,8 @@ pub fn run(opts: &RunOptions, out: &mut dyn Write) -> anyhow::Result<Vec<(Tick, 
         }
         None => BattleWorld::new(&scenario.setup, regs)?,
     };
-    for w in world.setup_warnings() {
+    let warnings = world.setup_warnings().to_vec();
+    for w in &warnings {
         eprintln!("warning: {w}");
     }
     world.set_threads(opts.threads);
@@ -142,10 +181,18 @@ pub fn run(opts: &RunOptions, out: &mut dyn Write) -> anyhow::Result<Vec<(Tick, 
 
     let mut hashes = Vec::new();
     let mut ended = false;
+    let mut ended_at = None;
+    let mut rejected = 0u32;
+    let mut snapshot = None;
     while world.tick().0 < opts.ticks {
         let commands = script.take_for(world.tick().next());
         let step = world.step(&commands);
         let tick = world.tick();
+        rejected += step
+            .events
+            .iter()
+            .filter(|e| matches!(e, BattleEvent::CommandRejected { .. }))
+            .count() as u32;
         // T2-070: the battle's end, once; stepping continues so hash logs
         // stay comparable (the frozen ticks still hash).
         if !ended && world.phase() == il_sim_battle::BattlePhase::Ended {
@@ -160,6 +207,7 @@ pub fn run(opts: &RunOptions, out: &mut dyn Write) -> anyhow::Result<Vec<(Tick, 
                     tick.0,
                     result.winner.map_or("none".to_string(), |w| w.to_string())
                 );
+                ended_at = Some((tick.0, result.winner));
             }
         }
         if opts.hash_every > 0 && tick.0 % opts.hash_every == 0 {
@@ -174,10 +222,17 @@ pub fn run(opts: &RunOptions, out: &mut dyn Write) -> anyhow::Result<Vec<(Tick, 
             let path = snapshot_path(&opts.scenario);
             std::fs::write(&path, world.snapshot().to_bytes())
                 .with_context(|| format!("writing snapshot {}", path.display()))?;
+            snapshot = Some(path);
         }
     }
     if let Some(f) = log_file.as_mut() {
         f.flush()?;
     }
-    Ok(hashes)
+    Ok(RunReport {
+        hashes,
+        ended: ended_at,
+        rejected,
+        snapshot,
+        warnings,
+    })
 }

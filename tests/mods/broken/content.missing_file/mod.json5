@@ -1,0 +1,8 @@
+// Broken on purpose: content.missing_file (tests/tests/broken_mods.rs).
+{
+  id: "solo",
+  name_key: "solo.mod.name",
+  version: "0.1.0",
+  engine_version: "*",
+  dependencies: [],
+}

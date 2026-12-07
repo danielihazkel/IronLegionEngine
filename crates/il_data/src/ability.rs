@@ -281,10 +281,13 @@ impl ContentKind for Ability {
             if !e.is_executable() {
                 errors.push(
                     ResolveError::new(format!("effects[{i}]"), self.id.clone(), KindTag::Ability)
-                        .with_message(format!(
-                            "effect kind {:?} is not executable before Phase 6",
-                            e.kind_name()
-                        ))
+                        .with_message(
+                            crate::codes::UNSUPPORTED_EFFECT,
+                            format!(
+                                "effect kind {:?} is not executable before Phase 6",
+                                e.kind_name()
+                            ),
+                        )
                         .with_expected("buff or debuff"),
                 );
             }
@@ -292,7 +295,10 @@ impl ContentKind for Ability {
         if self.has_status_effect() && self.duration_ticks == 0 {
             errors.push(
                 ResolveError::new("duration_ticks", self.id.clone(), KindTag::Ability)
-                    .with_message("a buff or debuff needs duration_ticks of at least 1")
+                    .with_message(
+                        crate::codes::INCONSISTENT,
+                        "a buff or debuff needs duration_ticks of at least 1",
+                    )
                     .with_expected(">= 1"),
             );
         }

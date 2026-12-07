@@ -1,0 +1,5 @@
+{
+  id: "rome:no_such_unit",
+  $override: "merge",
+  armour: 3,
+}

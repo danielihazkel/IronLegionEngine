@@ -8,8 +8,13 @@
     {
       "code": "cli.usage",
       "severity": "error",
-      "message": "unexpected argument '--tick' found; a similar argument exists: '--ticks'",
-      "hint": "Run the subcommand with --help for its flags."
+      "file": null,
+      "line": null,
+      "column": null,
+      "field": null,
+      "message": "unexpected argument '--tick' found",
+      "expected": null,
+      "hint": "Run the subcommand with `--help` for its arguments."
     }
   ]
 }

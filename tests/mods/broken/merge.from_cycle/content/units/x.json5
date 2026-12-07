@@ -1,0 +1,4 @@
+[
+  { id: "brk:a", $from: "brk:b" },
+  { id: "brk:b", $from: "brk:a" },
+]

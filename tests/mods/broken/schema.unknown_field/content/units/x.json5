@@ -1,0 +1,5 @@
+{
+  id: "brk:x",
+  $from: "rome:hastati",
+  amour: 3,
+}
