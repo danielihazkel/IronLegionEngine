@@ -78,6 +78,23 @@ fn every_subcommand_speaks_the_envelope() {
     let mod_root = scratch.join("mod");
     let mod_root = mod_root.to_str().unwrap();
     let band = "tests/scenarios/bands/melee_cavalry_rear_charge.json5";
+    // A play session in batch mode: two requests answered, one refused.
+    let requests = scratch.join("requests.jsonl");
+    std::fs::write(
+        &requests,
+        concat!(
+            r#"{"request":"load","scenario":"tests/scenarios/idle_1000.json5"}"#,
+            "\n",
+            r#"{"request":"step","ticks":5}"#,
+            "\n",
+            r#"{"request":"jump"}"#,
+            "\n",
+        ),
+    )
+    .unwrap();
+    let requests = requests.to_str().unwrap();
+    let responses = scratch.join("responses.jsonl");
+    let responses = responses.to_str().unwrap();
     let skirmish = "tests/scenarios/ai_skirmish_300.json5";
 
     // (arguments, exit code); in order: `replay` reads what `autoresolve` wrote.
@@ -137,9 +154,10 @@ fn every_subcommand_speaks_the_envelope() {
         (vec!["gensound", "--mod-root", mod_root], 0),
         (vec!["genmap", "--mod-root", mod_root], 0),
         (vec!["explain", "--list"], 0),
-        // A session's standard output is its responses: no envelope fits
-        // beside them, so `--json` is refused before a line is read.
-        (vec!["play"], 2),
+        // A session's standard output is its responses, so `--json` goes
+        // with a script only (the refusal without one is in `play.rs`); a
+        // line the session refuses is the session's business, not exit 1.
+        (vec!["play", "--script", requests, "--out", responses], 0),
     ];
     let covered: Vec<&str> = rows.iter().map(|(args, _)| args[0]).collect();
     for name in il_cli::cli::subcommand_names() {
@@ -204,8 +222,25 @@ fn every_subcommand_speaks_the_envelope() {
                 assert_eq!(listed, il_cli::codes::all().len());
             }
             "play" => {
-                assert_eq!(codes(&e), ["cli.bad_argument"]);
-                assert!(e["data"].is_null());
+                assert!(codes(&e).is_empty());
+                assert_eq!(e["data"]["requests"], 3);
+                assert_eq!(e["data"]["refused"], 1);
+                assert_eq!(e["data"]["content_root"], "game");
+                for key in ["script", "out"] {
+                    let shown = e["data"][key].as_str().expect("a path");
+                    assert!(
+                        shown.ends_with(".jsonl") && !shown.contains('\\'),
+                        "{shown}"
+                    );
+                }
+                let answered = std::fs::read_to_string(responses).unwrap();
+                let lines: Vec<serde_json::Value> = answered
+                    .lines()
+                    .map(|l| serde_json::from_str(l).unwrap())
+                    .collect();
+                assert_eq!(lines.len(), 3);
+                assert_eq!(lines[1]["tick"], 5);
+                assert_eq!(lines[2]["error"]["code"], "play.unknown_request");
             }
             other => panic!("row without checks: {other}"),
         }

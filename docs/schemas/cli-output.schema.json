@@ -265,10 +265,12 @@
     "play": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["content_root", "requests", "refused"],
-      "description": "Result of `il_cli play`: what a session came to. The session itself is the JSON Lines of play.schema.json; an envelope is printed only when the responses go to a file, since standard output is otherwise the session.",
+      "required": ["content_root", "script", "out", "requests", "refused"],
+      "description": "Result of `il_cli play`: what a session came to. The session itself is the JSON Lines of play.schema.json; an envelope is printed only for a session run from a script (`--script`), since in a live session standard output is the responses themselves.",
       "properties": {
         "content_root": { "$ref": "#/$defs/path", "description": "The game the session loaded its content from." },
+        "script": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }], "description": "The file the requests were read from (--script)." },
+        "out": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }], "description": "The file the responses were written to (--out); null when they went to standard error beside this envelope." },
         "requests": { "type": "integer", "minimum": 0, "description": "Lines answered." },
         "refused": { "type": "integer", "minimum": 0, "description": "Of those, the lines answered `ok: false`." }
       }

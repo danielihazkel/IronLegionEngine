@@ -58,6 +58,13 @@ enum Command {
 
 #[derive(Args)]
 struct PlayArgs {
+    /// Read the requests from this file (JSON Lines) instead of standard
+    /// input: a session run as a batch (T4-022).
+    #[arg(long, value_name = "FILE")]
+    script: Option<PathBuf>,
+    /// Write the responses to this file instead of standard output.
+    #[arg(long, value_name = "FILE", requires = "script")]
+    out: Option<PathBuf>,
     /// Mod root with mod.json5 and content/.
     #[arg(long, default_value = "game")]
     content_root: PathBuf,
@@ -315,7 +322,10 @@ impl Command {
             Command::Autoresolve(a) => with_content(&[&a.scenario], &a.content_root, &a.mods),
             Command::Replay(a) => with_content(&[&a.file], &a.content_root, &a.mods),
             Command::Validate(a) => a.roots.clone(),
-            Command::Play(a) => with_content(&[], &a.content_root, &a.mods),
+            Command::Play(a) => {
+                let script: Vec<&PathBuf> = a.script.iter().collect();
+                with_content(&script, &a.content_root, &a.mods)
+            }
             Command::Genart(_)
             | Command::Genmap(_)
             | Command::Gensound(_)
@@ -668,19 +678,22 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
             Ok(Outcome::ok(crate::explain::data(&entries)))
         }
         Command::Play(a) => {
-            // Standard output is the session itself, one response per line,
-            // so there is no place for an envelope beside it (§6.1).
-            if json {
+            // Without a script, standard output is the session itself, one
+            // response per line, and there is no place for an envelope
+            // beside it (Agent Interface Spec §6.1).
+            if json && a.script.is_none() {
                 return Err(crate::output::bad_argument(
-                    "play: standard output is the session's responses, so `--json` cannot add an envelope to it",
+                    "play: `--json` goes with `--script` (and `--out` for the responses); in a live session standard output is the responses themselves",
                 ));
             }
             require_dirs(std::iter::once(&a.content_root).chain(&a.mods))?;
             let opts = crate::play::PlayOptions {
                 content_root: a.content_root,
                 mods: a.mods,
+                script: a.script,
+                out: a.out,
             };
-            let report = crate::play::play(&opts, &mut std::io::stdin().lock(), out)?;
+            let report = crate::play::play_as_asked(&opts, out)?;
             Ok(Outcome::ok(crate::play::data(&opts, &report)))
         }
     }

@@ -103,20 +103,21 @@
           "properties": {
             "id": true,
             "request": { "const": "snapshot" },
-            "name": { "type": "string", "pattern": "^[a-z0-9_]+$", "maxLength": 64, "description": "The snapshot's name; a second snapshot of the same name replaces the first." },
-            "path": { "$ref": "#/$defs/path", "description": "Also write the snapshot to this `.ilsv` file." }
+            "name": { "type": "string", "pattern": "^[a-z0-9_]+$", "maxLength": 64, "description": "The snapshot's name; a second snapshot of the same name replaces the first. A session keeps at most 16 names." },
+            "path": { "$ref": "#/$defs/path", "description": "Also write the snapshot to this `.ilsv` file: a battle save that holds the recording so far and everything the session would still have fed, so `restore` with this path, or the application, continues it." }
           }
         },
         {
           "title": "restore",
-          "description": "Goes back to a snapshot: the world, the queued commands and the recording as they were then. Ends the session's `fair` mark.",
+          "description": "Goes back to a snapshot: the world, the queued commands and the recording as they were then. Ends the session's `fair` mark. A snapshot is named, or is a save file; a save file needs no `load` before it.",
           "additionalProperties": false,
           "oneOf": [{ "required": ["name"] }, { "required": ["path"] }],
           "properties": {
             "id": true,
             "request": { "const": "restore" },
             "name": { "type": "string", "pattern": "^[a-z0-9_]+$", "maxLength": 64, "description": "A snapshot taken in this session." },
-            "path": { "$ref": "#/$defs/path", "description": "A `.ilsv` file a session wrote; it replaces the session." }
+            "path": { "$ref": "#/$defs/path", "description": "A `.ilsv` battle save (a session's `snapshot` with a path, or the application's quick save); it replaces the session's battle and its named snapshots." },
+            "threads": { "type": "integer", "minimum": 1, "maximum": 64, "description": "With `path`: the simulation's threads; the session's when left out, 1 in a session without a battle." }
           }
         },
         {
@@ -134,7 +135,7 @@
             "id": true,
             "request": { "const": "record" },
             "replay": { "$ref": "#/$defs/path", "description": "Write the `.ilrp` replay here (`il_cli replay <file> --verify` re-simulates it)." },
-            "scenario": { "$ref": "#/$defs/path", "description": "Write a scenario file here: the setup with every command the session fed, so that `il_cli run` on it reaches the session's hashes." }
+            "scenario": { "$ref": "#/$defs/path", "description": "Write a scenario file here: the setup with every command the session fed, so that `il_cli run` on it reaches the session's hashes. Its first line is a comment with the session's `fair` mark, tick and hash." }
           }
         },
         {
@@ -172,7 +173,7 @@
         },
         "players": {
           "type": "array",
-          "description": "`load`: the setup's players.",
+          "description": "`load`, and `restore` of a save file: the setup's players.",
           "items": {
             "type": "object",
             "additionalProperties": false,

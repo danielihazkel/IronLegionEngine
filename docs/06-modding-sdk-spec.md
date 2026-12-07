@@ -313,9 +313,10 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `check.warnings_denied` | Warnings, with warnings denied |
 | `cli.bad_argument` | A flag value the command refuses |
 | `cli.capability_missing` | This machine cannot do that |
-| `cli.content_differs` | A replay recorded with other content |
+| `cli.content_differs` | A replay or a save written with other content |
 | `cli.failed` | The command stopped |
 | `cli.not_a_replay` | A file that is not a replay this build reads |
+| `cli.not_a_save` | A file that is not a battle save this build reads |
 | `cli.not_found` | A path that does not exist |
 | `cli.tick_cap_reached` | The battle did not end within the tick cap |
 | `cli.unknown_code` | A diagnostic code that does not exist |
@@ -376,6 +377,7 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `play.not_your_player` | A player the engine AI holds |
 | `play.unknown_player` | A player the battle does not have |
 | `play.unknown_request` | A request the protocol does not have |
+| `play.unknown_snapshot` | A snapshot this session never took |
 | `schema.bad_format` | A string of the wrong form |
 | `schema.invalid_value` | A value the schema refuses |
 | `schema.loader_mismatch` | The schema accepted what the loader cannot read |

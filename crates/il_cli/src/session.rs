@@ -21,9 +21,12 @@ use il_core::{PlayerId, StateHash, Tick};
 use il_data::Registries;
 use il_save::{BattleSave, Replay, SaveError, SaveKind};
 use il_sim_battle::{
-    BattlePhase, BattleSetup, BattleWorld, Command, CommandKind, SNAPSHOT_VERSION, Scenario,
-    ScriptedCommands, Snapshot, StageObserver, StepOutput,
+    BattlePhase, BattleSetup, BattleWorld, Command, CommandKind, RestoreError, SNAPSHOT_VERSION,
+    Scenario, ScriptedCommands, Snapshot, StageObserver, StepOutput,
 };
+
+use crate::codes;
+use crate::output::{CliError, ExitClass};
 
 use crate::autoresolve::{AiPlayers, engine_feed};
 
@@ -50,6 +53,27 @@ pub struct SessionCore {
     hashes: Vec<StateHash>,
     /// The scenario file's stem, for the names of the files written.
     stem: String,
+}
+
+/// A moment of a session to come back to (T4-022): the world, what was
+/// queued and scripted then, and how long the recording was. Only the
+/// session that took a mark can be rewound to it.
+pub struct Mark {
+    snapshot: Snapshot,
+    threads: usize,
+    seqs: BTreeMap<PlayerId, u16>,
+    pending: Vec<Command>,
+    script: ScriptedCommands,
+    fed: usize,
+    ai: usize,
+    hashes: usize,
+}
+
+impl Mark {
+    /// The tick the mark was taken at.
+    pub fn tick(&self) -> Tick {
+        self.snapshot.tick
+    }
 }
 
 impl SessionCore {
@@ -195,17 +219,7 @@ impl SessionCore {
         self.pending = later;
         now.extend(self.script.take_for(next));
         if next == Tick(1) {
-            for (seq, from) in self.ai_players.iter().enumerate() {
-                now.push(Command {
-                    tick: next,
-                    player: PlayerId::ENGINE_AI,
-                    seq: seq as u16,
-                    kind: CommandKind::TransferControl {
-                        from: *from,
-                        to: PlayerId::ENGINE_AI,
-                    },
-                });
-            }
+            now.extend(self.hand_overs());
         }
         self.command_log.extend(now.iter().cloned());
         let out = self.world.step_observed(&now, observer);
@@ -214,6 +228,23 @@ impl SessionCore {
         self.ai_log.extend(out.ai_commands.iter().cloned());
         self.hashes.push(out.hash);
         out
+    }
+
+    /// The tick-1 commands that hand `ai_players` to the engine AI, issued
+    /// as the engine so that ownership passes (SIM-CMD-002).
+    fn hand_overs(&self) -> impl Iterator<Item = Command> + '_ {
+        self.ai_players
+            .iter()
+            .enumerate()
+            .map(|(seq, from)| Command {
+                tick: Tick(1),
+                player: PlayerId::ENGINE_AI,
+                seq: seq as u16,
+                kind: CommandKind::TransferControl {
+                    from: *from,
+                    to: PlayerId::ENGINE_AI,
+                },
+            })
     }
 
     /// Whether the battle has ended (SIM-FLOW-010: nothing moves after).
@@ -245,9 +276,72 @@ impl SessionCore {
         })
     }
 
+    /// A battle save of this moment that stands on its own (T4-022): beside
+    /// the script's remainder it carries, as scripted commands, what is
+    /// queued and not yet fed and, at tick 0, the hand-overs to the engine
+    /// AI. A session rebuilt from it, here or in the application, is fed
+    /// what this one would have been fed.
+    pub fn file_save(&self, local: PlayerId) -> Option<BattleSave> {
+        let mut save = self.save(local)?;
+        save.script.extend(self.pending.iter().cloned());
+        if self.world.tick() == Tick::ZERO {
+            save.script.extend(self.hand_overs());
+        }
+        Some(save)
+    }
+
+    /// The session as a scenario file (T4-022): the setup with every
+    /// command fed so far, the tick-1 hand-overs among them, so that
+    /// `il_cli run` on it steps to this session's hashes. `None` for a
+    /// world without a setup.
+    pub fn scenario(&self) -> Option<Scenario> {
+        Some(Scenario {
+            setup: self.world.setup()?.clone(),
+            commands: self.command_log.clone(),
+            determinism: None,
+        })
+    }
+
+    /// This moment, to [`rewind`](Self::rewind) to.
+    pub fn mark(&self) -> Mark {
+        Mark {
+            snapshot: self.world.snapshot(),
+            threads: self.world.threads(),
+            seqs: self.seqs.clone(),
+            pending: self.pending.clone(),
+            script: self.script.clone(),
+            fed: self.command_log.len(),
+            ai: self.ai_log.len(),
+            hashes: self.hashes.len(),
+        }
+    }
+
+    /// Goes back to a mark this session took: the world, the queued and
+    /// scripted commands and the sequence numbers as they were, and the
+    /// recording cut back to that tick, so that what is recorded afterwards
+    /// holds only the branch that was kept. A restored world runs
+    /// single-threaded (TDD §4.3); the mark's thread count is put back.
+    pub fn rewind(&mut self, mark: &Mark) -> Result<(), RestoreError> {
+        let mut world = BattleWorld::restore(&mark.snapshot, self.world.registries().clone())?;
+        world.set_threads(mark.threads.max(1));
+        self.world = world;
+        self.seqs.clone_from(&mark.seqs);
+        self.pending.clone_from(&mark.pending);
+        self.script.clone_from(&mark.script);
+        self.command_log.truncate(mark.fed);
+        self.ai_log.truncate(mark.ai);
+        self.hashes.truncate(mark.hashes);
+        Ok(())
+    }
+
     /// The players handed to the engine AI at tick 1.
     pub fn ai_players(&self) -> &[PlayerId] {
         &self.ai_players
+    }
+
+    /// The scripted commands not yet fed.
+    pub fn scripted(&self) -> &[Command] {
+        self.script.remaining_commands()
     }
 
     /// Commands queued and not yet fed.
@@ -344,6 +438,84 @@ pub fn write_save(path: &Path, regs: &Registries, save: &BattleSave) -> anyhow::
     );
     il_save::write(path, &header, &save.to_bytes())
         .with_context(|| format!("writing the save {}", path.display()))
+}
+
+/// Reads a battle save written by this build with the loaded content
+/// (`.ilsv`): the application's quick save, or a play session's snapshot.
+pub fn read_save(path: &Path, regs: &Registries) -> anyhow::Result<BattleSave> {
+    let refuse = |code, message: String| -> anyhow::Error {
+        CliError::new(ExitClass::Stopped, code, message)
+            .file(path)
+            .into()
+    };
+    let file = match il_save::read(path) {
+        Ok(file) => file,
+        // A file that is not there, or cannot be read, is the path's fault.
+        Err(e @ SaveError::Io(_)) => {
+            return Err(anyhow::Error::new(e).context(format!("reading {}", path.display())));
+        }
+        Err(e) => return Err(refuse(codes::NOT_A_SAVE, e.to_string())),
+    };
+    if file.header.kind != SaveKind::Battle {
+        return Err(refuse(
+            codes::NOT_A_SAVE,
+            format!("this file is a {:?}, not a battle save", file.header.kind),
+        ));
+    }
+    if file.header.schema_version != SNAPSHOT_VERSION {
+        return Err(refuse(
+            codes::NOT_A_SAVE,
+            format!(
+                "save format version {} (this build reads {SNAPSHOT_VERSION})",
+                file.header.schema_version
+            ),
+        ));
+    }
+    if !il_save::content_matches(&file.header, regs) {
+        return Err(refuse(
+            codes::CONTENT_DIFFERS,
+            format!(
+                "the loaded content differs from the content that wrote the save (mods {:?})",
+                file.header.mods
+            ),
+        ));
+    }
+    BattleSave::from_bytes(&file.body).map_err(|e| refuse(codes::NOT_A_SAVE, e.to_string()))
+}
+
+/// Writes a scenario file: `note` as a first comment line, the setup, and
+/// the commands one to a line. The file is JSON under a comment, which the
+/// scenario reader takes (Modding SDK §4.13). A setup member that is unset
+/// is left out, as an author leaves it out: the scenario schema has no
+/// null for one.
+pub fn write_scenario_file(path: &Path, scenario: &Scenario, note: &str) -> anyhow::Result<()> {
+    fn without_nulls(value: &mut serde_json::Value) {
+        match value {
+            serde_json::Value::Object(map) => {
+                map.retain(|_, v| !v.is_null());
+                map.values_mut().for_each(without_nulls);
+            }
+            serde_json::Value::Array(items) => items.iter_mut().for_each(without_nulls),
+            _ => {}
+        }
+    }
+    let mut setup = serde_json::to_value(&scenario.setup)?;
+    without_nulls(&mut setup);
+    let setup = serde_json::to_string_pretty(&setup)?;
+    let open = setup
+        .strip_suffix("\n}")
+        .context("a setup serialises as an object")?;
+    let mut text = format!("// {note}\n{open},\n  \"commands\": [");
+    for (i, command) in scenario.commands.iter().enumerate() {
+        text.push_str(if i == 0 { "\n    " } else { ",\n    " });
+        text.push_str(&serde_json::to_string(command)?);
+    }
+    text.push_str(if scenario.commands.is_empty() {
+        "]\n}\n"
+    } else {
+        "\n  ]\n}\n"
+    });
+    std::fs::write(path, text).with_context(|| format!("writing the scenario {}", path.display()))
 }
 
 #[cfg(test)]

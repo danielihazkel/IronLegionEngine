@@ -30,7 +30,7 @@ use crate::autoresolve::AiPlayers;
 use crate::codes;
 use crate::observe::{Detail, View, frame_detail, observe, phase_name};
 use crate::output::{classify, display_path, game_fault};
-use crate::session::SessionCore;
+use crate::session::{Mark, SessionCore};
 
 /// The protocol version every response carries as `v`.
 pub const PROTOCOL_VERSION: u8 = 1;
@@ -45,7 +45,12 @@ pub const TICK_CAP: u32 = 200_000;
 pub const DEFAULT_MAX_TICKS: u32 = 12_000;
 
 /// The requests this build answers.
-const REQUESTS: [&str; 6] = ["load", "step", "command", "observe", "result", "quit"];
+const REQUESTS: [&str; 9] = [
+    "load", "step", "command", "observe", "snapshot", "restore", "result", "record", "quit",
+];
+
+/// The most snapshots a session keeps by name: each holds a whole world.
+pub const SNAPSHOT_CAP: usize = 16;
 
 /// Every `BattleEvent` variant by name, for `step { until: { event } }`.
 /// [`event_name`] is an exhaustive match, so a new variant does not compile
@@ -570,6 +575,8 @@ struct Session {
     statics: Arc<FrameStatics>,
     /// The frame an `observe` is read from, refilled at each one.
     frame: BattleFrame,
+    /// The snapshots taken in this session, by name.
+    marks: BTreeMap<String, Mark>,
 }
 
 impl Session {
@@ -714,6 +721,9 @@ impl Protocol {
             "step" => self.step(fields),
             "command" => self.command(fields),
             "observe" => self.observe(fields),
+            "snapshot" => self.snapshot(fields),
+            "restore" => self.restore(fields),
+            "record" => self.record(fields),
             "result" => self.result(fields),
             _ => {
                 fields.done(request)?;
@@ -797,17 +807,28 @@ impl Protocol {
             }
         };
 
-        let mut core =
+        let core =
             SessionCore::from_scenario(&scenario, self.regs.clone(), threads, &ai, seed, script)
                 .map_err(|e| PlayError::of(&e, &inputs))?
                 .with_stem(stem);
-        core.number_after_script();
-        let engine: Vec<PlayerId> = core.ai_players().to_vec();
-        let agent: Vec<PlayerId> = players
-            .keys()
-            .copied()
-            .filter(|p| *p != PlayerId::ENGINE_AI && !engine.contains(p))
+        let warnings: Vec<String> = core
+            .world
+            .setup_warnings()
+            .iter()
+            .map(ToString::to_string)
             .collect();
+        let mut body = Map::new();
+        body.insert("players".to_string(), self.open(core, true));
+        body.insert("warnings".to_string(), json!(warnings));
+        Ok(body)
+    }
+
+    /// Makes `core` the session's battle and returns its `players` rows.
+    /// Commands the agent gives are numbered after the script's, and the
+    /// snapshots of the battle it replaces go with it.
+    fn open(&mut self, mut core: SessionCore, fair: bool) -> Value {
+        core.number_after_script();
+        let (players, agent) = seats(&core);
         let rows: Vec<Value> = players
             .iter()
             .map(|(player, sides)| {
@@ -818,26 +839,18 @@ impl Protocol {
                 })
             })
             .collect();
-        let warnings: Vec<String> = core
-            .world
-            .setup_warnings()
-            .iter()
-            .map(ToString::to_string)
-            .collect();
         let statics = Arc::new(FrameStatics::of(&core.world));
         let frame = BattleFrame::new(self.regs.clone(), statics.clone());
         self.session = Some(Session {
             core,
-            players: players.into_iter().collect(),
+            players,
             agent,
-            fair: true,
+            fair,
             statics,
             frame,
+            marks: BTreeMap::new(),
         });
-        let mut body = Map::new();
-        body.insert("players".to_string(), Value::Array(rows));
-        body.insert("warnings".to_string(), json!(warnings));
-        Ok(body)
+        Value::Array(rows)
     }
 
     fn step(&mut self, mut f: Fields) -> Result<Map<String, Value>, PlayError> {
@@ -1054,6 +1067,138 @@ impl Protocol {
         Ok(body)
     }
 
+    fn snapshot(&mut self, mut f: Fields) -> Result<Map<String, Value>, PlayError> {
+        let regs = self.regs.clone();
+        let session = self.session("snapshot")?;
+        let name = snapshot_name(&f.need("name")?)?;
+        let path = f.string("path")?.map(PathBuf::from);
+        f.done("snapshot")?;
+        if !session.marks.contains_key(&name) && session.marks.len() >= SNAPSHOT_CAP {
+            return Err(PlayError::bad_field(format!(
+                "name: a session keeps at most {SNAPSHOT_CAP} snapshots; take this one under a name already used"
+            )));
+        }
+        let mut body = Map::new();
+        if let Some(path) = path {
+            // The seat the application gives the save: the agent's first
+            // player, or the first seat when the engine plays them all.
+            let local = session.agent.first().copied().unwrap_or(PlayerId(0));
+            let save = session.core.file_save(local).ok_or_else(|| {
+                PlayError::new(codes::FAILED, "a battle without a setup cannot be saved")
+            })?;
+            make_parent(&path)
+                .and_then(|()| crate::session::write_save(&path, &regs, &save))
+                .map_err(|e| PlayError::of(&e, std::slice::from_ref(&path)))?;
+            body.insert("written".to_string(), json!([display_path(&path)]));
+        }
+        let mark = session.core.mark();
+        body.insert("snapshot_tick".to_string(), json!(mark.tick().0));
+        session.marks.insert(name, mark);
+        Ok(body)
+    }
+
+    fn restore(&mut self, mut f: Fields) -> Result<Map<String, Value>, PlayError> {
+        let name = f.take("name").map(|v| snapshot_name(&v)).transpose()?;
+        let path = f.string("path")?.map(PathBuf::from);
+        let threads = f.uint("threads", 1, 64)?;
+        f.done("restore")?;
+        let mut body = Map::new();
+        match (name, path) {
+            (Some(_), None) if threads.is_some() => {
+                return Err(PlayError::bad_field(
+                    "threads: a snapshot taken by name keeps the session's threads; `threads` goes with `path`",
+                ));
+            }
+            (Some(name), None) => {
+                let session = self.session("restore")?;
+                let mark = session.marks.get(&name).ok_or_else(|| {
+                    PlayError::new(
+                        codes::PLAY_UNKNOWN_SNAPSHOT,
+                        format!("this session took no snapshot named \"{name}\""),
+                    )
+                })?;
+                session.core.rewind(mark).map_err(|e| {
+                    PlayError::new(codes::FAILED, format!("restoring \"{name}\": {e}"))
+                })?;
+            }
+            (None, Some(path)) => {
+                // A save is a whole battle: the world, the recording so
+                // far and what was still to be fed. It needs no `load`
+                // before it, and replaces the battle of one there was.
+                let threads = match (threads, &self.session) {
+                    (Some(asked), _) => asked as usize,
+                    (None, Some(session)) => session.core.world.threads(),
+                    (None, None) => 1,
+                };
+                let inputs = std::slice::from_ref(&path);
+                let save = crate::session::read_save(&path, &self.regs)
+                    .map_err(|e| PlayError::of(&e, inputs))?;
+                let core = SessionCore::from_save(save, self.regs.clone(), threads)
+                    .map_err(|e| PlayError::of(&anyhow::Error::new(e), inputs))?;
+                body.insert("players".to_string(), self.open(core, false));
+            }
+            _ => {
+                return Err(PlayError::bad_field(
+                    "restore takes exactly one of `name` (a snapshot of this session) and `path` (a save file)",
+                ));
+            }
+        }
+        let session = self.session("restore")?;
+        session.fair = false;
+        body.insert(
+            "snapshot_tick".to_string(),
+            json!(session.core.world.tick().0),
+        );
+        Ok(body)
+    }
+
+    fn record(&mut self, mut f: Fields) -> Result<Map<String, Value>, PlayError> {
+        let regs = self.regs.clone();
+        let session = self.session("record")?;
+        let replay = f.string("replay")?.map(PathBuf::from);
+        let scenario = f.string("scenario")?.map(PathBuf::from);
+        f.done("record")?;
+        if replay.is_none() && scenario.is_none() {
+            return Err(PlayError::bad_field(
+                "record takes `replay`, `scenario` or both (the files to write)",
+            ));
+        }
+        let no_setup =
+            || PlayError::new(codes::FAILED, "a battle without a setup cannot be recorded");
+        let core = &session.core;
+        let (tick, hash) = (core.world.tick().0, core.world.hash());
+        let mut written = Vec::new();
+        if let Some(path) = replay {
+            let recording = core.replay().ok_or_else(no_setup)?;
+            // The mark the session had when it was written rides in the
+            // header's summary: no replay format version changes for it.
+            let summary = format!(
+                "{}; il_cli play, fair: {}",
+                crate::session::summary(core.stem(), &recording.setup),
+                session.fair
+            );
+            make_parent(&path)
+                .and_then(|()| crate::session::write_replay_file(&path, &regs, &recording, summary))
+                .map_err(|e| PlayError::of(&e, std::slice::from_ref(&path)))?;
+            written.push(display_path(&path));
+        }
+        if let Some(path) = scenario {
+            let played = core.scenario().ok_or_else(no_setup)?;
+            let note = format!(
+                "il_cli play: {}, fair: {}, {tick} ticks, final hash {hash}",
+                core.stem(),
+                session.fair
+            );
+            make_parent(&path)
+                .and_then(|()| crate::session::write_scenario_file(&path, &played, &note))
+                .map_err(|e| PlayError::of(&e, std::slice::from_ref(&path)))?;
+            written.push(display_path(&path));
+        }
+        let mut body = Map::new();
+        body.insert("written".to_string(), json!(written));
+        Ok(body)
+    }
+
     fn result(&mut self, f: Fields) -> Result<Map<String, Value>, PlayError> {
         let session = self.session("result")?;
         f.done("result")?;
@@ -1074,6 +1219,64 @@ impl Protocol {
         );
         Ok(body)
     }
+}
+
+/// A snapshot's name: lower-case letters, digits and underscores, at most
+/// 64 of them.
+fn snapshot_name(value: &Value) -> Result<String, PlayError> {
+    value
+        .as_str()
+        .filter(|s| {
+            (1..=64).contains(&s.len())
+                && s.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        })
+        .map(str::to_string)
+        .ok_or_else(|| {
+            PlayError::bad_field(format!(
+                "name: expected 1 to 64 lower-case letters, digits or underscores, got {value}"
+            ))
+        })
+}
+
+/// The folder a file is written into, made if it is not there.
+fn make_parent(path: &Path) -> anyhow::Result<()> {
+    use anyhow::Context;
+    match path.parent() {
+        Some(dir) if !dir.as_os_str().is_empty() => std::fs::create_dir_all(dir)
+            .with_context(|| format!("creating the folder {}", dir.display())),
+        _ => Ok(()),
+    }
+}
+
+/// The players of a battle with the sides each owns in its setup, and
+/// those among them the agent gives orders for: a player that is not the
+/// engine AI, was not handed to it, and is not about to be (a hand-over
+/// still waiting in the script of a battle saved at tick 0).
+fn seats(core: &SessionCore) -> (Vec<(PlayerId, Vec<u8>)>, Vec<PlayerId>) {
+    let mut players: BTreeMap<PlayerId, Vec<u8>> = BTreeMap::new();
+    if let Some(setup) = core.world.setup() {
+        for (side, s) in setup.sides.iter().enumerate() {
+            players.entry(s.player).or_default().push(side as u8);
+        }
+    }
+    let view = core.world.view();
+    let owners: Vec<PlayerId> = view.sides().iter().map(|s| s.player).collect();
+    let leaving: Vec<PlayerId> = core
+        .scripted()
+        .iter()
+        .filter_map(|c| match c.kind {
+            CommandKind::TransferControl { from, to } if to == PlayerId::ENGINE_AI => Some(from),
+            _ => None,
+        })
+        .chain(core.ai_players().iter().copied())
+        .collect();
+    let agent = players
+        .keys()
+        .copied()
+        .filter(|p| *p != PlayerId::ENGINE_AI && owners.contains(p) && !leaving.contains(p))
+        .collect();
+    (players.into_iter().collect(), agent)
 }
 
 /// `until`: exactly one of `tick`, `phase` and `event`; `regiment` and
@@ -1160,6 +1363,10 @@ pub struct PlayOptions {
     pub content_root: PathBuf,
     /// Extra mod folders loaded after the game.
     pub mods: Vec<PathBuf>,
+    /// The requests, as a file of JSON Lines; standard input without it.
+    pub script: Option<PathBuf>,
+    /// Where the responses go; the caller's output without it.
+    pub out: Option<PathBuf>,
 }
 
 /// Loads the content once, then serves a session from `input` to `out`.
@@ -1172,10 +1379,44 @@ pub fn play(
     serve(&mut Protocol::new(regs), input, out)
 }
 
+/// [`play`] with the requests and the responses where the options say: a
+/// script file or standard input, an output file or `out`.
+pub fn play_as_asked(opts: &PlayOptions, out: &mut dyn Write) -> anyhow::Result<PlayReport> {
+    use anyhow::Context;
+    let mut file_in;
+    let mut stdin;
+    let input: &mut dyn BufRead = match &opts.script {
+        Some(path) => {
+            let file = std::fs::File::open(path)
+                .with_context(|| format!("reading the script {}", path.display()))?;
+            file_in = std::io::BufReader::new(file);
+            &mut file_in
+        }
+        None => {
+            stdin = std::io::stdin().lock();
+            &mut stdin
+        }
+    };
+    match &opts.out {
+        Some(path) => {
+            make_parent(path)?;
+            let file = std::fs::File::create(path)
+                .with_context(|| format!("writing the responses to {}", path.display()))?;
+            let mut file_out = std::io::BufWriter::new(file);
+            let report = play(opts, input, &mut file_out)?;
+            file_out.flush()?;
+            Ok(report)
+        }
+        None => play(opts, input, out),
+    }
+}
+
 /// The report as the envelope's `data`.
 pub fn data(opts: &PlayOptions, report: &PlayReport) -> Value {
     json!({
         "content_root": display_path(Path::new(&opts.content_root)),
+        "script": opts.script.as_deref().map(display_path),
+        "out": opts.out.as_deref().map(display_path),
         "requests": report.requests,
         "refused": report.refused,
     })

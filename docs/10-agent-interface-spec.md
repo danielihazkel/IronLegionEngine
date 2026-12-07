@@ -123,7 +123,7 @@ Worked examples for this section and for §5.1 are the files under `docs/schemas
 | `il_cli new game <id>` | Scaffold `games/<id>/`, valid and playable at once | T4-012 |
 | `il_cli inspect <scenario>`, `il_cli plot` | State and events at a tick as JSON; a schematic PNG without a GPU | T4-013 |
 | `il_cli sweep` | A scenario over seeds and content overrides; outcome statistics | T4-023 |
-| `il_cli play` | The play protocol of §6 | built (T4-020, T4-021): `load`, `step`, `command`, `observe`, `result`, `quit`; `snapshot`, `restore`, `record` and `--script` with T4-022 |
+| `il_cli play` | The play protocol of §6 | built (T4-020..022): `load`, `step`, `command`, `observe`, `snapshot`, `restore`, `result`, `record`, `quit`; `--script` and `--out` run a session from a file |
 | `il_app shot`, `il_app --script`, `--perf-report`, `--audio-log`; `--offscreen` | Captures, the scripted application and its widget tree, the performance report, the sound log (§7) | T4-030..033 |
 | `il_cli assets import / pack / lint / sheet / gen` | The asset pipeline of §8 | T4-040..042 |
 | `il_cli map apply / check / plot` | Map scripts (§8.4) | T4-043 |
@@ -224,16 +224,16 @@ The three rows in bold changed their exit code in T4-010. They are the failures 
 
 ### 6.1 A session
 
-A session is JSON Lines on standard input and output: one request per line in, one response per line out, in order. `il_cli play [--content-root game] [--mod DIR]…` loads the content once and then waits for lines; `--script requests.jsonl --out responses.jsonl` runs the same session from a file (T4-022).
+A session is JSON Lines on standard input and output: one request per line in, one response per line out, in order. `il_cli play [--content-root game] [--mod DIR]…` loads the content once and then waits for lines. `--script requests.jsonl` reads the requests from a file instead, and `--out responses.jsonl` (with `--script` only) writes the responses to one: the same session, with nothing to pipe (T4-022).
 
 - A request is `{ "id"?, "request": "<name>", … }`. `id` is anything the agent likes and comes back in the response.
 - A response is `{ "v": 1, "id", "ok", "request", "tick", "hash", "phase", "fair", … }`: the protocol version, whether the request was carried out, and where the battle stands (ticks completed, the state hash of that tick as `il_cli run` prints it, the phase). `tick`, `hash` and `phase` are null before a `load`.
 - A request that cannot be carried out answers `ok: false` with `error: { code, message, hint }` and changes nothing: the session goes on. The codes are in §6.7; `il_cli explain <code>` says more. A line that is not JSON, not an object, or longer than 1 MiB is `play.bad_request`.
 - The end of the input, or `quit`, ends the session with exit code 0. Nothing a line contains can make the process exit otherwise or hang: every `step` is bounded.
 - There is no wall clock. The battle advances only when a `step` asks, so an agent may think for as long as it likes between requests, and a session is as deterministic as a scenario file.
-- `--json` (the envelope of §5.1) is accepted only with `--script`; without it standard output is the session itself, and the line is refused before any input is read (`cli.bad_argument`, exit code 2).
+- `--json` (the envelope of §5.1) is accepted only with `--script`; without it standard output is the session itself, and the line is refused before any input is read (`cli.bad_argument`, exit code 2). With `--script --json` the envelope's `data` holds the number of requests answered and of those refused; a refused line is the session's business and does not change the exit code, which is 0 for a session that ran. Give `--out` as well: without it the responses go to standard error, where `--json` sends every command's text.
 
-**As built (T4-020, T4-021).** `load`, `step` (with its events and counts, filtered as §6.5 says), `command`, `observe` (§6.3), `result` and `quit`. `snapshot`, `restore`, `record` and `--script` arrive with T4-022; until then a line that names one of them is answered `play.unknown_request`, and `play --json` is always refused. The tests are `crates/il_cli/tests/play.rs` and `observe.rs`.
+**As built (T4-020..022).** Every request of §6.2, and `--script` with `--out`. The tests are `crates/il_cli/tests/play.rs`, `observe.rs` and `play_record.rs`.
 
 ### 6.2 Requests
 
@@ -243,10 +243,10 @@ A session is JSON Lines on standard input and output: one request per line in, o
 | `step` | `ticks: n`, or `until: { tick }`, `{ phase }` or `{ event, regiment?, side? }` with `max_ticks?` (default 12,000, at most 200,000); `events?`: `"default"`, `"all"`, `"none"`; `as?`: whose fog filters the events (default the agent's lowest player; `"debug"` for all) | `stepped`, `stopped` (`ticks`, `tick`, `phase`, `event`, `ended`, `max_ticks`), `events`, `counts`, `fed`, `rejected` |
 | `command` | `player`, `kind` | `queued: { tick, seq }` |
 | `observe` | `as`: a player the agent holds, or `"debug"`; `detail?`: `summary`, `regiments` (default), `soldiers`; `max_soldiers?` (default 2,000) | `observation` |
-| `snapshot` | `name`; `path?` to also write a battle save (`.ilsv`) the application can load | `snapshot_tick`, `written` |
-| `restore` | `name`, or `path` of a save a session wrote | `snapshot_tick` |
+| `snapshot` | `name` (lower-case letters, digits and underscores, 64 at most; a name already used is replaced; a session keeps 16 at most); `path?` to also write a battle save (`.ilsv`) the application can load | `snapshot_tick`, `written` |
+| `restore` | `name` of a snapshot this session took, or `path` of a battle save with `threads?` (default the session's, or 1); a save needs no `load` before it | `snapshot_tick`; with `path` also `players`, as `load` |
 | `result` | | `result`: the `BattleResult`, as `autoresolve` prints it; `play.no_result` before the battle has ended |
-| `record` | `replay?` and/or `scenario?` (paths) | `written` |
+| `record` | `replay?` and/or `scenario?` (paths; their folders are made) | `written` |
 | `quit` | | |
 
 `load` replaces any session already loaded and leaves the battle at tick 0, in the Deployment phase when a regiment has no position and in Battle otherwise; the deployment is played with the same requests (`Deploy`, `ConfirmDeployment` as Commands). A player is the agent's unless it is 255 (the engine AI) or named in `ai`.
@@ -323,7 +323,11 @@ A command is stamped exactly as the application stamps a player's: for the next 
 
 Every response carries `fair`. It is true from `load` until the session first asks for a debug observation, debug events, or a `restore`, and false from then on; a recording carries the mark it had when written (in the replay header's summary and in the first line of the scenario file). So a playtest can claim to have been played under fog only when its recording says so. (Owner's decision, 2026-12-07: nothing is refused, everything is marked.)
 
-`snapshot` and `restore` let an agent try two orders from one moment: a restore puts back the world, the queued commands and the recording as they were at the snapshot, so a session recorded after a restore holds only the branch that was kept. `record` writes the session as a replay that `il_cli replay --verify` re-simulates, and as a scenario file whose `commands` are every command the session fed (the tick-1 hand-overs included), which `il_cli run` steps to the same hashes: a playtest becomes a regression test by copying one file.
+`snapshot` and `restore` let an agent try two orders from one moment: a restore puts back the world, the queued commands, the numbering of commands and the recording as they were at the snapshot, so a session recorded after a restore holds only the branch that was kept. Snapshots are kept by name in the session that took them, sixteen at most; a `load`, or a `restore` of a file, starts without any.
+
+With `path` a snapshot is also written as a battle save, the application's `.ilsv`. It holds the recording so far and, as its script, everything the session would still have fed: the rest of the scenario's script, the commands queued and not yet stepped and, at tick 0, the hand-overs to the engine AI. So it stands on its own: `restore { path }` continues it in any session, one that has loaded nothing included, to the hashes the session that wrote it went on to, and the application loads it as it loads its quick save (the seat it gives the person is the agent's lowest player). A file that is no battle save of this build is `cli.not_a_save`; one written with other content is `cli.content_differs`; one that is not there is `cli.not_found`.
+
+`record` writes the session so far as a replay that `il_cli replay --verify` re-simulates, and as a scenario file whose `commands` are every command the session fed (the tick-1 hand-overs included), which `il_cli run` steps to the same hashes: a playtest becomes a regression test by copying one file. The scenario file's first line is the comment `// il_cli play: <stem>, fair: <mark>, <ticks> ticks, final hash <hash>`, and the replay header's summary ends `il_cli play, fair: <mark>`. A command queued and not yet stepped is in neither file: record after the `step` that runs it.
 
 ### 6.7 Errors
 
@@ -335,15 +339,15 @@ Every response carries `fair`. It is true from `load` until the session first as
 | `play.no_session` | anything but `load` and `quit` before a `load` |
 | `play.unknown_player` | a player no side of the setup has |
 | `play.not_your_player` | a command or a fair view for a player the engine AI holds: player 255 in every battle, or one handed over with `ai` |
-| `play.unknown_snapshot` | `restore` of a name this session never took (with T4-022) |
+| `play.unknown_snapshot` | `restore` of a name this session never took |
 | `play.no_result` | `result` before the battle has ended |
 | `play.battle_ended` | `command` after the battle has ended |
 
-A `load` that fails answers with the code of the fault it met, the same code `il_cli run` would exit with (`setup.*`, a content code, `cli.not_found`). A command the sim refuses is not an error of the request: it is a row of `rejected`.
+A `load` that fails answers with the code of the fault it met, the same code `il_cli run` would exit with (`setup.*`, a content code, `cli.not_found`); a `restore` of a file answers likewise (`cli.not_a_save`, `cli.content_differs`, `cli.not_found`), and a `snapshot` or `record` that cannot write its file `cli.unreadable`. A command the sim refuses is not an error of the request: it is a row of `rejected`.
 
 ### 6.8 A worked session
 
-[`schemas/examples/play.session.jsonl`](schemas/examples/play.session.jsonl), validated line by line on every push: an inline setup (hastati and velites for player 0 against the engine's hoplites and archers), a fair observation at tick 0, two commands of which the sim refuses one, a step until the hastati are engaged, a snapshot, a debug observation (the `fair` mark drops), an order that is taken back by a restore, a recording, and two refused requests. The two observations are also [`observation.fair.json`](schemas/examples/observation.fair.json) and [`observation.debug.json`](schemas/examples/observation.debug.json). Until T4-022 the numbers in it are written by hand; from then on the file is the transcript of a real session and a test replays it.
+[`schemas/examples/play.session.jsonl`](schemas/examples/play.session.jsonl), validated line by line on every push: an inline setup (hastati and velites for player 0 against the engine's hoplites and archers), a fair observation at tick 0, two commands of which the sim refuses one, a step until the hastati are engaged, a snapshot, a debug observation (the `fair` mark drops), an order to withdraw that ends the battle two ticks later and is taken back by a restore, a recording, and two refused requests. The two observations are also [`observation.fair.json`](schemas/examples/observation.fair.json) and [`observation.debug.json`](schemas/examples/observation.debug.json). The file is the transcript of a real session (since T4-022): `crates/il_cli/tests/play_record.rs::the_worked_session_is_what_the_binary_answers` sends its requests to the binary in batch mode and compares every response with the file's, equal on Windows, where the committed results were recorded, and the same answers with the same members elsewhere (PRD OQ-12).
 
 ## 7. Seeing and measuring (T4-003; built by T4-030..033)
 

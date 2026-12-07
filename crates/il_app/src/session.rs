@@ -705,6 +705,66 @@ mod tests {
         assert!(il_save::verify(&replay, regs, 1).unwrap().ok());
     }
 
+    /// T4-022: a battle save written by an `il_cli play` session (`snapshot`
+    /// with a `path`) is one the application loads. Taken at tick 0, with a
+    /// command still queued and player 1 handed to the engine AI, it
+    /// continues here to the hashes of the session that wrote it.
+    #[test]
+    fn a_play_sessions_save_loads_and_continues_to_its_hashes() {
+        use il_cli::play::{Line, Protocol};
+        use serde_json::{Value, json};
+        let regs = game_regs();
+        let dir = std::env::temp_dir().join(format!("il_app_play_save_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("start.ilsv");
+        let scenario = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/scenarios/phases_all_four.json5");
+        let mut play = Protocol::new(regs.clone());
+        let mut ask = |request: Value| -> Value {
+            let r = serde_json::to_value(play.handle(&Line::Text(request.to_string()))).unwrap();
+            assert_eq!(r["ok"], true, "{request}: {r}");
+            r
+        };
+        ask(
+            json!({ "request": "load", "scenario": scenario.to_string_lossy(), "script": true, "ai": [1] }),
+        );
+        ask(json!({ "request": "command", "player": 0,
+            "kind": { "Deploy": { "regiment": 0, "position": [300, 120], "facing": 1.5707964, "template": null } } }));
+        ask(json!({ "request": "snapshot", "name": "start", "path": file.to_string_lossy() }));
+        let ticks = [1u32, 100, 250, 400];
+        let hashes: Vec<String> = ticks
+            .iter()
+            .map(|tick| {
+                let r =
+                    ask(json!({ "request": "step", "until": { "tick": tick }, "events": "none" }));
+                assert!(r["rejected"].as_array().unwrap().is_empty(), "{r}");
+                r["hash"].as_str().unwrap().to_string()
+            })
+            .collect();
+
+        let mut loaded = crate::replay_io::load_save(&file, regs.clone(), 1).unwrap();
+        assert_eq!(loaded.world.tick(), Tick(0));
+        assert_eq!(loaded.local_player(), PlayerId(0));
+        assert_eq!(loaded.scenario_stem(), "phases_all_four");
+        for (tick, hash) in ticks.iter().zip(&hashes) {
+            run_to(&mut loaded, *tick);
+            assert_eq!(&loaded.world.hash().to_string(), hash, "tick {tick}");
+        }
+        assert!(
+            loaded.command_log().iter().any(|c| matches!(
+                c.kind,
+                CommandKind::TransferControl {
+                    from: PlayerId(1),
+                    ..
+                }
+            )),
+            "the hand-over rode in the save"
+        );
+        let replay = loaded.replay().unwrap();
+        assert!(il_save::verify(&replay, regs, 1).unwrap().ok());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// T2-101 (plan decision 18): a playback feeds the recording, accepts
     /// no local commands, stops at the recording's end and notices a hash
     /// that differs.

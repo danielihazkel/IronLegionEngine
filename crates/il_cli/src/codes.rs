@@ -56,9 +56,12 @@ il_data::codes! {
     NOT_A_REPLAY = "cli.not_a_replay", "A file that is not a replay this build reads",
         "The file is another kind of save, or a replay written with another replay format version.",
         "Give a `.ilrp` file written by this build (`autoresolve --record-replay`, or the application).";
-    CONTENT_DIFFERS = "cli.content_differs", "A replay recorded with other content",
-        "The loaded content's hash differs from the one stored in the replay, so its hashes are not expected to match.",
-        "Load the mods the replay names, or pass `--force` to verify anyway.";
+    CONTENT_DIFFERS = "cli.content_differs", "A replay or a save written with other content",
+        "The loaded content's hash differs from the one stored in the file: a replay's hashes are not expected to match, and a battle save cannot be continued.",
+        "Load the mods the file names; for a replay, `--force` verifies anyway.";
+    NOT_A_SAVE = "cli.not_a_save", "A file that is not a battle save this build reads",
+        "The file is no save file at all, a replay or another kind of save, or a battle save written with another save format version.",
+        "Give a `.ilsv` file written by this build: the application's quick save, or the `path` of a play session's `snapshot`.";
     UNKNOWN_CODE = "cli.unknown_code", "A diagnostic code that does not exist",
         "`il_cli explain` was asked for a code that is not in the engine's tables.",
         "Run `il_cli explain --list` for every code.";
@@ -105,6 +108,9 @@ il_data::codes! {
     PLAY_NOT_YOUR_PLAYER = "play.not_your_player", "A player the engine AI holds",
         "A command or a fair view was asked for a player the engine AI plays: player 255, or one handed over with `ai` at `load`. The agent gives orders and sees only for the players it kept.",
         "Use a player whose `controller` is `agent` in the response to `load`, or load the battle with another `ai`.";
+    PLAY_UNKNOWN_SNAPSHOT = "play.unknown_snapshot", "A snapshot this session never took",
+        "`restore` names a snapshot, and the session has none of that name: snapshots live in the session that took them and are gone after a `load` or a `restore` of a file.",
+        "Take the snapshot first (`snapshot` with that `name`), or restore a file with `path`.";
     PLAY_NO_RESULT = "play.no_result", "A result asked for before the battle ended",
         "`result` returns the battle's result, and there is none until the phase is Ended.",
         "Step until the phase is Ended (`step` with `until: { phase: \"Ended\" }`), then ask again.";

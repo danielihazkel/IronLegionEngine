@@ -1,127 +1,135 @@
 {
-  "v": 1,
-  "tick": 0,
-  "phase": "Battle",
-  "hash": "5b1f0c2a9d3e4f60",
-  "view": "fair",
   "as": 0,
   "detail": "regiments",
+  "enemies": [
+    {
+      "facing": 3.1416,
+      "id": 2,
+      "pos": [
+        520.0,
+        150.0
+      ],
+      "routing": false,
+      "side": 1,
+      "strength": 81,
+      "unit": "greece:hoplite",
+      "withdrawing": false
+    }
+  ],
+  "hash": "f7fc122566b28965",
   "map": {
     "id": "rome:test_field",
     "size": [
-      800,
-      600
+      800.0,
+      600.0
     ]
   },
-  "sides": [
-    {
-      "side": 0,
-      "player": 0,
-      "faction": "rome:rome",
-      "own": true,
-      "alive": 120,
-      "killed": 0,
-      "fled": 0
-    },
-    {
-      "side": 1,
-      "player": 255,
-      "faction": "greece:greece",
-      "own": false,
-      "alive": 120,
-      "killed": 0,
-      "fled": 0
-    }
-  ],
+  "marks": [],
+  "phase": "Battle",
   "regiments": [
     {
-      "id": 0,
-      "side": 0,
-      "unit": "rome:hastati",
-      "groups": [
+      "abilities": [
         {
-          "unit": "rome:hastati",
-          "alive": 80
+          "ability": "rome:testudo",
+          "cooldown_ticks": 0
         }
       ],
-      "pos": [
-        300,
-        150
-      ],
-      "facing": 0,
-      "strength": 80,
-      "initial": 80,
-      "morale": 100,
-      "morale_state": "Steady",
-      "fatigue_state": "Fresh",
-      "order": {
-        "kind": "Idle",
-        "target": null,
-        "target_regiment": null,
-        "speed": "Walk"
-      },
       "engaged": false,
-      "formation": "rome:line",
-      "ranks": 4,
-      "files": 20,
-      "fire": null,
-      "volleys": null,
-      "abilities": [],
-      "statuses": []
-    },
-    {
-      "id": 1,
-      "side": 0,
-      "unit": "rome:velites",
-      "groups": [
-        {
-          "unit": "rome:velites",
-          "alive": 40
-        }
-      ],
-      "pos": [
-        320,
-        150
-      ],
-      "facing": 0,
-      "strength": 40,
-      "initial": 40,
-      "morale": 100,
-      "morale_state": "Steady",
+      "facing": 0.0,
       "fatigue_state": "Fresh",
-      "order": {
-        "kind": "Idle",
-        "target": null,
-        "target_regiment": null,
-        "speed": "Walk"
-      },
-      "engaged": false,
-      "formation": "rome:loose",
-      "ranks": 2,
-      "files": 20,
+      "files": 21,
       "fire": {
         "mode": "FireAtWill",
         "target": null
       },
-      "volleys": 8,
-      "abilities": [],
-      "statuses": []
-    }
-  ],
-  "enemies": [
-    {
-      "id": 2,
-      "side": 1,
-      "unit": "greece:hoplite",
-      "pos": [
-        520,
-        150
+      "formation": "rome:line",
+      "groups": [
+        {
+          "alive": 81,
+          "unit": "rome:hastati"
+        }
       ],
-      "facing": 3.1416,
-      "strength": 80,
-      "routing": false,
-      "withdrawing": false
+      "id": 0,
+      "initial": 81,
+      "morale": 60.0,
+      "morale_state": "Unsettled",
+      "order": {
+        "kind": "Idle",
+        "speed": "Walk",
+        "target": null,
+        "target_regiment": null
+      },
+      "pos": [
+        300.0,
+        150.0
+      ],
+      "ranks": 4,
+      "side": 0,
+      "statuses": [],
+      "strength": 81,
+      "unit": "rome:hastati",
+      "volleys": 2
+    },
+    {
+      "abilities": [],
+      "engaged": false,
+      "facing": 0.0,
+      "fatigue_state": "Fresh",
+      "files": 14,
+      "fire": {
+        "mode": "FireAtWill",
+        "target": null
+      },
+      "formation": "rome:loose",
+      "groups": [
+        {
+          "alive": 40,
+          "unit": "rome:velites"
+        }
+      ],
+      "id": 1,
+      "initial": 40,
+      "morale": 50.0,
+      "morale_state": "Shaken",
+      "order": {
+        "kind": "Idle",
+        "speed": "Walk",
+        "target": null,
+        "target_regiment": null
+      },
+      "pos": [
+        320.0,
+        150.0
+      ],
+      "ranks": 3,
+      "side": 0,
+      "statuses": [],
+      "strength": 40,
+      "unit": "rome:velites",
+      "volleys": 8
     }
   ],
-  "marks": []
+  "sides": [
+    {
+      "alive": 121,
+      "faction": "rome:rome",
+      "fled": 0,
+      "killed": 0,
+      "own": true,
+      "player": 0,
+      "side": 0
+    },
+    {
+      "alive": 121,
+      "faction": "greece:greece",
+      "fled": 0,
+      "killed": 0,
+      "own": false,
+      "player": 255,
+      "side": 1
+    }
+  ],
+  "tick": 0,
+  "v": 1,
+  "view": "fair"
 }
