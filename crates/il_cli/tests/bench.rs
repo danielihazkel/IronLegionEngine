@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use il_cli::bench::{Baseline, BenchOptions, BenchReport, bench, measure};
+use il_cli::bench::{Baseline, BenchOptions, BenchReport, NOISE_FLOOR_MS, bench, compare, measure};
 use il_sim_battle::Stage;
 
 fn game_root() -> PathBuf {
@@ -62,27 +62,38 @@ fn baseline_records_compares_and_strict_flags_a_regression() {
     assert_eq!(b.run_for(2_000), Some(&report));
 
     // Doctor the baseline: Collision and the tick ten times faster than
-    // measured, every other stage absurdly slow.
+    // measured, every other stage absurdly slow. A fast machine measures
+    // Collision so short that a tenth of it is under the noise floor, where
+    // nothing is compared: the doctored value stops at the floor.
     let run = b.runs.get_mut("2000").unwrap();
     for s in &mut run.stages {
         s.summary.mean_ms = if s.name == "Collision" {
-            s.summary.mean_ms * 0.1
+            (s.summary.mean_ms * 0.1).max(NOISE_FLOOR_MS)
         } else {
             1_000.0
         };
     }
-    run.tick.mean_ms *= 0.1;
+    run.tick.mean_ms = (run.tick.mean_ms * 0.1).max(NOISE_FLOOR_MS);
+    let doctored = run.clone();
     b.save(&baseline).unwrap();
 
     let mut o = options(&dir);
     o.baseline = Some(baseline.clone());
     o.strict = true;
     let mut out = Vec::new();
-    let (_, regressions) = bench(&o, &mut out).unwrap();
+    let (now, regressions) = bench(&o, &mut out).unwrap();
     let names: Vec<&str> = regressions.iter().map(|r| r.name.as_str()).collect();
-    assert_eq!(names, ["Collision", "tick"]);
+    // The tick of 2,000 soldiers is over the floor on any machine. Collision
+    // is flagged when this run measured it over the floor's margin, which the
+    // rule itself decides: no stage doctored slow may appear, and what
+    // `bench` reports is what `compare` finds against the file it loaded.
+    assert_eq!(names.last(), Some(&"tick"));
+    assert!(names.iter().all(|n| ["Collision", "tick"].contains(n)));
+    assert_eq!(regressions, compare(&now, &doctored));
     let text = String::from_utf8(out).unwrap();
-    assert!(text.contains("regression: Collision is +"));
+    for name in &names {
+        assert!(text.contains(&format!("regression: {name} is +")), "{name}");
+    }
     assert!(text.contains("base ms"));
 
     // A baseline without this soldier count compares nothing.
