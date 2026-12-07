@@ -242,9 +242,15 @@ impl SimDriver {
         if mult <= 0.0 {
             return None;
         }
-        let since = self
-            .last
-            .map_or(0.0, |t| now.saturating_duration_since(t).as_secs_f64());
+        // Before the first pump there is no instant to measure from: the
+        // pump is due now, and it starts the clock. Counting "no time yet"
+        // as a whole tick still to wait never ended, so a battle that was
+        // sent no request in its first tick period never stepped and never
+        // answered a call (found closing T3-032, 2026-12-07).
+        let Some(last) = self.last else {
+            return Some(Duration::ZERO);
+        };
+        let since = now.saturating_duration_since(last).as_secs_f64();
         let left = (TICK - self.session.accumulator()) / mult - since;
         Some(Duration::from_secs_f64(left.max(0.0)))
     }
@@ -768,6 +774,42 @@ mod tests {
         let mine: Vec<&EventLine> = h.events().iter().collect();
         let theirs: Vec<&EventLine> = reference.events().iter().collect();
         assert_eq!(mine, theirs);
+    }
+
+    /// A battle that is sent nothing still runs. Started straight from a
+    /// scenario the window sends its first request seconds later, if ever;
+    /// the thread's clock must start with the thread, and a call (the
+    /// window's close writes the replay through one) must be answered.
+    #[test]
+    fn a_thread_that_is_sent_nothing_still_steps_and_answers() {
+        let mut driver = SimDriver::new(skirmish(game_regs()));
+        let t0 = Instant::now();
+        assert_eq!(
+            driver.due_in(t0),
+            Some(Duration::ZERO),
+            "the first pump is due at once"
+        );
+        assert_eq!(driver.pump(t0), 0, "and it only starts the clock");
+        let left = driver.due_in(t0).expect("the battle runs");
+        assert!(left > Duration::from_millis(40), "{left:?}");
+        assert_eq!(
+            driver.due_in(t0 + Duration::from_millis(60)),
+            Some(Duration::ZERO)
+        );
+
+        let mut h = BattleHandle::new(skirmish(game_regs()), true);
+        let start = Instant::now();
+        while h.view().tick().0 < 3 {
+            assert!(
+                start.elapsed() < Duration::from_secs(30),
+                "the thread never stepped"
+            );
+            // An update sends the thread nothing.
+            h.update(Instant::now());
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let hashed = h.call(|s| s.hashes().len()).expect("the thread answers");
+        assert!(hashed >= 3, "{hashed}");
     }
 
     /// T3-032: the battle stepped on the thread, re-simulated inline from
