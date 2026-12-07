@@ -10,6 +10,12 @@ description = "Event-driven battle audio: sound sets, the event router with rate
 il_core.workspace = true
 il_data.workspace = true
 il_sim_battle.workspace = true
+
+# The device (T4-030): kira plays through cpal, which on Linux needs ALSA's
+# headers to build. Windows is where sound is heard (REQ-PLAT-001); elsewhere
+# the router runs into the null sink, so the application builds on Linux with
+# no system package (REQ-PLAT-006) and no feature to remember.
+[target.'cfg(windows)'.dependencies]
 kira.workspace = true
 
 # Not `workspace = true`: gain, pan and distance math is float math on the

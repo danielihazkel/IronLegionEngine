@@ -25,12 +25,10 @@ use il_data::{ContentId, Registries};
 use il_editor::{BlankMap, EditorEffect, EditorInput, EditorSession, MapDocument};
 use il_render::{
     AtlasId, AtlasUpload, Camera, ClearColour, DebugFlags, FrameJob, LineScene, RenderHost,
-    RenderSnapshot, Rgba8Image, SetAtlas, SnapshotInput, SpriteScene, TerrainMesh, UiFrame,
-    atlas_path, build_debug_lines, build_snapshot, deployment_outlines, ground_height,
-    scene_from_snapshot,
+    RenderSnapshot, Rgba8Image, SpriteScene, TerrainMesh, UiFrame, atlas_path, ground_height,
 };
 use il_sim_battle::{
-    BattleFrame, BattlePhase, BattleSetup, BattleWorld, FrameDetail, ScriptedCommands, SpeedMode,
+    BattleFrame, BattlePhase, BattleSetup, BattleWorld, ScriptedCommands, SpeedMode,
 };
 use il_ui::{
     Action, Bindings, CardAction, CardStripModel, CommandAction, DragFormation, Gesture, HudAction,
@@ -51,6 +49,7 @@ use crate::battle_ui::{self, Armed, BattleUi};
 use crate::bench::SpriteBench;
 use crate::menus::draft_from;
 use crate::profiler::FrameTimer;
+use crate::scene::{self, SceneInputs, frame_detail};
 use crate::session::BattleSession;
 use crate::settings::{self, Settings};
 use crate::sim_thread::BattleHandle;
@@ -1085,19 +1084,21 @@ impl App {
             .frame(session.view(), &camera, screen, now_ms, observer_side);
     }
 
-    /// Colour of a projectile segment (pale wood on any ground).
-    const PROJECTILE_COLOUR: [u8; 4] = [236, 224, 186, 255];
-
-    /// Builds the render snapshot and sprite scene for the battle.
+    /// Builds the render snapshot, the line scene and the sprite scene for
+    /// the battle through the builder the capture command shares (T4-030).
     fn build_battle_scene(&mut self, screen: Vec2, time: f32) {
         let camera = *self.camera_mut();
         let Some(session) = self.state.session() else {
             return;
         };
-        let input = SnapshotInput {
-            alpha: session.alpha(Instant::now()),
+        let view = session.view();
+        let inputs = SceneInputs {
+            view,
+            regs: &self.regs,
             camera,
             screen,
+            alpha: session.alpha(Instant::now()),
+            time,
             selected: &self.selection.regiments,
             corpses: session.corpses(),
             // SIM-VIS-004 (T2-060): the local player's fog of war.
@@ -1106,58 +1107,26 @@ impl App {
             detail_z1: self.launch.settings.detail_z1,
             detail_z2: self.launch.settings.detail_z2,
             block_set: self.block_set,
-        };
-        let view = session.view();
-        build_snapshot(view, &input, &mut self.snapshot);
-        self.lines.clear();
-        deployment_outlines(view.map(), &camera, screen, &mut self.lines);
-        il_render::ghost_markers(
-            view.map(),
-            &self.snapshot.ghosts,
-            &camera,
-            screen,
-            &mut self.lines,
-        );
-        // Projectiles as short lifted segments (T2-031, plan decision 9).
-        for p in &self.snapshot.projectiles {
-            let a = camera.world_to_screen(Vec2::from(p.a), p.height, screen);
-            let b = camera.world_to_screen(Vec2::from(p.b), p.height, screen);
-            self.lines.segment(a, b, Self::PROJECTILE_COLOUR);
-        }
-        if DEV {
+            atlases: &self.atlases,
+            // The overlays are developer tooling in the window.
+            debug: if DEV {
+                self.debug
+            } else {
+                DebugFlags::default()
+            },
             // The flow overlay shows the selected regiment's side (else 0).
-            let flow_side = self
+            flow_side: self
                 .selection
                 .regiments
                 .first()
                 .and_then(|id| view.regiment(*id))
-                .map_or(0, |r| r.side);
-            build_debug_lines(
-                view,
-                self.debug,
-                flow_side,
-                &camera,
-                screen,
-                &mut self.lines,
-            );
-        }
-        // One atlas per sprite set, in registry order (`load_atlases`).
-        let sets: Vec<SetAtlas<'_>> = self
-            .atlases
-            .iter()
-            .zip(self.regs.sprite_sets.iter())
-            .map(|(id, (_, set))| SetAtlas { atlas: *id, set })
-            .collect();
-        let block_atlas = self
-            .block_set
-            .and_then(|i| self.atlases.get(usize::from(i)).copied());
-        scene_from_snapshot(
-            &self.snapshot,
-            screen,
-            time,
-            &sets,
-            block_atlas,
+                .map_or(0, |r| r.side),
+        };
+        scene::build_battle_scene(
+            &inputs,
+            &mut self.snapshot,
             &mut self.scene,
+            &mut self.lines,
         );
     }
 
@@ -1713,15 +1682,6 @@ fn ai_suffix(view: &BattleFrame, flags: DebugFlags) -> String {
 }
 
 /// What the enabled overlays need captured in each frame (T3-032).
-fn frame_detail(flags: DebugFlags) -> FrameDetail {
-    FrameDetail {
-        formation: flags.slots || flags.paths,
-        paths: flags.paths,
-        spatial: flags.spatial_cells,
-        ai: flags.ai,
-    }
-}
-
 fn debug_suffix(flags: DebugFlags) -> String {
     let names = [
         (flags.nav_grid, "nav"),

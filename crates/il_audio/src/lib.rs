@@ -5,7 +5,15 @@
 //! zoom-weighted [`PlayRequest`]s for an [`AudioSink`]. The one real sink is
 //! the kira-backed [`AudioEngine`]; the [`NullSink`] records what it was
 //! asked and serves the tests and machines without a device.
+//!
+//! The engine is built on Windows only (T4-030). Elsewhere [`AudioEngine`]
+//! is a type with no value whose `try_new` fails, so callers are written
+//! once and run into the null sink.
 
+#[cfg(windows)]
+pub mod engine;
+#[cfg(not(windows))]
+#[path = "no_engine.rs"]
 pub mod engine;
 pub mod router;
 pub mod sink;

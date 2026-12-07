@@ -82,7 +82,7 @@ IronLegionEngine/
     il_save/                 snapshot container format, JSON header, schema versions, migrations, replay files
     il_net/                  lockstep session, transport trait, hash exchange, resync (Phase 8)
     il_editor/               map editor (Phase 3, T3-060); unit and formation editors (Phase 7); a presentation crate that may write files
-    il_app/                  binary: winit event loop, state machine, accumulator, wiring of all crates
+    il_app/                  library and binary: winit event loop, state machine, accumulator, wiring of all crates; the agent's capture and offscreen commands (T4-030)
     il_cli/                  binary: headless scenario runner, hash printer, benchmark driver, desync report tool
   game/
     mod.json5                the flagship game as a mod
@@ -172,11 +172,11 @@ Hard rules, enforced by `tests/tests/dep_rules.rs` (six tests over every `Cargo.
 | `il_ai` | Utility-AI core (response curves, scoring, per-channel selection with deterministic tie-break, decision cadence helpers) over the `il_data::ai` content kinds; the soldier FSM stayed in `il_sim_battle` | REQ-AI-001, 005, 006, 007 |
 | `il_render` | wgpu setup, atlases, instance buffers, isometric projection, camera, interpolation, LOD tiers, terrain, projectiles, debug overlays, profiler overlay | REQ-RNDR-*, REQ-TOOL-003 |
 | `il_ui` | egui panels, selection, input mapping, drag-formation gesture, Command emission, minimap, cards | REQ-UI-*, REQ-INP-* |
-| `il_audio` | Event-driven sound playback (the event router with rate limits and a camera listener), zoom mixing between the roar loop and the individual effects, the kira engine; music state arrives with Phase 5 | REQ-AUD-001, 002 |
+| `il_audio` | Event-driven sound playback (the event router with rate limits and a camera listener), zoom mixing between the roar loop and the individual effects, the kira engine (built on Windows only since T4-030; elsewhere the router runs into the null sink); music state arrives with Phase 5 | REQ-AUD-001, 002 |
 | `il_save` | Save container, header, versioning, migrations, replay format | REQ-SAVE-*, REQ-TECH-006 |
 | `il_net` | Lockstep session, transport trait, input delay, hash exchange, resync | REQ-NET-004..007 |
 | `il_editor` | Map editor, unit editor, formation editor | REQ-TOOL-004, 005, REQ-MOD-009 |
-| `il_app` | Window, event loop, app state machine, accumulator, wiring | REQ-SIM-021, REQ-RNDR-003 |
+| `il_app` | Window, event loop, app state machine, accumulator, wiring; the battle frame builder shared with the capture command (`il_app::scene`, T4-030) | REQ-SIM-021, REQ-RNDR-003, REQ-AGT-020 |
 | `il_cli` | Headless runner, hash printing, benchmarks, desync report | REQ-TOOL-001, 002, 007, REQ-TEST-002 |
 | `game/rules`, `games/<id>/rules` | A game's own Rust behind engine traits, inside the simulation: campaign events, missions, triggers and scenario logic (Phase 7; empty until then) | REQ-VIS-020, REQ-MOD-012 |
 

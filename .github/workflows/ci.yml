@@ -162,13 +162,14 @@ jobs:
           if-no-files-found: error
 
   # T4-030 (REQ-AGT-020, PRD A-7, R-10): the offscreen target on a runner
-  # with no GPU. `mesa-vulkan-drivers` is lavapipe; the tests ask for the
-  # software adapter by name and fail on a machine that has none.
+  # with no GPU, and the five packages `linux-headless` leaves out, the
+  # application among them. `mesa-vulkan-drivers` is lavapipe; the tests ask
+  # for the software adapter by name and fail on a machine that has none.
   linux-graphics:
     name: clippy, test (linux, software adapter)
     runs-on: ubuntu-latest
     env:
-      GRAPHICS: -p il_render
+      GRAPHICS: -p il_render -p il_ui -p il_audio -p il_editor -p il_app
     steps:
       - uses: actions/checkout@v4
 
