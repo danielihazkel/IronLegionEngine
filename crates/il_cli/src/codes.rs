@@ -128,6 +128,7 @@ pub fn all() -> Vec<CodeInfo> {
     let mut out: Vec<CodeInfo> = il_data::codes::ALL
         .iter()
         .chain(il_sim_battle::codes::ALL)
+        .chain(il_assets::codes::ALL)
         .chain(ALL)
         .copied()
         .collect();
@@ -145,9 +146,9 @@ mod tests {
     use super::*;
 
     /// The areas of Agent Interface Spec §5.1 that have shipped codes.
-    const AREAS: [&str; 12] = [
-        "schema", "content", "merge", "mod", "locale", "map", "setup", "command", "check", "cli",
-        "capture", "play",
+    const AREAS: [&str; 13] = [
+        "schema", "content", "merge", "mod", "locale", "map", "setup", "command", "asset", "check",
+        "cli", "capture", "play",
     ];
 
     #[test]

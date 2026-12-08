@@ -1701,6 +1701,9 @@ name = "il_assets"
 version = "0.1.0"
 dependencies = [
  "il_data",
+ "png",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

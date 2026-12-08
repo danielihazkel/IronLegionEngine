@@ -189,6 +189,16 @@ impl DiagnosticOut {
         Self::new(code, Severity::Warning, message)
     }
 
+    /// Something worth saying that is neither wrong nor doubtful: a lint
+    /// its source waived, with the reason (T4-040). A note never changes
+    /// the exit code.
+    pub fn note(code: Code, message: impl Into<String>) -> Self {
+        Self {
+            severity: "note",
+            ..Self::new(code, Severity::Warning, message)
+        }
+    }
+
     #[must_use]
     pub fn file(mut self, file: &Path) -> Self {
         self.file = Some(display_path(file));

@@ -22,6 +22,7 @@ cargo run -q -p il_cli -- play                      # a battle played by lines: 
 cargo run -q -p il_cli -- inspect <scenario> --at-tick 2000 --every 500 --events   # the debug observation at ticks, the events, a regiment's trace, as JSON Lines under target/inspect/
 cargo run -q -p il_cli -- plot <scenario> --at-tick 2000 --out target/plot/x.png     # a schematic picture without a GPU, with a sidecar that says where each regiment is; --strip K, --fog PLAYER
 cargo run -q -p il_cli -- map apply game/maps_src/valley_crossing.json5 --out game   # a map from a script of editor operations, saved as the editor saves; `map check <id or script>` prints the editor's diagnostics, `map plot <id or script> --out x.png` draws the map and its nav preview
+cargo run -q -p il_cli -- assets lint game   # sheets and samples: `assets import <png, folder or wav> --game G (--sprites ID --frame WxH --origin X,Y --anims idle:1,walk:4@8 | --sound NAME)` brings files into assets_src/, `assets pack G` makes sheets and sprite sets, `assets sheet G --unit U --faction F --out DIR` draws contact sheets
 cargo run -q -p il_cli -- sweep <scenario> --seeds 10 --jobs 8 --set rome:hastati.speed_walk=1.4,1.6   # a scenario over seeds and combinations of content or rules overrides (rules.<file>.<field>=…); a row of outcomes each
 cargo run -q -p il_cli -- describe rules --json    # what the engine has: describe kinds | registry --kind K | rules | commands | ai-inputs | diagnostics; `schema <name>` prints a JSON Schema
 cargo run --release -p il_cli -- bench --soldiers 2000 --baseline benches/baseline.json
@@ -39,7 +40,7 @@ cargo test --release -p il_cli --test timing -- --ignored --nocapture   # the ag
 - `crates/il_sim_campaign`, `crates/il_ai`, `crates/il_save` placeholders until their phase
 - `crates/il_cli` headless runner; `crates/il_app` application shell
 - `crates/il_mapedit` the map editor without a renderer or a UI: the document, the tools' edits, the diagnostics, map scripts (`il_editor` puts the camera and the panels on it; `il_cli map` calls it). Float maths like the editor's, no GPU
-- `crates/il_assets` the asset pipeline on the CPU, integer arithmetic only: WAV reading, sample measurements and their lint bounds (import, pack, lint, sheets and the recipe generators arrive with T4-040..042)
+- `crates/il_assets` the asset pipeline on the CPU, integer arithmetic only: WAV and PNG in and out, the integer rasteriser, import, pack, the lints (codes `asset.*`) and the contact sheets (the recipe generators arrive with T4-041 and T4-042)
 - `game/` the flagship game as a mod (`mod.json5`, `content/`); `game/rules` game-specific Rust behind engine traits
 - `games/<id>/` agent-made games, the same shape as `game/` (arrives with T4-012; the proof game is `games/canaan/`)
 - `tests/` integration tests package (`il_tests`): tests in `tests/tests/`, scenarios in `tests/scenarios/`

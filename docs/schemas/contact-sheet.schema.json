@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.example/schemas/contact-sheet.schema.json",
+  "title": "ContactSheet",
+  "description": "The sidecar `il_cli assets sheet` writes beside each contact sheet (Agent Interface Spec 8.7, T4-040): which cell of the picture shows which unit, state, facing and ground. A unit's sheet has one cell per state and facing; a faction's roster has one cell per unit and ground. Pixels count from the picture's top-left corner.",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sidecar_version", "kind", "id", "image", "width", "height", "checksum", "scale", "tint", "cells"],
+  "properties": {
+    "sidecar_version": { "const": 1, "description": "The version of this shape." },
+    "kind": { "enum": ["unit", "roster"], "description": "unit: one unit's sprite set, a row per facing and a column per state. roster: every unit of a faction side by side, a row per ground of the game." },
+    "id": { "type": "string", "pattern": "^[a-z0-9_]+:[a-z0-9_]+$", "description": "The unit's or the faction's Content ID." },
+    "image": { "type": "string", "description": "The PNG's file name; it lies beside this file." },
+    "width": { "type": "integer", "minimum": 1, "description": "The picture's width in pixels." },
+    "height": { "type": "integer", "minimum": 1, "description": "The picture's height in pixels." },
+    "checksum": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "FNV-1a (64 bits) of the PNG's bytes." },
+    "scale": { "type": "integer", "minimum": 1, "description": "How many times their size the frames are drawn at." },
+    "tint": { "type": "string", "pattern": "^#[0-9a-f]{6}$", "description": "The side's colour the frames are tinted with, as the renderer tints them: the primary colour of the faction (for a unit, of the first faction by id that fields it; white when none does)." },
+    "cells": {
+      "type": "array",
+      "description": "Every cell of the picture, column by column for a unit and row by row for a roster.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["unit", "set", "state", "facing", "frames", "ground", "rect"],
+        "properties": {
+          "unit": { "type": "string", "description": "The unit shown." },
+          "set": { "type": "string", "description": "Its sprite set." },
+          "state": { "type": "string", "description": "The state shown: one of the set's `anims` (a roster shows `idle`)." },
+          "facing": { "enum": ["e", "ne", "n", "nw", "w", "sw", "s", "se", "-"], "description": "The facing shown, the sheet's row: counter-clockwise from east. `-` for a set with one row." },
+          "frames": { "type": "integer", "minimum": 0, "description": "Frames of the state drawn side by side in the cell, left to right." },
+          "ground": { "type": "string", "description": "The ground the cell is drawn over: a zone's id, or `water`." },
+          "rect": { "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "integer" }, "x-unit": "px", "description": "The cell in the picture, `[x0, y0, x1, y1]`, both ends in." }
+        }
+      }
+    }
+  }
+}

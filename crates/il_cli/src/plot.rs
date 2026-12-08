@@ -41,7 +41,7 @@ pub const STRIP_CAP: u32 = 16;
 const GAP: u32 = 4;
 
 const GRASS: Rgb = [112, 140, 84];
-const WATER: Rgb = [70, 112, 176];
+const WATER: Rgb = il_assets::lint::WATER;
 const INK: Rgb = [24, 24, 24];
 const PAPER: Rgb = [244, 244, 236];
 const GHOST: Rgb = [150, 150, 150];

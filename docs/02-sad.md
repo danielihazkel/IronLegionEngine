@@ -83,7 +83,7 @@ IronLegionEngine/
     il_net/                  lockstep session, transport trait, hash exchange, resync (Phase 8)
     il_editor/               map editor (Phase 3, T3-060): the camera, panels and gestures over il_mapedit; unit and formation editors (Phase 7); a presentation crate that may write files
     il_mapedit/              the map editor without a renderer or a UI (T4-043): the document, the tools' edits, the diagnostics, map scripts; float maths, no GPU
-    il_assets/               asset pipeline on the CPU, integers only: WAV reading and sample measurements (T4-033); import, pack, lint, contact sheets and recipe generators (T4-040..042)
+    il_assets/               asset pipeline on the CPU, integers only: WAV reading and sample measurements (T4-033); import, pack, lint and contact sheets (T4-040); the recipe generators (T4-041, T4-042)
     il_app/                  library and binary: winit event loop, state machine, accumulator, wiring of all crates; the agent's capture and offscreen commands (T4-030)
     il_cli/                  binary: headless scenario runner, hash printer, benchmark driver, desync report tool
   game/
@@ -189,7 +189,7 @@ Hard rules, enforced by `tests/tests/dep_rules.rs` (eight tests over every `Carg
 | `il_mapedit` | The map editor's core without a renderer or a UI: the document, every edit a tool makes, the diagnostics, the nav preview, the save; map scripts and the terrain operations only scripts have (T4-043) | REQ-AGT-032, REQ-TOOL-004, REQ-MOD-009 |
 | `il_app` | Window, event loop, app state machine, accumulator, wiring; the battle frame builder shared with the capture command (`il_app::scene`, T4-030) | REQ-SIM-021, REQ-RNDR-003, REQ-AGT-020 |
 | `il_cli` | Headless runner, hash printing, benchmarks, desync report | REQ-TOOL-001, 002, 007, REQ-TEST-002 |
-| `il_assets` | The asset pipeline on the CPU, in integer arithmetic: WAV reading and writing, what a sample measures and the bounds the sample lints hold it to (T4-033); import, pack, lint, contact sheets and the recipe generators with T4-040..042 | REQ-AGT-023, 030, 031 |
+| `il_assets` | The asset pipeline on the CPU, in integer arithmetic: WAV reading and writing, what a sample measures and the bounds the sample lints hold it to (T4-033); PNG files in and out, the integer rasteriser, frames and samples brought in and packed into sheets and sprite sets, the lints and their codes, the contact sheets (T4-040); the recipe generators with T4-041 and T4-042 | REQ-AGT-023, 030, 031 |
 | `game/rules`, `games/<id>/rules` | A game's own Rust behind engine traits, inside the simulation: campaign events, missions, triggers and scenario logic (Phase 7; empty until then) | REQ-VIS-020, REQ-MOD-012 |
 
 ## 6. Runtime view

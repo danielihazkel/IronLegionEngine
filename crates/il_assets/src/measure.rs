@@ -149,7 +149,7 @@ pub fn measure(pcm: &[i16], sample_rate: u32) -> Measurements {
 
 /// What a sample is used as: a loop wraps, so its seam is heard and its
 /// ends are not silence to trim.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Use {
     /// Played once per event.
     OneShot,

@@ -1,0 +1,237 @@
+{
+  "cells": [
+    {
+      "facing": "e",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        22,
+        18,
+        149,
+        145
+      ],
+      "set": "rome:sprites_infantry",
+      "state": "idle",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "ne",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        22,
+        150,
+        149,
+        277
+      ],
+      "set": "rome:sprites_infantry",
+      "state": "idle",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "n",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        22,
+        282,
+        149,
+        409
+      ],
+      "set": "rome:sprites_infantry",
+      "state": "idle",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "nw",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        22,
+        414,
+        149,
+        541
+      ],
+      "set": "rome:sprites_infantry",
+      "state": "idle",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "w",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        22,
+        546,
+        149,
+        673
+      ],
+      "set": "rome:sprites_infantry",
+      "state": "idle",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "sw",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        22,
+        678,
+        149,
+        805
+      ],
+      "set": "rome:sprites_infantry",
+      "state": "idle",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "s",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        22,
+        810,
+        149,
+        937
+      ],
+      "set": "rome:sprites_infantry",
+      "state": "idle",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        22,
+        942,
+        149,
+        1069
+      ],
+      "set": "rome:sprites_infantry",
+      "state": "idle",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "e",
+      "frames": 4,
+      "ground": "rome:open",
+      "rect": [
+        154,
+        18,
+        665,
+        145
+      ],
+      "set": "rome:sprites_infantry",
+      "state": "walk",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "ne",
+      "frames": 4,
+      "ground": "rome:open",
+      "rect": [
+        154,
+        150,
+        665,
+        277
+      ],
+      "set": "rome:sprites_infantry",
+      "state": "walk",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "n",
+      "frames": 4,
+      "ground": "rome:open",
+      "rect": [
+        154,
+        282,
+        665,
+        409
+      ],
+      "set": "rome:sprites_infantry",
+      "state": "walk",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "nw",
+      "frames": 4,
+      "ground": "rome:open",
+      "rect": [
+        154,
+        414,
+        665,
+        541
+      ],
+      "set": "rome:sprites_infantry",
+      "state": "walk",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "w",
+      "frames": 4,
+      "ground": "rome:open",
+      "rect": [
+        154,
+        546,
+        665,
+        673
+      ],
+      "set": "rome:sprites_infantry",
+      "state": "walk",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "sw",
+      "frames": 4,
+      "ground": "rome:open",
+      "rect": [
+        154,
+        678,
+        665,
+        805
+      ],
+      "set": "rome:sprites_infantry",
+      "state": "walk",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "s",
+      "frames": 4,
+      "ground": "rome:open",
+      "rect": [
+        154,
+        810,
+        665,
+        937
+      ],
+      "set": "rome:sprites_infantry",
+      "state": "walk",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "se",
+      "frames": 4,
+      "ground": "rome:open",
+      "rect": [
+        154,
+        942,
+        665,
+        1069
+      ],
+      "set": "rome:sprites_infantry",
+      "state": "walk",
+      "unit": "rome:hastati"
+    }
+  ],
+  "checksum": "39f928f6976121eb",
+  "height": 1074,
+  "id": "rome:hastati",
+  "image": "hastati.png",
+  "kind": "unit",
+  "scale": 2,
+  "sidecar_version": 1,
+  "tint": "#b03a2e",
+  "width": 670
+}

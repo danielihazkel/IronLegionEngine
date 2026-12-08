@@ -429,6 +429,25 @@ cargo test -p il_cli --test map
 - A fault in a script exits 1 and names the operation: `map.script_op` with its number, its name, the reason and its line; `map.script_invalid` when the schema refuses the file.
 - The ground of a map is never below 0 m and a new map lies at 0: to dig a hollow or roll the ground with `noise`, raise the map first (`{ op: "hill", at: [0, 0], radius: 16000, height: 10, falloff: "constant" }`).
 
+### 5i. What a game is seen and heard through (`il_cli assets`, T4-040)
+
+Sheets and samples are made from sources under the game's `assets_src/` and checked by a command (Agent Interface Spec §8). Nothing here needs a window, a GPU or an audio device.
+
+```
+cargo run -q -p il_cli -- assets import my_frames/ --game games/mine --sprites mine:sprites_spearmen --frame 64x64 --origin 32,52 --anims idle:1,walk:4@8
+cargo run -q -p il_cli -- assets import horn.wav --game games/mine --sound horn
+cargo run -q -p il_cli -- assets pack games/mine
+cargo run -q -p il_cli -- assets lint game
+cargo run -q -p il_cli -- assets sheet game --unit rome:hastati --faction persia:persia --out target/sheets
+```
+
+- **`import`** brings in frames (one PNG laid out as the sheet is, or a folder of `<state>_<facing>_<n>.png` files, the facing one of `e ne n nw w sw s se`) and writes their recipe, `assets_src/sprites/<name>.json5`, which is the source from then on; or a sample, converted to one channel of 16-bit PCM at 22,050 Hz where that is possible (any channels, 8 to 32-bit integer PCM, 44,100 Hz) and refused where it is not.
+- **`pack`** makes `assets/sprites/…png` and `content/sprites/<name>.json5` from every `frames` recipe and copies the samples into `assets/sounds/`. It writes only what changed and ends with a line such as `games/mine: 4 files packed, 1 written, 3 unchanged, 0 errors`.
+- **`lint`** checks every sheet and sample the content names and prints a line per finding, `error[asset.low_contrast] game/assets/sprites/units/cavalry.png: …`, then a summary. It exits 1 on an error. `il_cli explain asset.low_contrast` says what a code means and how to fix it; `--json` adds every measurement. On the flagship it reports three `asset.low_contrast` today: the placeholder discs are hard to see in gold on open ground, which the drawn figures of T4-041 put right.
+- **`sheet`** writes pictures to look at: `<out>/hastati.png` has a row per facing and a column per state, and `<out>/persia_roster.png` has the faction's units on every ground of the game. Each has a `.json` beside it that says which cell is what.
+
+A lint that is wrong for your game is waived in the recipe that makes the file, with the reason: `lint_allow: [{ code: "asset.units_alike", reason: "the same men, with and without a shield" }]`. The finding is then printed as a `note`. The structural lints (a sheet of the wrong size, seven facings, a missing sample) cannot be waived.
+
 ## 6. Mods
 
 A mod is a folder with a `mod.json5` and a `content/` tree (Modding SDK, `docs/06-modding-sdk-spec.md`). `tests/mods/speed_override/` is the smallest example: it changes one number of the hastati; `tests/mods/velites_wedge_only/` (T3-040) leaves the velites only the wedge so a mixed cohort's groups share no formation and the setup warning shows.

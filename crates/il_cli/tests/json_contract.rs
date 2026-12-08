@@ -57,7 +57,7 @@ fn envelope(args: &[&str], exit: i32) -> serde_json::Value {
     assert_eq!(value["exit_code"], exit, "{line:?}");
     assert_eq!(value["ok"], exit == 0, "{line:?}");
     // A nested subcommand is named with its parent (`describe rules`).
-    let command = if args[0] == "describe" || args[0] == "map" {
+    let command = if ["describe", "map", "assets"].contains(&args[0]) {
         args[..2].join(" ")
     } else {
         args[0].to_string()
@@ -115,6 +115,11 @@ fn every_subcommand_speaks_the_envelope() {
     let map_mod = map_mod.to_str().unwrap();
     let map_picture = scratch.join("map.png");
     let map_picture = map_picture.to_str().unwrap();
+    let assets_game = scratch.join("assets_game");
+    std::fs::create_dir_all(&assets_game).unwrap();
+    let assets_game = assets_game.to_str().unwrap();
+    let sheets = scratch.join("sheets");
+    let sheets = sheets.to_str().unwrap();
     let skirmish = "tests/scenarios/ai_skirmish_300.json5";
 
     // (arguments, exit code); in order: `replay` reads what `autoresolve` wrote.
@@ -255,6 +260,44 @@ fn every_subcommand_speaks_the_envelope() {
                 map_picture,
                 "--width",
                 "200",
+            ],
+            0,
+        ),
+        // The asset commands (T4-040): the block sheet brought in as a
+        // grid, then packed; the flagship linted and a unit's sheet drawn.
+        (
+            vec![
+                "assets",
+                "import",
+                "game/assets/sprites/blocks.png",
+                "--game",
+                assets_game,
+                "--sprites",
+                "rome:sprites_blocks",
+                "--frame",
+                "64x64",
+                "--origin",
+                "0,0",
+                "--anims",
+                "idle:1",
+                "--facings",
+                "1",
+            ],
+            0,
+        ),
+        (vec!["assets", "pack", assets_game], 0),
+        // The placeholder discs fail the contrast lint under the gold
+        // sides until the recipes replace them (T4-041): exit 1.
+        (vec!["assets", "lint", "game"], 1),
+        (
+            vec![
+                "assets",
+                "sheet",
+                "game",
+                "--unit",
+                "rome:hastati",
+                "--out",
+                sheets,
             ],
             0,
         ),
@@ -439,6 +482,33 @@ fn every_subcommand_speaks_the_envelope() {
                         assert_eq!(d["width"], 200);
                         let bytes = std::fs::read(map_picture).unwrap();
                         assert_eq!(d["checksum"], il_cli::plot::checksum(&bytes));
+                    }
+                }
+            }
+            "assets" => {
+                let d = &e["data"];
+                match args[1] {
+                    "import" => {
+                        assert!(codes(&e).is_empty());
+                        assert_eq!(d["kind"], "sprites");
+                        assert_eq!(d["files"].as_array().unwrap().len(), 2);
+                    }
+                    "pack" => {
+                        assert!(codes(&e).is_empty());
+                        let files = d["files"].as_array().unwrap();
+                        assert_eq!(files.len(), 2, "the sheet and its sprite set");
+                        assert!(files.iter().all(|f| f["changed"] == true));
+                    }
+                    "lint" => {
+                        assert!(codes(&e).iter().all(|c| c.starts_with("asset.")));
+                        assert_eq!(d["errors"].as_u64(), Some(codes(&e).len() as u64));
+                        assert_eq!(d["sprite_sets"].as_array().unwrap().len(), 7);
+                        assert_eq!(d["samples"].as_array().unwrap().len(), 18);
+                    }
+                    _ => {
+                        assert!(codes(&e).is_empty());
+                        assert_eq!(d["sheets"][0]["kind"], "unit");
+                        assert_eq!(d["sheets"][0]["cells"], 16);
                     }
                 }
             }

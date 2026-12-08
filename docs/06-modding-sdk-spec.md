@@ -298,6 +298,29 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 <!-- codes:begin -->
 | Code | Problem |
 |---|---|
+| `asset.anim_missing` | A state that is absent or does not fit |
+| `asset.facing_count` | A unit's sprite set that does not have eight facings |
+| `asset.facings_alike` | Two facings that look the same |
+| `asset.frame_empty` | A frame with nothing in it |
+| `asset.frame_overflow` | A figure cut by the edge of its frame |
+| `asset.loop_click` | A loop that clicks each time it wraps |
+| `asset.low_contrast` | A soldier that is hard to see on a ground he can stand on |
+| `asset.recipe_invalid` | A recipe the schema refuses |
+| `asset.sample_clipped` | A sample flattened against the rail |
+| `asset.sample_dc` | A wave that does not rest on zero |
+| `asset.sample_format` | A sample that is not in the engine's format |
+| `asset.sample_length` | A sample too short to hear or too long to hold a voice |
+| `asset.sample_loudness` | A sample much quieter or louder than the others |
+| `asset.sample_missing` | A sample that content names and that is not there |
+| `asset.sample_quiet` | A sample lost beside the others |
+| `asset.sample_silence` | A sample that starts late or ends in nothing |
+| `asset.sample_unused` | A sample nothing plays |
+| `asset.sheet_missing` | A sprite set whose sheet is not there |
+| `asset.sheet_size` | A sheet whose size does not fit its sprite set |
+| `asset.silhouette_small` | A soldier too small to make out |
+| `asset.units_alike` | Two units of one faction that look the same |
+| `asset.waiver_refused` | A waiver of something that cannot be waived |
+| `asset.waiver_unused` | A waiver nothing needed |
 | `capture.bad_camera` | A camera that frames nothing |
 | `capture.bad_list` | A capture list or a shot that the schema refuses |
 | `capture.duplicate_name` | Two captures with one name |
@@ -846,7 +869,7 @@ A colour is a palette name or `#rrggbb`. Give `team` to something large (the tun
 
 An envelope is one integer, or breakpoints `[[ms, value], …]` joined by straight lines. A sound set (§4.14) names the files a recipe makes; the set itself is written by hand, since its intervals, voices and gains follow from nothing in the samples.
 
-**Lints.** `il_cli assets lint <game dir>` holds every sheet and sample the content names to the rules of Agent Interface Spec §8.6. Structural rules (the sheet's size against its sprite set, eight facings, `idle` and `walk` present, no empty frame, the sample format, a named sample that is missing) cannot be waived. Perceptual rules (a soldier's contrast against every ground and side colour, his size at the zooms he is drawn at, facings that differ, units that differ, a sample's peak, loudness, length, silence, offset, a loop's seam) are errors that a recipe may waive one by one in `lint_allow` with a written reason; a waived rule is reported as a note. The codes are of the area `asset` and join the table of §3.6 with the commit that ships them (T4-040).
+**Lints.** `il_cli assets lint <game dir>` holds every sheet and sample the content names to the rules of Agent Interface Spec §8.6. Structural rules (a sheet that is there and of the size its sprite set says, eight facings, `idle` and `walk` present, no empty frame, the sample format, a named sample that is missing, a recipe the schema reads) cannot be waived. Perceptual rules (a soldier's contrast against every ground under every colour his side can take, his size at the zooms he is drawn at, facings that differ, units that differ, a figure cut by its frame, a sample's peak, loudness, length, silence, offset, a loop's seam) are errors that the recipe of the file may waive one by one in `lint_allow` with a written reason; a waived rule is reported with the severity `note` and its reason. A sample brought in from outside has no recipe and so no waiver: it is fixed in the tool that made it. The codes are the `asset.*` rows of §3.6 (T4-040).
 
 ## 5. Events and missions (Tier 2)
 

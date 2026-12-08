@@ -1,5 +1,6 @@
-//! A small rasteriser for `il_cli plot` (T4-013, TDD §19): a picture drawn
-//! on the CPU with integer arithmetic only. No float and no C-library
+//! A small rasteriser for `il_cli plot` (T4-013, TDD §19) and for the asset
+//! pipeline's contact sheets (T4-040): a picture drawn on the CPU with
+//! integer arithmetic only. No float and no C-library
 //! maths, so the same numbers in give the same bytes out on every
 //! platform; an angle goes through a committed quarter-wave sine table.
 //!
@@ -204,14 +205,20 @@ impl Canvas {
     }
 
     /// Writes `text` with its top-left corner at `(x, y)`, each glyph three
-    /// by five cells of `scale` pixels. The font has the digits and `-`;
-    /// any other character leaves a blank.
+    /// by five cells of `scale` pixels. The font has the digits, the
+    /// letters (one shape for both cases) and `-`, `_`, `:`, `.`; any other
+    /// character leaves a blank.
     pub fn text(&mut self, x: i32, y: i32, text: &str, c: Rgb, scale: i32) {
         let scale = scale.max(1);
         for (n, ch) in text.chars().enumerate() {
             let glyph = match ch {
                 '0'..='9' => DIGITS[ch as usize - '0' as usize],
+                'a'..='z' => LETTERS[ch as usize - 'a' as usize],
+                'A'..='Z' => LETTERS[ch as usize - 'A' as usize],
                 '-' => 0b000_000_111_000_000,
+                '_' => 0b000_000_000_000_111,
+                ':' => 0b000_010_000_010_000,
+                '.' => 0b000_000_000_000_010,
                 _ => 0,
             };
             let left = x + n as i32 * 4 * scale;
@@ -265,6 +272,36 @@ const DIGITS: [u16; 10] = [
     0b111_001_001_001_001,
     0b111_101_111_101_111,
     0b111_101_111_001_111,
+];
+
+/// The letters, three by five (T4-040: the contact sheets' labels).
+const LETTERS: [u16; 26] = [
+    0b010_101_111_101_101, // a
+    0b110_101_110_101_110, // b
+    0b011_100_100_100_011, // c
+    0b110_101_101_101_110, // d
+    0b111_100_110_100_111, // e
+    0b111_100_110_100_100, // f
+    0b011_100_101_101_011, // g
+    0b101_101_111_101_101, // h
+    0b111_010_010_010_111, // i
+    0b001_001_001_101_010, // j
+    0b101_101_110_101_101, // k
+    0b100_100_100_100_111, // l
+    0b101_111_111_101_101, // m
+    0b110_101_101_101_101, // n
+    0b010_101_101_101_010, // o
+    0b110_101_110_100_100, // p
+    0b010_101_101_111_011, // q
+    0b110_101_110_101_101, // r
+    0b011_100_010_001_110, // s
+    0b111_010_010_010_010, // t
+    0b101_101_101_101_111, // u
+    0b101_101_101_101_010, // v
+    0b101_101_111_111_101, // w
+    0b101_101_010_101_101, // x
+    0b101_101_010_010_010, // y
+    0b111_001_010_100_111, // z
 ];
 
 /// Angle units in a full turn.

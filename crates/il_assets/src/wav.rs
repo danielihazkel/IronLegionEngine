@@ -72,77 +72,135 @@ fn u32_at(b: &[u8], i: usize) -> u32 {
     u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]])
 }
 
+/// What a `fmt ` chunk says: (format tag, channels, rate, block size, bits).
+type Format = (u16, u16, u32, u16, u16);
+
+/// Walks the chunks of a WAV file to its format and its sample data.
+fn scan(bytes: &[u8]) -> Result<(Format, &[u8]), WavError> {
+    if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
+        return Err(WavError::NotWav);
+    }
+    let mut at = 12usize;
+    let mut format: Option<Format> = None;
+    while at + 8 <= bytes.len() {
+        let id = &bytes[at..at + 4];
+        let len = u32_at(bytes, at + 4) as usize;
+        let body = at + 8;
+        if id == b"data" {
+            let format = format.ok_or(WavError::NoFormat)?;
+            // A writer that streamed may have left the length at 0 or
+            // past the end: what is there is the data.
+            let end = body.saturating_add(len).min(bytes.len());
+            return Ok((format, &bytes[body..end]));
+        }
+        if body.saturating_add(len) > bytes.len() {
+            return Err(WavError::Truncated);
+        }
+        if id == b"fmt " {
+            if len < 16 {
+                return Err(WavError::NoFormat);
+            }
+            let mut tag = u16_at(bytes, body);
+            let channels = u16_at(bytes, body + 2);
+            let sample_rate = u32_at(bytes, body + 4);
+            let block = u16_at(bytes, body + 12);
+            let bits = u16_at(bytes, body + 14);
+            if tag == FORMAT_EXTENSIBLE && len >= 26 {
+                tag = u16_at(bytes, body + 24);
+            }
+            if channels == 0 || sample_rate == 0 || block == 0 {
+                return Err(WavError::BadFormat);
+            }
+            format = Some((tag, channels, sample_rate, block, bits));
+        }
+        // Chunks are padded to an even length.
+        at = body + len + (len & 1);
+    }
+    Err(if format.is_some() {
+        WavError::NoData
+    } else {
+        WavError::NoFormat
+    })
+}
+
+/// One sample of integer PCM as 16 bits: 8-bit files are unsigned, the
+/// wider ones keep their top 16 bits.
+fn sample16(bytes: &[u8]) -> i32 {
+    match bytes.len() {
+        1 => (i32::from(bytes[0]) - 128) << 8,
+        2 => i32::from(i16::from_le_bytes([bytes[0], bytes[1]])),
+        3 => i32::from(i16::from_le_bytes([bytes[1], bytes[2]])),
+        _ => i32::from(i16::from_le_bytes([bytes[2], bytes[3]])),
+    }
+}
+
+/// Converts a WAV file to what the engine plays, one channel of 16-bit PCM
+/// at `rate` (Agent Interface Spec §8.5): the channels are averaged into
+/// one, 8, 24 and 32-bit integer PCM become 16-bit, and a file at twice
+/// the rate is halved by averaging pairs. Anything else is refused with
+/// the reason: a float or a compressed format, another rate.
+pub fn to_mono_pcm16(bytes: &[u8], rate: u32) -> Result<Vec<i16>, String> {
+    let ((tag, channels, sample_rate, block, bits), data) =
+        scan(bytes).map_err(|e| e.to_string())?;
+    if tag != FORMAT_PCM {
+        return Err(format!(
+            "format tag {tag} is not integer PCM (a float or a compressed file): export it as 16-bit PCM"
+        ));
+    }
+    let width = usize::from(bits / 8);
+    if !matches!(bits, 8 | 16 | 24 | 32) || usize::from(block) != usize::from(channels) * width {
+        return Err(format!(
+            "{bits} bits a sample in blocks of {block} bytes for {channels} channel(s) is not integer PCM this reader takes"
+        ));
+    }
+    let n = i32::from(channels);
+    let mono: Vec<i32> = data
+        .chunks_exact(usize::from(block))
+        .map(|frame| frame.chunks_exact(width).map(sample16).sum::<i32>() / n)
+        .collect();
+    if sample_rate == rate {
+        Ok(mono.iter().map(|s| *s as i16).collect())
+    } else if sample_rate == rate * 2 {
+        Ok(mono
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| ((pair[0] + pair[1]) / 2) as i16)
+            .collect())
+    } else {
+        Err(format!(
+            "{sample_rate} Hz is neither {rate} Hz nor twice it: resample the file in the tool that made it"
+        ))
+    }
+}
+
 impl Wav {
     /// Parses a WAV file's bytes.
     pub fn parse(bytes: &[u8]) -> Result<Self, WavError> {
-        if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
-            return Err(WavError::NotWav);
+        let ((tag, channels, sample_rate, block, bits), data) = scan(bytes)?;
+        let block = usize::from(block);
+        let frames = (data.len() / block) as u32;
+        let mut pcm = Vec::new();
+        if tag == FORMAT_PCM && bits == 16 && block == usize::from(channels) * 2 {
+            pcm.reserve(frames as usize);
+            let n = i32::from(channels);
+            for frame in data.chunks_exact(block) {
+                let sum: i32 = frame
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|s| i32::from(i16::from_le_bytes(*s)))
+                    .sum();
+                pcm.push((sum / n) as i16);
+            }
         }
-        let mut at = 12usize;
-        // (format, channels, rate, block align, bits)
-        let mut format: Option<(u16, u16, u32, u16, u16)> = None;
-        while at + 8 <= bytes.len() {
-            let id = &bytes[at..at + 4];
-            let len = u32_at(bytes, at + 4) as usize;
-            let body = at + 8;
-            if id == b"data" {
-                let (tag, channels, sample_rate, block, bits) = format.ok_or(WavError::NoFormat)?;
-                // A writer that streamed may have left the length at 0 or
-                // past the end: what is there is the data.
-                let end = body.saturating_add(len).min(bytes.len());
-                let data = &bytes[body..end];
-                let block = usize::from(block);
-                let frames = (data.len() / block) as u32;
-                let mut pcm = Vec::new();
-                if tag == FORMAT_PCM && bits == 16 && block == usize::from(channels) * 2 {
-                    pcm.reserve(frames as usize);
-                    let n = i32::from(channels);
-                    for frame in data.chunks_exact(block) {
-                        let sum: i32 = frame
-                            .as_chunks::<2>()
-                            .0
-                            .iter()
-                            .map(|s| i32::from(i16::from_le_bytes(*s)))
-                            .sum();
-                        pcm.push((sum / n) as i16);
-                    }
-                }
-                return Ok(Self {
-                    format: tag,
-                    channels,
-                    sample_rate,
-                    bits_per_sample: bits,
-                    frames,
-                    pcm,
-                });
-            }
-            if body.saturating_add(len) > bytes.len() {
-                return Err(WavError::Truncated);
-            }
-            if id == b"fmt " {
-                if len < 16 {
-                    return Err(WavError::NoFormat);
-                }
-                let mut tag = u16_at(bytes, body);
-                let channels = u16_at(bytes, body + 2);
-                let sample_rate = u32_at(bytes, body + 4);
-                let block = u16_at(bytes, body + 12);
-                let bits = u16_at(bytes, body + 14);
-                if tag == FORMAT_EXTENSIBLE && len >= 26 {
-                    tag = u16_at(bytes, body + 24);
-                }
-                if channels == 0 || sample_rate == 0 || block == 0 {
-                    return Err(WavError::BadFormat);
-                }
-                format = Some((tag, channels, sample_rate, block, bits));
-            }
-            // Chunks are padded to an even length.
-            at = body + len + (len & 1);
-        }
-        Err(if format.is_some() {
-            WavError::NoData
-        } else {
-            WavError::NoFormat
+        Ok(Self {
+            format: tag,
+            channels,
+            sample_rate,
+            bits_per_sample: bits,
+            frames,
+            pcm,
         })
     }
 
@@ -266,5 +324,80 @@ mod tests {
         assert_eq!(Wav::parse(&cut), Err(WavError::Truncated));
         let missing = Wav::read(Path::new("no/such/file.wav"));
         assert!(matches!(missing, Err(WavError::Io(_))));
+    }
+
+    /// A WAV file with any format, for the conversion's tests.
+    fn wav_of(tag: u16, channels: u16, rate: u32, bits: u16, data: &[u8]) -> Vec<u8> {
+        let block = channels * (bits / 8);
+        let mut out = Vec::new();
+        out.extend_from_slice(b"RIFF");
+        out.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+        out.extend_from_slice(b"WAVEfmt ");
+        out.extend_from_slice(&16u32.to_le_bytes());
+        out.extend_from_slice(&tag.to_le_bytes());
+        out.extend_from_slice(&channels.to_le_bytes());
+        out.extend_from_slice(&rate.to_le_bytes());
+        out.extend_from_slice(&(rate * u32::from(block)).to_le_bytes());
+        out.extend_from_slice(&block.to_le_bytes());
+        out.extend_from_slice(&bits.to_le_bytes());
+        out.extend_from_slice(b"data");
+        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(data);
+        out
+    }
+
+    #[test]
+    fn what_can_be_converted_is() {
+        // The engine's own format comes back as it is.
+        let own = write_mono_pcm16(&[1, -2, 300], 22_050);
+        assert_eq!(to_mono_pcm16(&own, 22_050).unwrap(), [1, -2, 300]);
+        // Stereo 16-bit: the two channels averaged.
+        let stereo: Vec<u8> = [100i16, 300, -50, -150]
+            .iter()
+            .flat_map(|s| s.to_le_bytes())
+            .collect();
+        assert_eq!(
+            to_mono_pcm16(&wav_of(1, 2, 22_050, 16, &stereo), 22_050).unwrap(),
+            [200, -100]
+        );
+        // 8-bit is unsigned around 128; 24 and 32 bits keep their top 16.
+        assert_eq!(
+            to_mono_pcm16(&wav_of(1, 1, 22_050, 8, &[128, 255, 0]), 22_050).unwrap(),
+            [0, 32_512, -32_768]
+        );
+        assert_eq!(
+            to_mono_pcm16(&wav_of(1, 1, 22_050, 24, &[0xFF, 0x34, 0x12]), 22_050).unwrap(),
+            [0x1234]
+        );
+        assert_eq!(
+            to_mono_pcm16(&wav_of(1, 1, 22_050, 32, &[0, 0, 0xCC, 0xFF]), 22_050).unwrap(),
+            [-52]
+        );
+        // 44,100 Hz: pairs averaged, an odd sample at the end dropped.
+        let fast: Vec<u8> = [10i16, 30, -100, -300, 7]
+            .iter()
+            .flat_map(|s| s.to_le_bytes())
+            .collect();
+        assert_eq!(
+            to_mono_pcm16(&wav_of(1, 1, 44_100, 16, &fast), 22_050).unwrap(),
+            [20, -200]
+        );
+    }
+
+    #[test]
+    fn what_cannot_be_converted_says_why() {
+        let float = wav_of(3, 1, 22_050, 32, &[0; 8]);
+        assert!(
+            to_mono_pcm16(&float, 22_050)
+                .unwrap_err()
+                .contains("not integer PCM")
+        );
+        let rate = wav_of(1, 1, 48_000, 16, &[0; 8]);
+        assert!(
+            to_mono_pcm16(&rate, 22_050)
+                .unwrap_err()
+                .contains("48000 Hz")
+        );
+        assert!(to_mono_pcm16(b"not a wav", 22_050).is_err());
     }
 }
