@@ -210,14 +210,14 @@
       "minItems": 2,
       "maxItems": 2,
       "items": { "type": "integer", "minimum": 8, "maximum": 1024 },
-      "description": "Width and height of one frame in pixels. Default by kind: figure 64 x 64, mounted 96 x 96, vehicle 128 x 96, blocks 64 x 64, emblem 64 x 64. Required for `frames`."
+      "description": "Width and height of one frame in pixels. Default by kind: figure 96 x 96, mounted 128 x 128, vehicle 160 x 144, blocks 64 x 64, emblem 64 x 64. A drawn figure is 30 pixels a metre, so a weapon longer than the frame allows (a pike) needs a larger frame. Required for `frames`."
     },
     "origin": {
       "type": "array",
       "minItems": 2,
       "maxItems": 2,
       "items": { "type": "integer", "minimum": 0, "maximum": 1023 },
-      "description": "The pixel of a frame that sits on the soldier's ground position. Default by kind: figure [32, 52], mounted [48, 78], vehicle [64, 78], blocks and emblem [0, 0]. Required for `frames`."
+      "description": "The pixel of a frame that sits on the soldier's ground position. Default by kind: figure [48, 78], mounted [64, 104], vehicle [80, 104], blocks and emblem [0, 0]. Required for `frames`."
     },
     "palette": {
       "type": "object",

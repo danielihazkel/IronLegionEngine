@@ -654,7 +654,7 @@ mod tests {
             &[
                 "sounds/charge.wav".to_string(),
                 "sounds/no_such.wav".to_string(),
-                "sprites/units/infantry.png".to_string(),
+                "sprites/hastati.png".to_string(),
             ],
             &assets,
         );

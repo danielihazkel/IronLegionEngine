@@ -1,0 +1,19 @@
+// Made by `il_cli assets gen` from assets_src/sprites/general_persia.json5; change the recipe and generate again rather than editing this file.
+{
+  id: "persia:sprites_general",
+  atlas: "sprites/general_persia.png",
+  mask: "sprites/general_persia.mask.png",
+  icon: "sprites/icons/general_persia.png",
+  icon_mask: "sprites/icons/general_persia.mask.png",
+  frame_w: 128,
+  frame_h: 128,
+  facings: 8,
+  columns: 11,
+  origin: [64, 104],
+  anims: {
+    idle: { first: 0, count: 1, fps: 1 },
+    walk: { first: 1, count: 4, fps: 8 },
+    attack: { first: 5, count: 3, fps: 10 },
+    die: { first: 8, count: 3, fps: 8 },
+  },
+}

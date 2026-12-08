@@ -191,6 +191,15 @@ pub fn sprites(game: &Path, import: &SpriteImport) -> Result<Vec<Made>, ImportEr
             })
             .collect(),
         lint_allow: Vec::new(),
+        palette: Default::default(),
+        outline: None,
+        figure: None,
+        mount: None,
+        rider: None,
+        vehicle: None,
+        blocks: None,
+        emblem: None,
+        icon: None,
     };
     let text = recipe_text(import, name, layout);
     // What was written must read back as the recipe that was checked.

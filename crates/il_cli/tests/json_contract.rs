@@ -81,8 +81,9 @@ fn every_subcommand_speaks_the_envelope() {
     let scratch = scratch();
     let replay = scratch.join("contract.ilrp");
     let replay = replay.to_str().unwrap();
-    // `gensound` renders a mod's sound recipes: the scratch mod and the
-    // scratch game of `assets gen` each hold the flagship's clash.
+    // `gensound` renders a mod's sound recipes and `genart` its sprite
+    // recipes: the scratch mod and the scratch game of `assets gen` each
+    // hold the flagship's clash and its block sheet.
     let mod_root = scratch.join("mod");
     let gen_game = scratch.join("gen_game");
     for dir in [&mod_root, &gen_game] {
@@ -91,6 +92,13 @@ fn every_subcommand_speaks_the_envelope() {
         std::fs::copy(
             root().join("game/assets_src/sounds/clash.json5"),
             sounds.join("clash.json5"),
+        )
+        .unwrap();
+        let sprites = dir.join("assets_src/sprites");
+        std::fs::create_dir_all(&sprites).unwrap();
+        std::fs::copy(
+            root().join("game/assets_src/sprites/blocks.json5"),
+            sprites.join("blocks.json5"),
         )
         .unwrap();
     }
@@ -301,9 +309,10 @@ fn every_subcommand_speaks_the_envelope() {
         (vec!["assets", "pack", assets_game], 0),
         // A sound recipe rendered: a sample for each of its variations.
         (vec!["assets", "gen", gen_game, "--only", "clash"], 0),
-        // The placeholder discs fail the contrast lint under the gold
-        // sides until the recipes replace them (T4-041): exit 1.
-        (vec!["assets", "lint", "game"], 1),
+        // A sprite recipe drawn: the sheet and its sprite set.
+        (vec!["assets", "gen", gen_game, "--only", "blocks"], 0),
+        // The flagship's drawn figures pass every lint (T4-041): exit 0.
+        (vec!["assets", "lint", "game"], 0),
         (
             vec![
                 "assets",
@@ -517,20 +526,25 @@ fn every_subcommand_speaks_the_envelope() {
                     "gen" => {
                         assert!(codes(&e).is_empty());
                         let files = d["files"].as_array().unwrap();
-                        assert_eq!(files.len(), 2, "clash_1 and clash_2");
+                        assert_eq!(
+                            files.len(),
+                            2,
+                            "clash_1 and clash_2, or the block sheet and its set"
+                        );
                         assert!(files.iter().all(|f| f["changed"] == true));
                         assert!(d["left_to_pack"].as_array().unwrap().is_empty());
                     }
                     "lint" => {
                         assert!(codes(&e).iter().all(|c| c.starts_with("asset.")));
                         assert_eq!(d["errors"].as_u64(), Some(codes(&e).len() as u64));
-                        assert_eq!(d["sprite_sets"].as_array().unwrap().len(), 7);
+                        assert!(codes(&e).is_empty(), "the flagship passes");
+                        assert_eq!(d["sprite_sets"].as_array().unwrap().len(), 9);
                         assert_eq!(d["samples"].as_array().unwrap().len(), 18);
                     }
                     _ => {
                         assert!(codes(&e).is_empty());
                         assert_eq!(d["sheets"][0]["kind"], "unit");
-                        assert_eq!(d["sheets"][0]["cells"], 16);
+                        assert_eq!(d["sheets"][0]["cells"], 32);
                     }
                 }
             }

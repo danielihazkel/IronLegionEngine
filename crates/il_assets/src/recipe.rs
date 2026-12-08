@@ -1,8 +1,8 @@
-//! Recipes as the packer and the lints read them (T4-040, Agent Interface
-//! Spec §8.2, §8.5): what every sprite recipe has (its id, its sheet, its
-//! frame, its states, its waivers) and what a `frames` recipe adds (what
-//! the generators draw from the other kinds arrives with T4-041); and the
-//! sound recipe (§8.3, T4-042), which `synth` renders.
+//! Recipes as the packer, the generators and the lints read them (Agent
+//! Interface Spec §8.2, §8.5): what every sprite recipe has (its id, its
+//! sheet, its frame, its states, its waivers; T4-040), what a `frames`
+//! recipe adds, and what the drawn kinds describe ([`crate::look`],
+//! T4-041); and the sound recipe (§8.3, T4-042), which `synth` renders.
 
 use std::collections::BTreeMap;
 
@@ -11,6 +11,8 @@ use il_data::json5::{FileId, parse_json5};
 use serde::Deserialize;
 
 use crate::codes;
+use crate::look::{Blocks, Emblem, Figure, Icon, Mount, Outline, Palette, Vehicle};
+use crate::raster::Rgb;
 
 /// `docs/schemas/sprite-recipe.schema.json`.
 pub const SPRITE_SCHEMA: &str = include_str!("../../../docs/schemas/sprite-recipe.schema.json");
@@ -81,7 +83,8 @@ pub struct Allow {
     pub reason: String,
 }
 
-/// A sprite recipe's fields every kind has, and `frames`.
+/// A sprite recipe: the fields every kind has, `frames`, and what the
+/// drawn kinds describe.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct SpriteRecipe {
     /// Content id of the sprite set the recipe makes.
@@ -97,6 +100,19 @@ pub struct SpriteRecipe {
     pub anims: BTreeMap<String, AnimSpec>,
     #[serde(default)]
     pub lint_allow: Vec<Allow>,
+    /// Named colours, `#rrggbb`; `team` is the side's and cannot be named.
+    #[serde(default)]
+    pub palette: BTreeMap<String, String>,
+    /// The dark line around a drawn figure; `#1a1410` when absent.
+    pub outline: Option<Outline>,
+    pub figure: Option<Figure>,
+    pub mount: Option<Mount>,
+    pub rider: Option<Figure>,
+    pub vehicle: Option<Vehicle>,
+    pub blocks: Option<Blocks>,
+    pub emblem: Option<Emblem>,
+    /// Also write a card icon.
+    pub icon: Option<Icon>,
 }
 
 impl SpriteRecipe {
@@ -126,6 +142,41 @@ impl SpriteRecipe {
             (Kind::Frames, Some(f)) => f.facings,
             (Kind::Blocks | Kind::Emblem, _) => 1,
             _ => 8,
+        }
+    }
+
+    /// One frame's width and height: the recipe's, or its kind's.
+    pub fn frame_size(&self) -> [u32; 2] {
+        self.frame.unwrap_or(match self.kind {
+            Kind::Figure => [96, 96],
+            Kind::Mounted => [128, 128],
+            Kind::Vehicle => [160, 144],
+            _ => [64, 64],
+        })
+    }
+
+    /// The pixel of a frame on the ground position: the recipe's, or its
+    /// kind's.
+    pub fn origin_px(&self) -> [u32; 2] {
+        self.origin.unwrap_or(match self.kind {
+            Kind::Figure => [48, 78],
+            Kind::Mounted => [64, 104],
+            Kind::Vehicle => [80, 104],
+            _ => [0, 0],
+        })
+    }
+
+    /// The colours the recipe names.
+    pub fn colours(&self) -> Palette {
+        Palette::of(&self.palette).unwrap_or_default()
+    }
+
+    /// The line around a drawn figure, or none.
+    pub fn outline_rgb(&self) -> Option<Rgb> {
+        match &self.outline {
+            None => Some(crate::look::OUTLINE),
+            Some(Outline::Off(_)) => None,
+            Some(Outline::Colour(c)) => Some(self.colours().paint(c).rgb),
         }
     }
 
@@ -167,7 +218,51 @@ pub fn parse_sprite(text: &str) -> Result<SpriteRecipe, RecipeError> {
     if !problems.is_empty() {
         return Err(invalid(problems.join("; ")));
     }
-    serde_json::from_value(value).map_err(|e| invalid(e.to_string()))
+    let recipe: SpriteRecipe =
+        serde_json::from_value(value.clone()).map_err(|e| invalid(e.to_string()))?;
+    // What the schema cannot hold.
+    if recipe.palette.contains_key("team") {
+        return Err(invalid(
+            "/palette/team: `team` is the side's colour and cannot be defined".to_string(),
+        ));
+    }
+    let unknown = crate::look::unknown_colours(&value, &recipe.colours());
+    if !unknown.is_empty() {
+        return Err(invalid(unknown.join("; ")));
+    }
+    if matches!(&recipe.outline, Some(Outline::Off(true))) {
+        return Err(invalid(
+            "/outline: a colour, or `false` for no outline".to_string(),
+        ));
+    }
+    match recipe.kind {
+        Kind::Frames => {}
+        Kind::Blocks | Kind::Emblem => {
+            let one =
+                recipe.anims.len() == 1 && recipe.anims.get("idle").is_some_and(|a| a.frames == 1);
+            if !one {
+                return Err(invalid(
+                    "/anims: a `blocks` or an `emblem` sheet is one frame, `idle: { frames: 1, fps: 1 }`"
+                        .to_string(),
+                ));
+            }
+        }
+        Kind::Figure | Kind::Mounted | Kind::Vehicle => {
+            if let Some(other) = recipe
+                .anims
+                .keys()
+                .find(|name| !STATE_ORDER.contains(&name.as_str()))
+            {
+                return Err(invalid(format!(
+                    "/anims/{other}: the generator draws `idle`, `walk`, `attack` and `die` and no other state"
+                )));
+            }
+            if !recipe.anims.contains_key("idle") {
+                return Err(invalid("/anims: a drawn sprite needs `idle`".to_string()));
+            }
+        }
+    }
+    Ok(recipe)
 }
 
 /// A value over a layer's time: one number, or breakpoints `[ms, value]`

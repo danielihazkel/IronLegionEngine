@@ -7,10 +7,10 @@
       "rect": [
         22,
         18,
-        149,
-        145
+        213,
+        209
       ],
-      "set": "rome:sprites_infantry",
+      "set": "rome:sprites_hastati",
       "state": "idle",
       "unit": "rome:hastati"
     },
@@ -20,11 +20,11 @@
       "ground": "rome:open",
       "rect": [
         22,
-        150,
-        149,
-        277
+        214,
+        213,
+        405
       ],
-      "set": "rome:sprites_infantry",
+      "set": "rome:sprites_hastati",
       "state": "idle",
       "unit": "rome:hastati"
     },
@@ -34,11 +34,11 @@
       "ground": "rome:open",
       "rect": [
         22,
-        282,
-        149,
-        409
+        410,
+        213,
+        601
       ],
-      "set": "rome:sprites_infantry",
+      "set": "rome:sprites_hastati",
       "state": "idle",
       "unit": "rome:hastati"
     },
@@ -48,11 +48,11 @@
       "ground": "rome:open",
       "rect": [
         22,
-        414,
-        149,
-        541
+        606,
+        213,
+        797
       ],
-      "set": "rome:sprites_infantry",
+      "set": "rome:sprites_hastati",
       "state": "idle",
       "unit": "rome:hastati"
     },
@@ -62,11 +62,11 @@
       "ground": "rome:open",
       "rect": [
         22,
-        546,
-        149,
-        673
+        802,
+        213,
+        993
       ],
-      "set": "rome:sprites_infantry",
+      "set": "rome:sprites_hastati",
       "state": "idle",
       "unit": "rome:hastati"
     },
@@ -76,11 +76,11 @@
       "ground": "rome:open",
       "rect": [
         22,
-        678,
-        149,
-        805
+        998,
+        213,
+        1189
       ],
-      "set": "rome:sprites_infantry",
+      "set": "rome:sprites_hastati",
       "state": "idle",
       "unit": "rome:hastati"
     },
@@ -90,11 +90,11 @@
       "ground": "rome:open",
       "rect": [
         22,
-        810,
-        149,
-        937
+        1194,
+        213,
+        1385
       ],
-      "set": "rome:sprites_infantry",
+      "set": "rome:sprites_hastati",
       "state": "idle",
       "unit": "rome:hastati"
     },
@@ -104,11 +104,11 @@
       "ground": "rome:open",
       "rect": [
         22,
-        942,
-        149,
-        1069
+        1390,
+        213,
+        1581
       ],
-      "set": "rome:sprites_infantry",
+      "set": "rome:sprites_hastati",
       "state": "idle",
       "unit": "rome:hastati"
     },
@@ -117,12 +117,12 @@
       "frames": 4,
       "ground": "rome:open",
       "rect": [
-        154,
+        218,
         18,
-        665,
-        145
+        985,
+        209
       ],
-      "set": "rome:sprites_infantry",
+      "set": "rome:sprites_hastati",
       "state": "walk",
       "unit": "rome:hastati"
     },
@@ -131,12 +131,12 @@
       "frames": 4,
       "ground": "rome:open",
       "rect": [
-        154,
-        150,
-        665,
-        277
+        218,
+        214,
+        985,
+        405
       ],
-      "set": "rome:sprites_infantry",
+      "set": "rome:sprites_hastati",
       "state": "walk",
       "unit": "rome:hastati"
     },
@@ -145,12 +145,12 @@
       "frames": 4,
       "ground": "rome:open",
       "rect": [
-        154,
-        282,
-        665,
-        409
+        218,
+        410,
+        985,
+        601
       ],
-      "set": "rome:sprites_infantry",
+      "set": "rome:sprites_hastati",
       "state": "walk",
       "unit": "rome:hastati"
     },
@@ -159,12 +159,12 @@
       "frames": 4,
       "ground": "rome:open",
       "rect": [
-        154,
-        414,
-        665,
-        541
+        218,
+        606,
+        985,
+        797
       ],
-      "set": "rome:sprites_infantry",
+      "set": "rome:sprites_hastati",
       "state": "walk",
       "unit": "rome:hastati"
     },
@@ -173,12 +173,12 @@
       "frames": 4,
       "ground": "rome:open",
       "rect": [
-        154,
-        546,
-        665,
-        673
+        218,
+        802,
+        985,
+        993
       ],
-      "set": "rome:sprites_infantry",
+      "set": "rome:sprites_hastati",
       "state": "walk",
       "unit": "rome:hastati"
     },
@@ -187,12 +187,12 @@
       "frames": 4,
       "ground": "rome:open",
       "rect": [
-        154,
-        678,
-        665,
-        805
+        218,
+        998,
+        985,
+        1189
       ],
-      "set": "rome:sprites_infantry",
+      "set": "rome:sprites_hastati",
       "state": "walk",
       "unit": "rome:hastati"
     },
@@ -201,12 +201,12 @@
       "frames": 4,
       "ground": "rome:open",
       "rect": [
-        154,
-        810,
-        665,
-        937
+        218,
+        1194,
+        985,
+        1385
       ],
-      "set": "rome:sprites_infantry",
+      "set": "rome:sprites_hastati",
       "state": "walk",
       "unit": "rome:hastati"
     },
@@ -215,23 +215,247 @@
       "frames": 4,
       "ground": "rome:open",
       "rect": [
-        154,
-        942,
-        665,
-        1069
+        218,
+        1390,
+        985,
+        1581
       ],
-      "set": "rome:sprites_infantry",
+      "set": "rome:sprites_hastati",
       "state": "walk",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "e",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        990,
+        18,
+        1565,
+        209
+      ],
+      "set": "rome:sprites_hastati",
+      "state": "attack",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "ne",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        990,
+        214,
+        1565,
+        405
+      ],
+      "set": "rome:sprites_hastati",
+      "state": "attack",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "n",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        990,
+        410,
+        1565,
+        601
+      ],
+      "set": "rome:sprites_hastati",
+      "state": "attack",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "nw",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        990,
+        606,
+        1565,
+        797
+      ],
+      "set": "rome:sprites_hastati",
+      "state": "attack",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "w",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        990,
+        802,
+        1565,
+        993
+      ],
+      "set": "rome:sprites_hastati",
+      "state": "attack",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "sw",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        990,
+        998,
+        1565,
+        1189
+      ],
+      "set": "rome:sprites_hastati",
+      "state": "attack",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "s",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        990,
+        1194,
+        1565,
+        1385
+      ],
+      "set": "rome:sprites_hastati",
+      "state": "attack",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "se",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        990,
+        1390,
+        1565,
+        1581
+      ],
+      "set": "rome:sprites_hastati",
+      "state": "attack",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "e",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        1570,
+        18,
+        2145,
+        209
+      ],
+      "set": "rome:sprites_hastati",
+      "state": "die",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "ne",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        1570,
+        214,
+        2145,
+        405
+      ],
+      "set": "rome:sprites_hastati",
+      "state": "die",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "n",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        1570,
+        410,
+        2145,
+        601
+      ],
+      "set": "rome:sprites_hastati",
+      "state": "die",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "nw",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        1570,
+        606,
+        2145,
+        797
+      ],
+      "set": "rome:sprites_hastati",
+      "state": "die",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "w",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        1570,
+        802,
+        2145,
+        993
+      ],
+      "set": "rome:sprites_hastati",
+      "state": "die",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "sw",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        1570,
+        998,
+        2145,
+        1189
+      ],
+      "set": "rome:sprites_hastati",
+      "state": "die",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "s",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        1570,
+        1194,
+        2145,
+        1385
+      ],
+      "set": "rome:sprites_hastati",
+      "state": "die",
+      "unit": "rome:hastati"
+    },
+    {
+      "facing": "se",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        1570,
+        1390,
+        2145,
+        1581
+      ],
+      "set": "rome:sprites_hastati",
+      "state": "die",
       "unit": "rome:hastati"
     }
   ],
-  "checksum": "39f928f6976121eb",
-  "height": 1074,
+  "checksum": "1e099a2bdae6d0fb",
+  "height": 1586,
   "id": "rome:hastati",
   "image": "hastati.png",
   "kind": "unit",
   "scale": 2,
   "sidecar_version": 1,
   "tint": "#b03a2e",
-  "width": 670
+  "width": 2150
 }

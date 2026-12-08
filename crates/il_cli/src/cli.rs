@@ -596,7 +596,8 @@ struct ValidateArgs {
 
 #[derive(Args)]
 struct GenartArgs {
-    /// Mod root; sheets go to `<root>/assets/sprites/units/`, frame tables to
+    /// Mod root; what its sprite recipes (`<root>/assets_src/sprites/`)
+    /// describe goes to `<root>/assets/sprites/`, the sprite sets to
     /// `<root>/content/sprites/`.
     #[arg(long, default_value = "game")]
     mod_root: PathBuf,

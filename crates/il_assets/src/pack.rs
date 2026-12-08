@@ -70,6 +70,9 @@ pub struct SetOut<'a> {
     pub atlas: &'a str,
     /// The team mask beside the sheet, when there is one (T4-044).
     pub mask: Option<&'a str>,
+    /// The card icon and its team mask, when the recipe asks for one.
+    pub icon: Option<&'a str>,
+    pub icon_mask: Option<&'a str>,
     pub frame: [u32; 2],
     pub facings: u32,
     pub origin: [u32; 2],
@@ -108,6 +111,12 @@ pub fn sprite_set_text(set: &SetOut) -> String {
     out.push_str(&format!("  atlas: {:?},\n", set.atlas));
     if let Some(mask) = set.mask {
         out.push_str(&format!("  mask: {mask:?},\n"));
+    }
+    if let Some(icon) = set.icon {
+        out.push_str(&format!("  icon: {icon:?},\n"));
+    }
+    if let Some(mask) = set.icon_mask {
+        out.push_str(&format!("  icon_mask: {mask:?},\n"));
     }
     out.push_str(&format!("  frame_w: {},\n", set.frame[0]));
     out.push_str(&format!("  frame_h: {},\n", set.frame[1]));
@@ -370,6 +379,8 @@ fn pack_sprite(game: &Path, name: &str, shown: &str, recipe: &SpriteRecipe, out:
         id: &recipe.id,
         atlas: &atlas,
         mask: mask_file.as_deref(),
+        icon: None,
+        icon_mask: None,
         frame: recipe.frame.unwrap_or([64, 64]),
         facings: recipe.facings(),
         origin: recipe.origin.unwrap_or([0, 0]),
@@ -476,6 +487,8 @@ mod tests {
             id: "rome:sprites_velites",
             atlas: "sprites/velites.png",
             mask: None,
+            icon: None,
+            icon_mask: None,
             frame: [64, 48],
             facings: 8,
             origin: [32, 40],
@@ -487,6 +500,8 @@ mod tests {
             id: "rome:sprites_velites",
             atlas: "sprites/velites.png",
             mask: Some("sprites/velites.mask.png"),
+            icon: None,
+            icon_mask: None,
             frame: [64, 48],
             facings: 8,
             origin: [32, 40],

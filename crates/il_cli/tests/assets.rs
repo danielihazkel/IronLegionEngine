@@ -74,6 +74,11 @@ fn il_cli(args: &[&str]) -> Output {
 /// Runs `args` with `--json`: the envelope, checked against the schema and
 /// the exit code.
 fn envelope(args: &[&str], exit: i32) -> Value {
+    envelope_of(args, Some(exit))
+}
+
+/// As [`envelope`], whatever the exit code is.
+fn envelope_of(args: &[&str], exit: Option<i32>) -> Value {
     let mut line = args.to_vec();
     line.push("--json");
     let out = il_cli(&line);
@@ -82,7 +87,9 @@ fn envelope(args: &[&str], exit: i32) -> Value {
         .unwrap_or_else(|e| panic!("{line:?}: not one JSON document ({e}):\n{stdout}"));
     let problems = il_data::schema::validate_free(OUTPUT_SCHEMA, &value);
     assert!(problems.is_empty(), "{line:?}: {problems:?}\n{stdout}");
-    assert_eq!(out.status.code(), Some(exit), "{line:?}\n{stdout}");
+    if exit.is_some() {
+        assert_eq!(out.status.code(), exit, "{line:?}\n{stdout}");
+    }
     assert_eq!(value["command"], args[..2].join(" "));
     value
 }
@@ -144,9 +151,10 @@ fn flagship_sets() -> Vec<Set> {
         });
     }
     out.sort_by(|a, b| a.name.cmp(&b.name));
-    assert!(
-        out.len() >= 7,
-        "the flagship has a sheet per category and the blocks"
+    assert_eq!(
+        out.len(),
+        9,
+        "the flagship has a sheet per unit and the blocks"
     );
     out
 }
@@ -160,6 +168,16 @@ impl Set {
 
     fn atlas(&self) -> &str {
         self.value["atlas"].as_str().unwrap()
+    }
+
+    /// The team mask beside the sheet, when the set has one.
+    fn mask(&self) -> Option<&str> {
+        self.value["mask"].as_str()
+    }
+
+    /// The files a pack of this set makes: the sheet, the set, the mask.
+    fn files(&self) -> usize {
+        2 + usize::from(self.mask().is_some())
     }
 
     /// `idle:1@1,walk:4@8`, in the order of the columns.
@@ -225,17 +243,27 @@ impl Set {
         std::fs::write(&path, recipe).unwrap();
     }
 
+    /// The packed sheet, mask and sprite set are the committed ones. A
+    /// grid carries no card icon, so the committed set is compared without
+    /// its two icon lines.
     fn assert_packed(&self, game: &Path) {
-        assert_eq!(
-            std::fs::read(game.join("assets").join(self.atlas())).unwrap(),
-            std::fs::read(root().join("game/assets").join(self.atlas())).unwrap(),
-            "{}: the packed sheet is not the committed one",
-            self.name
-        );
+        for picture in [Some(self.atlas()), self.mask()].into_iter().flatten() {
+            assert!(
+                std::fs::read(game.join("assets").join(picture)).unwrap()
+                    == std::fs::read(root().join("game/assets").join(picture)).unwrap(),
+                "{}: the packed {picture} is not the committed one",
+                self.name
+            );
+        }
         let file = format!("content/sprites/{}.json5", self.name);
+        let committed: String = text(&root().join("game").join(&file))
+            .lines()
+            .filter(|l| !l.starts_with("  icon"))
+            .map(|l| format!("{l}\n"))
+            .collect();
         assert_eq!(
             text(&game.join(&file)),
-            text(&root().join("game").join(&file)),
+            committed,
             "{}: the packed sprite set is not the committed one",
             self.name
         );
@@ -257,12 +285,18 @@ fn the_flagships_sheets_packed_from_grids_are_the_committed_ones() {
         let sheet = root().join("game/assets").join(set.atlas());
         let e = envelope(&args(&set.import(&sheet, &game)), 0);
         assert_eq!(e["data"]["kind"], "sprites");
-        assert_eq!(e["data"]["files"].as_array().unwrap().len(), 2, "{e}");
+        // The recipe and the grid, and the mask that lay beside the sheet.
+        assert_eq!(
+            e["data"]["files"].as_array().unwrap().len(),
+            set.files(),
+            "{e}"
+        );
         set.keep_comment(&game);
     }
+    let made: usize = sets.iter().map(Set::files).sum();
     let e = envelope(&["assets", "pack", s(&game)], 0);
     let files = e["data"]["files"].as_array().unwrap();
-    assert_eq!(files.len(), sets.len() * 2, "a sheet and a sprite set each");
+    assert_eq!(files.len(), made, "a sheet, a sprite set and a mask each");
     assert!(files.iter().all(|f| f["changed"] == true));
     for set in &sets {
         set.assert_packed(&game);
@@ -272,7 +306,7 @@ fn the_flagships_sheets_packed_from_grids_are_the_committed_ones() {
     let printed = String::from_utf8(out.stdout).unwrap();
     assert_eq!(printed.lines().count(), 1, "{printed}");
     assert!(
-        printed.contains(&format!("{} files packed, 0 written", sets.len() * 2)),
+        printed.contains(&format!("{made} files packed, 0 written")),
         "{printed}"
     );
     // Importing again over a recipe is refused: the recipe is the source now.
@@ -293,8 +327,9 @@ fn a_folder_of_frame_files_packs_into_the_same_sheet() {
     let game = scratch("files");
     let frames = scratch("files_source");
     let sets = flagship_sets();
-    let set = sets.iter().find(|s| s.name == "infantry").unwrap();
+    let set = sets.iter().find(|s| s.name == "hastati").unwrap();
     let sheet = png_io::read_rgba(&root().join("game/assets").join(set.atlas())).unwrap();
+    let mask = png_io::read_rgba(&root().join("game/assets").join(set.mask().unwrap())).unwrap();
     let (fw, fh) = (set.n("frame_w") as u32, set.n("frame_h") as u32);
     let states = set.value["anims"].as_object().unwrap();
     for (state, a) in states {
@@ -307,29 +342,34 @@ fn a_folder_of_frame_files_packs_into_the_same_sheet() {
                 let frame = sheet.part((first + n) * fw, row as u32 * fh, fw, fh);
                 let png = png_io::encode_png(&frame.pixels, fw, fh).unwrap();
                 std::fs::write(frames.join(format!("{state}_{facing}_{n}.png")), png).unwrap();
+                // A frame's team mask lies beside it.
+                let part = mask.part((first + n) * fw, row as u32 * fh, fw, fh);
+                let grey = png_io::encode_grey(&part.as_mask(), fw, fh).unwrap();
+                std::fs::write(frames.join(format!("{state}_{facing}_{n}.mask.png")), grey)
+                    .unwrap();
             }
         }
     }
     envelope(&args(&set.import(&frames, &game)), 0);
     assert!(
-        game.join("assets_src/sprites/infantry/walk_sw_2.png")
+        game.join("assets_src/sprites/hastati/walk_sw_2.png")
             .is_file()
     );
-    assert!(text(&game.join("assets_src/sprites/infantry.json5")).contains("layout: \"files\""));
+    assert!(text(&game.join("assets_src/sprites/hastati.json5")).contains("layout: \"files\""));
     set.keep_comment(&game);
     envelope(&["assets", "pack", s(&game)], 0);
     set.assert_packed(&game);
 
     // A frame too few and a file no state names.
-    let folder = game.join("assets_src/sprites/infantry");
+    let folder = game.join("assets_src/sprites/hastati");
     std::fs::rename(folder.join("walk_sw_2.png"), folder.join("walk_sw_9.png")).unwrap();
     let e = envelope(&["assets", "pack", s(&game)], 1);
     assert!(
-        has(&e, "error", "asset.anim_missing", "infantry/walk_sw_2.png"),
+        has(&e, "error", "asset.anim_missing", "hastati/walk_sw_2.png"),
         "{e}"
     );
     assert!(
-        has(&e, "error", "asset.anim_missing", "infantry/walk_sw_9.png"),
+        has(&e, "error", "asset.anim_missing", "hastati/walk_sw_9.png"),
         "{e}"
     );
     assert_eq!(
@@ -347,13 +387,13 @@ fn a_folder_of_frame_files_packs_into_the_same_sheet() {
     .unwrap();
     let e = envelope(&["assets", "pack", s(&game)], 1);
     assert!(
-        has(&e, "error", "asset.sheet_size", "infantry/idle_e_0.png"),
+        has(&e, "error", "asset.sheet_size", "hastati/idle_e_0.png"),
         "{e}"
     );
     // A grid of the wrong size is refused at the door.
     let other = scratch("files_wrong_grid");
     let mut line = set.import(&root().join("game/assets/sprites/blocks.png"), &other);
-    line.retain(|a| a != "--name" && a != "infantry");
+    line.retain(|a| a != "--name" && a != "hastati");
     let e = envelope(&args(&line), 1);
     assert!(has(&e, "error", "asset.sheet_size", "blocks.png"), "{e}");
     assert!(!other.join("assets_src").exists(), "nothing imported");
@@ -458,17 +498,17 @@ fn the_broken_corpus_yields_each_code() {
         (
             "seven_facings",
             "asset.facing_count",
-            "assets/sprites/units/infantry.png",
+            "assets/sprites/hastati.png",
         ),
         (
             "grass_soldier",
             "asset.low_contrast",
-            "assets/sprites/units/infantry.png",
+            "assets/sprites/hastati.png",
         ),
         (
             "identical_units",
             "asset.units_alike",
-            "assets/sprites/units/ranged.png",
+            "assets/sprites/general_rome.png",
         ),
         (
             "clipped_sample",
@@ -497,10 +537,12 @@ fn the_broken_corpus_yields_each_code() {
             .unwrap_or("");
         assert!(!hint.is_empty(), "{code} has a fix hint");
     }
-    // The flagship itself has none of the five.
-    let e = envelope(&["assets", "lint", "game"], 1);
+    // The flagship itself has none of the five, nor anything else (T4-041).
+    let e = envelope(&["assets", "lint", "game"], 0);
+    assert_eq!(found(&e), vec![], "the flagship passes its lint");
     for code in [
         "asset.facing_count",
+        "asset.low_contrast",
         "asset.units_alike",
         "asset.sample_clipped",
         "asset.loop_click",
@@ -510,15 +552,15 @@ fn the_broken_corpus_yields_each_code() {
             "the flagship: {code}"
         );
     }
-    // The grass soldier is the colour of the grass under his side's second
-    // colour: in the worst pairing no pixel stands apart.
+    // The grass soldier is the colour of the grass under every side: in
+    // the worst pairing no pixel stands apart.
     let game = game_with("broken_grass_measure", Some("grass_soldier"));
     let e = envelope(&["assets", "lint", s(&game)], 1);
     let set = e["data"]["sprite_sets"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|s| s["set"] == "rome:sprites_infantry")
+        .find(|s| s["set"] == "rome:sprites_hastati")
         .unwrap();
     assert_eq!(set["contrast"]["per_mille"], 0, "{set}");
 }
@@ -530,7 +572,7 @@ fn waiver(game: &Path, name: &str, id: &str, code: &str) {
     std::fs::write(
         dir.join(format!("{name}.json5")),
         format!(
-            "{{\n  id: {id:?},\n  kind: \"frames\",\n  frame: [64, 64],\n  origin: [32, 52],\n  frames: {{ layout: \"grid\" }},\n  anims: {{ idle: {{ frames: 1, fps: 1 }}, walk: {{ frames: 4, fps: 8 }} }},\n  lint_allow: [{{ code: {code:?}, reason: \"the archers ride with the cavalry in this test\" }}],\n}}\n"
+            "{{\n  id: {id:?},\n  kind: \"frames\",\n  frame: [96, 96],\n  origin: [48, 78],\n  frames: {{ layout: \"grid\" }},\n  anims: {{ idle: {{ frames: 1, fps: 1 }}, walk: {{ frames: 4, fps: 8 }} }},\n  lint_allow: [{{ code: {code:?}, reason: \"the general is drawn as his hastati in this test\" }}],\n}}\n"
         ),
     )
     .unwrap();
@@ -541,10 +583,15 @@ fn waiver(game: &Path, name: &str, id: &str, code: &str) {
 #[test]
 fn a_written_waiver_turns_a_lint_into_a_note() {
     let game = game_with("waiver", Some("identical_units"));
-    waiver(&game, "ranged", "rome:sprites_ranged", "asset.units_alike");
-    let e = envelope(&["assets", "lint", s(&game)], 1);
+    waiver(
+        &game,
+        "general_rome",
+        "rome:sprites_general",
+        "asset.units_alike",
+    );
+    let e = envelope(&["assets", "lint", s(&game)], 0);
     assert!(
-        has(&e, "note", "asset.units_alike", "ranged.png"),
+        has(&e, "note", "asset.units_alike", "general_rome.png"),
         "{:#?}",
         found(&e)
     );
@@ -563,7 +610,7 @@ fn a_written_waiver_turns_a_lint_into_a_note() {
         note["message"]
             .as_str()
             .unwrap()
-            .contains("the archers ride with the cavalry"),
+            .contains("the general is drawn as his hastati"),
         "{note}"
     );
     assert_eq!(e["data"]["waived"], 1);
@@ -571,19 +618,19 @@ fn a_written_waiver_turns_a_lint_into_a_note() {
     let game = game_with("waiver_refused", Some("seven_facings"));
     waiver(
         &game,
-        "infantry",
-        "rome:sprites_infantry",
+        "hastati",
+        "rome:sprites_hastati",
         "asset.facing_count",
     );
     waiver(
         &game,
-        "general",
+        "general_rome",
         "rome:sprites_general",
         "asset.facings_alike",
     );
     let e = envelope(&["assets", "lint", s(&game)], 1);
     assert!(
-        has(&e, "error", "asset.facing_count", "infantry.png"),
+        has(&e, "error", "asset.facing_count", "hastati.png"),
         "still an error"
     );
     assert!(
@@ -591,7 +638,7 @@ fn a_written_waiver_turns_a_lint_into_a_note() {
             &e,
             "error",
             "asset.waiver_refused",
-            "assets_src/sprites/infantry.json5"
+            "assets_src/sprites/hastati.json5"
         ),
         "{:#?}",
         found(&e)
@@ -601,7 +648,7 @@ fn a_written_waiver_turns_a_lint_into_a_note() {
             &e,
             "warning",
             "asset.waiver_unused",
-            "assets_src/sprites/general.json5"
+            "assets_src/sprites/general_rome.json5"
         ),
         "{:#?}",
         found(&e)
@@ -613,11 +660,11 @@ fn a_written_waiver_turns_a_lint_into_a_note() {
 #[test]
 fn the_structural_lints_name_what_is_missing() {
     let game = game_with("structural", None);
-    std::fs::remove_file(game.join("assets/sprites/units/cavalry.png")).unwrap();
+    std::fs::remove_file(game.join("assets/sprites/cavalry.png")).unwrap();
     std::fs::remove_file(game.join("assets/sounds/volley.wav")).unwrap();
     std::fs::copy(
         game.join("assets/sprites/blocks.png"),
-        game.join("assets/sprites/units/ranged.png"),
+        game.join("assets/sprites/archer.png"),
     )
     .unwrap();
     std::fs::write(
@@ -632,12 +679,12 @@ fn the_structural_lints_name_what_is_missing() {
     .unwrap();
     let e = envelope(&["assets", "lint", s(&game)], 1);
     assert!(
-        has(&e, "error", "asset.sheet_missing", "units/cavalry.png"),
+        has(&e, "error", "asset.sheet_missing", "sprites/cavalry.png"),
         "{:#?}",
         found(&e)
     );
     assert!(
-        has(&e, "error", "asset.sheet_size", "units/ranged.png"),
+        has(&e, "error", "asset.sheet_size", "sprites/archer.png"),
         "{:#?}",
         found(&e)
     );
@@ -688,9 +735,10 @@ fn a_units_contact_sheet_has_a_cell_per_state_and_facing() {
     let cells = sidecar["cells"].as_array().unwrap();
     let set = flagship_sets()
         .into_iter()
-        .find(|s| s.name == "infantry")
+        .find(|s| s.name == "hastati")
         .unwrap();
     let states: Vec<&String> = set.value["anims"].as_object().unwrap().keys().collect();
+    assert_eq!(states.len(), 4, "idle, walk, attack and die");
     assert_eq!(cells.len(), states.len() * 8, "a cell per state and facing");
     for state in &states {
         for facing in FACINGS {
@@ -700,7 +748,7 @@ fn a_units_contact_sheet_has_a_cell_per_state_and_facing() {
                 .collect();
             assert_eq!(cell.len(), 1, "{state} {facing}");
             assert_eq!(cell[0]["unit"], "rome:hastati");
-            assert_eq!(cell[0]["set"], "rome:sprites_infantry");
+            assert_eq!(cell[0]["set"], "rome:sprites_hastati");
             assert_eq!(cell[0]["ground"], "rome:open");
             assert_eq!(
                 cell[0]["frames"],
@@ -723,9 +771,10 @@ fn a_units_contact_sheet_has_a_cell_per_state_and_facing() {
         .iter()
         .map(|v| v.as_u64().unwrap() as u32)
         .collect();
+    let (fw, fh) = (set.n("frame_w") as u32, set.n("frame_h") as u32);
     assert_eq!(
         (rect[2] - rect[0] + 1, rect[3] - rect[1] + 1),
-        (128, 128),
+        (2 * fw, 2 * fh),
         "one frame at twice its size"
     );
     assert_eq!(
@@ -733,7 +782,14 @@ fn a_units_contact_sheet_has_a_cell_per_state_and_facing() {
         [0x6b, 0x8e, 0x3a, 255],
         "rome:open"
     );
-    let middle = image.get(rect[0] + 64, rect[1] + 80);
+    // The figure stands on the frame's origin; his chest is a third of a
+    // metre above it.
+    let origin = set.value["origin"].as_array().unwrap();
+    let (ox, oy) = (
+        origin[0].as_u64().unwrap() as u32,
+        origin[1].as_u64().unwrap() as u32,
+    );
+    let middle = image.get(rect[0] + 2 * ox, rect[1] + 2 * (oy - 30));
     assert_ne!(middle, [0x6b, 0x8e, 0x3a, 255], "the figure");
 
     let roster: Value = serde_json::from_str(&text(&out.join("persia_roster.json"))).unwrap();
@@ -782,22 +838,23 @@ fn a_packed_mask_is_named_by_its_set_and_read_by_the_lint() {
     let game = game_with("mask", None);
     let source = scratch("mask_source");
     let sets = flagship_sets();
-    let set = sets.iter().find(|s| s.name == "infantry").unwrap();
+    let set = sets.iter().find(|s| s.name == "hastati").unwrap();
     let committed = root().join("game/assets").join(set.atlas());
     let sheet = png_io::read_rgba(&committed).unwrap();
-    std::fs::copy(&committed, source.join("infantry.png")).unwrap();
-    // A mask that gives nothing to the side: the discs keep their own grey.
-    let none = vec![0u8; (sheet.width * sheet.height) as usize];
+    std::fs::copy(&committed, source.join("hastati.png")).unwrap();
+    // A mask that gives the side everything: the whole figure is tinted,
+    // as a sheet without a mask is.
+    let all = vec![255u8; (sheet.width * sheet.height) as usize];
     std::fs::write(
-        source.join("infantry.mask.png"),
-        png_io::encode_grey(&none, sheet.width, sheet.height).unwrap(),
+        source.join("hastati.mask.png"),
+        png_io::encode_grey(&all, sheet.width, sheet.height).unwrap(),
     )
     .unwrap();
 
-    envelope(&args(&set.import(&source.join("infantry.png"), &game)), 0);
+    envelope(&args(&set.import(&source.join("hastati.png"), &game)), 0);
     envelope(&["assets", "pack", s(&game)], 0);
     let mask_rel = set.atlas().replace(".png", ".mask.png");
-    let packed = text(&game.join("content/sprites/infantry.json5"));
+    let packed = text(&game.join("content/sprites/hastati.json5"));
     assert!(
         packed.contains(&format!(
             "  atlas: {:?},\n  mask: {mask_rel:?},\n",
@@ -816,25 +873,26 @@ fn a_packed_mask_is_named_by_its_set_and_read_by_the_lint() {
         String::from_utf8_lossy(&out.stdout)
     );
 
-    // The lint judges the figure as the renderer tints it. Tinted whole,
-    // the flagship's discs are worst in gold on grass; under a mask that
-    // gives the side nothing they are their own grey under every side,
-    // so what the lint measured is another figure.
+    // The lint judges the figure as the renderer tints it. The flagship's
+    // hastati gives the side his tunic, his crest and his shield; under a
+    // mask that gives it everything his mail and his skin are tinted too,
+    // so what the lint measured is another figure, and a worse one.
     let contrast = |e: &Value| {
         e["data"]["sprite_sets"]
             .as_array()
             .unwrap()
             .iter()
-            .find(|m| m["set"] == "rome:sprites_infantry")
+            .find(|m| m["set"] == "rome:sprites_hastati")
             .map(|m| m["contrast"].clone())
-            .expect("the infantry's measure")
+            .expect("the hastati's measure")
     };
-    let whole = contrast(&envelope(&["assets", "lint", "game"], 1));
-    let masked = contrast(&envelope(&["assets", "lint", s(&game)], 1));
-    assert!(whole["per_mille"].is_u64() && masked["per_mille"].is_u64());
-    assert_ne!(whole, masked, "the mask changed nothing the lint saw");
-    assert_eq!(whole["ground"], "rome:open", "{whole}");
-    assert_ne!(masked["ground"], "rome:open", "{masked}");
+    let own = contrast(&envelope(&["assets", "lint", "game"], 0));
+    let whole = contrast(&envelope_of(&["assets", "lint", s(&game)], None));
+    assert!(own["per_mille"].is_u64() && whole["per_mille"].is_u64());
+    assert!(
+        whole["per_mille"].as_u64() < own["per_mille"].as_u64(),
+        "tinted whole {whole}, with his own mask {own}"
+    );
 
     // A mask of another size than its sheet is a structural fault.
     std::fs::write(
@@ -844,14 +902,14 @@ fn a_packed_mask_is_named_by_its_set_and_read_by_the_lint() {
     .unwrap();
     let wrong = envelope(&["assets", "lint", s(&game)], 1);
     assert!(
-        has(&wrong, "error", "asset.sheet_size", "infantry.mask.png"),
+        has(&wrong, "error", "asset.sheet_size", "hastati.mask.png"),
         "{wrong}"
     );
     // And a mask that is not there.
     std::fs::remove_file(game.join("assets").join(&mask_rel)).unwrap();
     let gone = envelope(&["assets", "lint", s(&game)], 1);
     assert!(
-        has(&gone, "error", "asset.sheet_missing", "infantry.mask.png"),
+        has(&gone, "error", "asset.sheet_missing", "hastati.mask.png"),
         "{gone}"
     );
 }
@@ -932,52 +990,69 @@ fn regenerate_the_broken_corpus() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, bytes).unwrap();
     };
-    let infantry = png_io::read_rgba(&game.join("assets/sprites/units/infantry.png")).unwrap();
+    let hastati = png_io::read_rgba(&game.join("assets/sprites/hastati.png")).unwrap();
+    let mask = png_io::read_rgba(&game.join("assets/sprites/hastati.mask.png")).unwrap();
+    let frame_h = hastati.height / 8;
 
-    // A sheet with seven facings, and the sprite set that says so.
-    let seven = infantry.part(0, 0, infantry.width, 7 * 64);
+    // A sheet and its mask with seven facings, and the sprite set that
+    // says so.
+    let seven = hastati.part(0, 0, hastati.width, 7 * frame_h);
     write(
         "seven_facings",
-        "assets/sprites/units/infantry.png",
+        "assets/sprites/hastati.png",
         png_io::encode_png(&seven.pixels, seven.width, seven.height).unwrap(),
     );
-    let comment = ["Broken on purpose (tests/assets/broken): seven facings.".to_string()];
-    let states = [("idle".to_string(), 1, 1), ("walk".to_string(), 4, 8)];
-    let set = il_assets::pack::sprite_set_text(&il_assets::pack::SetOut {
-        comment: &comment,
-        id: "rome:sprites_infantry",
-        atlas: "sprites/units/infantry.png",
-        mask: None,
-        frame: [64, 64],
-        facings: 7,
-        origin: [32, 52],
-        states: &states,
-    });
+    let seven_mask = mask.part(0, 0, mask.width, 7 * frame_h).as_mask();
     write(
         "seven_facings",
-        "content/sprites/infantry.json5",
-        set.into_bytes(),
+        "assets/sprites/hastati.mask.png",
+        png_io::encode_grey(&seven_mask, seven.width, seven.height).unwrap(),
+    );
+    let set = std::fs::read_to_string(game.join("content/sprites/hastati.json5"))
+        .unwrap()
+        .replace("\r\n", "\n");
+    let (_, fields) = set.split_once("{\n").unwrap();
+    let broken = format!(
+        "// Broken on purpose (tests/assets/broken): seven facings.\n{{\n{}",
+        fields.replace("  facings: 8,\n", "  facings: 7,\n")
+    );
+    assert!(broken.contains("  facings: 7,\n"));
+    write(
+        "seven_facings",
+        "content/sprites/hastati.json5",
+        broken.into_bytes(),
     );
 
-    // A soldier who, under Rome's second colour (#e0c060), is exactly the
-    // open ground's #6b8e3a: every pixel 122, 189, 154 before the tint.
-    let mut grass = infantry.clone();
+    // A soldier who is exactly the open ground's #6b8e3a under every side:
+    // every pixel that colour, and a mask that gives the side nothing.
+    let mut grass = hastati.clone();
     for p in grass.pixels.as_chunks_mut::<4>().0 {
-        p[..3].copy_from_slice(&[122, 189, 154]);
+        p[..3].copy_from_slice(&[0x6b, 0x8e, 0x3a]);
     }
     write(
         "grass_soldier",
-        "assets/sprites/units/infantry.png",
+        "assets/sprites/hastati.png",
         png_io::encode_png(&grass.pixels, grass.width, grass.height).unwrap(),
     );
-
-    // Two units of one roster with one picture: Persia's archers drawn as
-    // its cavalry.
+    let none = vec![0u8; (grass.width * grass.height) as usize];
     write(
-        "identical_units",
-        "assets/sprites/units/ranged.png",
-        std::fs::read(game.join("assets/sprites/units/cavalry.png")).unwrap(),
+        "grass_soldier",
+        "assets/sprites/hastati.mask.png",
+        png_io::encode_grey(&none, grass.width, grass.height).unwrap(),
     );
+
+    // Two units of one roster with one picture: Rome's general drawn as
+    // his hastati.
+    for (from, to) in [
+        ("hastati.png", "general_rome.png"),
+        ("hastati.mask.png", "general_rome.mask.png"),
+    ] {
+        write(
+            "identical_units",
+            &format!("assets/sprites/{to}"),
+            std::fs::read(game.join("assets/sprites").join(from)).unwrap(),
+        );
+    }
 
     // A sample four times too loud, flattened against the rail.
     let clash = Wav::read(&game.join("assets/sounds/clash_1.wav")).unwrap();
@@ -992,15 +1067,20 @@ fn regenerate_the_broken_corpus() {
         wav::write_mono_pcm16(&loud, 22_050),
     );
 
-    // A loop cut where it is far from its start, so that it clicks.
+    // A loop that ends far from where it starts, so that it clicks where
+    // it wraps: half of the roar, and its last sample at the rail across
+    // from its first. A roar is noise, whose own steps are large, so the
+    // jump is made larger than any of them.
     let roar = Wav::read(&game.join("assets/sounds/roar_loop.wav")).unwrap();
-    let half = roar.pcm.len() / 2;
-    let cut = (half..roar.pcm.len())
-        .max_by_key(|i| (i32::from(roar.pcm[*i]) - i32::from(roar.pcm[0])).abs())
-        .unwrap();
+    let mut cut: Vec<i16> = roar.pcm[..roar.pcm.len() / 2]
+        .iter()
+        .map(|v| v / 4)
+        .collect();
+    let last = cut.len() - 1;
+    cut[last] = if cut[0] > 0 { -30_000 } else { 30_000 };
     write(
         "loop_click",
         "assets/sounds/roar_loop.wav",
-        wav::write_mono_pcm16(&roar.pcm[..=cut], 22_050),
+        wav::write_mono_pcm16(&cut, 22_050),
     );
 }

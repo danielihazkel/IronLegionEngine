@@ -87,8 +87,12 @@ fn the_recipes_make_the_committed_samples() {
             "{path} has no recipe under game/assets_src/sounds/"
         );
     }
-    assert_eq!(generated.made.len(), 18);
-    for m in &generated.made {
+    let samples = generated
+        .made
+        .iter()
+        .filter(|m| m.path.starts_with("assets/sounds/"));
+    assert_eq!(samples.clone().count(), 18);
+    for m in samples {
         let committed =
             std::fs::read(game().join(&m.path)).unwrap_or_else(|e| panic!("{}: {e}", m.path));
         assert!(

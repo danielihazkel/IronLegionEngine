@@ -1,0 +1,461 @@
+{
+  "cells": [
+    {
+      "facing": "e",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        22,
+        18,
+        213,
+        209
+      ],
+      "set": "rome:sprites_velites",
+      "state": "idle",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "ne",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        22,
+        214,
+        213,
+        405
+      ],
+      "set": "rome:sprites_velites",
+      "state": "idle",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "n",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        22,
+        410,
+        213,
+        601
+      ],
+      "set": "rome:sprites_velites",
+      "state": "idle",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "nw",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        22,
+        606,
+        213,
+        797
+      ],
+      "set": "rome:sprites_velites",
+      "state": "idle",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "w",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        22,
+        802,
+        213,
+        993
+      ],
+      "set": "rome:sprites_velites",
+      "state": "idle",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "sw",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        22,
+        998,
+        213,
+        1189
+      ],
+      "set": "rome:sprites_velites",
+      "state": "idle",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "s",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        22,
+        1194,
+        213,
+        1385
+      ],
+      "set": "rome:sprites_velites",
+      "state": "idle",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        22,
+        1390,
+        213,
+        1581
+      ],
+      "set": "rome:sprites_velites",
+      "state": "idle",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "e",
+      "frames": 4,
+      "ground": "rome:open",
+      "rect": [
+        218,
+        18,
+        985,
+        209
+      ],
+      "set": "rome:sprites_velites",
+      "state": "walk",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "ne",
+      "frames": 4,
+      "ground": "rome:open",
+      "rect": [
+        218,
+        214,
+        985,
+        405
+      ],
+      "set": "rome:sprites_velites",
+      "state": "walk",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "n",
+      "frames": 4,
+      "ground": "rome:open",
+      "rect": [
+        218,
+        410,
+        985,
+        601
+      ],
+      "set": "rome:sprites_velites",
+      "state": "walk",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "nw",
+      "frames": 4,
+      "ground": "rome:open",
+      "rect": [
+        218,
+        606,
+        985,
+        797
+      ],
+      "set": "rome:sprites_velites",
+      "state": "walk",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "w",
+      "frames": 4,
+      "ground": "rome:open",
+      "rect": [
+        218,
+        802,
+        985,
+        993
+      ],
+      "set": "rome:sprites_velites",
+      "state": "walk",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "sw",
+      "frames": 4,
+      "ground": "rome:open",
+      "rect": [
+        218,
+        998,
+        985,
+        1189
+      ],
+      "set": "rome:sprites_velites",
+      "state": "walk",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "s",
+      "frames": 4,
+      "ground": "rome:open",
+      "rect": [
+        218,
+        1194,
+        985,
+        1385
+      ],
+      "set": "rome:sprites_velites",
+      "state": "walk",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "se",
+      "frames": 4,
+      "ground": "rome:open",
+      "rect": [
+        218,
+        1390,
+        985,
+        1581
+      ],
+      "set": "rome:sprites_velites",
+      "state": "walk",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "e",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        990,
+        18,
+        1565,
+        209
+      ],
+      "set": "rome:sprites_velites",
+      "state": "attack",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "ne",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        990,
+        214,
+        1565,
+        405
+      ],
+      "set": "rome:sprites_velites",
+      "state": "attack",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "n",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        990,
+        410,
+        1565,
+        601
+      ],
+      "set": "rome:sprites_velites",
+      "state": "attack",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "nw",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        990,
+        606,
+        1565,
+        797
+      ],
+      "set": "rome:sprites_velites",
+      "state": "attack",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "w",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        990,
+        802,
+        1565,
+        993
+      ],
+      "set": "rome:sprites_velites",
+      "state": "attack",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "sw",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        990,
+        998,
+        1565,
+        1189
+      ],
+      "set": "rome:sprites_velites",
+      "state": "attack",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "s",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        990,
+        1194,
+        1565,
+        1385
+      ],
+      "set": "rome:sprites_velites",
+      "state": "attack",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "se",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        990,
+        1390,
+        1565,
+        1581
+      ],
+      "set": "rome:sprites_velites",
+      "state": "attack",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "e",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        1570,
+        18,
+        2145,
+        209
+      ],
+      "set": "rome:sprites_velites",
+      "state": "die",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "ne",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        1570,
+        214,
+        2145,
+        405
+      ],
+      "set": "rome:sprites_velites",
+      "state": "die",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "n",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        1570,
+        410,
+        2145,
+        601
+      ],
+      "set": "rome:sprites_velites",
+      "state": "die",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "nw",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        1570,
+        606,
+        2145,
+        797
+      ],
+      "set": "rome:sprites_velites",
+      "state": "die",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "w",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        1570,
+        802,
+        2145,
+        993
+      ],
+      "set": "rome:sprites_velites",
+      "state": "die",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "sw",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        1570,
+        998,
+        2145,
+        1189
+      ],
+      "set": "rome:sprites_velites",
+      "state": "die",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "s",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        1570,
+        1194,
+        2145,
+        1385
+      ],
+      "set": "rome:sprites_velites",
+      "state": "die",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "se",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        1570,
+        1390,
+        2145,
+        1581
+      ],
+      "set": "rome:sprites_velites",
+      "state": "die",
+      "unit": "rome:velites"
+    }
+  ],
+  "checksum": "a9eb2c64363229da",
+  "height": 1586,
+  "id": "rome:velites",
+  "image": "velites.png",
+  "kind": "unit",
+  "scale": 2,
+  "sidecar_version": 1,
+  "tint": "#ffffff",
+  "width": 2150
+}

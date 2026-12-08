@@ -1,0 +1,30 @@
+// greece:hoplite: the round shield, a crested bronze helmet, a linen
+// cuirass and a thrusting spear.
+{
+  id: "greece:sprites_hoplite",
+  kind: "figure",
+  palette: {
+    skin: "#c99a6b",
+    linen: "#ece6d2",
+    bronze: "#a8842f",
+    iron: "#767d88",
+    ash: "#7a5a36",
+  },
+  figure: {
+    height_cm: 172,
+    build: "heavy",
+    body: { skin: "skin" },
+    clothing: { tunic: "team" },
+    armour: { kind: "linen", colour: "linen", greaves: "bronze" },
+    helmet: { shape: "crested", colour: "bronze", crest: "team" },
+    shield: { shape: "round", colour: "bronze", rim: "team", boss: "team" },
+    weapon: { kind: "spear", length_cm: 220, colour: "iron", shaft: "ash" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

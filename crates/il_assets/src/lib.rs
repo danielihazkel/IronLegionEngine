@@ -25,11 +25,14 @@
 //! The sprite generator arrives with T4-041.
 
 pub mod codes;
+pub mod figure;
 pub mod generate;
 pub mod import;
 pub mod lint;
+pub mod look;
 pub mod measure;
 pub mod pack;
+pub mod paint;
 pub mod png_io;
 pub mod raster;
 pub mod recipe;

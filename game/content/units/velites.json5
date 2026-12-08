@@ -45,7 +45,7 @@
   abilities: [],
   formations: ["rome:loose", "rome:line", "rome:column", "rome:cohort"],
 
-  sprite_set: "rome:sprites_skirmisher",
+  sprite_set: "rome:sprites_velites",
   sounds: {},
 
   cost: 250,

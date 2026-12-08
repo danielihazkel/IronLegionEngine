@@ -1,0 +1,237 @@
+{
+  "cells": [
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:bridge",
+      "rect": [
+        31,
+        13,
+        222,
+        204
+      ],
+      "set": "greece:sprites_general",
+      "state": "idle",
+      "unit": "greece:general"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:bridge",
+      "rect": [
+        227,
+        13,
+        418,
+        204
+      ],
+      "set": "greece:sprites_hoplite",
+      "state": "idle",
+      "unit": "greece:hoplite"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:ford",
+      "rect": [
+        31,
+        209,
+        222,
+        400
+      ],
+      "set": "greece:sprites_general",
+      "state": "idle",
+      "unit": "greece:general"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:ford",
+      "rect": [
+        227,
+        209,
+        418,
+        400
+      ],
+      "set": "greece:sprites_hoplite",
+      "state": "idle",
+      "unit": "greece:hoplite"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:forest",
+      "rect": [
+        31,
+        405,
+        222,
+        596
+      ],
+      "set": "greece:sprites_general",
+      "state": "idle",
+      "unit": "greece:general"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:forest",
+      "rect": [
+        227,
+        405,
+        418,
+        596
+      ],
+      "set": "greece:sprites_hoplite",
+      "state": "idle",
+      "unit": "greece:hoplite"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:marsh",
+      "rect": [
+        31,
+        601,
+        222,
+        792
+      ],
+      "set": "greece:sprites_general",
+      "state": "idle",
+      "unit": "greece:general"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:marsh",
+      "rect": [
+        227,
+        601,
+        418,
+        792
+      ],
+      "set": "greece:sprites_hoplite",
+      "state": "idle",
+      "unit": "greece:hoplite"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        31,
+        797,
+        222,
+        988
+      ],
+      "set": "greece:sprites_general",
+      "state": "idle",
+      "unit": "greece:general"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        227,
+        797,
+        418,
+        988
+      ],
+      "set": "greece:sprites_hoplite",
+      "state": "idle",
+      "unit": "greece:hoplite"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:road",
+      "rect": [
+        31,
+        993,
+        222,
+        1184
+      ],
+      "set": "greece:sprites_general",
+      "state": "idle",
+      "unit": "greece:general"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:road",
+      "rect": [
+        227,
+        993,
+        418,
+        1184
+      ],
+      "set": "greece:sprites_hoplite",
+      "state": "idle",
+      "unit": "greece:hoplite"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:rock",
+      "rect": [
+        31,
+        1189,
+        222,
+        1380
+      ],
+      "set": "greece:sprites_general",
+      "state": "idle",
+      "unit": "greece:general"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:rock",
+      "rect": [
+        227,
+        1189,
+        418,
+        1380
+      ],
+      "set": "greece:sprites_hoplite",
+      "state": "idle",
+      "unit": "greece:hoplite"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "water",
+      "rect": [
+        31,
+        1385,
+        222,
+        1576
+      ],
+      "set": "greece:sprites_general",
+      "state": "idle",
+      "unit": "greece:general"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "water",
+      "rect": [
+        227,
+        1385,
+        418,
+        1576
+      ],
+      "set": "greece:sprites_hoplite",
+      "state": "idle",
+      "unit": "greece:hoplite"
+    }
+  ],
+  "checksum": "a5cb478aa0237646",
+  "height": 1581,
+  "id": "greece:greece",
+  "image": "greece_roster.png",
+  "kind": "roster",
+  "scale": 2,
+  "sidecar_version": 1,
+  "tint": "#3a6fb0",
+  "width": 423
+}

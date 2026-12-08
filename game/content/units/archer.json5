@@ -47,7 +47,7 @@
   abilities: [],
   formations: ["rome:loose", "rome:line", "rome:column"],
 
-  sprite_set: "rome:sprites_ranged",
+  sprite_set: "persia:sprites_archer",
   sounds: {},
 
   cost: 300,

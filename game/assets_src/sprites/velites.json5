@@ -1,0 +1,28 @@
+// rome:velites: a light skirmisher in a wolf's pelt with a javelin and no
+// shield (the unit has none).
+{
+  id: "rome:sprites_velites",
+  kind: "figure",
+  palette: {
+    skin: "#c99a6b",
+    pelt: "#4d3b2a",
+    iron: "#767d88",
+    wood: "#7a5a36",
+  },
+  figure: {
+    height_cm: 166,
+    build: "slim",
+    body: { skin: "skin", hair: "#2a1f16" },
+    // No armour: the tunic is all a skirmisher wears, and it shows his side.
+    clothing: { tunic: "team" },
+    helmet: { shape: "hood", colour: "pelt" },
+    weapon: { kind: "javelin", length_cm: 150, colour: "iron", shaft: "wood" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

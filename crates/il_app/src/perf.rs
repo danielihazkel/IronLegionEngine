@@ -1057,15 +1057,32 @@ pub(crate) fn run_offscreen(
     let mut handle = BattleHandle::new_measured(session, inputs.sim_thread);
     renderer.set_terrain(&TerrainMesh::build(handle.view().map(), &regs));
     let mut camera = scene::first_camera(handle.view(), screen);
-    let started = Instant::now();
-    run.begin(camera.zoom, started)?;
-    handle.set_paused(false);
     let selected = std::collections::BTreeSet::new();
     let (mut snapshot, mut sprites, mut lines) = (
         RenderSnapshot::default(),
         SpriteScene::default(),
         LineScene::default(),
     );
+    // One frame before the clock starts: the first submit carries the
+    // sheets to the adapter, which a software one takes a second over
+    // (T4-041: a sheet per unit, with its mask), and a run that begins
+    // cold would count that against its first zoom step. A window has
+    // drawn many frames before its measured ticks.
+    renderer
+        .render(
+            &FrameScene {
+                clear: ClearColour::FIELD,
+                camera: Some(camera),
+                sprites: &sprites,
+                lines: &lines,
+            },
+            None,
+        )
+        .context("drawing the first frame")?;
+    renderer.finish().context("waiting for the first frame")?;
+    let started = Instant::now();
+    run.begin(camera.zoom, started)?;
+    handle.set_paused(false);
     loop {
         let now = Instant::now();
         if handle.update(now) {
