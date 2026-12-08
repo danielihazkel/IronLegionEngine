@@ -562,7 +562,7 @@ The `ai.*` tunables of §13 (`army_period_ticks`, `regiment_period_ticks`, the d
 | energy_max / energy_regen (SIM-ABIL-006) | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
 | cost / upkeep / recruit_turns / regiment_size | 400 / 60 / 1 / 120 | 250 / 40 / 1 / 120 | 450 / 70 / 1 / 160 | 800 / 120 / 2 / 60 | 300 / 45 / 1 / 120 | 1000 / 100 / 4 / 1 |
 
-The generals share one placeholder sprite set (`rome:sprites_general`) and ride at their faction's usual bodyguard pace; every value is *chosen*. The archer is the flagship's only indirect-fire unit (SIM-PROJ-005's lob, SIM-PROJ-009's fire over friends); at 40 m/s a 45° launch reaches 163 m, so the speed cap never bites inside its 120 m range.
+Each general has a sprite set of his own (`rome:sprites_general`, `greece:sprites_general`, `persia:sprites_general`; drawn from recipes since T4-041, Persia's mounted) and moves at his faction's usual bodyguard pace; every value is *chosen*. The archer is the flagship's only indirect-fire unit (SIM-PROJ-005's lob, SIM-PROJ-009's fire over friends); at 40 m/s a 45° launch reaches 163 m, so the speed cap never bites inside its 120 m range.
 
 The flagship abilities (T2-050, every value *chosen*; `content/abilities/`):
 

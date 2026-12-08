@@ -1,0 +1,31 @@
+// persia:cavalry: a lancer in scale on a bay horse; the saddle cloth and
+// the tunic take the side's colour.
+{
+  id: "persia:sprites_cavalry",
+  kind: "mounted",
+  palette: {
+    skin: "#b98a5c",
+    bay: "#804a26",
+    black: "#231a14",
+    scale: "#8d8f86",
+    felt: "#e9dfc0",
+    reed: "#8a6a3c",
+  },
+  mount: { kind: "horse", coat: "bay", mane: "black", trappings: "team" },
+  rider: {
+    height_cm: 170,
+    build: "medium",
+    body: { skin: "skin" },
+    clothing: { tunic: "team", legs: "felt" },
+    armour: { kind: "scale", colour: "scale" },
+    helmet: { shape: "conical", colour: "scale" },
+    weapon: { kind: "lance", length_cm: 300, colour: "scale", shaft: "reed" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

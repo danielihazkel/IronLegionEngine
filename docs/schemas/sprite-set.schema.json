@@ -18,6 +18,9 @@
     "deprecated": { "type": "string", "description": "Marks the item deprecated; message names the replacement." },
     "id": { "$ref": "#/$defs/contentId", "description": "Content id." },
     "atlas": { "$ref": "#/$defs/assetPath", "description": "PNG path relative to the mod's assets_root." },
+    "mask": { "$ref": "#/$defs/assetPath", "description": "The team mask (T4-044): an 8-bit grey PNG the size of the sheet, relative to the mod's assets_root, white where the side's colour applies in full and black where the sheet keeps its own colours. Without a mask the whole sheet is multiplied by the side's colour." },
+    "icon": { "$ref": "#/$defs/assetPath", "description": "The card icon: a PNG relative to the mod's assets_root that the battle UI shows on the card of a regiment of a unit with this sprite set. Without one the card is text only." },
+    "icon_mask": { "$ref": "#/$defs/assetPath", "description": "The icon's team mask: an 8-bit grey PNG the size of the icon. Without one the whole icon is multiplied by the side's colour." },
     "frame_w": { "type": "integer", "minimum": 1, "maximum": 1024, "description": "Width of one frame in pixels." },
     "frame_h": { "type": "integer", "minimum": 1, "maximum": 1024, "description": "Height of one frame in pixels." },
     "facings": { "type": "integer", "minimum": 1, "maximum": 16, "default": 8, "description": "Rows in the sheet, one per facing (8 for soldiers, REQ-RNDR-002)." },
@@ -36,7 +39,7 @@
           "fps": { "type": "number", "exclusiveMinimum": 0, "maximum": 120, "description": "Frames per second the animation plays at." }
         }
       },
-      "description": "Named animations; `idle` and `walk` are what Phase 1 plays."
+      "description": "Named animations (states). The engine plays `idle` and `walk` always, `attack` for a soldier who is fighting when the set has it, and draws the fallen with the last frame of `die` when the set has it (T4-044); other names are kept for a game's own use."
     }
   }
 }

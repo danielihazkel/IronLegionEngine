@@ -95,7 +95,7 @@ mymod/
     music/                      (Phase 5)
 ```
 
-Folders marked with a phase are reserved for that phase; since T2-010 the loader reads `units`, `factions`, `formations`, `group_formations`, `zones`, `maps`, `sprites`, `sounds` (T2-100), `abilities` (T2-050), `ai/actions` and `ai/profiles` (T2-080), `input`, the eight `rules/*.json5` files (`movement`, `formation`, `combat`, `morale`, `fatigue`, `general`, `visibility`, `battle_flow`) and `locale/`, and the flagship game at `game/` ships exactly those (with `assets/sprites/units/*.png`, `assets/sounds/*.wav` and `assets/maps/test_field.hgt`). Schemas for every folder read are in `docs/schemas/` (`unit-type`, `faction`, `formation-template`, `group-formation`, `zone-type`, `map-def`, `sprite-set`, `sound-set`, `ability`, `ai-action-set`, `ai-profile`, `input-bindings`, `rules-movement`, `rules-formation`, `rules-combat`, `rules-morale`, `rules-fatigue`, `rules-general`, `rules-visibility`, `rules-battle_flow`, `mod-manifest`).
+Folders marked with a phase are reserved for that phase; since T2-010 the loader reads `units`, `factions`, `formations`, `group_formations`, `zones`, `maps`, `sprites`, `sounds` (T2-100), `abilities` (T2-050), `ai/actions` and `ai/profiles` (T2-080), `input`, the eight `rules/*.json5` files (`movement`, `formation`, `combat`, `morale`, `fatigue`, `general`, `visibility`, `battle_flow`) and `locale/`, and the flagship game at `game/` ships exactly those (with `assets/sprites/*.png`, `assets/sounds/*.wav` and `assets/maps/test_field.hgt`). Schemas for every folder read are in `docs/schemas/` (`unit-type`, `faction`, `formation-template`, `group-formation`, `zone-type`, `map-def`, `sprite-set`, `sound-set`, `ability`, `ai-action-set`, `ai-profile`, `input-bindings`, `rules-movement`, `rules-formation`, `rules-combat`, `rules-morale`, `rules-fatigue`, `rules-general`, `rules-visibility`, `rules-battle_flow`, `mod-manifest`).
 
 Rules:
 
@@ -298,6 +298,29 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 <!-- codes:begin -->
 | Code | Problem |
 |---|---|
+| `asset.anim_missing` | A state that is absent or does not fit |
+| `asset.facing_count` | A unit's sprite set that does not have eight facings |
+| `asset.facings_alike` | Two facings that look the same |
+| `asset.frame_empty` | A frame with nothing in it |
+| `asset.frame_overflow` | A figure cut by the edge of its frame |
+| `asset.loop_click` | A loop that clicks each time it wraps |
+| `asset.low_contrast` | A soldier that is hard to see on a ground he can stand on |
+| `asset.recipe_invalid` | A recipe the schema refuses |
+| `asset.sample_clipped` | A sample flattened against the rail |
+| `asset.sample_dc` | A wave that does not rest on zero |
+| `asset.sample_format` | A sample that is not in the engine's format |
+| `asset.sample_length` | A sample too short to hear or too long to hold a voice |
+| `asset.sample_loudness` | A sample much quieter or louder than the others |
+| `asset.sample_missing` | A sample that content names and that is not there |
+| `asset.sample_quiet` | A sample lost beside the others |
+| `asset.sample_silence` | A sample that starts late or ends in nothing |
+| `asset.sample_unused` | A sample nothing plays |
+| `asset.sheet_missing` | A sprite set whose sheet is not there |
+| `asset.sheet_size` | A sheet whose size does not fit its sprite set |
+| `asset.silhouette_small` | A soldier too small to make out |
+| `asset.units_alike` | Two units of one faction that look the same |
+| `asset.waiver_refused` | A waiver of something that cannot be waived |
+| `asset.waiver_unused` | A waiver nothing needed |
 | `capture.bad_camera` | A camera that frames nothing |
 | `capture.bad_list` | A capture list or a shot that the schema refuses |
 | `capture.duplicate_name` | Two captures with one name |
@@ -354,6 +377,8 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `map.invalid_zones` | Zone polygons the map cannot hold |
 | `map.no_deployment_zone` | A side with a reinforcement edge and no deployment polygon |
 | `map.river_without_crossing` | A river with no ford and no bridge |
+| `map.script_invalid` | A map script the schema refuses |
+| `map.script_op` | An operation of a map script that cannot be applied |
 | `merge.bad_directive` | A merge directive that is malformed or not allowed here |
 | `merge.bad_list_op` | A list operation that is malformed or applied to a non-list |
 | `merge.from_cycle` | Items that derive from each other in a circle |
@@ -723,7 +748,7 @@ Three Phase 1 kinds without a section of their own; their schemas are the refere
 
 - **Group formations** (`group-formation.schema.json`, Simulation Spec SIM-FORM-040..042): `id`, `name_key`, `kind` (`battle_line`, `double_line`, `echelon_left`, `echelon_right`, `refused_left`, `refused_right`; `custom` is reserved), optional `gap` (m between regiments, else `formation.group_gap`), `skirmishers_forward`, `cavalry_flanks`, `lines`. The game ships `rome:battle_line` and the other five in `game/content/group_formations/standard.json5`; the UI's multi-regiment drag uses the first `battle_line` template in the registry.
 - **Zone types** (`zone-type.schema.json`, Simulation Spec §5.4): `id`, `name_key`, `move_mult`, `move_cost` (≥ 1.0), `colour` (terrain palette) required; optional `passable` (default true), `crossing` (a river cell under a crossing zone is passable: fords and bridges are zone polygons over the river), `los_mult`, `conceal`, `fatigue_mult`, `formation_integrity_mult` (read from Phase 2). Maps reference zone types by Content ID in `base_zone` and `zones[].type`; the game ships `rome:open|road|forest|marsh|rock|ford|bridge`.
-- **Sprite sets** (`sprite-set.schema.json`, TDD §10): `id`, `atlas` (PNG path under `assets_root`), `frame_w`, `frame_h`, `facings` (rows, 8), `columns`, `origin` (ground point in frame pixels), `anims` (name → columns and rate). Units reference them through `sprite_set`; `il_cli genart` regenerates the placeholder sheets and tables. The block sheet (T3-031): a sprite set whose id item is `sprites_blocks` (any namespace; the flagship's is `rome:sprites_blocks`, one 64 × 64 frame) is the one the renderer stretches over each regiment's rank block at the far zoom tier, its top rows landing on the block's front edge; `genart` writes the placeholder. Content without one draws every soldier at far zoom instead.
+- **Sprite sets** (`sprite-set.schema.json`, TDD §10): `id`, `atlas` (PNG path under `assets_root`), `frame_w`, `frame_h`, `facings` (rows, 8), `columns`, `origin` (ground point in frame pixels), `anims` (name → columns and rate). Optional since T4-044: `mask` (the team mask, an 8-bit grey PNG the size of the sheet: white pixels take the side's colour in full, black ones keep the sheet's own colours; without it the whole sheet is multiplied by the side's colour), `icon` (a PNG the battle UI shows on the cards of regiments of a unit with this set; without it a card is text) and `icon_mask` (the icon's own mask). The states the engine plays are `idle` and `walk` always, `attack` for a soldier in melee when the set has it, and the last frame of `die` for the fallen when the set has it; a set without them plays `idle` and dims the fallen. A side's colour is its faction's `colour_primary` (§4.3); when two sides would be hard to tell apart (two armies of one faction) the later takes its `colour_secondary`, then a colour of a fixed palette. Units reference them through `sprite_set`; `il_cli assets gen` draws a sheet, its mask, its icon and this file from a sprite recipe (§4.17), and the flagship has one per unit (T4-041). The block sheet (T3-031): a sprite set whose id item is `sprites_blocks` (any namespace; the flagship's is `rome:sprites_blocks`, one 64 × 64 frame) is the one the renderer stretches over each regiment's rank block at the far zoom tier, its top rows landing on the block's front edge; `genart` writes the placeholder. Content without one draws every soldier at far zoom instead.
 
 ### 4.13 Scenario files — a `BattleSetup` on disk
 
@@ -765,7 +790,86 @@ Schema: [`schemas/sound-set.schema.json`](schemas/sound-set.schema.json). Satisf
 | `max_voices` | i | 24 | Concurrent plays over every event |
 | `cull_pad_m` | f | 40 | A placed event this far outside the visible field still plays |
 
-The flagship ships `rome:battle` (`game/content/sounds/battle.json5`) with the eighteen placeholder samples `il_cli gensound` synthesises under `game/assets/sounds/`; every faction names it through `sound_set`. Units override `charge` and `death` for themselves through their `sounds` field (§4.1): `persia:cavalry` points at the hoof and horse samples. Missing files are warnings at battle start, not load errors.
+The flagship ships `rome:battle` (`game/content/sounds/battle.json5`) with eighteen samples under `game/assets/sounds/`, which `il_cli assets gen game` renders from the sound recipes under `game/assets_src/sounds/` (§4.17, T4-042); every faction names it through `sound_set`. Units override `charge` and `death` for themselves through their `sounds` field (§4.1): `persia:cavalry` points at the hoof and horse samples. Missing files are warnings at battle start, not load errors.
+
+### 4.17 Asset sources and recipes — `assets_src/`
+
+(§4.15 "Campaign maps" and §4.16 "Music sets" are written with Phase 5, T5-001 and T5-002; the numbers are kept for them.)
+
+Not content: nothing here is loaded by the engine or counted in the content hash. `assets_src/` holds what the files under `assets/` and the sprite sets under `content/sprites/` are *made from* (Agent Interface Spec §8, REQ-AGT-030, 031; specified in T4-004, built in T4-040..042). A mod may ship its sprites and sounds without sources, as files made in any tool; it ships sources when it wants them remade by a command, checked by the lints, and the same bytes on every machine.
+
+| Source | Schema | Makes | Command |
+|---|---|---|---|
+| `assets_src/sprites/<name>.json5`, a sprite recipe | [`schemas/sprite-recipe.schema.json`](schemas/sprite-recipe.schema.json) | `content/sprites/<name>.json5` (§4.12), the sheet at `atlas` (default `assets/sprites/<name>.png`), `<name>.mask.png` beside it, `assets/sprites/icons/<name>.png` | `il_cli assets gen` (drawn kinds), `il_cli assets pack` (kind `frames`) |
+| `assets_src/sprites/<name>/`, the frames of a `frames` recipe | the recipe's `frames` | the same | `il_cli assets pack` |
+| `assets_src/sounds/<name>.json5`, a sound recipe | [`schemas/sound-recipe.schema.json`](schemas/sound-recipe.schema.json) | `assets/sounds/<name>.wav`, or `<name>_1.wav` … with `variations` | `il_cli assets gen` |
+| `assets_src/sounds/<name>.wav`, a sample from outside | the engine's sample format | `assets/sounds/<name>.wav` | `il_cli assets pack` |
+
+Every number in a recipe is an integer (pixels, centimetres, milliseconds, hertz, per cent, per mille), and the generators compute in integers, so the same recipe gives the same bytes everywhere.
+
+**Sprite recipe.**
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id` | id | required | The sprite set made |
+| `kind` | enum | required | `figure` (a soldier on foot), `mounted` (a rider on a mount), `vehicle` (a chariot with its team and crew), `blocks` (the far tier's block), `emblem` (a faction's device), `frames` (frames from outside) |
+| `comment` | [string] | one line naming the recipe | `//` lines at the top of the sprite set file |
+| `atlas` | path | `sprites/<name>.png` | Where the sheet is written, under `assets/` |
+| `frame`, `origin` | [i, i] | by kind: figure 96 x 96 and [48, 78], mounted 128 x 128 and [64, 104], vehicle 160 x 144 and [80, 104], blocks and emblem 64 x 64 and [0, 0] | Frame size in pixels and the pixel that sits on the ground position; required for `frames` |
+| `palette` | object | `{}` | Named colours, `#rrggbb`. `team` is reserved: the side's colour |
+| `outline` | colour or `false` | `#1a1410` | The dark line around a drawn figure |
+| `figure` | object | | Kind `figure`: `height_cm` (170), `build` (`slim`, `medium`, `heavy`), `body { skin, hair }`, `clothing { tunic, legs }`, `armour { kind: linen \| mail \| scale \| plate, colour, greaves }`, `helmet { shape: cap \| conical \| crested \| plumed \| hood, colour, crest }`, `shield { shape: round \| oval \| scutum \| crescent \| kite, colour, rim, boss }`, `weapon { kind: sword \| spear \| pike \| javelin \| axe \| club \| bow \| sling \| lance, length_cm, colour, shaft }`, `cloak { colour }`. Only `body` is required |
+| `mount`, `rider` | object | | Kind `mounted`: `mount { kind: horse, coat, mane, trappings }` and a figure as `rider` |
+| `vehicle` | object | | Kind `vehicle`: `{ kind: chariot, body, trim, wheels, team: { count, mount }, crew: [figure] }` |
+| `blocks` | object | greys | Kind `blocks`: `{ body, band, edge }` |
+| `emblem` | object | | Kind `emblem`: `{ field: { shape, colour, rim }, charges: [{ device, colour, size_pct }] }` |
+| `frames` | object | | Kind `frames`: `{ layout: files \| grid, facings: 8 \| 1 }` (Agent Interface Spec §8.5) |
+| `anims` | object | required | State → `{ frames, fps }`. Drawn kinds: `idle`, `walk`, `attack`, `die`. Columns of the sheet in that order |
+| `icon` | object | none | `{ size }` (48): also write a card icon |
+| `lint_allow` | [object] | `[]` | `{ code, reason }`: a perceptual lint this recipe may fail, with the reason in writing |
+
+A colour is a palette name or `#rrggbb`. Give `team` to something large (the tunic, the shield's face): those pixels are drawn pale and marked in the mask sheet, and the renderer tints them with the side's colour, the faction's `colour_primary` (§4.3) unless both sides would look alike. The eight rows of a sheet are the facings counter-clockwise from east: `e`, `ne`, `n`, `nw`, `w`, `sw`, `s`, `se`.
+
+```json5
+// assets_src/sprites/hastati.json5
+{
+  id: "rome:sprites_hastati",
+  kind: "figure",
+  palette: { skin: "#c99a6b", linen: "#d9d2bd", bronze: "#b08d3e", iron: "#9aa0a8", wood: "#6b4a2b" },
+  figure: {
+    body: { skin: "skin", hair: "#3a2a1c" },
+    clothing: { tunic: "team" },
+    armour: { kind: "mail", colour: "iron", greaves: "bronze" },
+    helmet: { shape: "plumed", colour: "bronze", crest: "team" },
+    shield: { shape: "scutum", colour: "team", rim: "linen", boss: "bronze" },
+    weapon: { kind: "sword", length_cm: 65, colour: "iron", shaft: "wood" },
+  },
+  anims: { idle: { frames: 1, fps: 1 }, walk: { frames: 4, fps: 8 }, attack: { frames: 3, fps: 10 }, die: { frames: 3, fps: 8 } },
+  icon: { size: 48 },
+}
+```
+
+**Sound recipe.**
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | string | required | The file's stem under `assets/sounds/` |
+| `variations` | i | 1 | Samples rendered, `<name>_1.wav` …; each has its own noise and its own draw of every layer's `vary` |
+| `seed` | i | 0 | Seed of the noise and the variation |
+| `length_ms` | i | required | Length of the sample |
+| `loop`, `loop_fade_ms` | bool, i | false, 200 | A sample that wraps: its tail is crossfaded into its head |
+| `peak` | i | 800 | The peak the summed layers are scaled to, per mille of full scale |
+| `layers[].wave` | enum | required | `sine`, `triangle`, `saw`, `square`, `noise` |
+| `layers[].freq_hz` | envelope | required for a tone | Pitch over time |
+| `layers[].level` | envelope | required | Loudness over time, per mille |
+| `layers[].filter` | object | none | `{ kind: lowpass \| highpass, cutoff_hz: envelope }` |
+| `layers[].offset_ms` | i | 0 | When the layer starts |
+| `layers[].vary` | object | none | `{ pitch_pct, level_pct, offset_ms }`: how far a variation may stray |
+| `lint_allow` | [object] | `[]` | As for sprites |
+
+An envelope is one integer, or breakpoints `[[ms, value], …]` joined by straight lines. A sound set (§4.14) names the files a recipe makes; the set itself is written by hand, since its intervals, voices and gains follow from nothing in the samples.
+
+**Lints.** `il_cli assets lint <game dir>` holds every sheet and sample the content names to the rules of Agent Interface Spec §8.6. Structural rules (a sheet that is there and of the size its sprite set says, eight facings, `idle` and `walk` present, no empty frame, the sample format, a named sample that is missing, a recipe the schema reads) cannot be waived. Perceptual rules (a soldier's contrast against every ground under every colour his side can take, his size at the zooms he is drawn at, facings that differ, units that differ, a figure cut by its frame, a sample's peak, loudness, length, silence, offset, a loop's seam) are errors that the recipe of the file may waive one by one in `lint_allow` with a written reason; a waived rule is reported with the severity `note` and its reason. A sample brought in from outside has no recipe and so no waiver: it is fixed in the tool that made it. The codes are the `asset.*` rows of §3.6 (T4-040).
 
 ## 5. Events and missions (Tier 2)
 
@@ -844,6 +948,53 @@ Map JSON5 summary (full schema in TDD §6):
 - Both editors hot-reload their output (§9) so a change is visible in a running custom battle after the next tick.
 
 ---
+
+### 6.3 Map scripts — `maps_src/` (T4-043)
+
+A map script is a map as the list of editor operations that make it (Agent Interface Spec §8.4, REQ-AGT-032; [`schemas/map-script.schema.json`](schemas/map-script.schema.json)). It is how a map is made without a window: `il_cli map apply <script> --out <mod dir>` runs the operations through the code the editor's tools call and saves as the editor's Save does. The script is the source and the map file is made from it; change the script and apply it again.
+
+```json5
+// maps_src/river_valley.json5
+{
+  map: { new: { id: "mymod:river_valley", size: [1200, 900], height_cell: 4, base_zone: "rome:open" } },
+  header: ["Made by `il_cli map apply maps_src/river_valley.json5`."],
+  ops: [
+    { op: "ridge", points: [[60, 620], [480, 640]], radius: 160, height: 18 },
+    { op: "zone_paint", zone: "rome:forest", radius: 40, from: [80, 605], to: [460, 640], steps: 40 },
+    { op: "river", width: 12, points: [[0, 430], [300, 470], [600, 450], [900, 420], [1200, 450]] },
+    { op: "polygon", zone: "rome:bridge", points: [[596, 432], [604, 432], [604, 468], [596, 468]] },
+    { op: "road", zone: "rome:road", width: 8, points: [[600, 0], [600, 900]] },
+    { op: "deployment", side: 0, points: [[60, 30], [1140, 30], [1140, 180], [60, 180]] },
+    { op: "deployment", side: 1, points: [[60, 720], [1140, 720], [1140, 870], [60, 870]] },
+    { op: "meta", tags: ["river", "hills", "forest"] },
+  ],
+}
+```
+
+`map` is `{ new: { id, size, height_cell (4), base_zone } }`, the editor's New map form (a flat map with a deployment band and a reinforcement edge per side, side 0 south and side 1 north), or `{ open: "<map id>" }` to edit a map of the loaded content. `header` is the comment at the top of the map file. Coordinates are metres, x east and y north, from the south-west corner.
+
+| `op` | Does what §6.1's tool does | Fields |
+|---|---|---|
+| `height` | Height brush | `mode` (`raise`, `lower`, `smooth`, `flatten`), `radius`, `strength`, `from`, `to` (left out: one dab on `from`, a click), `steps` (1), `dt` (0.1), `falloff` (`smooth`; `linear`, `constant`) |
+| `zone_paint` | Zone brush | `zone`, `radius`, `from`, `to`, `steps`, `dt` |
+| `river` | River | `width`, `points` (2 or more) |
+| `road` | Road | `zone`, `width`, `points` (2 or more) |
+| `polygon` | Polygon; a ford or a bridge over a river | `zone`, `points` (3 or more) |
+| `deployment` | Deployment: replaces the side's zone | `side`, `points` (3 or more) |
+| `edge` | A side's reinforcement edge | `side`, `edge` (`north`, `south`, `east`, `west`), `on` |
+| `structure` | Settlement pieces (inert before Phase 6) | `kind` (`wall` with `points`; `gate`, `tower` with `at`), `side` |
+| `siege_point` | Siege points (inert before Phase 6) | `kind` (`ladder`, `ram`, `tower`), `at`, `facing` (degrees) |
+| `meta` | The metadata panel | any of `id`, `name_key`, `size`, `tags`, `weather`, `base_zone` |
+| `move_vertex`, `insert_vertex`, `delete_vertex`, `delete` | Select | `feature: { kind: zone \| river \| deployment \| structure \| siege_point, index }`, `vertex`, `at` |
+| `hill` | no tool: a round hill or hollow | `at`, `radius`, `height` (negative digs), `falloff` |
+| `ridge` | no tool: a ridge or valley along a line | `points`, `radius`, `height`, `falloff` |
+| `noise` | no tool: seeded rolling ground | `seed`, `amplitude`, `scale`, `octaves` (3), `area` (the whole map) |
+
+A brush stroke is `steps` equal steps from `from` to `to` with a dab at each end and at every step between; a dab changes the ground by `strength` x `dt` at its centre. The same strokes made by hand in the editor give the same file, byte for byte. A point of a line, a polygon or a single place that lies outside the map is moved to its edge, as a click there is. The ground of a map is never below 0 m and a new map lies at 0, so a hollow, a valley or the downward half of `noise` needs the map raised first (a `hill` with `falloff: "constant"` and a radius larger than the map raises all of it).
+
+`il_cli map check <map id or script>` prints the diagnostics of §6.1 (the `map.*` codes of §3.6) without saving, and exits 1 on an error, which is also what blocks `map apply` from writing, as it blocks the editor's Save; `--deny-warnings` makes a warning fail too, and `--target <mod dir>` adds the check of the map's namespace against the mod it would be saved into. A script that is not one (`map.script_invalid`: the schema refuses it) or an operation that cannot be applied (`map.script_op`: a zone type the content does not have, a feature index past the end of its list) exits 1 with the operation's number, name and line, and nothing is saved. `il_cli map plot <map id or script> --out <png>` draws the map with its zones, deployment zones, reinforcement edges and the nav preview (impassable cells, costly cells, corridors under 12 m) and writes a sidecar ([`schemas/map-plot.schema.json`](schemas/map-plot.schema.json)) that says where each feature is in the picture.
+
+The flagship's `rome:valley_crossing` is made by `game/maps_src/valley_crossing.json5`, which is also the worked example `schemas/examples/map-script.valley_crossing.json5` (`tests/tests/map_script.rs` holds the two equal and the committed map to the script, byte for byte).
 
 ## 7. Localisation in mods
 

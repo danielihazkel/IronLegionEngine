@@ -9,6 +9,7 @@
 
 pub mod atlas;
 pub mod camera;
+pub mod colours;
 pub mod debug;
 mod egui_pass;
 pub mod lines;
@@ -20,8 +21,11 @@ pub mod sprite;
 pub mod terrain;
 pub mod thread;
 
-pub use atlas::{Atlas, AtlasError, AtlasId, Rgba8Image, anim_column, atlas_path};
+pub use atlas::{
+    Atlas, AtlasError, AtlasId, MaskImage, Rgba8Image, anim_column, atlas_path, mask_path,
+};
 pub use camera::Camera;
+pub use colours::{SIDES_APART, SideColours, side_tint};
 pub use debug::{DebugFlags, NARROW_CORRIDOR_M, build_debug_lines, nav_grid_lines};
 pub use egui_pass::EguiPaint;
 pub use lines::{LineScene, LineVertex};
@@ -30,7 +34,7 @@ pub use offscreen::{
     coverage, srgb_encode,
 };
 pub use renderer::{ClearColour, FrameScene, RenderError, Renderer};
-pub use scene::{SetAtlas, block_axes, block_tint, scene_from_snapshot, side_tint};
+pub use scene::{SetAtlas, block_axes, block_tint, scene_from_snapshot, soldier_column};
 pub use snapshot::{
     BLOCK_SET_NAME, BlockInst, CULL_PAD_METRES, Corpse, DETAIL_Z1, DETAIL_Z2, DetailTier,
     EntityCounts, RegimentBlock, RenderSnapshot, SnapshotInput, SoldierInst, block_set_index,

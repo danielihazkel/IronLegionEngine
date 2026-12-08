@@ -3,6 +3,7 @@
 //! The `run` subcommand lives here so integration tests can drive it
 //! in-process; `main.rs` is a thin clap wrapper.
 
+pub mod assets;
 pub mod autoresolve;
 pub mod bands;
 pub mod bench;
@@ -14,16 +15,21 @@ pub mod genart;
 pub mod genmap;
 pub mod gensound;
 pub mod inspect;
+pub mod map;
 pub mod observe;
 pub mod output;
 pub mod play;
 pub mod plot;
-pub mod raster;
 pub mod replay;
 pub mod schemas;
 pub mod session;
 pub mod sweep;
 pub mod validate;
+
+/// The integer rasteriser `plot` and `map plot` draw with. It moved to
+/// `il_assets` with the asset pipeline (T4-040), which draws the contact
+/// sheets with it; the path `il_cli::raster` stays.
+pub use il_assets::raster;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

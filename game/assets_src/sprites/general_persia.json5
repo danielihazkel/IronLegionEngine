@@ -1,0 +1,32 @@
+// persia:general: a commander on a grey horse, in gilded scale under a
+// cloak in the side's colour.
+{
+  id: "persia:sprites_general",
+  kind: "mounted",
+  palette: {
+    skin: "#b98a5c",
+    grey: "#d9d4c8",
+    mane: "#8c8678",
+    gilt: "#c8a030",
+    felt: "#e9dfc0",
+    steel: "#aeb4bd",
+  },
+  mount: { kind: "horse", coat: "grey", mane: "mane", trappings: "team" },
+  rider: {
+    height_cm: 174,
+    build: "heavy",
+    body: { skin: "skin" },
+    clothing: { tunic: "felt", legs: "felt" },
+    armour: { kind: "scale", colour: "gilt" },
+    helmet: { shape: "plumed", colour: "gilt", crest: "team" },
+    weapon: { kind: "sword", length_cm: 80, colour: "steel", shaft: "gilt" },
+    cloak: { colour: "team" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

@@ -34,6 +34,7 @@ use il_sim_battle::{BattleFrame, BattleWorld, ScriptedCommands};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::audio_log::{AudioTap, LogWriter, TapSetup};
 use crate::cli::require_dirs;
 use crate::gfx::{self, AdapterArg};
 use crate::replay_io;
@@ -108,6 +109,12 @@ pub(crate) struct ShotArgs {
     /// Simulation worker threads (the hashes do not depend on it).
     #[arg(long, default_value_t = 1)]
     threads: usize,
+    /// Write the sound log of the battle up to the shot's tick here (Agent
+    /// Interface Spec §7.4): every decision of the sound router as a JSON
+    /// line, heard each tick from where the shot's camera would stand at
+    /// that tick. One shot only, not a `--list`.
+    #[arg(long, value_name = "FILE")]
+    audio_log: Option<PathBuf>,
     /// Print one JSON envelope on standard output (Agent Interface Spec §5.1).
     #[arg(long)]
     pub(crate) json: bool,
@@ -517,7 +524,8 @@ fn plan(args: &ShotArgs) -> anyhow::Result<ShotPlan> {
                 || args.ui
                 || args.size.is_some()
                 || args.seed.is_some()
-                || args.ai.is_some();
+                || args.ai.is_some()
+                || args.audio_log.is_some();
             if per_shot {
                 return Err(bad_argument(
                     "--list draws the entries as the list writes them: beside it only --out, \
@@ -664,12 +672,33 @@ fn place_camera(
     Ok(Camera::fit(min, max, screen, margin_m, max_zoom, rotation))
 }
 
+/// Where a shot's sound log goes and where its samples are.
+struct SoundLog {
+    file: PathBuf,
+    assets_root: PathBuf,
+}
+
 /// The battle of a shot, stepped to its tick.
+#[cfg(test)]
 fn battle_at_tick(
     shot: &Shot,
     regs: &Arc<Registries>,
     threads: usize,
 ) -> anyhow::Result<(BattleSession, u64)> {
+    battle_heard(shot, regs, threads, None).map(|(session, seed, _)| (session, seed))
+}
+
+/// [`battle_at_tick`], with every tick on the way heard into `sound`'s log
+/// (T4-033): the listener of a tick is the shot's camera placed on the
+/// battle as it stands at that tick, and where it cannot be placed (the
+/// army it frames is gone) the last place it stood. Also returns the
+/// records written.
+fn battle_heard(
+    shot: &Shot,
+    regs: &Arc<Registries>,
+    threads: usize,
+    sound: Option<&SoundLog>,
+) -> anyhow::Result<(BattleSession, u64, Option<u64>)> {
     let mut session = match &shot.source {
         Source::Scenario(path) => {
             let mut scenario = il_cli::load_scenario(path)?;
@@ -687,7 +716,41 @@ fn battle_at_tick(
         Source::Replay(path) => replay_io::load_replay(path, regs.clone(), threads.max(1))?,
     };
     let seed = session.world.setup().map_or(0, |s| s.seed);
+    if let Some(sound) = sound {
+        let (request, origin) = (shot.camera, shot.origin.clone());
+        let screen = Vec2::new(shot.size.0 as f32, shot.size.1 as f32);
+        let mut last = None;
+        let tap = AudioTap::new(
+            &session.world,
+            TapSetup {
+                assets_root: &sound.assets_root,
+                scenario: match &shot.source {
+                    Source::Scenario(path) => Some(path),
+                    Source::Replay(_) => None,
+                },
+                observer: shot.observer.or(session.observer_side()),
+                screen: shot.size,
+                listener: Box::new(move |frame| {
+                    if let Ok(camera) = place_camera(&request, frame, screen, &origin) {
+                        last = Some(camera);
+                    }
+                    last
+                }),
+            },
+            LogWriter::create(&sound.file)?,
+        )?;
+        session.set_audio_tap(tap);
+    }
     let reached = session.step_headless_to(Tick(shot.tick));
+    let records = match session.take_audio_tap() {
+        Some(tap) => Some(tap.finish().with_context(|| {
+            format!(
+                "writing the sound log {}",
+                sound.map_or_else(String::new, |s| s.file.display().to_string())
+            )
+        })?),
+        None => None,
+    };
     if let Some(tick) = session.replay_mismatch() {
         return Err(CliError::new(
             ExitClass::GameFault,
@@ -713,7 +776,7 @@ fn battle_at_tick(
             ),
         ));
     }
-    Ok((session, seed))
+    Ok((session, seed, records))
 }
 
 /// A number as the sidecar prints it: three decimals are finer than a pixel
@@ -730,6 +793,8 @@ struct Stage {
     atlases: Vec<AtlasId>,
     block_set: Option<u16>,
     out: PathBuf,
+    /// `--audio-log`: the battle is heard on its way to the tick.
+    sound: Option<SoundLog>,
     snapshot: RenderSnapshot,
     sprites: SpriteScene,
     lines: LineScene,
@@ -740,10 +805,13 @@ struct Captured {
     sidecar: Value,
     image: PathBuf,
     failed: Vec<DiagnosticOut>,
+    /// Records of the sound log, when one was asked for.
+    sound_records: Option<u64>,
 }
 
 fn capture(shot: &Shot, stage: &mut Stage) -> anyhow::Result<Captured> {
-    let (session, seed) = battle_at_tick(shot, &stage.regs, stage.threads)?;
+    let (session, seed, sound_records) =
+        battle_heard(shot, &stage.regs, stage.threads, stage.sound.as_ref())?;
     let flags = overlay_flags(&shot.overlays);
     let frame = BattleFrame::capture(&session.world, scene::frame_detail(flags));
     let screen = Vec2::new(shot.size.0 as f32, shot.size.1 as f32);
@@ -754,6 +822,7 @@ fn capture(shot: &Shot, stage: &mut Stage) -> anyhow::Result<Captured> {
         .renderer
         .set_terrain(&TerrainMesh::build(frame.map(), &stage.regs));
     let selected = BTreeSet::new();
+    let side_colours = il_render::SideColours::of_battle(&frame, &stage.regs);
     let inputs = SceneInputs {
         view: &frame,
         regs: &stage.regs,
@@ -769,6 +838,7 @@ fn capture(shot: &Shot, stage: &mut Stage) -> anyhow::Result<Captured> {
         detail_z2: DETAIL_Z2,
         block_set: stage.block_set,
         atlases: &stage.atlases,
+        side_colours: &side_colours,
         debug: flags,
         flow_side: shot.observer.unwrap_or(0),
     };
@@ -852,6 +922,12 @@ fn capture(shot: &Shot, stage: &mut Stage) -> anyhow::Result<Captured> {
             "request": shot.request,
             "tier": snapshot.tier.label(),
             "observer": shot.observer,
+            "side_colours": (0..frame.sides().len())
+                .map(|s| {
+                    let [r, g, b, _] = side_colours.of(s as u8);
+                    format!("#{r:02x}{g:02x}{b:02x}")
+                })
+                .collect::<Vec<_>>(),
             "overlays": shot.overlays,
             "drawn": {
                 "soldiers": soldiers,
@@ -931,6 +1007,7 @@ fn capture(shot: &Shot, stage: &mut Stage) -> anyhow::Result<Captured> {
         sidecar,
         image: image_path,
         failed,
+        sound_records,
     })
 }
 
@@ -958,6 +1035,10 @@ pub(crate) fn run(args: &ShotArgs, out: &mut dyn Write) -> anyhow::Result<Outcom
         renderer,
         atlases,
         out: args.out.clone(),
+        sound: args.audio_log.as_ref().map(|file| SoundLog {
+            file: file.clone(),
+            assets_root: assets_root.clone(),
+        }),
         snapshot: RenderSnapshot::default(),
         sprites: SpriteScene::default(),
         lines: LineScene::default(),
@@ -983,6 +1064,14 @@ pub(crate) fn run(args: &ShotArgs, out: &mut dyn Write) -> anyhow::Result<Outcom
         )?;
         for d in &captured.failed {
             writeln!(out, "  FAILED {}: {}", d.code, d.message)?;
+        }
+        if let (Some(records), Some(file)) = (captured.sound_records, &args.audio_log) {
+            writeln!(
+                out,
+                "  sound log: {records} records to tick {} -> {}",
+                shot.tick,
+                display_path(file)
+            )?;
         }
         sidecars.push(captured.sidecar);
         failed.extend(captured.failed);

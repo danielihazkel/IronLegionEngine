@@ -1,0 +1,461 @@
+{
+  "cells": [
+    {
+      "facing": "e",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        22,
+        18,
+        277,
+        273
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "idle",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "ne",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        22,
+        278,
+        277,
+        533
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "idle",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "n",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        22,
+        538,
+        277,
+        793
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "idle",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "nw",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        22,
+        798,
+        277,
+        1053
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "idle",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "w",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        22,
+        1058,
+        277,
+        1313
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "idle",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "sw",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        22,
+        1318,
+        277,
+        1573
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "idle",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "s",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        22,
+        1578,
+        277,
+        1833
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "idle",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        22,
+        1838,
+        277,
+        2093
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "idle",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "e",
+      "frames": 4,
+      "ground": "rome:open",
+      "rect": [
+        282,
+        18,
+        1305,
+        273
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "walk",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "ne",
+      "frames": 4,
+      "ground": "rome:open",
+      "rect": [
+        282,
+        278,
+        1305,
+        533
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "walk",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "n",
+      "frames": 4,
+      "ground": "rome:open",
+      "rect": [
+        282,
+        538,
+        1305,
+        793
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "walk",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "nw",
+      "frames": 4,
+      "ground": "rome:open",
+      "rect": [
+        282,
+        798,
+        1305,
+        1053
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "walk",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "w",
+      "frames": 4,
+      "ground": "rome:open",
+      "rect": [
+        282,
+        1058,
+        1305,
+        1313
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "walk",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "sw",
+      "frames": 4,
+      "ground": "rome:open",
+      "rect": [
+        282,
+        1318,
+        1305,
+        1573
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "walk",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "s",
+      "frames": 4,
+      "ground": "rome:open",
+      "rect": [
+        282,
+        1578,
+        1305,
+        1833
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "walk",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "se",
+      "frames": 4,
+      "ground": "rome:open",
+      "rect": [
+        282,
+        1838,
+        1305,
+        2093
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "walk",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "e",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        1310,
+        18,
+        2077,
+        273
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "attack",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "ne",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        1310,
+        278,
+        2077,
+        533
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "attack",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "n",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        1310,
+        538,
+        2077,
+        793
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "attack",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "nw",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        1310,
+        798,
+        2077,
+        1053
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "attack",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "w",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        1310,
+        1058,
+        2077,
+        1313
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "attack",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "sw",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        1310,
+        1318,
+        2077,
+        1573
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "attack",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "s",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        1310,
+        1578,
+        2077,
+        1833
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "attack",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "se",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        1310,
+        1838,
+        2077,
+        2093
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "attack",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "e",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        2082,
+        18,
+        2849,
+        273
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "die",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "ne",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        2082,
+        278,
+        2849,
+        533
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "die",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "n",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        2082,
+        538,
+        2849,
+        793
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "die",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "nw",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        2082,
+        798,
+        2849,
+        1053
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "die",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "w",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        2082,
+        1058,
+        2849,
+        1313
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "die",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "sw",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        2082,
+        1318,
+        2849,
+        1573
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "die",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "s",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        2082,
+        1578,
+        2849,
+        1833
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "die",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "se",
+      "frames": 3,
+      "ground": "rome:open",
+      "rect": [
+        2082,
+        1838,
+        2849,
+        2093
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "die",
+      "unit": "persia:cavalry"
+    }
+  ],
+  "checksum": "357688b76d8e16c3",
+  "height": 2098,
+  "id": "persia:cavalry",
+  "image": "cavalry.png",
+  "kind": "unit",
+  "scale": 2,
+  "sidecar_version": 1,
+  "tint": "#c9a227",
+  "width": 2854
+}

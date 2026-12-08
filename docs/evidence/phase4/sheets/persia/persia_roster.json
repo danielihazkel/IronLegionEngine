@@ -1,0 +1,349 @@
+{
+  "cells": [
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:bridge",
+      "rect": [
+        31,
+        13,
+        222,
+        204
+      ],
+      "set": "persia:sprites_archer",
+      "state": "idle",
+      "unit": "persia:archer"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:bridge",
+      "rect": [
+        227,
+        13,
+        482,
+        268
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "idle",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:bridge",
+      "rect": [
+        487,
+        13,
+        742,
+        268
+      ],
+      "set": "persia:sprites_general",
+      "state": "idle",
+      "unit": "persia:general"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:ford",
+      "rect": [
+        31,
+        273,
+        222,
+        464
+      ],
+      "set": "persia:sprites_archer",
+      "state": "idle",
+      "unit": "persia:archer"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:ford",
+      "rect": [
+        227,
+        273,
+        482,
+        528
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "idle",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:ford",
+      "rect": [
+        487,
+        273,
+        742,
+        528
+      ],
+      "set": "persia:sprites_general",
+      "state": "idle",
+      "unit": "persia:general"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:forest",
+      "rect": [
+        31,
+        533,
+        222,
+        724
+      ],
+      "set": "persia:sprites_archer",
+      "state": "idle",
+      "unit": "persia:archer"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:forest",
+      "rect": [
+        227,
+        533,
+        482,
+        788
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "idle",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:forest",
+      "rect": [
+        487,
+        533,
+        742,
+        788
+      ],
+      "set": "persia:sprites_general",
+      "state": "idle",
+      "unit": "persia:general"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:marsh",
+      "rect": [
+        31,
+        793,
+        222,
+        984
+      ],
+      "set": "persia:sprites_archer",
+      "state": "idle",
+      "unit": "persia:archer"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:marsh",
+      "rect": [
+        227,
+        793,
+        482,
+        1048
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "idle",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:marsh",
+      "rect": [
+        487,
+        793,
+        742,
+        1048
+      ],
+      "set": "persia:sprites_general",
+      "state": "idle",
+      "unit": "persia:general"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        31,
+        1053,
+        222,
+        1244
+      ],
+      "set": "persia:sprites_archer",
+      "state": "idle",
+      "unit": "persia:archer"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        227,
+        1053,
+        482,
+        1308
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "idle",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        487,
+        1053,
+        742,
+        1308
+      ],
+      "set": "persia:sprites_general",
+      "state": "idle",
+      "unit": "persia:general"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:road",
+      "rect": [
+        31,
+        1313,
+        222,
+        1504
+      ],
+      "set": "persia:sprites_archer",
+      "state": "idle",
+      "unit": "persia:archer"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:road",
+      "rect": [
+        227,
+        1313,
+        482,
+        1568
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "idle",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:road",
+      "rect": [
+        487,
+        1313,
+        742,
+        1568
+      ],
+      "set": "persia:sprites_general",
+      "state": "idle",
+      "unit": "persia:general"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:rock",
+      "rect": [
+        31,
+        1573,
+        222,
+        1764
+      ],
+      "set": "persia:sprites_archer",
+      "state": "idle",
+      "unit": "persia:archer"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:rock",
+      "rect": [
+        227,
+        1573,
+        482,
+        1828
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "idle",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:rock",
+      "rect": [
+        487,
+        1573,
+        742,
+        1828
+      ],
+      "set": "persia:sprites_general",
+      "state": "idle",
+      "unit": "persia:general"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "water",
+      "rect": [
+        31,
+        1833,
+        222,
+        2024
+      ],
+      "set": "persia:sprites_archer",
+      "state": "idle",
+      "unit": "persia:archer"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "water",
+      "rect": [
+        227,
+        1833,
+        482,
+        2088
+      ],
+      "set": "persia:sprites_cavalry",
+      "state": "idle",
+      "unit": "persia:cavalry"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "water",
+      "rect": [
+        487,
+        1833,
+        742,
+        2088
+      ],
+      "set": "persia:sprites_general",
+      "state": "idle",
+      "unit": "persia:general"
+    }
+  ],
+  "checksum": "2b13fd634d074e45",
+  "height": 2093,
+  "id": "persia:persia",
+  "image": "persia_roster.png",
+  "kind": "roster",
+  "scale": 2,
+  "sidecar_version": 1,
+  "tint": "#c9a227",
+  "width": 747
+}

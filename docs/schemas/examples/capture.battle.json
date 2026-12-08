@@ -23,6 +23,7 @@
     "request": { "fit": "armies", "margin_m": 40 },
     "tier": "aggregation",
     "observer": null,
+    "side_colours": ["#b03a2e", "#3a6fb0"],
     "overlays": ["ai"],
     "drawn": { "soldiers": 12, "blocks": 9, "corpses": 0, "projectiles": 0, "ghosts": 0, "regiments": 10, "lines": 148, "by_side": [{ "soldiers": 0, "blocks": 5 }, { "soldiers": 12, "blocks": 4 }] },
     "world": { "soldiers": 1164, "regiments": 10, "in_view_soldiers": 1164, "in_view_in_formation": 1152 }

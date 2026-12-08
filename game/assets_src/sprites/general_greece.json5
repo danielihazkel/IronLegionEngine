@@ -1,0 +1,31 @@
+// greece:general: a bronze cuirass, a white crest and a cloak in the
+// side's colour.
+{
+  id: "greece:sprites_general",
+  kind: "figure",
+  palette: {
+    skin: "#c99a6b",
+    bronze: "#a8842f",
+    white: "#f0ead8",
+    iron: "#767d88",
+    ash: "#7a5a36",
+  },
+  figure: {
+    height_cm: 176,
+    build: "heavy",
+    body: { skin: "skin" },
+    clothing: { tunic: "white" },
+    armour: { kind: "plate", colour: "bronze", greaves: "bronze" },
+    helmet: { shape: "crested", colour: "bronze", crest: "white" },
+    shield: { shape: "round", colour: "team", rim: "bronze", boss: "white" },
+    weapon: { kind: "spear", length_cm: 200, colour: "iron", shaft: "ash" },
+    cloak: { colour: "team" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

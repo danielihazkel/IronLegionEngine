@@ -37,7 +37,7 @@
   abilities: [],
   formations: ["rome:wedge", "rome:line", "rome:column"],
 
-  sprite_set: "rome:sprites_general",
+  sprite_set: "persia:sprites_general",
   sounds: {},
 
   cost: 1000,

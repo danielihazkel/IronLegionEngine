@@ -10,13 +10,13 @@ use std::fmt::Display;
 use glam::Vec2;
 use il_core::{RegimentId, Scalar};
 use il_data::Registries;
-use il_render::{Camera, side_tint};
+use il_render::Camera;
 use il_sim_battle::components::{MoraleState, OrderKind};
 use il_sim_battle::morale::{FatigueState, fatigue_state};
 use il_sim_battle::{BattleFrame, BattlePhase, BattleResult, GeneralFate};
 use il_ui::{
-    AbilitySlot, CommandCardModel, MiniBlock, Minimap, RegimentCard, ResultRow, ResultSide,
-    SelectedRegiment, Selection, SettingsState, SideTally,
+    AbilitySlot, CardIcon, CommandCardModel, MiniBlock, Minimap, RegimentCard, ResultRow,
+    ResultSide, SelectedRegiment, Selection, SettingsState, SideTally,
 };
 
 use crate::sim_thread::BattleHandle;
@@ -127,7 +127,7 @@ pub fn result_sides(session: &BattleHandle, result: &BattleResult) -> Vec<Result
             };
             ResultSide {
                 name,
-                tint: side_tint(i as u8),
+                tint: session.side_colours().of(i as u8),
                 fate: l
                     .get(match s.general_fate {
                         GeneralFate::Alive => "il.fate.alive",
@@ -313,13 +313,29 @@ pub fn ability_slots(view: &BattleFrame, id: RegimentId) -> Vec<AbilitySlot> {
         .collect()
 }
 
-/// One card per own regiment, ascending id (decision 8).
-pub fn card_models(session: &BattleHandle, selection: &Selection) -> Vec<RegimentCard> {
+/// Gives the card icon of a sprite set (its registry index and its table)
+/// in a side's colour, when the set has one (T4-044).
+pub type IconOf<'a> = dyn FnMut(u16, &il_data::SpriteSet, [u8; 4]) -> Option<CardIcon> + 'a;
+
+/// One card per own regiment, ascending id (decision 8). `icon` gives the
+/// card icon of a sprite set (its registry index and its table) in a
+/// colour, when it has one (T4-044): a regiment shows its first unit's.
+pub fn card_models(
+    session: &BattleHandle,
+    selection: &Selection,
+    icon: &mut IconOf<'_>,
+) -> Vec<RegimentCard> {
     let view = session.view();
     let regs = view.regs();
     let l = &regs.locale;
     let player = session.local_player();
     let sides = view.sides();
+    let colours = session.side_colours();
+    let mut icon_of = |id: RegimentId, tint: [u8; 4]| {
+        let unit = view.regiment_units(id).first()?.unit;
+        let set = regs.units.get(unit).sprite_set();
+        icon(set.index() as u16, regs.sprite_sets.get(set), tint)
+    };
     view.regiments()
         .filter(|r| {
             sides
@@ -351,7 +367,8 @@ pub fn card_models(session: &BattleHandle, selection: &Selection) -> Vec<Regimen
                 .iter()
                 .position(|g| g.contains(&r.id))
                 .map(|n| n as u8),
-            tint: side_tint(r.side),
+            tint: colours.of(r.side),
+            icon: icon_of(r.id, colours.of(r.side)),
         })
         .collect()
 }
@@ -436,7 +453,7 @@ pub fn tallies(session: &BattleHandle) -> Vec<SideTally> {
                 .unwrap_or_else(|| l.fmt("il.result.side", &[("side", &i)]));
             SideTally {
                 name,
-                tint: side_tint(i as u8),
+                tint: session.side_colours().of(i as u8),
                 alive: totals[i].0,
                 killed: totals[i].1,
                 fled: totals[i].2,
@@ -484,14 +501,14 @@ pub fn minimap_data(
         if own || visible {
             blocks.push(MiniBlock {
                 pos: v(r.anchor_pos),
-                tint: side_tint(r.side),
+                tint: session.side_colours().of(r.side),
                 ghost: false,
                 selected: selection.contains(&r.id),
             });
         } else if let Some(seen) = observer.and_then(|side| view.seen(side, r.id)) {
             blocks.push(MiniBlock {
                 pos: v(seen.pos),
-                tint: side_tint(r.side),
+                tint: session.side_colours().of(r.side),
                 ghost: true,
                 selected: false,
             });

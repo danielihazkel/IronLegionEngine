@@ -39,7 +39,9 @@ enum Command {
     Genart(GenartArgs),
     /// Regenerate the Phase 1 test map and its heightmap (T1-030).
     Genmap(GenmapArgs),
-    /// Regenerate the placeholder battle sounds and the sound set (T2-100).
+    /// Regenerate a game's battle sounds from its sound recipes (T2-100;
+    /// since T4-042 what `assets gen` does for the recipes under
+    /// `assets_src/sounds/`, every file written).
     Gensound(GensoundArgs),
     /// Load the given mod roots and print every diagnostic; exit 1 on errors.
     Validate(ValidateArgs),
@@ -69,6 +71,208 @@ enum Command {
     Describe(DescribeArgs),
     /// Print a JSON Schema of `docs/schemas/` (T4-011).
     Schema(SchemaArgs),
+    /// Make, check and draw battle maps without the editor's window: a map
+    /// script applied, the editor's diagnostics, a picture (T4-043).
+    Map(MapArgs),
+    /// Bring in, pack, check and show what a game is seen and heard
+    /// through: frames and samples into `assets_src/`, sheets and sprite
+    /// sets out of it, the lints, contact sheets (T4-040).
+    Assets(AssetsArgs),
+}
+
+#[derive(Args)]
+struct AssetsArgs {
+    #[command(subcommand)]
+    what: AssetsWhat,
+}
+
+#[derive(Subcommand)]
+enum AssetsWhat {
+    /// Render the recipes that describe what to synthesise: a sound
+    /// recipe into its samples (the drawn sprites arrive with T4-041).
+    Gen(AssetsGenArgs),
+    /// Bring frames or a sample made in another tool into the game's
+    /// `assets_src/`, in the layout `assets pack` reads.
+    Import(AssetsImportArgs),
+    /// Pack the `frames` recipes into sheets and sprite sets and copy the
+    /// imported samples into `assets/`.
+    Pack(AssetsPackArgs),
+    /// Check every sheet and sample the game's content names; each
+    /// finding is a diagnostic, and an error exits 1.
+    Lint(AssetsLintArgs),
+    /// Write contact sheets to look at: a unit's states and facings, a
+    /// faction's roster on every ground, each with a sidecar.
+    Sheet(AssetsSheetArgs),
+}
+
+/// `WxH` or `X,Y`: two whole numbers.
+fn pair(text: &str) -> Result<[u32; 2], String> {
+    let parts: Vec<&str> = text.split(['x', ',']).collect();
+    match parts.as_slice() {
+        [a, b] => match (a.trim().parse(), b.trim().parse()) {
+            (Ok(a), Ok(b)) => Ok([a, b]),
+            _ => Err(format!("`{text}` is not two whole numbers")),
+        },
+        _ => Err(format!(
+            "`{text}` is not two whole numbers, as in `64x64` or `32,52`"
+        )),
+    }
+}
+
+#[derive(Args)]
+struct AssetsImportArgs {
+    /// What to bring in: one PNG laid out as the sheet is, a folder of
+    /// frame files (`<state>_<facing>_<n>.png`), or a WAV file.
+    source: PathBuf,
+    /// The game folder; the files go under its `assets_src/`.
+    #[arg(long, value_name = "DIR")]
+    game: PathBuf,
+    /// Import frames for the sprite set with this Content ID.
+    #[arg(
+        long,
+        value_name = "SET ID",
+        conflicts_with = "sound",
+        required_unless_present = "sound"
+    )]
+    sprites: Option<String>,
+    /// Import a sample under this name (`assets_src/sounds/<name>.wav`).
+    #[arg(long, value_name = "NAME")]
+    sound: Option<String>,
+    /// The size of one frame in pixels, `WxH`.
+    #[arg(long, value_name = "WxH", value_parser = pair, required_unless_present = "sound")]
+    frame: Option<[u32; 2]>,
+    /// The pixel of a frame that sits on the soldier's ground position.
+    #[arg(long, value_name = "X,Y", value_parser = pair, required_unless_present = "sound")]
+    origin: Option<[u32; 2]>,
+    /// The states and their frames, with the frames per second after `@`
+    /// (1 when left out): `idle:1,walk:4@8`.
+    #[arg(long, value_name = "STATES", required_unless_present = "sound")]
+    anims: Option<String>,
+    /// Rows of the sheet: 8 for anything that turns, 1 for a block or an emblem.
+    #[arg(long, default_value_t = 8)]
+    facings: u32,
+    /// The recipe's file name; the set id's item without `sprites_` when
+    /// left out.
+    #[arg(long)]
+    name: Option<String>,
+    /// Where the sheet is written under `assets/`; `sprites/<name>.png`
+    /// when left out.
+    #[arg(long, value_name = "PNG PATH")]
+    atlas: Option<String>,
+    /// Import over a recipe that is already there.
+    #[arg(long)]
+    replace: bool,
+}
+
+#[derive(Args)]
+struct AssetsGenArgs {
+    /// The game folder.
+    game: PathBuf,
+    /// Generate this recipe only, by its file name without `.json5` (may
+    /// repeat).
+    #[arg(long, value_name = "NAME")]
+    only: Vec<String>,
+}
+
+#[derive(Args)]
+struct AssetsPackArgs {
+    /// The game folder.
+    game: PathBuf,
+}
+
+#[derive(Args)]
+struct AssetsLintArgs {
+    /// The game folder: its content is loaded and its `assets/` checked.
+    game: PathBuf,
+    /// Extra mod roots whose content is loaded after the game's, in order.
+    #[arg(long = "mod")]
+    mods: Vec<PathBuf>,
+    /// Exit 1 on warnings too.
+    #[arg(long)]
+    deny_warnings: bool,
+}
+
+#[derive(Args)]
+struct AssetsSheetArgs {
+    /// The game folder.
+    game: PathBuf,
+    /// A unit to draw the sheet of, one cell per state and facing (may repeat).
+    #[arg(long = "unit", value_name = "UNIT ID")]
+    units: Vec<String>,
+    /// A faction to draw the roster of, on every ground of the game (may repeat).
+    #[arg(long = "faction", value_name = "FACTION ID")]
+    factions: Vec<String>,
+    /// The ground a unit's sheet is drawn over: a zone id, or `water`.
+    /// The game's open ground when left out.
+    #[arg(long, value_name = "ZONE ID")]
+    ground: Option<String>,
+    /// The folder the pictures and their sidecars are written into.
+    #[arg(long, value_name = "DIR")]
+    out: PathBuf,
+    /// Extra mod roots whose content is loaded after the game's, in order.
+    #[arg(long = "mod")]
+    mods: Vec<PathBuf>,
+}
+
+#[derive(Args)]
+struct MapArgs {
+    #[command(subcommand)]
+    what: MapWhat,
+}
+
+#[derive(Subcommand)]
+enum MapWhat {
+    /// Apply a map script and save the map it makes into a mod folder, as
+    /// the editor's Save does.
+    Apply(MapApplyArgs),
+    /// Print the editor's diagnostics for the map a script makes, or for a
+    /// map of the content; nothing is saved.
+    Check(MapCheckArgs),
+    /// Draw a map from above without a GPU: the ground, the deployment
+    /// zones, the reinforcement edges and the nav preview, with a sidecar
+    /// that says where each is.
+    Plot(MapPlotArgs),
+}
+
+#[derive(Args)]
+struct MapApplyArgs {
+    /// The map script (`maps_src/<name>.json5`).
+    script: PathBuf,
+    /// The mod folder the map is saved into: `content/maps/<item>.json5`
+    /// and `assets/maps/<item>.hgt` under it.
+    #[arg(long, value_name = "MOD DIR")]
+    out: PathBuf,
+    #[command(flatten)]
+    content: ContentArgs,
+}
+
+#[derive(Args)]
+struct MapCheckArgs {
+    /// A map script file, or the Content ID of a map of the content.
+    map: String,
+    /// The mod folder the map would be saved into: adds the check of the
+    /// map's namespace against that mod's.
+    #[arg(long, value_name = "MOD DIR")]
+    target: Option<PathBuf>,
+    /// Exit 1 on warnings too.
+    #[arg(long)]
+    deny_warnings: bool,
+    #[command(flatten)]
+    content: ContentArgs,
+}
+
+#[derive(Args)]
+struct MapPlotArgs {
+    /// A map script file, or the Content ID of a map of the content.
+    map: String,
+    /// The PNG to write; the sidecar is the same path ending `.json`.
+    #[arg(long, value_name = "FILE")]
+    out: PathBuf,
+    /// The picture's width in pixels (64 to 4096); its height follows the map.
+    #[arg(long, default_value_t = 1024)]
+    width: u32,
+    #[command(flatten)]
+    content: ContentArgs,
 }
 
 #[derive(Args)]
@@ -392,7 +596,8 @@ struct ValidateArgs {
 
 #[derive(Args)]
 struct GenartArgs {
-    /// Mod root; sheets go to `<root>/assets/sprites/units/`, frame tables to
+    /// Mod root; what its sprite recipes (`<root>/assets_src/sprites/`)
+    /// describe goes to `<root>/assets/sprites/`, the sprite sets to
     /// `<root>/content/sprites/`.
     #[arg(long, default_value = "game")]
     mod_root: PathBuf,
@@ -400,8 +605,8 @@ struct GenartArgs {
 
 #[derive(Args)]
 struct GensoundArgs {
-    /// Mod root; samples go to `<root>/assets/sounds/`, the set to
-    /// `<root>/content/sounds/battle.json5`.
+    /// Mod root; the recipes under `<root>/assets_src/sounds/` are
+    /// rendered to `<root>/assets/sounds/`.
     #[arg(long, default_value = "game")]
     mod_root: PathBuf,
 }
@@ -493,6 +698,18 @@ impl Command {
                 DescribeWhat::Diagnostics => "describe diagnostics",
             },
             Command::Schema(_) => "schema",
+            Command::Map(a) => match a.what {
+                MapWhat::Apply(_) => "map apply",
+                MapWhat::Check(_) => "map check",
+                MapWhat::Plot(_) => "map plot",
+            },
+            Command::Assets(a) => match a.what {
+                AssetsWhat::Gen(_) => "assets gen",
+                AssetsWhat::Import(_) => "assets import",
+                AssetsWhat::Pack(_) => "assets pack",
+                AssetsWhat::Lint(_) => "assets lint",
+                AssetsWhat::Sheet(_) => "assets sheet",
+            },
         }
     }
 
@@ -536,6 +753,21 @@ impl Command {
                 | DescribeWhat::Commands
                 | DescribeWhat::AiInputs
                 | DescribeWhat::Diagnostics => Vec::new(),
+            },
+            Command::Map(a) => {
+                let (what, content) = match &a.what {
+                    MapWhat::Apply(m) => (m.script.clone(), &m.content),
+                    MapWhat::Check(m) => (PathBuf::from(&m.map), &m.content),
+                    MapWhat::Plot(m) => (PathBuf::from(&m.map), &m.content),
+                };
+                with_content(&[&what], &content.content_root, &content.mods)
+            }
+            Command::Assets(a) => match &a.what {
+                AssetsWhat::Import(i) => vec![i.source.clone(), i.game.clone()],
+                AssetsWhat::Gen(g) => vec![g.game.clone()],
+                AssetsWhat::Pack(p) => vec![p.game.clone()],
+                AssetsWhat::Lint(l) => with_content(&[], &l.game, &l.mods),
+                AssetsWhat::Sheet(s) => with_content(&[], &s.game, &s.mods),
             },
             Command::Genart(_)
             | Command::Genmap(_)
@@ -1015,6 +1247,102 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
             a.list,
             out,
         )?)),
+        Command::Map(a) => {
+            let source =
+                |what: String, content: ContentArgs| -> anyhow::Result<crate::map::Source> {
+                    require_dirs(std::iter::once(&content.content_root).chain(&content.mods))?;
+                    Ok(crate::map::Source {
+                        what,
+                        content_root: content.content_root,
+                        mods: content.mods,
+                    })
+                };
+            match a.what {
+                MapWhat::Apply(m) => {
+                    require_dirs([&m.out])?;
+                    let opts = crate::map::ApplyOptions {
+                        source: source(m.script.to_string_lossy().into_owned(), m.content)?,
+                        out: m.out,
+                    };
+                    crate::map::apply(&opts, out)
+                }
+                MapWhat::Check(m) => {
+                    require_dirs(&m.target)?;
+                    let opts = crate::map::CheckOptions {
+                        source: source(m.map, m.content)?,
+                        target: m.target,
+                        deny_warnings: m.deny_warnings,
+                    };
+                    crate::map::check(&opts, out)
+                }
+                MapWhat::Plot(m) => {
+                    let opts = crate::map::PlotOptions {
+                        source: source(m.map, m.content)?,
+                        out: m.out,
+                        width: m.width,
+                    };
+                    crate::map::plot(&opts, out)
+                }
+            }
+        }
+        Command::Assets(a) => match a.what {
+            AssetsWhat::Import(i) => {
+                require_dirs([&i.game])?;
+                let what = match (i.sprites, i.sound) {
+                    (_, Some(name)) => crate::assets::ImportWhat::Sound { name },
+                    (Some(id), None) => crate::assets::ImportWhat::Sprites {
+                        id,
+                        name: i.name,
+                        frame: i.frame.unwrap_or([64, 64]),
+                        origin: i.origin.unwrap_or([0, 0]),
+                        anims: i.anims.unwrap_or_default(),
+                        facings: i.facings,
+                        atlas: i.atlas,
+                        replace: i.replace,
+                    },
+                    (None, None) => {
+                        return Err(crate::output::bad_argument(
+                            "give `--sprites <set id>` or `--sound <name>`",
+                        ));
+                    }
+                };
+                let opts = crate::assets::ImportOptions {
+                    source: i.source,
+                    game: i.game,
+                    what,
+                };
+                crate::assets::import(&opts, out)
+            }
+            AssetsWhat::Gen(g) => {
+                require_dirs([&g.game])?;
+                crate::assets::generate(&g.game, &g.only, out)
+            }
+            AssetsWhat::Pack(p) => {
+                require_dirs([&p.game])?;
+                crate::assets::pack(&p.game, out)
+            }
+            AssetsWhat::Lint(l) => {
+                require_dirs(std::iter::once(&l.game).chain(&l.mods))?;
+                let opts = crate::assets::LintOptions {
+                    game: l.game,
+                    mods: l.mods,
+                    deny_warnings: l.deny_warnings,
+                };
+                crate::assets::lint(&opts, out)
+            }
+            AssetsWhat::Sheet(s) => {
+                require_dirs(std::iter::once(&s.game).chain(&s.mods))?;
+                let opts = crate::assets::SheetOptions {
+                    game: s.game,
+                    mods: s.mods,
+                    units: s.units,
+                    factions: s.factions,
+                    ground: s.ground,
+                    out: s.out,
+                };
+                crate::assets::sheet(&opts, out)
+            }
+        },
     }
 }
 

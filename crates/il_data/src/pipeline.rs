@@ -759,7 +759,7 @@ mod tests {
         format!(
             r#"{{ id: "{id}", name_key: "t.units.x.name", category: "infantry",
         hp: {hp}, speed_walk: 1.6, speed_run: 4.0, attack: 1, defence: 1, damage: 1,
-        formations: ["rome:line"], sprite_set: "rome:sprites_infantry", cost: 1, upkeep: 1 }}"#
+        formations: ["rome:line"], sprite_set: "rome:sprites_hastati", cost: 1, upkeep: 1 }}"#
         )
     }
 
@@ -846,7 +846,7 @@ mod tests {
         );
         assert_eq!(
             regs.sprite_sets.id_of(hastati.sprite_set()).as_str(),
-            "rome:sprites_infantry"
+            "rome:sprites_hastati"
         );
         assert_eq!(regs.mods.len(), 1);
         assert_ne!(regs.content_registry_hash, 0);
@@ -934,7 +934,7 @@ mod tests {
         let game = game_copy("unknown_ref");
         std::fs::write(
             game.join("content/units/bad.json5"),
-            "{\n  id: \"rome:bad\", name_key: \"t.units.x.name\", category: \"infantry\",\n  hp: 1, speed_walk: 1.6, speed_run: 4.0, attack: 1, defence: 1, damage: 1,\n  formations: [\"rome:line\", \"rome:lin\"],\n  sprite_set: \"rome:sprites_infantry\", cost: 1, upkeep: 1,\n}",
+            "{\n  id: \"rome:bad\", name_key: \"t.units.x.name\", category: \"infantry\",\n  hp: 1, speed_walk: 1.6, speed_run: 4.0, attack: 1, defence: 1, damage: 1,\n  formations: [\"rome:line\", \"rome:lin\"],\n  sprite_set: \"rome:sprites_hastati\", cost: 1, upkeep: 1,\n}",
         )
         .unwrap();
         let err = load_roots(&[game]).unwrap_err();

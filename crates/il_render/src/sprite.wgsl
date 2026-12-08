@@ -5,6 +5,11 @@
 // is a block quad (always frame 0 of its sheet) whose two screen-space axes
 // arrive packed as i16 quarter-pixels in the frame and reserved words, so a
 // regiment's rank block draws as the parallelogram its rectangle projects to.
+// T4-044: a sheet may have a team mask, and the side's colour is multiplied
+// into the masked share of a pixel only (a sheet without one binds a white
+// mask, so all of it is tinted). The tint is an sRGB colour and is decoded
+// here, so a white masked pixel shows the side's colour as its faction
+// wrote it. Flag bit 3 dims a corpse.
 
 struct Globals {
     screen: vec2<f32>,
@@ -22,6 +27,7 @@ struct AtlasInfo {
 @group(1) @binding(0) var atlas_tex: texture_2d<f32>;
 @group(1) @binding(1) var atlas_sampler: sampler;
 @group(1) @binding(2) var<uniform> atlas: AtlasInfo;
+@group(1) @binding(3) var mask_tex: texture_2d<f32>;
 
 struct Instance {
     @location(0) pos: vec2<f32>,
@@ -54,6 +60,13 @@ fn corner(i: u32) -> vec2<f32> {
     }
 }
 
+// An sRGB colour as the linear light the target blends in.
+fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
+    let low = c / 12.92;
+    let high = pow((c + vec3<f32>(0.055)) / 1.055, vec3<f32>(2.4));
+    return select(high, low, c <= vec3<f32>(0.04045));
+}
+
 // An axis packed by `SpriteInstance::pack_axis`: quarter pixels as i16.
 fn unpack_axis(bits: u32) -> vec2<f32> {
     return unpack2x16snorm(bits) * (32767.0 / 4.0);
@@ -83,14 +96,21 @@ fn vs_main(@builtin(vertex_index) vi: u32, inst: Instance) -> VsOut {
     var out: VsOut;
     out.clip = vec4<f32>(ndc, inst.depth, 1.0);
     out.uv = (cell + c) * atlas.frame * atlas.inv_size;
-    out.tint = inst.tint;
+    out.tint = vec4<f32>(srgb_to_linear(inst.tint.rgb), inst.tint.a);
     out.flags = inst.flags;
     return out;
 }
 
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
-    var colour = textureSample(atlas_tex, atlas_sampler, in.uv) * in.tint;
+    let texel = textureSample(atlas_tex, atlas_sampler, in.uv);
+    let m = textureSample(mask_tex, atlas_sampler, in.uv).r;
+    // The side's colour over the masked share, the sheet's own elsewhere.
+    var colour = vec4<f32>(texel.rgb * ((1.0 - m) + in.tint.rgb * m), texel.a * in.tint.a);
+    // Bit 3: a corpse -> half as bright and a little see-through.
+    if ((in.flags & 8u) != 0u) {
+        colour = vec4<f32>(colour.rgb * 0.5, colour.a * 0.9);
+    }
     // Bit 0: selected -> brighten.
     if ((in.flags & 1u) != 0u) {
         colour = vec4<f32>(min(colour.rgb * 1.35 + 0.08, vec3<f32>(1.0)), colour.a);

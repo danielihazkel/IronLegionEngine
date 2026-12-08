@@ -14,6 +14,9 @@
 //!   it obeys their bans on GPU, window, UI, audio and `rand` (T4-001).
 //! - No scripting language is embedded (SAD ADR-018): no manifest names the
 //!   crates of the retired design (T4-005).
+//! - The asset pipeline (`il_assets`, T4-033) works on the CPU: of the
+//!   workspace it may depend on `il_core` and `il_data` only, and it never
+//!   pulls in the GPU, the window, the UI, audio playback or `rand`.
 
 use std::path::{Path, PathBuf};
 
@@ -55,10 +58,66 @@ const PRESENTATION_ALLOWED: &[(&str, &[&str])] = &[
     ("il_audio", &["il_core", "il_data", "il_sim_battle"]),
     // T3-003 rule, T3-060 crate: the map editor reads the sim for `NavGrid`
     // and `LoadedMap` and draws through il_render and il_ui; never il_app.
+    // Since T4-043 the document and the tools' edits are `il_mapedit`'s,
+    // which the editor puts a camera, panels and gestures on.
     (
         "il_editor",
-        &["il_core", "il_data", "il_sim_battle", "il_render", "il_ui"],
+        &[
+            "il_core",
+            "il_data",
+            "il_sim_battle",
+            "il_mapedit",
+            "il_render",
+            "il_ui",
+        ],
     ),
+];
+
+/// Tool crates that are neither simulation nor presentation, and the
+/// workspace crates each may depend on. `il_assets` (T4-033, Agent Interface
+/// Spec §8) makes and checks what is seen and heard without drawing or
+/// playing it: `il_cli` calls it, so it must stay free of everything the
+/// headless tools are free of. `il_mapedit` (T4-043, TDD §16) is the map
+/// editor without a renderer or a UI: it keeps the editor's `glam` vector
+/// maths and nothing else of the presentation side. `il_cli` itself is in
+/// the table since T4-043: every workspace crate it calls is a sim crate or
+/// one of these two, so no path from the headless tool reaches a GPU, a
+/// window or an audio device. Each row: the crate, the workspace crates it
+/// may depend on, and the otherwise forbidden external crates it may use.
+const TOOLS_ALLOWED: &[(&str, &[&str], &[&str])] = &[
+    ("il_assets", &["il_core", "il_data"], &[]),
+    (
+        "il_mapedit",
+        &["il_core", "il_data", "il_sim_battle"],
+        &["glam"],
+    ),
+    (
+        "il_cli",
+        &[
+            "il_core",
+            "il_data",
+            "il_ai",
+            "il_sim_battle",
+            "il_save",
+            "il_assets",
+            "il_mapedit",
+        ],
+        &[],
+    ),
+];
+
+/// External crates a tool crate must not pull in.
+const TOOLS_FORBIDDEN: &[&str] = &[
+    "wgpu",
+    "winit",
+    "egui",
+    "egui-wgpu",
+    "egui-winit",
+    "kira",
+    "rodio",
+    "cpal",
+    "rand",
+    "glam",
 ];
 
 /// Presentation crates whose manifest does not exist yet: listed so the
@@ -247,6 +306,68 @@ fn presentation_crates_only_read_the_sim() {
         "SAD §5.2 presentation rule violations:\n  {}",
         violations.join("\n  ")
     );
+}
+
+/// T4-033: the asset pipeline is a library the headless tools call. It
+/// reads content through `il_data` and nothing else of the workspace, and
+/// draws and plays nothing. T4-043: so are the map editor's core and
+/// `il_cli` itself, which is thereby free of `wgpu`, `winit` and `egui`.
+#[test]
+fn tool_crates_stay_on_the_cpu() {
+    let manifests = crate_manifests();
+    let mut violations = Vec::new();
+    for (crate_name, allowed, excepted) in TOOLS_ALLOWED {
+        let (_, table) = manifests
+            .iter()
+            .find(|(n, _)| n == crate_name)
+            .unwrap_or_else(|| panic!("missing crate {crate_name}"));
+        for dep in dependency_names(table) {
+            let workspace_crate = dep.starts_with("il_") || dep == "game_rules";
+            if (workspace_crate && !allowed.contains(&dep.as_str()))
+                || (TOOLS_FORBIDDEN.contains(&dep.as_str()) && !excepted.contains(&dep.as_str()))
+            {
+                violations.push(format!("{crate_name} depends on {dep}"));
+            }
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "SAD §5.2 tool crate violations:
+  {}",
+        violations.join(
+            "
+  "
+        )
+    );
+    // The rule bites on the edges it names.
+    let deps = |text: &str| dependency_names(&text.parse::<toml::Table>().expect("parses"));
+    let breaks = |text: &str| {
+        deps(text).iter().any(|dep| {
+            (dep.starts_with("il_") && !["il_core", "il_data"].contains(&dep.as_str()))
+                || TOOLS_FORBIDDEN.contains(&dep.as_str())
+        })
+    };
+    assert!(!breaks(
+        "[dependencies]
+il_data = \"1\"
+png = \"1\""
+    ));
+    assert!(breaks(
+        "[dependencies]
+il_audio = \"1\""
+    ));
+    assert!(breaks(
+        "[dependencies]
+il_render = \"1\""
+    ));
+    assert!(breaks(
+        "[dev-dependencies]
+wgpu = \"1\""
+    ));
+    assert!(breaks(
+        "[target.'cfg(windows)'.dependencies]
+kira = \"1\""
+    ));
 }
 
 #[test]

@@ -1,0 +1,20 @@
+// A sound recipe (Agent Interface Spec §8.3, T4-004): steel on steel, twice.
+// `il_cli assets gen` writes assets/sounds/clash_1.wav and clash_2.wav.
+{
+  name: "clash",
+  variations: 2,
+  seed: 11,
+  length_ms: 250,
+  peak: 800,
+  layers: [
+    // The blow: a burst of bright noise that dies in a sixth of a second.
+    { wave: "noise", level: [[0, 1000], [30, 500], [160, 0]],
+      filter: { kind: "highpass", cutoff_hz: 2500 },
+      vary: { pitch_pct: 10, level_pct: 10 } },
+    // The ring of the blade: two tones a little apart, falling.
+    { wave: "triangle", freq_hz: [[0, 1900], [250, 1700]], level: [[0, 0], [4, 600], [250, 0]],
+      vary: { pitch_pct: 8 } },
+    { wave: "sine", freq_hz: [[0, 2850], [250, 2600]], level: [[0, 0], [4, 350], [200, 0]],
+      vary: { pitch_pct: 8, offset_ms: 6 } },
+  ],
+}

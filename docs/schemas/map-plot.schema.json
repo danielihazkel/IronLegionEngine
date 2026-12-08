@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.example/schemas/map-plot.schema.json",
+  "title": "MapPlot",
+  "description": "The sidecar `il_cli map plot` writes beside its PNG (Agent Interface Spec 8.4, T4-043): where the picture shows each deployment zone, reinforcement edge, river and zone polygon, and how many cells the nav preview marked. Pixels count from the picture's top-left corner; north is up.",
+  "x-schema-version": 1,
+  "$defs": {
+    "px": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer" }, "description": "A pixel `[x, y]` of the picture, x from the left and y from the top; a point of the map's edge may lie one pixel outside." },
+    "bounds": { "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "integer" }, "description": "The pixel box `[x0, y0, x1, y1]`, both ends in." }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sidecar_version", "map", "script", "image", "width", "height", "checksum", "size_mm", "deployment", "edges", "rivers", "zones", "nav"],
+  "properties": {
+    "sidecar_version": { "const": 1, "description": "The version of this shape." },
+    "map": { "type": "string", "pattern": "^[a-z0-9_]+:[a-z0-9_]+$", "description": "The map's Content ID." },
+    "script": { "type": ["string", "null"], "description": "The map script that made the map, as given on the command line; null for a map of the content." },
+    "image": { "type": "string", "description": "The PNG's file name; it lies beside this file." },
+    "width": { "type": "integer", "minimum": 1, "description": "The picture's width in pixels." },
+    "height": { "type": "integer", "minimum": 1, "description": "The picture's height in pixels." },
+    "checksum": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "FNV-1a (64 bits) of the PNG's bytes." },
+    "size_mm": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 1 }, "description": "The map's width and height in millimetres: `width` pixels show the first, `height` the second." },
+    "deployment": {
+      "type": "array",
+      "description": "The deployment zones, each outlined in its side's colour (side 0 blue, side 1 red, as `il_cli plot` colours the sides).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["side", "polygon", "bounds"],
+        "properties": {
+          "side": { "type": "integer", "minimum": 0, "maximum": 7, "description": "The side." },
+          "polygon": { "type": "array", "minItems": 3, "items": { "$ref": "#/$defs/px" }, "description": "The zone's corners in the picture." },
+          "bounds": { "$ref": "#/$defs/bounds", "description": "The pixel box of the corners." }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "description": "The reinforcement edges, each a band three pixels deep along its map edge in its side's colour.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["side", "edge", "bounds"],
+        "properties": {
+          "side": { "type": "integer", "minimum": 0, "maximum": 7, "description": "The side whose reinforcements arrive there." },
+          "edge": { "enum": ["north", "south", "east", "west"], "description": "The map edge; north is the picture's top." },
+          "bounds": { "$ref": "#/$defs/bounds", "description": "The band's pixel box." }
+        }
+      }
+    },
+    "rivers": {
+      "type": "array",
+      "description": "The rivers, drawn as water where no crossing zone covers them.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["width_mm", "points"],
+        "properties": {
+          "width_mm": { "type": "integer", "minimum": 1, "description": "The river's width in millimetres." },
+          "points": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/px" }, "description": "The river's course in the picture." }
+        }
+      }
+    },
+    "zones": {
+      "type": "array",
+      "description": "The zone polygons in the map file's order (later ones lie on top), each drawn in its zone type's colour.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["zone", "bounds"],
+        "properties": {
+          "zone": { "type": "string", "pattern": "^[a-z0-9_]+:[a-z0-9_]+$", "description": "The polygon's zone type." },
+          "bounds": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/bounds" }], "description": "The pixel box of the polygon's corners; null for a polygon without corners." }
+        }
+      }
+    },
+    "nav": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cell_mm", "cols", "rows", "impassable", "costly", "narrow", "narrow_under_mm"],
+      "description": "The nav preview, as the editor's F5 overlay shows it: the grid the pathfinder searches, counted.",
+      "properties": {
+        "cell_mm": { "type": "integer", "minimum": 0, "description": "A nav cell's side in millimetres." },
+        "cols": { "type": "integer", "minimum": 0, "description": "Nav cells from west to east." },
+        "rows": { "type": "integer", "minimum": 0, "description": "Nav cells from south to north." },
+        "impassable": { "type": "integer", "minimum": 0, "description": "Cells no soldier can enter (darkened in the picture): impassable zone types, and river not under a crossing." },
+        "costly": { "type": "integer", "minimum": 0, "description": "Passable cells that cost more to cross than open ground (tinted yellow): forest, marsh, a ford." },
+        "narrow": { "type": "integer", "minimum": 0, "description": "Passable cells in a corridor narrower than `narrow_under_mm` (a magenta dot each): a regiment in line changes to a column there." },
+        "narrow_under_mm": { "type": "integer", "minimum": 1, "description": "The width in millimetres under which a corridor counts as narrow (12,000)." }
+      }
+    }
+  }
+}

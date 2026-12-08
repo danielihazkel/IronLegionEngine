@@ -1,0 +1,13 @@
+// A charge: a shout that opens as it rises, over a low voice.
+{
+  name: "charge",
+  seed: 21,
+  length_ms: 600,
+  layers: [
+    // The shout: noise through a filter that opens in the first half.
+    { wave: "noise", level: [[0, 0], [50, 1000], [320, 370], [600, 0]],
+      filter: { kind: "lowpass", cutoff_hz: [[0, 400], [300, 1200]] } },
+    // The voice under it.
+    { wave: "triangle", freq_hz: [[0, 170], [150, 190], [600, 160]], level: [[0, 0], [50, 300], [320, 110], [600, 0]] },
+  ],
+}

@@ -8,8 +8,8 @@ use il_sim_battle::components::Anchor;
 use il_sim_battle::{BattleFrame, LoadedMap, NavGrid, slot_world};
 
 use crate::camera::Camera;
+use crate::colours::SideColours;
 use crate::lines::LineScene;
-use crate::scene::side_tint;
 use crate::terrain::project;
 
 /// Which overlays to draw.
@@ -129,13 +129,14 @@ pub fn nav_grid_lines(
 }
 
 /// Appends every enabled overlay to `lines`; `flow_side` picks the side
-/// whose escape field the `flow` overlay draws.
+/// whose escape field the `flow` overlay draws, `colours` are the sides'.
 pub fn build_debug_lines(
     view: &BattleFrame,
     flags: DebugFlags,
     flow_side: u8,
     camera: &Camera,
     screen: Vec2,
+    colours: &SideColours,
     lines: &mut LineScene,
 ) {
     if !flags.any() {
@@ -154,7 +155,7 @@ pub fn build_debug_lines(
         let (x0, y0) = nav.cell_of(V2::from_f32_data(min.x, min.y));
         let (x1, y1) = nav.cell_of(V2::from_f32_data(max.x, max.y));
         if (x1 - x0 + 1) * (y1 - y0 + 1) <= MAX_CELLS {
-            let tint = side_tint(flow_side);
+            let tint = colours.of(flow_side);
             for cy in y0..=y1 {
                 for cx in x0..=x1 {
                     let centre = nav.cell_center(cx, cy);
@@ -181,7 +182,7 @@ pub fn build_debug_lines(
             let Some(plan) = view.ai_plan(s as u8) else {
                 continue;
             };
-            let tint = side_tint(s as u8);
+            let tint = colours.of(s as u8);
             let forward = v2(plan.line_facing.direction());
             let right = Vec2::new(forward.y, -forward.x);
             let a = v2(plan.line_anchor);
@@ -269,7 +270,7 @@ pub fn build_debug_lines(
     }
 
     for r in view.regiments() {
-        let tint = side_tint(r.side);
+        let tint = colours.of(r.side);
         let anchor = Anchor {
             pos: r.anchor_pos,
             facing: r.anchor_facing,

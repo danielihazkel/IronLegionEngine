@@ -116,7 +116,7 @@ jobs:
     name: clippy, test, determinism (linux, headless)
     runs-on: ubuntu-latest
     env:
-      HEADLESS: -p il_core -p il_data -p il_ai -p il_sim_battle -p il_sim_campaign -p il_save -p il_cli -p il_tests
+      HEADLESS: -p il_core -p il_data -p il_ai -p il_sim_battle -p il_sim_campaign -p il_save -p il_assets -p il_mapedit -p il_cli -p il_tests
     steps:
       - uses: actions/checkout@v4
 

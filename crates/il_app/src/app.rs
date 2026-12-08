@@ -23,11 +23,12 @@ use glam::Vec2;
 use il_cli::output::Outcome;
 use il_core::{PlayerId, RegimentId, Scalar, V2};
 use il_data::{ContentId, Registries};
-use il_editor::{BlankMap, EditorEffect, EditorInput, EditorSession, MapDocument};
+use il_editor::{
+    BlankMap, EditorEffect, EditorInput, EditorSession, EditorSessionExt, MapDocument,
+};
 use il_render::{
     AtlasId, AtlasUpload, Camera, ClearColour, DebugFlags, FrameJob, FrameSample, LineScene,
-    RenderHost, RenderSnapshot, Rgba8Image, SpriteScene, TerrainMesh, UiFrame, atlas_path,
-    ground_height,
+    RenderHost, RenderSnapshot, SpriteScene, TerrainMesh, UiFrame, ground_height,
 };
 use il_sim_battle::{
     BattleFrame, BattlePhase, BattleSetup, BattleWorld, ScriptedCommands, SpeedMode,
@@ -47,6 +48,7 @@ use winit::window::{Window, WindowId};
 
 use crate::HotReloadHandle;
 use crate::audio::AppAudio;
+use crate::audio_log::LogWriter;
 use crate::battle_ui::{self, Armed, BattleUi};
 use crate::bench::SpriteBench;
 use crate::menus::draft_from;
@@ -120,6 +122,9 @@ pub struct Launch {
     pub perf: Option<PerfRun>,
     /// `--json`: the measured run's text goes to standard error.
     pub json: bool,
+    /// `--audio-log`: the sound log every battle of the window is written
+    /// into (T4-033); the app takes it.
+    pub audio_log: Option<LogWriter>,
 }
 
 pub struct App {
@@ -161,6 +166,8 @@ pub struct App {
     pub(crate) debug: DebugFlags,
     /// One atlas per sprite set, in registry order.
     pub(crate) atlases: Vec<AtlasId>,
+    /// The card icons of the sprite sets, in the sides' colours (T4-044).
+    pub(crate) card_icons: crate::icons::CardIcons,
     /// Registry index of the aggregation block sheet, if the content has
     /// one (T3-031; looked up when a battle starts).
     pub(crate) block_set: Option<u16>,
@@ -275,10 +282,14 @@ impl App {
         let perf = launch.perf.take();
         let bindings = load_bindings(&regs, &launch.settings);
         let ui_scale_user = launch.settings.ui_scale;
-        let audio = AppAudio::new(launch.mute, &launch.settings.volume);
+        let mut audio = AppAudio::new(launch.mute, &launch.settings.volume);
+        if let Some(log) = launch.audio_log.take() {
+            audio.set_log(log);
+        }
         // T3-031: the block sheet, looked up once here so a battle given on
         // the command line (no transition) has it too.
         let block_set = il_render::block_set_index(&regs);
+        let card_icons = crate::icons::CardIcons::new(launch.content_root.join("assets"));
         Self {
             state,
             launch,
@@ -306,6 +317,7 @@ impl App {
             show_profiler: DEV && perf.is_none(),
             debug: DebugFlags::default(),
             atlases: Vec::new(),
+            card_icons,
             block_set,
             camera: None,
             snapshot: RenderSnapshot::default(),
@@ -345,11 +357,9 @@ impl App {
     fn load_atlases(&mut self) -> anyhow::Result<()> {
         let assets_root = self.launch.content_root.join("assets");
         for (_, set) in self.regs.sprite_sets.iter() {
-            let image = Rgba8Image::load_png(&atlas_path(set, &assets_root))?;
-            self.pending_atlases.push(AtlasUpload {
-                set: set.clone(),
-                image,
-            });
+            // The sheet, and its team mask when the set names one (T4-044).
+            self.pending_atlases
+                .push(AtlasUpload::load(set, &assets_root)?);
             self.atlases.push(AtlasId(self.atlases.len() as u32));
         }
         Ok(())
@@ -360,7 +370,7 @@ impl App {
         let mesh = match &self.state {
             AppState::Battle(session) => TerrainMesh::build(session.view().map(), &self.regs),
             // T3-060: the editor's document, rebuilt by the session on edits.
-            AppState::Editor(session) => session.terrain.clone(),
+            AppState::Editor(session) => session.view.terrain.clone(),
             AppState::MainMenu(_) => {
                 self.pending_terrain = None;
                 self.pending_clear_terrain = true;
@@ -515,7 +525,7 @@ impl App {
     fn current_camera_mut(&mut self) -> &mut Camera {
         if self.state.is_editor() {
             match &mut self.state {
-                AppState::Editor(s) => &mut s.camera,
+                AppState::Editor(s) => &mut s.view.camera,
                 _ => unreachable!("checked above"),
             }
         } else {
@@ -1004,6 +1014,8 @@ impl App {
         };
         if let Some(regs) = reloaded {
             session.replace_registries(regs);
+            // A sprite set's index or icon may have changed with the content.
+            self.card_icons.clear();
         }
         session.set_detail(detail);
         let mut ticks = 0;
@@ -1052,7 +1064,7 @@ impl App {
             match effect {
                 EditorEffect::TerrainChanged => {
                     if let Some(session) = self.state.editor() {
-                        self.pending_terrain = Some(Arc::new(session.terrain.clone()));
+                        self.pending_terrain = Some(Arc::new(session.view.terrain.clone()));
                         self.pending_clear_terrain = false;
                     }
                 }
@@ -1082,8 +1094,14 @@ impl App {
                 .and_then(|s| view.sides().get(usize::from(s)))
                 .map(|s| s.faction.clone());
             let assets_root = self.launch.content_root.join("assets");
-            self.audio
-                .start_battle(&self.regs, faction.as_ref(), &assets_root);
+            let seed = session.setup().map(|s| s.seed);
+            self.audio.start_battle(
+                &self.regs,
+                faction.as_ref(),
+                &assets_root,
+                seed,
+                observer_side,
+            );
         }
         let now_ms = self.started.elapsed().as_millis() as u64;
         self.audio
@@ -1203,6 +1221,7 @@ impl App {
             detail_z2: self.launch.settings.detail_z2,
             block_set: self.block_set,
             atlases: &self.atlases,
+            side_colours: session.side_colours(),
             // The overlays are developer tooling in the window.
             debug: if DEV {
                 self.debug
@@ -1245,7 +1264,7 @@ impl App {
                 job.camera = self.camera;
             }
             // T3-060: the editor draws its terrain and lines, no sprites.
-            (None, AppState::Editor(session)) => job.camera = Some(session.camera),
+            (None, AppState::Editor(session)) => job.camera = Some(session.view.camera),
             (None, AppState::MainMenu(_)) => {}
         }
         std::mem::swap(&mut job.lines, &mut self.lines);
@@ -1405,7 +1424,13 @@ impl App {
                     let events: Vec<_> = session.events().iter().cloned().collect();
                     // T2-090: the panels' models.
                     let rows = battle_ui::selection_rows(session, &self.selection);
-                    let cards = battle_ui::card_models(session, &self.selection);
+                    let card_icons = &mut self.card_icons;
+                    let icon_ctx = ui.ctx().clone();
+                    let cards = battle_ui::card_models(
+                        session,
+                        &self.selection,
+                        &mut |index, set, side| card_icons.get(&icon_ctx, index, set, side),
+                    );
                     let card_model = CardStripModel {
                         cards: &cards,
                         locale,
@@ -1691,8 +1716,8 @@ impl App {
                     &[
                         ("title", &l.get("il.app.title") as &dyn Display),
                         ("map", &session.title_suffix()),
-                        ("zoom", &format!("{:.1}", session.camera.zoom)),
-                        ("rot", &session.camera.rotation),
+                        ("zoom", &format!("{:.1}", session.view.camera.zoom)),
+                        ("rot", &session.view.camera.rotation),
                     ],
                 )
             }

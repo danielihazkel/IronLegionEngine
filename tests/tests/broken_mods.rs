@@ -44,6 +44,14 @@ const NOT_FILE_REACHABLE: &[(&str, &str)] = &[
         "map.river_without_crossing",
         "raised by the map editor's checks on a document, not by the loader (tests/tests/editor.rs)",
     ),
+    (
+        "map.script_invalid",
+        "raised by `il_cli map` on a map script, which the loader never reads (tests/tests/map_script.rs)",
+    ),
+    (
+        "map.script_op",
+        "raised by `il_cli map` on a map script, which the loader never reads (tests/tests/map_script.rs)",
+    ),
 ];
 
 /// One diagnostic as the corpus compares it: code, file with forward

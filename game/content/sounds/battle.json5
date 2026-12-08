@@ -1,6 +1,7 @@
 // The flagship battle sound set (schema docs/schemas/sound-set.schema.json,
-// TDD 12, T2-100). Every sample is a placeholder written by
-// `il_cli gensound`; the factions name this set through `sound_set`.
+// TDD 12, T2-100). Every sample is made by `il_cli assets gen game` from
+// its recipe under `assets_src/sounds/` (T4-042); the factions name this
+// set through `sound_set`.
 {
   id: "rome:battle",
   events: {

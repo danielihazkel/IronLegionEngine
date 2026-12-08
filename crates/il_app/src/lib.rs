@@ -12,10 +12,12 @@
 
 mod app;
 mod audio;
+pub mod audio_log;
 mod battle_ui;
 mod bench;
 pub mod cli;
 mod gfx;
+mod icons;
 mod menus;
 pub mod perf;
 mod profiler;

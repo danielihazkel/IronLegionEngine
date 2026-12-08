@@ -12,7 +12,7 @@ use il_data::Locale;
 pub struct SideTally {
     /// Localised faction name (or `Side n`).
     pub name: String,
-    /// The side's tint (`il_render::side_tint`, handed in by the app).
+    /// The side's colour in this battle (handed in by the app).
     pub tint: [u8; 4],
     pub alive: u32,
     pub killed: u32,

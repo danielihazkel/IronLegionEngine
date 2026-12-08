@@ -10,19 +10,17 @@
 //! for `LoadedMap` and `NavGrid`, draws through `il_render` and `il_ui`, and
 //! is the one presentation crate that writes files.
 
-pub mod brush;
-pub mod diagnostics;
-pub mod document;
 pub mod panels;
 pub mod picker;
-pub mod preview;
-pub mod raster;
 pub mod session;
 pub mod tools;
-pub mod vector;
 
-pub use document::{BlankMap, EditorError, History, MapDocument, Saved};
+// The editor's core lives in `il_mapedit` (T4-043); its modules keep their
+// paths here, so `il_editor::brush::HeightOp` still names the brush's mode.
+pub use il_mapedit::document::{BlankMap, EditorError, History, MapDocument, Saved};
+pub use il_mapedit::{brush, diagnostics, document, preview, raster, vector};
 pub use picker::{PickerAction, PickerState, picker_screen};
 pub use session::{
-    BrushSettings, EditorEffect, EditorInput, EditorSession, MetaDraft, Tool, VectorSettings,
+    BrushSettings, EditorEffect, EditorInput, EditorSession, EditorSessionExt, EditorView,
+    MetaDraft, Tool, VectorSettings,
 };

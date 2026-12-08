@@ -1,0 +1,174 @@
+{
+  "checksum": "2aa5fc0dde9dca70",
+  "deployment": [
+    {
+      "bounds": [
+        51,
+        614,
+        972,
+        742
+      ],
+      "polygon": [
+        [
+          51,
+          742
+        ],
+        [
+          972,
+          742
+        ],
+        [
+          972,
+          614
+        ],
+        [
+          51,
+          614
+        ]
+      ],
+      "side": 0
+    },
+    {
+      "bounds": [
+        51,
+        25,
+        972,
+        153
+      ],
+      "polygon": [
+        [
+          51,
+          153
+        ],
+        [
+          972,
+          153
+        ],
+        [
+          972,
+          25
+        ],
+        [
+          51,
+          25
+        ]
+      ],
+      "side": 1
+    }
+  ],
+  "edges": [
+    {
+      "bounds": [
+        0,
+        765,
+        1023,
+        767
+      ],
+      "edge": "south",
+      "side": 0
+    },
+    {
+      "bounds": [
+        0,
+        0,
+        1023,
+        2
+      ],
+      "edge": "north",
+      "side": 1
+    }
+  ],
+  "height": 768,
+  "image": "valley_map.png",
+  "map": "rome:valley_crossing",
+  "nav": {
+    "cell_mm": 4000,
+    "cols": 300,
+    "costly": 3012,
+    "impassable": 1044,
+    "narrow": 10,
+    "narrow_under_mm": 12000,
+    "rows": 225
+  },
+  "rivers": [
+    {
+      "points": [
+        [
+          0,
+          401
+        ],
+        [
+          256,
+          366
+        ],
+        [
+          512,
+          384
+        ],
+        [
+          768,
+          409
+        ],
+        [
+          1024,
+          384
+        ]
+      ],
+      "width_mm": 12000
+    }
+  ],
+  "script": null,
+  "sidecar_version": 1,
+  "size_mm": [
+    1200000,
+    900000
+  ],
+  "width": 1024,
+  "zones": [
+    {
+      "bounds": [
+        508,
+        0,
+        515,
+        768
+      ],
+      "zone": "rome:road"
+    },
+    {
+      "bounds": [
+        508,
+        368,
+        515,
+        399
+      ],
+      "zone": "rome:bridge"
+    },
+    {
+      "bounds": [
+        797,
+        384,
+        823,
+        426
+      ],
+      "zone": "rome:ford"
+    },
+    {
+      "bounds": [
+        34,
+        187,
+        426,
+        285
+      ],
+      "zone": "rome:forest"
+    },
+    {
+      "bounds": [
+        807,
+        500,
+        933,
+        575
+      ],
+      "zone": "rome:marsh"
+    }
+  ]
+}

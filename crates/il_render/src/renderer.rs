@@ -7,7 +7,7 @@ use std::path::Path;
 use glam::Vec2;
 use thiserror::Error;
 
-use crate::atlas::{Atlas, AtlasError, AtlasId, Rgba8Image, atlas_path};
+use crate::atlas::{Atlas, AtlasError, AtlasId, MaskImage, Rgba8Image, atlas_path, mask_path};
 use crate::camera::Camera;
 use crate::egui_pass::{EguiPaint, EguiPass};
 use crate::lines::{LinePipeline, LineScene};
@@ -393,8 +393,8 @@ impl Renderer {
         &self.queue
     }
 
-    /// Loads a sprite set's PNG from `assets_root` and uploads it. Returns
-    /// the id batches refer to.
+    /// Loads a sprite set's PNG from `assets_root`, and its team mask when
+    /// it names one, and uploads them. Returns the id batches refer to.
     pub fn load_atlas(
         &mut self,
         set: &SpriteSet,
@@ -402,7 +402,11 @@ impl Renderer {
     ) -> Result<AtlasId, RenderError> {
         let path = atlas_path(set, assets_root);
         let image = Rgba8Image::load_png(&path)?;
-        self.upload_atlas(set, &image)
+        let mask = match mask_path(set, assets_root) {
+            Some(path) => Some(MaskImage::load_png(&path)?),
+            None => None,
+        };
+        self.upload_atlas_masked(set, &image, mask.as_ref())
     }
 
     /// Uploads an already decoded sheet (T3-030: the decode happens on the
@@ -412,12 +416,24 @@ impl Renderer {
         set: &SpriteSet,
         image: &Rgba8Image,
     ) -> Result<AtlasId, RenderError> {
+        self.upload_atlas_masked(set, image, None)
+    }
+
+    /// Uploads a sheet with its team mask (T4-044); without one the whole
+    /// sheet takes the side's colour.
+    pub fn upload_atlas_masked(
+        &mut self,
+        set: &SpriteSet,
+        image: &Rgba8Image,
+        mask: Option<&MaskImage>,
+    ) -> Result<AtlasId, RenderError> {
         let atlas = Atlas::upload(
             &self.device,
             &self.queue,
             &self.sprites.atlas_layout,
             set,
             image,
+            mask,
             Path::new(&set.atlas),
         )?;
         self.atlases.push(atlas);
@@ -459,7 +475,7 @@ impl Renderer {
             self.set_terrain(&mesh);
         }
         for upload in job.atlases.drain(..) {
-            self.upload_atlas(&upload.set, &upload.image)?;
+            self.upload_atlas_masked(&upload.set, &upload.image, upload.mask.as_ref())?;
         }
         let scene = FrameScene {
             clear: job.clear,

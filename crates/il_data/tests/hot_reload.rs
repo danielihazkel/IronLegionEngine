@@ -113,7 +113,7 @@ fn new_ids_append_and_deleted_ids_keep_their_slot() {
         root.join("content/units/aaa_new.json5"),
         r#"{ id: "rome:aaa_new", name_key: "rome.units.aaa_new.name", category: "infantry",
             hp: 1, speed_walk: 1.6, speed_run: 4.0, attack: 1, defence: 1, damage: 1,
-            formations: ["rome:line"], sprite_set: "rome:sprites_infantry", cost: 1, upkeep: 1 }"#,
+            formations: ["rome:line"], sprite_set: "rome:sprites_hastati", cost: 1, upkeep: 1 }"#,
     )
     .unwrap();
     std::fs::remove_file(root.join("content/units/velites.json5")).unwrap();

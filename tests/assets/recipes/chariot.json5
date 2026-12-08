@@ -1,0 +1,41 @@
+// A sprite recipe of kind `vehicle` (Agent Interface Spec §8.2): a scythed
+// chariot with a team of two and a crew of two. No flagship unit rides one;
+// it is the fixture that keeps the vehicle code drawn and checked (T4-041).
+{
+  id: "persia:sprites_chariot",
+  kind: "vehicle",
+  palette: {
+    skin: "#b98a5c",
+    bay: "#804a26",
+    black: "#231a14",
+    plank: "#8a6a3c",
+    scale: "#8d8f86",
+    felt: "#e9dfc0",
+    reed: "#7a5a36",
+  },
+  vehicle: {
+    kind: "chariot",
+    body: "plank",
+    trim: "team",
+    wheels: "black",
+    team: { count: 2, mount: { kind: "horse", coat: "bay", mane: "black", trappings: "team" } },
+    crew: [
+      // The driver, then the fighting man.
+      { body: { skin: "skin" }, clothing: { tunic: "felt" }, helmet: { shape: "cap", colour: "felt" } },
+      {
+        body: { skin: "skin" },
+        clothing: { tunic: "team" },
+        armour: { kind: "scale", colour: "scale" },
+        helmet: { shape: "conical", colour: "scale" },
+        weapon: { kind: "javelin", colour: "scale", shaft: "reed" },
+      },
+    ],
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 10 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 64 },
+}

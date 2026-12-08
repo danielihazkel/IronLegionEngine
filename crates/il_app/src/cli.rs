@@ -16,6 +16,7 @@ use il_cli::output::{
 use winit::event_loop::EventLoop;
 
 use crate::app::{App, Launch, start_battle};
+use crate::audio_log::LogWriter;
 use crate::gfx::{self, AdapterArg};
 use crate::perf::{self, OffscreenRun, PerfArgs, PerfPlan, PerfRun, RunFacts};
 use crate::shot::{self, ShotArgs};
@@ -103,6 +104,12 @@ pub(crate) struct Args {
     /// system's.
     #[arg(long, value_enum, default_value_t)]
     adapter: AdapterArg,
+    /// Write the sound log here (Agent Interface Spec §7.4): every decision
+    /// of the sound router as a JSON line, with or without an audio device.
+    /// In a window the log follows the frames drawn; with `--offscreen` it
+    /// follows the measured ticks and is the same on every run.
+    #[arg(long, value_name = "FILE")]
+    audio_log: Option<PathBuf>,
     /// A measured run prints one JSON envelope on standard output (Agent
     /// Interface Spec §5.1); its text goes to standard error.
     #[arg(long, requires = "perf_report")]
@@ -269,6 +276,7 @@ fn run_application(args: &Args) -> anyhow::Result<Option<Outcome>> {
             sim_thread: !args.single_thread_sim,
             size: size.unwrap_or(gfx::DEFAULT_SIZE),
             adapter: args.adapter,
+            audio_log: args.audio_log.as_deref(),
         };
         let outcome = if args.json {
             perf::run_offscreen(&run, plan, &mut std::io::stderr().lock())
@@ -321,6 +329,11 @@ fn run_windowed(
     }
     let threads = args.threads.unwrap_or(user_settings.threads);
     let measured = plan.is_some();
+    let audio_log = args
+        .audio_log
+        .as_deref()
+        .map(LogWriter::create)
+        .transpose()?;
     let mut launch = Launch {
         content_root: args.content_root.clone(),
         mods: args.mods.clone(),
@@ -344,6 +357,7 @@ fn run_windowed(
         window_size: size,
         perf: None,
         json: args.json,
+        audio_log,
     };
     let threaded = !args.single_thread_sim;
     let state = match (&args.replay, &args.scenario) {

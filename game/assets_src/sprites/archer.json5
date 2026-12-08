@@ -1,0 +1,28 @@
+// persia:archer: a soft cap, a long tunic over trousers, a bow and no
+// shield (the unit has none).
+{
+  id: "persia:sprites_archer",
+  kind: "figure",
+  palette: {
+    skin: "#b98a5c",
+    felt: "#e9dfc0",
+    trousers: "#7b3f52",
+    horn: "#3f2c1c",
+    reed: "#8a6a3c",
+  },
+  figure: {
+    height_cm: 168,
+    build: "slim",
+    body: { skin: "skin", hair: "#1e1611" },
+    clothing: { tunic: "team", legs: "trousers" },
+    helmet: { shape: "cap", colour: "felt" },
+    weapon: { kind: "bow", length_cm: 125, colour: "horn", shaft: "reed" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

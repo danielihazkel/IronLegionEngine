@@ -216,11 +216,16 @@ fn schema_examples_match_their_schemas() {
         "audio-log",
         "capture",
         "cli-output",
+        "contact-sheet",
+        "map-plot",
+        "map-script",
         "observation",
         "perf-report",
         "play",
         "plot",
         "shots",
+        "sound-recipe",
+        "sprite-recipe",
         "widget-tree",
     ] {
         assert!(seen.contains(schema), "no example for {schema}.schema.json");
@@ -933,4 +938,154 @@ fn every_rules_tunable_states_its_unit() {
         il_cli::describe::UNITS,
         missing.join("\n  ")
     );
+}
+
+/// T4-004: what the schemas of Agent Interface Spec §8 must refuse. Each
+/// case starts from a worked example that validates and breaks one thing.
+#[test]
+fn asset_and_map_schemas_reject_what_the_spec_forbids() {
+    use serde_json::json;
+    let problems = |schema: &str, value: &serde_json::Value| {
+        il_data::schema::validate_free(&schema_text(schema), value)
+    };
+    // `change` edits a valid example; the result must be refused.
+    let refused = |name: &str, why: &str, change: &dyn Fn(&mut serde_json::Value)| {
+        let schema = name.split('.').next().unwrap();
+        let path = il_tests::workspace_root()
+            .join("docs/schemas/examples")
+            .join(name);
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let mut value = json5_value(&text);
+        assert!(
+            problems(schema, &value).is_empty(),
+            "{name} must validate before it is broken"
+        );
+        change(&mut value);
+        assert!(!problems(schema, &value).is_empty(), "{schema}: {why}");
+    };
+    let without = |v: &mut serde_json::Value, key: &str| {
+        v.as_object_mut().unwrap().remove(key);
+    };
+
+    // A recipe holds integers only, so that what it makes is the same bytes
+    // on every machine; it names what the generator knows and nothing else.
+    let hastati = "sprite-recipe.hastati.json5";
+    refused(hastati, "a height with a fraction", &|v| {
+        v["figure"]["height_cm"] = json!(170.5);
+    });
+    refused(hastati, "a frame rate with a fraction", &|v| {
+        v["anims"]["walk"]["fps"] = json!(7.5);
+    });
+    refused(hastati, "a figure recipe without its figure", &|v| {
+        without(v, "figure");
+    });
+    refused(hastati, "a mounted recipe without mount and rider", &|v| {
+        v["kind"] = json!("mounted");
+    });
+    refused(hastati, "an unknown kind", &|v| {
+        v["kind"] = json!("soldier");
+    });
+    refused(hastati, "an unknown shield shape", &|v| {
+        v["figure"]["shield"]["shape"] = json!("hoplon");
+    });
+    refused(hastati, "a palette entry that is not a colour", &|v| {
+        v["palette"]["skin"] = json!("tan");
+    });
+    refused(hastati, "a facing count (always eight)", &|v| {
+        v["facings"] = json!(4);
+    });
+    refused(hastati, "a waiver without its reason", &|v| {
+        v["lint_allow"] = json!([{ "code": "asset.low_contrast" }]);
+    });
+    refused(hastati, "a waiver of a code outside the area", &|v| {
+        v["lint_allow"] = json!([{ "code": "map.no_deployment", "reason": "none" }]);
+    });
+
+    let clash = "sound-recipe.clash.json5";
+    refused(clash, "a level with a fraction", &|v| {
+        v["layers"][0]["level"] = json!(0.8);
+    });
+    refused(clash, "a breakpoint with a fraction", &|v| {
+        v["layers"][1]["level"] = json!([[0, 0], [4.5, 600], [250, 0]]);
+    });
+    refused(clash, "an unknown wave", &|v| {
+        v["layers"][1]["wave"] = json!("pink");
+    });
+    refused(clash, "a sound with no layer", &|v| {
+        v["layers"] = json!([]);
+    });
+    refused(clash, "a peak at full scale", &|v| {
+        v["peak"] = json!(1000);
+    });
+    refused(clash, "a sample rate (the engine has one)", &|v| {
+        v["sample_rate"] = json!(44100);
+    });
+    refused(clash, "nine variations", &|v| {
+        v["variations"] = json!(9);
+    });
+    refused(
+        "sound-recipe.roar_loop.json5",
+        "a waiver without its reason",
+        &|v| {
+            v["lint_allow"] = json!([{ "code": "asset.loop_click" }]);
+        },
+    );
+
+    // The map script: operations 0 to 5 of the example are height strokes,
+    // 8 is the river, 9 a polygon.
+    let valley = "map-script.valley_crossing.json5";
+    refused(valley, "an unknown operation", &|v| {
+        v["ops"][0]["op"] = json!("lake");
+    });
+    refused(valley, "a map both made and opened", &|v| {
+        v["map"]["open"] = json!("rome:valley_crossing");
+    });
+    refused(valley, "a script that names no map", &|v| {
+        without(v, "map");
+    });
+    refused(valley, "a height stroke without its mode", &|v| {
+        without(&mut v["ops"][0], "mode");
+    });
+    refused(valley, "a river of one point", &|v| {
+        v["ops"][8]["points"] = json!([[0, 430]]);
+    });
+    refused(valley, "a polygon of two points", &|v| {
+        v["ops"][9]["points"] = json!([[596, 432], [604, 432]]);
+    });
+    refused(valley, "a field of another operation", &|v| {
+        v["ops"][9]["width"] = json!(8);
+    });
+    refused(valley, "a header line that holds a line break", &|v| {
+        v["header"][0] = json!("one\ntwo");
+    });
+
+    // What the example does not use is accepted in its written form.
+    let script = |ops: &str| {
+        problems(
+            "map-script",
+            &json5_value(&format!(
+                r#"{{ map: {{ open: "rome:valley_crossing" }}, ops: [{ops}] }}"#
+            )),
+        )
+    };
+    for good in [
+        r#"{ op: "hill", at: [300, 300], radius: 120, height: 12 }"#,
+        r#"{ op: "ridge", points: [[100, 100], [400, 160]], radius: 80, height: 9 }"#,
+        r#"{ op: "noise", seed: 7, amplitude: 2, scale: 64 }"#,
+        r#"{ op: "edge", side: 0, edge: "west", on: true }"#,
+        r#"{ op: "siege_point", kind: "ladder", at: [300, 400], facing: 90 }"#,
+        r#"{ op: "move_vertex", feature: { kind: "river", index: 0 }, vertex: 1, at: [310, 480] }"#,
+        r#"{ op: "delete", feature: { kind: "zone", index: 2 } }"#,
+    ] {
+        let found = script(good);
+        assert!(found.is_empty(), "{good}: {found:?}");
+    }
+    for bad in [
+        r#"{ op: "edge", side: 0, edge: 2, on: true }"#,
+        r#"{ op: "hill", at: [300, 300], radius: 120 }"#,
+        r#"{ op: "noise", seed: -1, amplitude: 2, scale: 64 }"#,
+        r#"{ op: "delete", feature: { kind: "road", index: 0 } }"#,
+    ] {
+        assert!(!script(bad).is_empty(), "{bad} must be refused");
+    }
 }

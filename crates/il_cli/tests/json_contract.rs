@@ -57,7 +57,7 @@ fn envelope(args: &[&str], exit: i32) -> serde_json::Value {
     assert_eq!(value["exit_code"], exit, "{line:?}");
     assert_eq!(value["ok"], exit == 0, "{line:?}");
     // A nested subcommand is named with its parent (`describe rules`).
-    let command = if args[0] == "describe" {
+    let command = if ["describe", "map", "assets"].contains(&args[0]) {
         args[..2].join(" ")
     } else {
         args[0].to_string()
@@ -81,8 +81,29 @@ fn every_subcommand_speaks_the_envelope() {
     let scratch = scratch();
     let replay = scratch.join("contract.ilrp");
     let replay = replay.to_str().unwrap();
+    // `gensound` renders a mod's sound recipes and `genart` its sprite
+    // recipes: the scratch mod and the scratch game of `assets gen` each
+    // hold the flagship's clash and its block sheet.
     let mod_root = scratch.join("mod");
+    let gen_game = scratch.join("gen_game");
+    for dir in [&mod_root, &gen_game] {
+        let sounds = dir.join("assets_src/sounds");
+        std::fs::create_dir_all(&sounds).unwrap();
+        std::fs::copy(
+            root().join("game/assets_src/sounds/clash.json5"),
+            sounds.join("clash.json5"),
+        )
+        .unwrap();
+        let sprites = dir.join("assets_src/sprites");
+        std::fs::create_dir_all(&sprites).unwrap();
+        std::fs::copy(
+            root().join("game/assets_src/sprites/blocks.json5"),
+            sprites.join("blocks.json5"),
+        )
+        .unwrap();
+    }
     let mod_root = mod_root.to_str().unwrap();
+    let gen_game = gen_game.to_str().unwrap();
     let band = "tests/scenarios/bands/melee_cavalry_rear_charge.json5";
     // A play session in batch mode: two requests answered, one refused.
     let requests = scratch.join("requests.jsonl");
@@ -105,6 +126,21 @@ fn every_subcommand_speaks_the_envelope() {
     let inspect_dir = inspect_dir.to_str().unwrap();
     let picture = scratch.join("plot.png");
     let picture = picture.to_str().unwrap();
+    let map_mod = scratch.join("map_mod");
+    std::fs::create_dir_all(&map_mod).unwrap();
+    std::fs::write(
+        map_mod.join("mod.json5"),
+        "{ id: \"edt\", name_key: \"edt.mod.name\", version: \"0.1.0\", engine_version: \"*\", dependencies: [{ id: \"rome\", version: \">=0.1.0\" }] }\n",
+    )
+    .unwrap();
+    let map_mod = map_mod.to_str().unwrap();
+    let map_picture = scratch.join("map.png");
+    let map_picture = map_picture.to_str().unwrap();
+    let assets_game = scratch.join("assets_game");
+    std::fs::create_dir_all(&assets_game).unwrap();
+    let assets_game = assets_game.to_str().unwrap();
+    let sheets = scratch.join("sheets");
+    let sheets = sheets.to_str().unwrap();
     let skirmish = "tests/scenarios/ai_skirmish_300.json5";
 
     // (arguments, exit code); in order: `replay` reads what `autoresolve` wrote.
@@ -224,6 +260,71 @@ fn every_subcommand_speaks_the_envelope() {
         (vec!["describe", "diagnostics"], 0),
         (vec!["schema", "unit-type"], 0),
         (vec!["schema", "--list"], 0),
+        // The map commands (T4-043); `apply` saves into a mod folder.
+        (
+            vec![
+                "map",
+                "apply",
+                "game/maps_src/valley_crossing.json5",
+                "--out",
+                map_mod,
+            ],
+            0,
+        ),
+        (vec!["map", "check", "rome:valley_crossing"], 0),
+        (
+            vec![
+                "map",
+                "plot",
+                "rome:test_field",
+                "--out",
+                map_picture,
+                "--width",
+                "200",
+            ],
+            0,
+        ),
+        // The asset commands (T4-040): the block sheet brought in as a
+        // grid, then packed; the flagship linted and a unit's sheet drawn.
+        (
+            vec![
+                "assets",
+                "import",
+                "game/assets/sprites/blocks.png",
+                "--game",
+                assets_game,
+                "--sprites",
+                "rome:sprites_blocks",
+                "--frame",
+                "64x64",
+                "--origin",
+                "0,0",
+                "--anims",
+                "idle:1",
+                "--facings",
+                "1",
+            ],
+            0,
+        ),
+        (vec!["assets", "pack", assets_game], 0),
+        // A sound recipe rendered: a sample for each of its variations.
+        (vec!["assets", "gen", gen_game, "--only", "clash"], 0),
+        // A sprite recipe drawn: the sheet and its sprite set.
+        (vec!["assets", "gen", gen_game, "--only", "blocks"], 0),
+        // The flagship's drawn figures pass every lint (T4-041): exit 0.
+        (vec!["assets", "lint", "game"], 0),
+        (
+            vec![
+                "assets",
+                "sheet",
+                "game",
+                "--unit",
+                "rome:hastati",
+                "--out",
+                sheets,
+            ],
+            0,
+        ),
     ]);
     let covered: Vec<&str> = rows.iter().map(|(args, _)| args[0]).collect();
     for name in il_cli::cli::subcommand_names() {
@@ -383,6 +484,68 @@ fn every_subcommand_speaks_the_envelope() {
                 } else {
                     assert_eq!(e["data"]["name"], "unit-type");
                     assert!(e["data"]["schema"]["title"].is_string());
+                }
+            }
+            "map" => {
+                assert!(codes(&e).is_empty());
+                let d = &e["data"];
+                match args[1] {
+                    "apply" => {
+                        assert_eq!(d["map"], "rome:valley_crossing");
+                        assert_eq!(d["operations"], 15);
+                        assert_eq!(d["files"].as_array().unwrap().len(), 2);
+                    }
+                    "check" => {
+                        assert_eq!(d["script"], serde_json::Value::Null);
+                        assert_eq!(
+                            (d["errors"].as_u64(), d["warnings"].as_u64()),
+                            (Some(0), Some(0))
+                        );
+                    }
+                    _ => {
+                        assert_eq!(d["width"], 200);
+                        let bytes = std::fs::read(map_picture).unwrap();
+                        assert_eq!(d["checksum"], il_cli::plot::checksum(&bytes));
+                    }
+                }
+            }
+            "assets" => {
+                let d = &e["data"];
+                match args[1] {
+                    "import" => {
+                        assert!(codes(&e).is_empty());
+                        assert_eq!(d["kind"], "sprites");
+                        assert_eq!(d["files"].as_array().unwrap().len(), 2);
+                    }
+                    "pack" => {
+                        assert!(codes(&e).is_empty());
+                        let files = d["files"].as_array().unwrap();
+                        assert_eq!(files.len(), 2, "the sheet and its sprite set");
+                        assert!(files.iter().all(|f| f["changed"] == true));
+                    }
+                    "gen" => {
+                        assert!(codes(&e).is_empty());
+                        let files = d["files"].as_array().unwrap();
+                        assert_eq!(
+                            files.len(),
+                            2,
+                            "clash_1 and clash_2, or the block sheet and its set"
+                        );
+                        assert!(files.iter().all(|f| f["changed"] == true));
+                        assert!(d["left_to_pack"].as_array().unwrap().is_empty());
+                    }
+                    "lint" => {
+                        assert!(codes(&e).iter().all(|c| c.starts_with("asset.")));
+                        assert_eq!(d["errors"].as_u64(), Some(codes(&e).len() as u64));
+                        assert!(codes(&e).is_empty(), "the flagship passes");
+                        assert_eq!(d["sprite_sets"].as_array().unwrap().len(), 9);
+                        assert_eq!(d["samples"].as_array().unwrap().len(), 18);
+                    }
+                    _ => {
+                        assert!(codes(&e).is_empty());
+                        assert_eq!(d["sheets"][0]["kind"], "unit");
+                        assert_eq!(d["sheets"][0]["cells"], 32);
+                    }
                 }
             }
             other => panic!("row without checks: {other}"),

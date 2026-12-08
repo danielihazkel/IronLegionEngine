@@ -66,7 +66,15 @@
     { "if": { "properties": { "command": { "const": "describe commands" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/describe_commands" }] } } } },
     { "if": { "properties": { "command": { "const": "describe ai-inputs" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/describe_ai_inputs" }] } } } },
     { "if": { "properties": { "command": { "const": "describe diagnostics" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/explain" }] } } } },
-    { "if": { "properties": { "command": { "const": "schema" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/schema" }] } } } }
+    { "if": { "properties": { "command": { "const": "schema" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/schema" }] } } } },
+    { "if": { "properties": { "command": { "const": "map apply" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/map_apply" }] } } } },
+    { "if": { "properties": { "command": { "const": "map check" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/map_check" }] } } } },
+    { "if": { "properties": { "command": { "const": "map plot" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/map_plot" }] } } } },
+    { "if": { "properties": { "command": { "const": "assets import" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_import" }] } } } },
+    { "if": { "properties": { "command": { "const": "assets pack" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_pack" }] } } } },
+    { "if": { "properties": { "command": { "const": "assets gen" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_gen" }] } } } },
+    { "if": { "properties": { "command": { "const": "assets lint" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_lint" }] } } } },
+    { "if": { "properties": { "command": { "const": "assets sheet" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_sheet" }] } } } }
   ],
   "$defs": {
     "code": {
@@ -91,7 +99,7 @@
       "required": ["code", "severity", "message"],
       "properties": {
         "code": { "$ref": "#/$defs/code", "description": "The problem's stable code; `il_cli explain <code>` says what it means and how to fix it." },
-        "severity": { "enum": ["error", "warning"], "description": "A warning never changes the exit code unless the command was asked to deny warnings." },
+        "severity": { "enum": ["error", "warning", "note"], "description": "A warning never changes the exit code unless the command was asked to deny warnings. A note never does: it is a finding its source waived with a written reason (`il_cli assets lint`), kept visible." },
         "file": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }], "description": "The file to open to fix the problem; null when the problem is not in a file." },
         "line": { "type": ["integer", "null"], "minimum": 1, "description": "1-based line in file; null when unknown." },
         "column": { "type": ["integer", "null"], "minimum": 1, "description": "1-based column in file; null when unknown." },
@@ -579,6 +587,245 @@
               "end_tick": { "type": "number", "minimum": 0, "description": "The mean tick the seeds stopped at." },
               "rejected": { "type": "integer", "minimum": 0, "description": "Commands the sim rejected, over all seeds: more than 0 on a scripted scenario means its orders were not carried out." },
               "outcomes": { "type": "array", "items": { "type": "object" }, "description": "What each seed produced, as the band report writes it (seed, end_tick, rejected, initial, survivors, fled, first_contact, first_rout, hash)." }
+            }
+          }
+        }
+      }
+    },
+    "map_apply": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["map", "script", "operations", "size_mm", "zones", "rivers", "deployment", "errors", "warnings", "out", "files"],
+      "description": "Result of `il_cli map apply`: the map a script makes, saved as the editor's Save writes it. With an error among the diagnostics nothing is saved and `files` is empty.",
+      "properties": {
+        "map": { "type": "string", "pattern": "^[a-z0-9_]+:[a-z0-9_]+$", "description": "The map's Content ID after the last operation." },
+        "script": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }], "description": "The map script that made the map; null for a map of the content named by its id." },
+        "operations": { "type": "integer", "minimum": 0, "description": "Operations of the script that were applied (0 without a script)." },
+        "size_mm": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 1 }, "description": "The map's width and height in millimetres." },
+        "zones": { "type": "integer", "minimum": 0, "description": "Zone polygons, the painted zone types not yet turned into polygons counted one each." },
+        "rivers": { "type": "integer", "minimum": 0, "description": "Rivers." },
+        "deployment": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 7 }, "description": "The sides that have a deployment zone." },
+        "errors": { "type": "integer", "minimum": 0, "description": "The editor's diagnostics that are errors: each blocks a save." },
+        "warnings": { "type": "integer", "minimum": 0, "description": "The editor's diagnostics that are warnings." },
+        "out": { "$ref": "#/$defs/path", "description": "The mod folder the map was saved into (--out)." },
+        "files": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "The files written: the map (`content/maps/<item>.json5`) and its heightmap (`assets/maps/<item>.hgt`)." }
+      }
+    },
+    "map_check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["map", "script", "operations", "size_mm", "zones", "rivers", "deployment", "errors", "warnings"],
+      "description": "Result of `il_cli map check`: the editor's diagnostics for a script's map or a map of the content, which the envelope's `diagnostics` list; nothing is saved.",
+      "properties": {
+        "map": { "type": "string", "pattern": "^[a-z0-9_]+:[a-z0-9_]+$", "description": "The map's Content ID after the last operation." },
+        "script": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }], "description": "The map script that made the map; null for a map of the content named by its id." },
+        "operations": { "type": "integer", "minimum": 0, "description": "Operations of the script that were applied (0 without a script)." },
+        "size_mm": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 1 }, "description": "The map's width and height in millimetres." },
+        "zones": { "type": "integer", "minimum": 0, "description": "Zone polygons, the painted zone types not yet turned into polygons counted one each." },
+        "rivers": { "type": "integer", "minimum": 0, "description": "Rivers." },
+        "deployment": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 7 }, "description": "The sides that have a deployment zone." },
+        "errors": { "type": "integer", "minimum": 0, "description": "The editor's diagnostics that are errors: each blocks a save." },
+        "warnings": { "type": "integer", "minimum": 0, "description": "The editor's diagnostics that are warnings." }
+      }
+    },
+    "map_plot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["map", "script", "operations", "size_mm", "zones", "rivers", "deployment", "errors", "warnings", "image", "sidecar", "width", "height", "checksum"],
+      "description": "Result of `il_cli map plot`: the picture of a map and its sidecar (map-plot.schema.json), which says where the deployment zones, the edges and the rivers are and counts the nav preview's cells.",
+      "properties": {
+        "map": { "type": "string", "pattern": "^[a-z0-9_]+:[a-z0-9_]+$", "description": "The map's Content ID after the last operation." },
+        "script": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }], "description": "The map script that made the map; null for a map of the content named by its id." },
+        "operations": { "type": "integer", "minimum": 0, "description": "Operations of the script that were applied (0 without a script)." },
+        "size_mm": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 1 }, "description": "The map's width and height in millimetres." },
+        "zones": { "type": "integer", "minimum": 0, "description": "Zone polygons, the painted zone types not yet turned into polygons counted one each." },
+        "rivers": { "type": "integer", "minimum": 0, "description": "Rivers." },
+        "deployment": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 7 }, "description": "The sides that have a deployment zone." },
+        "errors": { "type": "integer", "minimum": 0, "description": "The editor's diagnostics that are errors: each blocks a save." },
+        "warnings": { "type": "integer", "minimum": 0, "description": "The editor's diagnostics that are warnings." },
+        "image": { "$ref": "#/$defs/path", "description": "The PNG written (--out)." },
+        "sidecar": { "$ref": "#/$defs/path", "description": "The JSON written beside it." },
+        "width": { "type": "integer", "minimum": 1, "description": "The picture's width in pixels." },
+        "height": { "type": "integer", "minimum": 1, "description": "The picture's height in pixels." },
+        "checksum": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "FNV-1a (64 bits) of the PNG's bytes." }
+      }
+    },
+    "assets_import": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "game", "source", "files"],
+      "description": "Result of `il_cli assets import`: frames or a sample brought into the game's `assets_src/`. With an error among the diagnostics nothing is imported and `files` is empty.",
+      "properties": {
+        "kind": { "enum": ["sprites", "sound"], "description": "What was imported: frames with their recipe (--sprites) or a sample (--sound)." },
+        "game": { "$ref": "#/$defs/path", "description": "The game folder (--game)." },
+        "source": { "$ref": "#/$defs/path", "description": "The PNG, the folder of frames or the WAV file that was brought in." },
+        "files": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "The files written under `assets_src/`: for frames the recipe first, then the frames or the grid; for a sample the converted WAV." }
+      }
+    },
+    "assets_pack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["game", "files", "left_to_gen"],
+      "description": "Result of `il_cli assets pack`: the sheets and sprite sets packed from the `frames` recipes and the samples copied into `assets/`. A source with a fault (a diagnostic) makes no file.",
+      "properties": {
+        "game": { "$ref": "#/$defs/path", "description": "The game folder." },
+        "files": {
+          "type": "array",
+          "description": "Every file the pack makes, by path.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "bytes", "changed", "source"],
+            "properties": {
+              "path": { "$ref": "#/$defs/path", "description": "The made file: a sheet or a mask under `assets/sprites/`, a sprite set under `content/sprites/`, a sample under `assets/sounds/`." },
+              "bytes": { "type": "integer", "minimum": 0, "description": "Its size." },
+              "changed": { "type": "boolean", "description": "True when the file was written; false when it already held these bytes and was left alone." },
+              "source": { "$ref": "#/$defs/path", "description": "The recipe or the sample under `assets_src/` it was made from." }
+            }
+          }
+        },
+        "left_to_gen": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "Recipes of the kinds `il_cli assets gen` draws (every kind but `frames`), which `pack` leaves alone." }
+      }
+    },
+    "assets_gen": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["game", "files", "left_to_pack"],
+      "description": "Result of `il_cli assets gen`: what the recipes under `assets_src/` made. Today the sound recipes (`assets_src/sounds/*.json5`), a sample for each variation; the drawn sprite kinds arrive with T4-041. A recipe with a fault (a diagnostic) makes no file.",
+      "properties": {
+        "game": { "$ref": "#/$defs/path", "description": "The game folder." },
+        "files": {
+          "type": "array",
+          "description": "Every file the recipes make, by path, whether `--only` narrowed them or not.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "bytes", "changed", "source"],
+            "properties": {
+              "path": { "$ref": "#/$defs/path", "description": "The made file: a sample under `assets/sounds/`." },
+              "bytes": { "type": "integer", "minimum": 0, "description": "Its size." },
+              "changed": { "type": "boolean", "description": "True when the file was written; false when it already held these bytes and was left alone." },
+              "source": { "$ref": "#/$defs/path", "description": "The recipe under `assets_src/` it was made from." }
+            }
+          }
+        },
+        "left_to_pack": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "Recipes of the kind `frames`, which `il_cli assets pack` packs and `gen` leaves alone." }
+      }
+    },
+    "assets_lint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["game", "errors", "warnings", "waived", "sprite_sets", "pairs", "samples"],
+      "description": "Result of `il_cli assets lint`: what every sheet and sample the game's content names measured. The findings are the envelope's `diagnostics`; a waived one is a note.",
+      "properties": {
+        "game": { "$ref": "#/$defs/path", "description": "The game folder." },
+        "errors": { "type": "integer", "minimum": 0, "description": "Findings that are errors: the command exits 1." },
+        "warnings": { "type": "integer", "minimum": 0, "description": "Findings that are warnings." },
+        "waived": { "type": "integer", "minimum": 0, "description": "Perceptual findings a source's `lint_allow` waived, reported as notes." },
+        "sprite_sets": {
+          "type": "array",
+          "description": "Every sprite set of the loaded content, by id.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["set", "sheet", "units", "idle_box", "contrast", "facings"],
+            "properties": {
+              "set": { "type": "string", "description": "The sprite set's Content ID." },
+              "sheet": { "$ref": "#/$defs/path", "description": "Its sheet under the game's `assets/`." },
+              "units": { "type": "array", "items": { "type": "string" }, "description": "The units that use the set, by id. The lints about a soldier apply only to a set a unit uses." },
+              "idle_box": { "oneOf": [{ "type": "null" }, { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 1 } }], "x-unit": "px", "description": "Width and height of the box the idle frame's opaque pixels fill; null when the sheet could not be read or the frame is empty." },
+              "contrast": {
+                "oneOf": [{ "type": "null" }, {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["per_mille", "side", "ground"],
+                  "properties": {
+                    "per_mille": { "type": "integer", "minimum": 0, "maximum": 1000, "description": "The share of the idle figure's opaque pixels that stand apart from the ground by a colour distance of 100 or more, in the worst pairing; under 500 is `asset.low_contrast`." },
+                    "side": { "type": "string", "description": "The side colour of that pairing: the faction, which of its two colours, and the colour." },
+                    "ground": { "type": "string", "description": "The ground of that pairing: a zone's id, or `water`." }
+                  }
+                }],
+                "description": "The worst pairing of a side colour and a ground; null for a set no fielded unit uses."
+              },
+              "facings": {
+                "oneOf": [{ "type": "null" }, {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["per_mille", "a", "b"],
+                  "properties": {
+                    "per_mille": { "type": "integer", "minimum": 0, "maximum": 1000, "description": "The share of the pixels either frame covers in which the two facings differ; under 50 is `asset.facings_alike`." },
+                    "a": { "type": "string", "description": "One facing of the most alike pair." },
+                    "b": { "type": "string", "description": "The other." }
+                  }
+                }],
+                "description": "The two facings of the idle column that are most alike; null for a set without eight facings or one no unit uses."
+              }
+            }
+          }
+        },
+        "pairs": {
+          "type": "array",
+          "description": "Every two units of one faction's roster and how far their south-east idle frames are apart.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["faction", "a", "b", "per_mille"],
+            "properties": {
+              "faction": { "type": "string", "description": "The faction whose roster holds both." },
+              "a": { "type": "string", "description": "One unit's id." },
+              "b": { "type": "string", "description": "The other's." },
+              "per_mille": { "type": "integer", "minimum": 0, "maximum": 1000, "description": "The share of the pixels either frame covers in which they differ; 0 for two units that share a sprite set; under 120 is `asset.units_alike`." }
+            }
+          }
+        },
+        "samples": {
+          "type": "array",
+          "description": "Every sample a sound set or a unit names that could be read, once per use.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["file", "used_as", "length_ms", "peak", "loudness", "clipped", "leading_silence_ms", "trailing_silence_ms", "dc_offset", "seam", "mean_step"],
+            "properties": {
+              "file": { "$ref": "#/$defs/path", "description": "The sample under the game's `assets/`." },
+              "used_as": { "enum": ["one_shot", "loop"], "description": "How the content plays it: a loop (a sound set's roar) wraps, so its seam is judged and its ends are not." },
+              "length_ms": { "type": "integer", "minimum": 0, "x-unit": "ms", "description": "The sample's length." },
+              "peak": { "type": "integer", "minimum": 0, "maximum": 32768, "description": "The largest sample magnitude, of 32,768." },
+              "loudness": { "type": "integer", "minimum": 0, "maximum": 32768, "description": "The root mean square over the 20 ms windows that are not silent, of 32,768." },
+              "clipped": { "type": "integer", "minimum": 0, "description": "Runs of three or more samples at full scale." },
+              "leading_silence_ms": { "type": "integer", "minimum": 0, "x-unit": "ms", "description": "Silence before the sound starts." },
+              "trailing_silence_ms": { "type": "integer", "minimum": 0, "x-unit": "ms", "description": "Silence after it ends." },
+              "dc_offset": { "type": "integer", "description": "The mean of the samples: where the wave rests." },
+              "seam": { "type": "integer", "minimum": 0, "description": "The jump from the last sample to the first." },
+              "mean_step": { "type": "integer", "minimum": 0, "description": "The mean jump between neighbouring samples." }
+            }
+          }
+        }
+      }
+    },
+    "assets_sheet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["game", "out", "sheets"],
+      "description": "Result of `il_cli assets sheet`: the contact sheets written, each a PNG with a sidecar (contact-sheet.schema.json) that lists its cells.",
+      "properties": {
+        "game": { "$ref": "#/$defs/path", "description": "The game folder." },
+        "out": { "$ref": "#/$defs/path", "description": "The folder the pictures were written into (--out)." },
+        "sheets": {
+          "type": "array",
+          "description": "One entry per --unit and per --faction, in that order.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "id", "image", "sidecar", "width", "height", "cells", "checksum"],
+            "properties": {
+              "kind": { "enum": ["unit", "roster"], "description": "unit: one unit's states and facings. roster: a faction's units on every ground." },
+              "id": { "type": "string", "description": "The unit's or the faction's Content ID." },
+              "image": { "$ref": "#/$defs/path", "description": "The PNG: `<item>.png` for a unit, `<item>_roster.png` for a faction." },
+              "sidecar": { "$ref": "#/$defs/path", "description": "The JSON written beside it." },
+              "width": { "type": "integer", "minimum": 1, "description": "The picture's width in pixels." },
+              "height": { "type": "integer", "minimum": 1, "description": "The picture's height in pixels." },
+              "cells": { "type": "integer", "minimum": 0, "description": "Cells in the picture; the sidecar lists them." },
+              "checksum": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "FNV-1a (64 bits) of the PNG's bytes." }
             }
           }
         }

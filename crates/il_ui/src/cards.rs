@@ -11,6 +11,8 @@ use il_core::RegimentId;
 use il_data::Locale;
 use il_sim_battle::components::MoraleState;
 
+use crate::icons::CardIcon;
+
 /// Card width in points.
 pub const CARD_WIDTH: f32 = 180.0;
 /// The strip never grows past this share of the window height.
@@ -51,9 +53,15 @@ pub struct RegimentCard {
     pub selected: bool,
     /// Control group the regiment belongs to, if any (the lowest).
     pub group: Option<u8>,
-    /// The side's tint (`il_render::side_tint`, handed in by the app).
+    /// The side's colour in this battle (handed in by the app).
     pub tint: [u8; 4],
+    /// The unit's card icon, already in the side's colour (T4-044); a
+    /// card without one shows a square of the side's colour instead.
+    pub icon: Option<CardIcon>,
 }
+
+/// The side of a card icon on the strip, in points.
+pub const CARD_ICON_SIZE: f32 = 28.0;
 
 pub struct CardStripModel<'a> {
     pub cards: &'a [RegimentCard],
@@ -107,7 +115,18 @@ fn one_card(ui: &mut egui::Ui, card: &RegimentCard, l: &Locale, shift: bool) -> 
     let inner = frame.show(ui, |ui| {
         ui.set_width(CARD_WIDTH - 16.0);
         ui.horizontal(|ui| {
-            ui.colored_label(rgba(card.tint), "\u{25a0}");
+            match card.icon {
+                Some(icon) => {
+                    let texture = egui::load::SizedTexture::new(icon.texture, icon.size);
+                    ui.add(
+                        egui::Image::from_texture(texture)
+                            .fit_to_exact_size(egui::vec2(CARD_ICON_SIZE, CARD_ICON_SIZE)),
+                    );
+                }
+                None => {
+                    ui.colored_label(rgba(card.tint), "\u{25a0}");
+                }
+            }
             ui.strong(&card.unit);
             if let Some(g) = card.group {
                 ui.weak(l.fmt("il.cards.group", &[("n", &g)]));

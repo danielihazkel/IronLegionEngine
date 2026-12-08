@@ -1,0 +1,17 @@
+// A sprite recipe of kind `emblem` (Agent Interface Spec §8.2): a faction's
+// device, here a wreath and a star on a shield in the faction's colour.
+// Nothing in the battle reads an emblem yet; this is the fixture that keeps
+// the code drawn and checked (T4-041).
+{
+  id: "rome:emblem_rome",
+  kind: "emblem",
+  palette: { gold: "#d8b23a", ivory: "#f0ead8" },
+  emblem: {
+    field: { shape: "shield", colour: "team", rim: "gold" },
+    charges: [
+      { device: "wreath", colour: "gold", size_pct: 80 },
+      { device: "star", colour: "ivory", size_pct: 40 },
+    ],
+  },
+  anims: { idle: { frames: 1, fps: 1 } },
+}

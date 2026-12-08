@@ -37,7 +37,7 @@
   abilities: [],
   formations: ["rome:phalanx", "rome:line", "rome:column"],
 
-  sprite_set: "rome:sprites_general",
+  sprite_set: "greece:sprites_general",
   sounds: {},
 
   cost: 1000,

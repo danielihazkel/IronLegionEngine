@@ -26,10 +26,11 @@ use il_render::{
     AdapterDesc, AdapterKind, Camera, ClearColour, DETAIL_Z1, DETAIL_Z2, DebugFlags, DetailTier,
     FrameScene, LineScene, RenderSnapshot, SpriteScene, TerrainMesh,
 };
-use il_sim_battle::Stage;
+use il_sim_battle::{BattleFrame, FrameDetail, Stage};
 use serde_json::{Value, json};
 
 use crate::app::start_battle;
+use crate::audio_log::{AudioTap, Listener, LogWriter, TapSetup};
 use crate::gfx::{self, AdapterArg};
 use crate::profiler::TickSample;
 use crate::scene::{self, SceneInputs};
@@ -357,6 +358,51 @@ impl PerfPlan {
         Ok(Some(plan))
     }
 
+    /// The zoom step the tick `tick` belongs to in a run of `steps` zoom
+    /// steps; `None` once the measured ticks are over.
+    pub fn step_at(&self, tick: u32, steps: usize) -> Option<usize> {
+        if tick >= self.from_tick + self.ticks {
+            return None;
+        }
+        let share = (self.ticks / steps.max(1) as u32).max(1);
+        let since = tick.saturating_sub(self.from_tick);
+        Some(((since / share) as usize).min(steps.saturating_sub(1)))
+    }
+
+    /// The listener of a measured run's sound log (`--audio-log`, T4-033):
+    /// the camera the run draws with, as a function of the tick alone. It
+    /// starts as `first` (the camera at `--from-tick`), takes each zoom
+    /// step's zoom, and on the first tick of a step looks at the battle's
+    /// focus, where it stays for the step. The measured ticks are heard,
+    /// `--from-tick` + 1 to `--from-tick` + `--ticks`; the drawn frames'
+    /// own timing decides nothing, so two runs write the same log.
+    pub fn listener(&self, first: Camera) -> Listener {
+        let plan = self.clone();
+        let zooms = if plan.zooms.is_empty() {
+            vec![first.zoom]
+        } else {
+            plan.zooms.clone()
+        };
+        let mut camera = first;
+        let mut current = None;
+        Box::new(move |frame| {
+            let tick = frame.tick().0;
+            if tick <= plan.from_tick || tick > plan.from_tick + plan.ticks {
+                return None;
+            }
+            // The last measured tick is heard with the last step's camera.
+            let step = plan.step_at(tick.min(plan.from_tick + plan.ticks - 1), zooms.len())?;
+            camera.zoom = zooms[step];
+            if current != Some(step) {
+                current = Some(step);
+                if let Some(focus) = scene::battle_focus(frame) {
+                    camera.center = focus;
+                }
+            }
+            Some(camera)
+        })
+    }
+
     /// A zoom filter that names no step of the run is the line's fault.
     fn check_filters(&self, zooms: &[f32]) -> anyhow::Result<()> {
         for a in &self.asserts {
@@ -563,11 +609,7 @@ impl PerfRun {
     /// The step a frame that shows `tick` belongs to; `None` once the
     /// measured ticks are over.
     pub fn step_of(&self, tick: u32) -> Option<usize> {
-        if tick >= self.end_tick() {
-            return None;
-        }
-        let since = tick.saturating_sub(self.plan.from_tick);
-        Some(((since / self.share().max(1)) as usize).min(self.steps.len().saturating_sub(1)))
+        self.plan.step_at(tick, self.steps.len())
     }
 
     pub fn zoom(&self, step: usize) -> f32 {
@@ -950,6 +992,8 @@ pub(crate) struct OffscreenRun<'a> {
     pub sim_thread: bool,
     pub size: (u32, u32),
     pub adapter: AdapterArg,
+    /// `--audio-log`: the measured ticks are heard into this file.
+    pub audio_log: Option<&'a Path>,
 }
 
 /// `--offscreen --perf-report`: the same measurement with no window. The
@@ -973,13 +1017,29 @@ pub(crate) fn run_offscreen(
         );
     }
     let block_set = il_render::block_set_index(&regs);
-    let (session, seed, soldiers, regiments) = measured_session(
+    let (mut session, seed, soldiers, regiments) = measured_session(
         inputs.scenario,
         regs.clone(),
         inputs.threads,
         inputs.ai.clone(),
         &plan,
     )?;
+    let screen = Vec2::new(inputs.size.0 as f32, inputs.size.1 as f32);
+    if let Some(file) = inputs.audio_log {
+        let at_start = BattleFrame::capture(&session.world, FrameDetail::default());
+        let tap = AudioTap::new(
+            &session.world,
+            TapSetup {
+                assets_root: &assets_root,
+                scenario: Some(inputs.scenario),
+                observer: session.observer_side(),
+                screen: inputs.size,
+                listener: plan.listener(scene::first_camera(&at_start, screen)),
+            },
+            LogWriter::create(file)?,
+        )?;
+        session.set_audio_tap(tap);
+    }
     let mut run = PerfRun::new(
         plan,
         RunFacts {
@@ -996,17 +1056,33 @@ pub(crate) fn run_offscreen(
     );
     let mut handle = BattleHandle::new_measured(session, inputs.sim_thread);
     renderer.set_terrain(&TerrainMesh::build(handle.view().map(), &regs));
-    let screen = Vec2::new(inputs.size.0 as f32, inputs.size.1 as f32);
     let mut camera = scene::first_camera(handle.view(), screen);
-    let started = Instant::now();
-    run.begin(camera.zoom, started)?;
-    handle.set_paused(false);
     let selected = std::collections::BTreeSet::new();
     let (mut snapshot, mut sprites, mut lines) = (
         RenderSnapshot::default(),
         SpriteScene::default(),
         LineScene::default(),
     );
+    // One frame before the clock starts: the first submit carries the
+    // sheets to the adapter, which a software one takes a second over
+    // (T4-041: a sheet per unit, with its mask), and a run that begins
+    // cold would count that against its first zoom step. A window has
+    // drawn many frames before its measured ticks.
+    renderer
+        .render(
+            &FrameScene {
+                clear: ClearColour::FIELD,
+                camera: Some(camera),
+                sprites: &sprites,
+                lines: &lines,
+            },
+            None,
+        )
+        .context("drawing the first frame")?;
+    renderer.finish().context("waiting for the first frame")?;
+    let started = Instant::now();
+    run.begin(camera.zoom, started)?;
+    handle.set_paused(false);
     loop {
         let now = Instant::now();
         if handle.update(now) {
@@ -1044,6 +1120,7 @@ pub(crate) fn run_offscreen(
                 detail_z2: DETAIL_Z2,
                 block_set,
                 atlases: &atlases,
+                side_colours: handle.side_colours(),
                 debug: DebugFlags::default(),
                 flow_side: 0,
             },
@@ -1080,7 +1157,26 @@ pub(crate) fn run_offscreen(
             drawn,
         );
     }
-    run.finish(inputs.size, renderer.adapter(), out)
+    // Before the report: the simulation may be a tick or two past the
+    // measured ones by now, which the log's listener does not hear.
+    let sound = match (inputs.audio_log, handle.call(BattleSession::take_audio_tap)) {
+        (Some(file), Some(Some(tap))) => {
+            let records = tap
+                .finish()
+                .with_context(|| format!("writing the sound log {}", file.display()))?;
+            Some((file, records))
+        }
+        _ => None,
+    };
+    let outcome = run.finish(inputs.size, renderer.adapter(), out)?;
+    if let Some((file, records)) = sound {
+        writeln!(
+            out,
+            "sound log: {records} records -> {}",
+            display_path(file)
+        )?;
+    }
+    Ok(outcome)
 }
 
 #[cfg(test)]

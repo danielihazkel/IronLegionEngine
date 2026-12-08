@@ -32,7 +32,7 @@
   abilities: ["greece:shield_wall"],
   formations: ["rome:phalanx", "rome:line", "rome:column", "rome:square"],
 
-  sprite_set: "rome:sprites_infantry",
+  sprite_set: "greece:sprites_hoplite",
   sounds: {},
 
   cost: 450,
