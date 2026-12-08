@@ -14,7 +14,8 @@
     build: "slim",
     body: { skin: "skin", hair: "#2a1f16" },
     // No armour: the tunic is all a skirmisher wears, and it shows his side.
-    clothing: { tunic: "team" },
+    // Dark leg wraps keep him apart from a road under Rome's gold.
+    clothing: { tunic: "team", legs: "pelt" },
     helmet: { shape: "hood", colour: "pelt" },
     weapon: { kind: "javelin", length_cm: 150, colour: "iron", shaft: "wood" },
   },
