@@ -1,0 +1,14 @@
+// The southern side: a placeholder faction to rename and rework (schema
+// docs/schemas/faction.schema.json). Its colours tint its soldiers; `units`
+// is the roster a custom battle may field and the asset lints judge.
+{
+  id: "{{ns}}:south",
+  name_key: "{{ns}}.factions.south.name",
+  culture: "southern",
+  colour_primary: "#e0342c",
+  colour_secondary: "#e0c060",
+  units: ["{{ns}}:south_spearman", "{{ns}}:south_archer", "{{ns}}:south_captain"],
+  ai_profile: "{{ns}}:default_ai",
+  sound_set: "{{ns}}:battle",
+  tech_tree: "{{ns}}:south_tree",
+}

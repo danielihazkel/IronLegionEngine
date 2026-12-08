@@ -76,7 +76,7 @@
     },
     "namespaces": {
       "type": "array",
-      "description": "Extra ContentId namespaces this mod may define. Honoured only for the flagship game at game/.",
+      "description": "Extra ContentId namespaces this mod may define. Honoured only for the game, the content root that loads first (game/, or a game under games/<id>/); ignored with a warning on any other mod.",
       "items": { "type": "string", "pattern": "^[a-z0-9_]+$" }
     }
   }

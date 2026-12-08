@@ -118,7 +118,7 @@ Rules:
 | `content_root` | string | no | `"content"` | Folder holding the kind folders. |
 | `assets_root` | string | no | `"assets"` | Folder that asset references resolve against. |
 | `locales` | `[string]` | no | `[]` | Language codes this mod provides files for under `locale/`. Informational; the loader also scans the folder. |
-| `namespaces` | `[string]` | no | `[]` | Extra Content ID namespaces. Honoured only for the flagship game (§3.5); on any other mod the field is ignored (`mod.namespaces_ignored`). |
+| `namespaces` | `[string]` | no | `[]` | Extra Content ID namespaces. Honoured only for the game, the content root that loads first: the flagship at `game/`, or a game under `games/<id>/` (§3.5; T4-012); on any other mod the field is ignored (`mod.namespaces_ignored`). |
 
 No other field is accepted: the manifest schema is closed, so a misspelt or outdated field is the error `schema.unknown_field` with the nearest known name as its hint. `scripts_root`, the folder of the retired Lua scripts, was removed in T4-005 and is refused the same way.
 
@@ -257,7 +257,7 @@ Delete content:
 ### 3.5 Content ID namespacing
 
 - A Content ID is `modid:item_id`, both `^[a-z0-9_]+$`. The `modid` part must equal the defining mod's `id` when the object is a *new* definition. An `id` with another mod's namespace is only legal as an override of an item that mod actually defines; otherwise: `mymod/content/units/x.json5:3:7 id: "rome:legionary_v2" is not defined by mod "rome"; new content must use the "mymod:" namespace`.
-- The flagship game (`id: "rome"`) is the one exception: it may define ids under the namespaces `rome`, `greece`, and `persia`, declared in its manifest via `namespaces: ["rome", "greece", "persia"]`. This optional manifest field is only honoured for the mod at `game/`.
+- The flagship game (`id: "rome"`) is the one exception: it may define ids under the namespaces `rome`, `greece`, and `persia`, declared in its manifest via `namespaces: ["rome", "greece", "persia"]`. This optional manifest field is only honoured for the content root, the first root loaded: `game/` by default, or the folder `--content-root` names, so that a game scaffolded by `il_cli new game <id> --namespace N` (Agent Interface Spec §4) keeps its content under `N` while its mod id is `<id>`.
 - References (`abilities: [...]`, `units: [...]`, `formations: [...]`) are always full Content IDs. There is no implicit current-mod prefix, so a file copied between mods keeps meaning the same thing.
 - Content IDs are case-sensitive and stable forever. Renaming an item is a delete plus a new definition, and breaks saves (§8).
 
@@ -341,6 +341,7 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `cli.not_a_replay` | A file that is not a replay this build reads |
 | `cli.not_a_save` | A file that is not a battle save this build reads |
 | `cli.not_found` | A path that does not exist |
+| `cli.target_exists` | A folder the command would have to overwrite |
 | `cli.tick_cap_reached` | The battle did not end within the tick cap |
 | `cli.unknown_code` | A diagnostic code that does not exist |
 | `cli.unknown_override` | An override of a field or an item that does not exist |

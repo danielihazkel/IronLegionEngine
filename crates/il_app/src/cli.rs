@@ -43,9 +43,11 @@ pub(crate) struct Args {
     /// Extra mod folder to load after the game; repeatable (T1-082).
     #[arg(long = "mod")]
     mods: Vec<PathBuf>,
-    /// Folder the main menu lists scenario files from.
-    #[arg(long, default_value = "tests/scenarios")]
-    scenarios_dir: PathBuf,
+    /// Folder the main menu lists scenario files from. Left out: the
+    /// content root's `scenarios` when it has one (a game's own), else
+    /// `tests/scenarios` (the flagship's).
+    #[arg(long)]
+    scenarios_dir: Option<PathBuf>,
     /// Simulation worker threads (`1` = single-threaded executor); the
     /// settings file's value when absent (T2-091).
     #[arg(long)]
@@ -126,6 +128,20 @@ enum Sub {
 }
 
 impl Args {
+    /// The folder of scenario files: the one named, else the content
+    /// root's own, else the flagship's (T4-012).
+    fn scenarios_dir(&self) -> PathBuf {
+        if let Some(dir) = &self.scenarios_dir {
+            return dir.clone();
+        }
+        let own = self.content_root.join("scenarios");
+        if own.is_dir() {
+            own
+        } else {
+            PathBuf::from("tests/scenarios")
+        }
+    }
+
     /// The paths the line names, for a "not found" diagnostic to point at.
     fn inputs(&self) -> Vec<PathBuf> {
         let mut inputs: Vec<PathBuf> = self.replay.iter().chain(&self.scenario).cloned().collect();
@@ -337,7 +353,7 @@ fn run_windowed(
     let mut launch = Launch {
         content_root: args.content_root.clone(),
         mods: args.mods.clone(),
-        scenarios_dir: args.scenarios_dir.clone(),
+        scenarios_dir: args.scenarios_dir(),
         threads,
         bench_sprites: args.bench_sprites,
         ai: args.ai.iter().map(|p| il_core::PlayerId(*p)).collect(),
@@ -392,7 +408,7 @@ fn run_windowed(
         (None, None) => {
             let mut mods = vec![args.content_root.clone()];
             mods.extend(args.mods.iter().cloned());
-            AppState::MainMenu(MenuState::scan(&args.scenarios_dir, mods))
+            AppState::MainMenu(MenuState::scan(&args.scenarios_dir(), mods))
         }
     };
 
@@ -442,7 +458,19 @@ mod tests {
             ))
         );
         assert_eq!(args.content_root, PathBuf::from("game"));
-        assert_eq!(args.scenarios_dir, PathBuf::from("tests/scenarios"));
+        assert_eq!(args.scenarios_dir(), PathBuf::from("tests/scenarios"));
+        // T4-012: a game with scenarios of its own lists those; a folder
+        // named on the line wins.
+        let game = std::env::temp_dir().join(format!("il_app_scenarios_{}", std::process::id()));
+        std::fs::create_dir_all(game.join("scenarios")).unwrap();
+        let line = ["il_app", "--content-root", game.to_str().unwrap()];
+        let own = Args::try_parse_from(line).expect("the line parses");
+        assert_eq!(own.scenarios_dir(), game.join("scenarios"));
+        let named =
+            Args::try_parse_from(line.iter().copied().chain(["--scenarios-dir", "elsewhere"]))
+                .expect("the line parses");
+        assert_eq!(named.scenarios_dir(), PathBuf::from("elsewhere"));
+        std::fs::remove_dir_all(&game).unwrap();
         assert_eq!(args.ai, [1]);
         assert_eq!(args.threads, Some(8));
         assert!(args.single_thread_sim && !args.single_thread_render && !args.mute);

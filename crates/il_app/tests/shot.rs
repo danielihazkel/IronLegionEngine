@@ -183,6 +183,63 @@ fn the_flagship_list_writes_every_image_and_sidecar_and_its_checks_hold() {
 
 /// The task's known shot: the melee close up shows soldiers of both sides,
 /// each a sprite, with the fallen and the overlay asked for.
+/// T4-012: a game scaffolded by `il_cli new game` is drawn from its own
+/// capture list with no edit, its content root found from the list's folder.
+#[test]
+fn a_scaffolded_game_is_drawn_from_its_own_list() {
+    let base = out_dir("scaffold");
+    let game = base.join("drawn");
+    let opts = il_cli::newgame::NewGameOptions {
+        id: "drawn".to_string(),
+        namespace: Some("dr".to_string()),
+        out: Some(game.clone()),
+    };
+    il_cli::newgame::new_game(&opts, &mut Vec::new()).expect("the scaffold is written");
+    let dir = base.join("shots");
+    let output = shot(&[
+        "--list",
+        game.join("shots.json5").to_str().unwrap(),
+        "--out",
+        dir.to_str().unwrap(),
+        "--adapter",
+        "software",
+        "--json",
+    ]);
+    assert_eq!(code(&output), 0, "{}", text(&output.stderr));
+    let envelope = envelope(&output);
+    assert_eq!(envelope["diagnostics"], serde_json::json!([]));
+    let shots = envelope["data"]["shots"].as_array().expect("the shots");
+    let names: Vec<&str> = shots.iter().map(|s| s["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["field", "armies"]);
+    for name in names {
+        let side = sidecar(&dir, name);
+        let problems = il_data::schema::validate_free(CAPTURE_SCHEMA, &side);
+        assert!(problems.is_empty(), "{name}: {problems:?}");
+        // The two factions' own colours: the south's red, the north's blue.
+        assert_eq!(
+            side["battle"]["side_colours"],
+            serde_json::json!(["#e0342c", "#2f6db0"]),
+            "{name}"
+        );
+    }
+    // Far out every regiment is a block; close up both armies are soldiers.
+    let field = sidecar(&dir, "field");
+    assert_eq!(field["battle"]["tier"], "aggregation");
+    assert_eq!(count(&field["battle"]["drawn"]["blocks"]), 4);
+    let armies = sidecar(&dir, "armies");
+    let by_side = armies["battle"]["drawn"]["by_side"]
+        .as_array()
+        .expect("two sides");
+    assert_eq!(by_side.len(), 2);
+    for side in by_side {
+        assert!(count(&side["soldiers"]) > 20, "{by_side:?}");
+    }
+    assert!(
+        count(&armies["battle"]["drawn"]["corpses"]) > 0,
+        "the armies have met"
+    );
+}
+
 #[test]
 fn the_melee_close_up_shows_soldiers_of_both_sides() {
     let (dir, _) = flagship();

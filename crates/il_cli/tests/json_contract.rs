@@ -57,7 +57,7 @@ fn envelope(args: &[&str], exit: i32) -> serde_json::Value {
     assert_eq!(value["exit_code"], exit, "{line:?}");
     assert_eq!(value["ok"], exit == 0, "{line:?}");
     // A nested subcommand is named with its parent (`describe rules`).
-    let command = if ["describe", "map", "assets"].contains(&args[0]) {
+    let command = if ["describe", "map", "assets", "new"].contains(&args[0]) {
         args[..2].join(" ")
     } else {
         args[0].to_string()
@@ -142,6 +142,8 @@ fn every_subcommand_speaks_the_envelope() {
     let sheets = scratch.join("sheets");
     let sheets = sheets.to_str().unwrap();
     let skirmish = "tests/scenarios/ai_skirmish_300.json5";
+    let new_game = scratch.join("new_game");
+    let new_game = new_game.to_str().unwrap();
 
     // (arguments, exit code); in order: `replay` reads what `autoresolve` wrote.
     let rows: Vec<(Vec<&str>, i32)> = vec![
@@ -325,6 +327,8 @@ fn every_subcommand_speaks_the_envelope() {
             ],
             0,
         ),
+        // A game scaffolded into the scratch folder (T4-012).
+        (vec!["new", "game", "contract", "--out", new_game], 0),
     ]);
     let covered: Vec<&str> = rows.iter().map(|(args, _)| args[0]).collect();
     for name in il_cli::cli::subcommand_names() {
@@ -547,6 +551,15 @@ fn every_subcommand_speaks_the_envelope() {
                         assert_eq!(d["sheets"][0]["cells"], 32);
                     }
                 }
+            }
+            "new" => {
+                assert!(codes(&e).is_empty());
+                let d = &e["data"];
+                assert_eq!(d["id"], "contract");
+                assert_eq!(d["namespace"], "contract");
+                let written = d["written"].as_array().unwrap();
+                assert!(written.len() > 100, "{} files", written.len());
+                assert!(written.iter().all(|f| f["bytes"].as_u64() > Some(0)));
             }
             other => panic!("row without checks: {other}"),
         }

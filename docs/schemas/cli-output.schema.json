@@ -74,7 +74,8 @@
     { "if": { "properties": { "command": { "const": "assets pack" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_pack" }] } } } },
     { "if": { "properties": { "command": { "const": "assets gen" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_gen" }] } } } },
     { "if": { "properties": { "command": { "const": "assets lint" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_lint" }] } } } },
-    { "if": { "properties": { "command": { "const": "assets sheet" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_sheet" }] } } } }
+    { "if": { "properties": { "command": { "const": "assets sheet" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_sheet" }] } } } },
+    { "if": { "properties": { "command": { "const": "new game" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/new_game" }] } } } }
   ],
   "$defs": {
     "code": {
@@ -234,6 +235,30 @@
               }
             }
           ]
+        }
+      }
+    },
+    "new_game": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["game", "id", "namespace", "written"],
+      "description": "Result of `new game`: the scaffolded folder and every file in it.",
+      "properties": {
+        "game": { "$ref": "#/$defs/path", "description": "The game folder written: what `--content-root` and `il_cli accept` take." },
+        "id": { "type": "string", "description": "The game's id, its manifest's `id`." },
+        "namespace": { "type": "string", "description": "The namespace of the game's content ids." },
+        "written": {
+          "type": "array",
+          "description": "The files written, in the order written: the templates, what is taken from the flagship, then what the asset pipeline and the map script made.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "bytes"],
+            "properties": {
+              "path": { "$ref": "#/$defs/path", "description": "The file written." },
+              "bytes": { "type": "integer", "minimum": 0, "description": "The file's size." }
+            }
+          }
         }
       }
     },

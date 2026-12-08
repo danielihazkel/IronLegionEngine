@@ -413,6 +413,25 @@ fn the_example_shot_list_is_the_flagships() {
     );
 }
 
+/// T4-012: the worked example of an acceptance manifest is the flagship's
+/// own, and that one is valid.
+#[test]
+fn the_example_acceptance_manifest_is_the_flagships() {
+    let read = |path: &str| {
+        let path = il_tests::workspace_root().join(path);
+        json5_value(
+            &std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())),
+        )
+    };
+    let flagship = read("game/accept.json5");
+    assert_eq!(
+        read("docs/schemas/examples/accept.flagship.json5"),
+        flagship
+    );
+    let problems = il_data::schema::validate_free(&schema_text("accept"), &flagship);
+    assert!(problems.is_empty(), "{problems:?}");
+}
+
 /// T4-001: the output envelope keeps 64-bit values out of JSON numbers,
 /// holds codes to the `area.problem` grammar, and shapes `data` by command.
 #[test]

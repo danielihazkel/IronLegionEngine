@@ -26,7 +26,7 @@ pub struct LoadedMod {
 
 impl LoadedMod {
     /// Namespaces this mod may define new content in: its id, plus the
-    /// declared `namespaces` for the flagship game.
+    /// declared `namespaces` for the game (the content root).
     pub fn namespaces(&self) -> impl Iterator<Item = &str> {
         std::iter::once(self.manifest.id.as_str()).chain(
             self.manifest

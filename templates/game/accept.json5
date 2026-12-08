@@ -1,0 +1,8 @@
+// What `il_cli accept` holds this game to (Agent Interface Spec §4, §10;
+// docs/schemas/accept.schema.json). Left out, a field takes its default:
+// scenarios from `scenarios/`, bands from `scenarios/bands/` over 50 seeds,
+// the captures of `shots.json5`. Raise the minimums as the game grows; a
+// brief's own minimums may ask for more, never for less.
+{
+  minimums: { factions: 2, units: 6, maps: 1, scenarios: 1, bands: 1, shots: 2 },
+}

@@ -92,7 +92,9 @@ IronLegionEngine/
     assets/                  sprites, atlases, sounds, music
     rules/                   Rust crate `game_rules` for game-specific rule implementations behind engine traits: campaign events and missions from Phase 7 (ADR-018); empty today
   games/
-    <id>/                    agent-made games, each the same shape as game/ (Agent Interface Spec §4; arrives with T4-012)
+    <id>/                    agent-made games, each the same shape as game/, scaffolded by `il_cli new game` (Agent Interface Spec §4; T4-012)
+  templates/
+    game/                    what a new game starts from: the files `il_cli new game` fills in and writes (compiled into il_cli)
   docs/
   tests/                     workspace integration tests: determinism, scenario outcomes, content validation
   benches/                   criterion benchmarks per system at 2k/10k/20k

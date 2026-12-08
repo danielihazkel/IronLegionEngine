@@ -1,0 +1,56 @@
+// English strings (Modding SDK §7). Keys are <namespace>.<kind>.<item>.<field>;
+// nested objects flatten with dots. The `il` block holds the engine's own
+// labels (menus, the battle UI, the editor), copied from the flagship when
+// the game was scaffolded: change a label here to rename it in this game.
+{
+  {{ns}}: {
+    mod: { name: "{{id}}" },
+    ai: { default: { name: "Standard commander" } },
+    factions: {
+      north: { name: "The North" },
+      south: { name: "The South" },
+    },
+    units: {
+      north_spearman: { name: "Northern spearmen" },
+      north_archer: { name: "Northern archers" },
+      north_captain: { name: "Northern captain" },
+      south_spearman: { name: "Southern spearmen" },
+      south_archer: { name: "Southern archers" },
+      south_captain: { name: "Southern captain" },
+    },
+    generals: {
+      north: "Captain of the North",
+      south: "Captain of the South",
+    },
+    formations: {
+      line: { name: "Line" },
+      column: { name: "Column" },
+      loose: { name: "Loose" },
+      cohort: { name: "Cohort" },
+      phalanx: { name: "Phalanx" },
+      square: { name: "Square" },
+      wedge: { name: "Wedge" },
+    },
+    group_formations: {
+      battle_line: { name: "Battle line" },
+      double_line: { name: "Double line" },
+      echelon_left: { name: "Echelon left" },
+      echelon_right: { name: "Echelon right" },
+      refused_left: { name: "Refused left" },
+      refused_right: { name: "Refused right" },
+    },
+    zones: {
+      open: { name: "Open ground" },
+      road: { name: "Road" },
+      forest: { name: "Forest" },
+      marsh: { name: "Marsh" },
+      rock: { name: "Rock" },
+      ford: { name: "Ford" },
+      bridge: { name: "Bridge" },
+    },
+    maps: {
+      first_field: { name: "First field" },
+    },
+  },
+{{il}}
+}

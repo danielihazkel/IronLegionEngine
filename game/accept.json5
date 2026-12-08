@@ -1,0 +1,12 @@
+// What `il_cli accept game` holds the flagship to (Agent Interface Spec §4,
+// §10; docs/schemas/accept.schema.json). The flagship's scenarios and bands
+// live under tests/scenarios/ (the large files one level down are left to
+// the nightly); every other game keeps its own under its folder.
+// docs/schemas/examples/accept.flagship.json5 is a copy a test holds equal.
+{
+  scenarios: ["../tests/scenarios"],
+  bands: ["../tests/scenarios/bands"],
+  band_seeds: 50,
+  shots: "shots.json5",
+  minimums: { factions: 3, units: 8, maps: 3, scenarios: 7, bands: 11, shots: 3 },
+}

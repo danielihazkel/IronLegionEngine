@@ -78,6 +78,38 @@ enum Command {
     /// through: frames and samples into `assets_src/`, sheets and sprite
     /// sets out of it, the lints, contact sheets (T4-040).
     Assets(AssetsArgs),
+    /// Make something new from the engine's templates: `new game <id>`
+    /// scaffolds a game folder that validates, fights and draws at once
+    /// (T4-012).
+    New(NewArgs),
+}
+
+#[derive(Args)]
+struct NewArgs {
+    #[command(subcommand)]
+    what: NewWhat,
+}
+
+#[derive(Subcommand)]
+enum NewWhat {
+    /// Scaffold `games/<id>/`: a manifest, two factions with a spearman, an
+    /// archer and a captain each, the rules, zones and formations a battle
+    /// needs, sprite and sound recipes with what they make, a map from a
+    /// map script, a scenario, an outcome band, the capture list, the
+    /// acceptance manifest and the documents.
+    Game(NewGameArgs),
+}
+
+#[derive(Args)]
+struct NewGameArgs {
+    /// The game's id: lower-case letters, digits and underscores.
+    id: String,
+    /// The namespace of the game's content ids; the id when left out.
+    #[arg(long, value_name = "N")]
+    namespace: Option<String>,
+    /// The folder to write instead of `games/<id>`; it must not exist.
+    #[arg(long, value_name = "DIR")]
+    out: Option<PathBuf>,
 }
 
 #[derive(Args)]
@@ -558,9 +590,10 @@ struct BenchArgs {
 
 #[derive(Args)]
 struct BandsArgs {
-    /// Folder of band files (tests/scenarios/bands) or one file.
-    #[arg(default_value = "tests/scenarios/bands")]
-    dir: PathBuf,
+    /// Folder of band files or one file. Left out: the content root's
+    /// `scenarios/bands` when it has one (a game's own), else
+    /// `tests/scenarios/bands` (the flagship's).
+    dir: Option<PathBuf>,
     /// Override every file's seed count.
     #[arg(long)]
     seeds: Option<u32>,
@@ -598,24 +631,25 @@ struct ValidateArgs {
 struct GenartArgs {
     /// Mod root; what its sprite recipes (`<root>/assets_src/sprites/`)
     /// describe goes to `<root>/assets/sprites/`, the sprite sets to
-    /// `<root>/content/sprites/`.
-    #[arg(long, default_value = "game")]
+    /// `<root>/content/sprites/`. `--content-root` names the same folder.
+    #[arg(long, default_value = "game", visible_alias = "content-root")]
     mod_root: PathBuf,
 }
 
 #[derive(Args)]
 struct GensoundArgs {
     /// Mod root; the recipes under `<root>/assets_src/sounds/` are
-    /// rendered to `<root>/assets/sounds/`.
-    #[arg(long, default_value = "game")]
+    /// rendered to `<root>/assets/sounds/`. `--content-root` names the
+    /// same folder.
+    #[arg(long, default_value = "game", visible_alias = "content-root")]
     mod_root: PathBuf,
 }
 
 #[derive(Args)]
 struct GenmapArgs {
     /// Mod root; the map goes to `<root>/content/maps/`, the heightmap to
-    /// `<root>/assets/maps/`.
-    #[arg(long, default_value = "game")]
+    /// `<root>/assets/maps/`. `--content-root` names the same folder.
+    #[arg(long, default_value = "game", visible_alias = "content-root")]
     mod_root: PathBuf,
     /// ContentId of the map.
     #[arg(long, default_value = "rome:test_field")]
@@ -710,6 +744,9 @@ impl Command {
                 AssetsWhat::Lint(_) => "assets lint",
                 AssetsWhat::Sheet(_) => "assets sheet",
             },
+            Command::New(a) => match a.what {
+                NewWhat::Game(_) => "new game",
+            },
         }
     }
 
@@ -733,7 +770,10 @@ impl Command {
                 first.extend(a.baseline.as_ref());
                 with_content(&first, &a.content_root, &[])
             }
-            Command::Bands(a) => with_content(&[&a.dir], &a.content_root, &a.mods),
+            Command::Bands(a) => {
+                let dir = a.dir();
+                with_content(&[&dir], &a.content_root, &a.mods)
+            }
             Command::Autoresolve(a) => with_content(&[&a.scenario], &a.content_root, &a.mods),
             Command::Replay(a) => with_content(&[&a.file], &a.content_root, &a.mods),
             Command::Validate(a) => a.roots.clone(),
@@ -773,7 +813,24 @@ impl Command {
             | Command::Genmap(_)
             | Command::Gensound(_)
             | Command::Explain(_)
-            | Command::Schema(_) => Vec::new(),
+            | Command::Schema(_)
+            | Command::New(_) => Vec::new(),
+        }
+    }
+}
+
+impl BandsArgs {
+    /// The folder of band files: the one named, else the content root's
+    /// own, else the flagship's.
+    fn dir(&self) -> PathBuf {
+        if let Some(dir) = &self.dir {
+            return dir.clone();
+        }
+        let own = self.content_root.join("scenarios").join("bands");
+        if own.is_dir() {
+            own
+        } else {
+            PathBuf::from("tests/scenarios/bands")
         }
     }
 }
@@ -980,7 +1037,7 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
         Command::Bands(a) => {
             require_dirs(std::iter::once(&a.content_root).chain(&a.mods))?;
             let opts = crate::bands::BandOptions {
-                dir: a.dir,
+                dir: a.dir(),
                 seeds: a.seeds,
                 max_ticks: a.max_ticks,
                 jobs: a.jobs,
@@ -1343,6 +1400,16 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
                 crate::assets::sheet(&opts, out)
             }
         },
+        Command::New(a) => match a.what {
+            NewWhat::Game(g) => {
+                let opts = crate::newgame::NewGameOptions {
+                    id: g.id,
+                    namespace: g.namespace,
+                    out: g.out,
+                };
+                crate::newgame::new_game(&opts, out)
+            }
+        },
     }
 }
 
@@ -1382,6 +1449,83 @@ mod tests {
                 .unwrap()
                 .json
         );
+    }
+
+    /// T4-012: a command that loads a game says which one. Every leaf
+    /// subcommand takes `--content-root`, or the game's folder as an
+    /// argument of its own, or is listed here as reading none.
+    #[test]
+    fn every_subcommand_that_loads_content_names_its_root() {
+        fn leaves(cmd: &clap::Command, prefix: &str, into: &mut Vec<(String, clap::Command)>) {
+            for sub in cmd.get_subcommands() {
+                let name = format!("{prefix}{}", sub.get_name());
+                if sub.get_subcommands().next().is_some() {
+                    leaves(sub, &format!("{name} "), into);
+                } else {
+                    into.push((name, sub.clone()));
+                }
+            }
+        }
+        let reads_no_game = [
+            "explain",
+            "schema",
+            "new game",
+            "describe kinds",
+            "describe commands",
+            "describe ai-inputs",
+            "describe diagnostics",
+        ];
+        // The game's folder under another name: `validate`'s roots, the
+        // asset commands' game.
+        let folder_arguments = ["roots", "game"];
+        let mut all = Vec::new();
+        leaves(&Cli::command(), "", &mut all);
+        assert!(all.len() >= 30, "{} leaf subcommands", all.len());
+        for (name, cmd) in &all {
+            let by_flag = cmd.get_arguments().any(|a| {
+                a.get_long() == Some("content-root")
+                    || a.get_all_aliases()
+                        .is_some_and(|v| v.contains(&"content-root"))
+            });
+            let by_folder = cmd
+                .get_arguments()
+                .any(|a| folder_arguments.contains(&a.get_id().as_str()));
+            assert!(
+                by_flag || by_folder || reads_no_game.contains(&name.as_str()),
+                "`{name}` loads content from a place the caller cannot name"
+            );
+        }
+        // And the names that read no game are real subcommands.
+        for name in reads_no_game {
+            assert!(all.iter().any(|(n, _)| n == name), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_band_folder_follows_the_content_root() {
+        let parse = |line: &[&str]| {
+            let Command::Bands(a) = Cli::try_parse_from(line).unwrap().command else {
+                panic!("bands")
+            };
+            a
+        };
+        // The flagship keeps its bands under tests/.
+        assert_eq!(
+            parse(&["il_cli", "bands"]).dir(),
+            PathBuf::from("tests/scenarios/bands")
+        );
+        // A folder named wins.
+        assert_eq!(
+            parse(&["il_cli", "bands", "some/where", "--content-root", "x"]).dir(),
+            PathBuf::from("some/where")
+        );
+        // A game with its own bands is read from there.
+        let game = std::env::temp_dir().join(format!("il_cli_bands_{}", std::process::id()));
+        let own = game.join("scenarios").join("bands");
+        std::fs::create_dir_all(&own).unwrap();
+        let line = ["il_cli", "bands", "--content-root", game.to_str().unwrap()];
+        assert_eq!(parse(&line).dir(), own);
+        std::fs::remove_dir_all(&game).unwrap();
     }
 
     #[test]
