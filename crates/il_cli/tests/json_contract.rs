@@ -57,7 +57,7 @@ fn envelope(args: &[&str], exit: i32) -> serde_json::Value {
     assert_eq!(value["exit_code"], exit, "{line:?}");
     assert_eq!(value["ok"], exit == 0, "{line:?}");
     // A nested subcommand is named with its parent (`describe rules`).
-    let command = if args[0] == "describe" {
+    let command = if args[0] == "describe" || args[0] == "map" {
         args[..2].join(" ")
     } else {
         args[0].to_string()
@@ -105,6 +105,16 @@ fn every_subcommand_speaks_the_envelope() {
     let inspect_dir = inspect_dir.to_str().unwrap();
     let picture = scratch.join("plot.png");
     let picture = picture.to_str().unwrap();
+    let map_mod = scratch.join("map_mod");
+    std::fs::create_dir_all(&map_mod).unwrap();
+    std::fs::write(
+        map_mod.join("mod.json5"),
+        "{ id: \"edt\", name_key: \"edt.mod.name\", version: \"0.1.0\", engine_version: \"*\", dependencies: [{ id: \"rome\", version: \">=0.1.0\" }] }\n",
+    )
+    .unwrap();
+    let map_mod = map_mod.to_str().unwrap();
+    let map_picture = scratch.join("map.png");
+    let map_picture = map_picture.to_str().unwrap();
     let skirmish = "tests/scenarios/ai_skirmish_300.json5";
 
     // (arguments, exit code); in order: `replay` reads what `autoresolve` wrote.
@@ -224,6 +234,30 @@ fn every_subcommand_speaks_the_envelope() {
         (vec!["describe", "diagnostics"], 0),
         (vec!["schema", "unit-type"], 0),
         (vec!["schema", "--list"], 0),
+        // The map commands (T4-043); `apply` saves into a mod folder.
+        (
+            vec![
+                "map",
+                "apply",
+                "game/maps_src/valley_crossing.json5",
+                "--out",
+                map_mod,
+            ],
+            0,
+        ),
+        (vec!["map", "check", "rome:valley_crossing"], 0),
+        (
+            vec![
+                "map",
+                "plot",
+                "rome:test_field",
+                "--out",
+                map_picture,
+                "--width",
+                "200",
+            ],
+            0,
+        ),
     ]);
     let covered: Vec<&str> = rows.iter().map(|(args, _)| args[0]).collect();
     for name in il_cli::cli::subcommand_names() {
@@ -383,6 +417,29 @@ fn every_subcommand_speaks_the_envelope() {
                 } else {
                     assert_eq!(e["data"]["name"], "unit-type");
                     assert!(e["data"]["schema"]["title"].is_string());
+                }
+            }
+            "map" => {
+                assert!(codes(&e).is_empty());
+                let d = &e["data"];
+                match args[1] {
+                    "apply" => {
+                        assert_eq!(d["map"], "rome:valley_crossing");
+                        assert_eq!(d["operations"], 15);
+                        assert_eq!(d["files"].as_array().unwrap().len(), 2);
+                    }
+                    "check" => {
+                        assert_eq!(d["script"], serde_json::Value::Null);
+                        assert_eq!(
+                            (d["errors"].as_u64(), d["warnings"].as_u64()),
+                            (Some(0), Some(0))
+                        );
+                    }
+                    _ => {
+                        assert_eq!(d["width"], 200);
+                        let bytes = std::fs::read(map_picture).unwrap();
+                        assert_eq!(d["checksum"], il_cli::plot::checksum(&bytes));
+                    }
                 }
             }
             other => panic!("row without checks: {other}"),

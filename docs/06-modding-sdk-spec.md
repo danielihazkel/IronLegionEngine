@@ -354,6 +354,8 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `map.invalid_zones` | Zone polygons the map cannot hold |
 | `map.no_deployment_zone` | A side with a reinforcement edge and no deployment polygon |
 | `map.river_without_crossing` | A river with no ford and no bridge |
+| `map.script_invalid` | A map script the schema refuses |
+| `map.script_op` | An operation of a map script that cannot be applied |
 | `merge.bad_directive` | A merge directive that is malformed or not allowed here |
 | `merge.bad_list_op` | A list operation that is malformed or applied to a non-list |
 | `merge.from_cycle` | Items that derive from each other in a circle |
@@ -924,7 +926,7 @@ Map JSON5 summary (full schema in TDD §6):
 
 ---
 
-### 6.3 Map scripts — `maps_src/` (T4-004 specifies, T4-043 builds)
+### 6.3 Map scripts — `maps_src/` (T4-043)
 
 A map script is a map as the list of editor operations that make it (Agent Interface Spec §8.4, REQ-AGT-032; [`schemas/map-script.schema.json`](schemas/map-script.schema.json)). It is how a map is made without a window: `il_cli map apply <script> --out <mod dir>` runs the operations through the code the editor's tools call and saves as the editor's Save does. The script is the source and the map file is made from it; change the script and apply it again.
 
@@ -950,7 +952,7 @@ A map script is a map as the list of editor operations that make it (Agent Inter
 
 | `op` | Does what §6.1's tool does | Fields |
 |---|---|---|
-| `height` | Height brush | `mode` (`raise`, `lower`, `smooth`, `flatten`), `radius`, `strength`, `from`, `to` (= `from`), `steps` (1), `dt` (0.1), `falloff` (`smooth`; `linear`, `constant`) |
+| `height` | Height brush | `mode` (`raise`, `lower`, `smooth`, `flatten`), `radius`, `strength`, `from`, `to` (left out: one dab on `from`, a click), `steps` (1), `dt` (0.1), `falloff` (`smooth`; `linear`, `constant`) |
 | `zone_paint` | Zone brush | `zone`, `radius`, `from`, `to`, `steps`, `dt` |
 | `river` | River | `width`, `points` (2 or more) |
 | `road` | Road | `zone`, `width`, `points` (2 or more) |
@@ -965,11 +967,11 @@ A map script is a map as the list of editor operations that make it (Agent Inter
 | `ridge` | no tool: a ridge or valley along a line | `points`, `radius`, `height`, `falloff` |
 | `noise` | no tool: seeded rolling ground | `seed`, `amplitude`, `scale`, `octaves` (3), `area` (the whole map) |
 
-A brush stroke is `steps` equal steps from `from` to `to` with a dab at each end and at every step between; a dab changes the ground by `strength` x `dt` at its centre. The same strokes made by hand in the editor give the same file, byte for byte.
+A brush stroke is `steps` equal steps from `from` to `to` with a dab at each end and at every step between; a dab changes the ground by `strength` x `dt` at its centre. The same strokes made by hand in the editor give the same file, byte for byte. A point of a line, a polygon or a single place that lies outside the map is moved to its edge, as a click there is. The ground of a map is never below 0 m and a new map lies at 0, so a hollow, a valley or the downward half of `noise` needs the map raised first (a `hill` with `falloff: "constant"` and a radius larger than the map raises all of it).
 
-`il_cli map check <map id or script>` prints the diagnostics of §6.1 (the `map.*` codes of §3.6) without saving, and exits 1 on an error, which is also what blocks `map apply` from writing, as it blocks the editor's Save. `il_cli map plot <map id or script> --out <png>` draws the map with its zones, deployment zones and the nav preview (impassable cells, costly cells, corridors under 12 m) and writes a sidecar that says where each feature is.
+`il_cli map check <map id or script>` prints the diagnostics of §6.1 (the `map.*` codes of §3.6) without saving, and exits 1 on an error, which is also what blocks `map apply` from writing, as it blocks the editor's Save; `--deny-warnings` makes a warning fail too, and `--target <mod dir>` adds the check of the map's namespace against the mod it would be saved into. A script that is not one (`map.script_invalid`: the schema refuses it) or an operation that cannot be applied (`map.script_op`: a zone type the content does not have, a feature index past the end of its list) exits 1 with the operation's number, name and line, and nothing is saved. `il_cli map plot <map id or script> --out <png>` draws the map with its zones, deployment zones, reinforcement edges and the nav preview (impassable cells, costly cells, corridors under 12 m) and writes a sidecar ([`schemas/map-plot.schema.json`](schemas/map-plot.schema.json)) that says where each feature is in the picture.
 
-The flagship's `rome:valley_crossing` is made by `game/maps_src/valley_crossing.json5` (from T4-043; the script is written out in `schemas/examples/map-script.valley_crossing.json5`).
+The flagship's `rome:valley_crossing` is made by `game/maps_src/valley_crossing.json5`, which is also the worked example `schemas/examples/map-script.valley_crossing.json5` (`tests/tests/map_script.rs` holds the two equal and the committed map to the script, byte for byte).
 
 ## 7. Localisation in mods
 

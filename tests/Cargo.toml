@@ -19,6 +19,7 @@ il_core.workspace = true
 il_data = { workspace = true, features = ["hot-reload"] }
 il_sim_battle.workspace = true
 il_cli.workspace = true
+il_mapedit.workspace = true
 il_editor = { workspace = true, optional = true }
 glam = { workspace = true, optional = true }
 

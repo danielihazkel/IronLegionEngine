@@ -289,11 +289,11 @@ fn diagnostics_panel(
         .resizable(false)
         .default_width(320.0)
         .show(ctx, |ui| {
-            let mut on = s.show_nav;
+            let mut on = s.view.show_nav;
             if ui.checkbox(&mut on, l.get("il.editor.show_nav")).changed() {
                 out.push(PanelAction::ShowNav(on));
             }
-            if s.show_nav && s.nav.busy() {
+            if s.view.show_nav && s.nav.busy() {
                 ui.weak(l.get("il.editor.nav_updating"));
             }
             ui.separator();
@@ -338,7 +338,7 @@ pub fn draw(ctx: &egui::Context, s: &EditorSession) -> Vec<PanelAction> {
     top_bar(ctx, s, l, &mut out);
     tool_panel(ctx, s, l, &mut out);
     diagnostics_panel(ctx, s, l, &mut out);
-    if s.menu_open {
+    if s.view.menu_open {
         menu(ctx, s, l, &mut out);
     }
     out
@@ -479,7 +479,7 @@ fn menu(ctx: &egui::Context, s: &EditorSession, l: &Locale, out: &mut Vec<PanelA
                 {
                     out.push(PanelAction::Save);
                 }
-                if s.quit_armed {
+                if s.view.quit_armed {
                     ui.colored_label(
                         egui::Color32::from_rgb(255, 180, 80),
                         l.get("il.editor.unsaved"),

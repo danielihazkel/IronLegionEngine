@@ -66,7 +66,10 @@
     { "if": { "properties": { "command": { "const": "describe commands" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/describe_commands" }] } } } },
     { "if": { "properties": { "command": { "const": "describe ai-inputs" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/describe_ai_inputs" }] } } } },
     { "if": { "properties": { "command": { "const": "describe diagnostics" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/explain" }] } } } },
-    { "if": { "properties": { "command": { "const": "schema" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/schema" }] } } } }
+    { "if": { "properties": { "command": { "const": "schema" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/schema" }] } } } },
+    { "if": { "properties": { "command": { "const": "map apply" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/map_apply" }] } } } },
+    { "if": { "properties": { "command": { "const": "map check" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/map_check" }] } } } },
+    { "if": { "properties": { "command": { "const": "map plot" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/map_plot" }] } } } }
   ],
   "$defs": {
     "code": {
@@ -582,6 +585,64 @@
             }
           }
         }
+      }
+    },
+    "map_apply": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["map", "script", "operations", "size_mm", "zones", "rivers", "deployment", "errors", "warnings", "out", "files"],
+      "description": "Result of `il_cli map apply`: the map a script makes, saved as the editor's Save writes it. With an error among the diagnostics nothing is saved and `files` is empty.",
+      "properties": {
+        "map": { "type": "string", "pattern": "^[a-z0-9_]+:[a-z0-9_]+$", "description": "The map's Content ID after the last operation." },
+        "script": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }], "description": "The map script that made the map; null for a map of the content named by its id." },
+        "operations": { "type": "integer", "minimum": 0, "description": "Operations of the script that were applied (0 without a script)." },
+        "size_mm": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 1 }, "description": "The map's width and height in millimetres." },
+        "zones": { "type": "integer", "minimum": 0, "description": "Zone polygons, the painted zone types not yet turned into polygons counted one each." },
+        "rivers": { "type": "integer", "minimum": 0, "description": "Rivers." },
+        "deployment": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 7 }, "description": "The sides that have a deployment zone." },
+        "errors": { "type": "integer", "minimum": 0, "description": "The editor's diagnostics that are errors: each blocks a save." },
+        "warnings": { "type": "integer", "minimum": 0, "description": "The editor's diagnostics that are warnings." },
+        "out": { "$ref": "#/$defs/path", "description": "The mod folder the map was saved into (--out)." },
+        "files": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "The files written: the map (`content/maps/<item>.json5`) and its heightmap (`assets/maps/<item>.hgt`)." }
+      }
+    },
+    "map_check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["map", "script", "operations", "size_mm", "zones", "rivers", "deployment", "errors", "warnings"],
+      "description": "Result of `il_cli map check`: the editor's diagnostics for a script's map or a map of the content, which the envelope's `diagnostics` list; nothing is saved.",
+      "properties": {
+        "map": { "type": "string", "pattern": "^[a-z0-9_]+:[a-z0-9_]+$", "description": "The map's Content ID after the last operation." },
+        "script": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }], "description": "The map script that made the map; null for a map of the content named by its id." },
+        "operations": { "type": "integer", "minimum": 0, "description": "Operations of the script that were applied (0 without a script)." },
+        "size_mm": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 1 }, "description": "The map's width and height in millimetres." },
+        "zones": { "type": "integer", "minimum": 0, "description": "Zone polygons, the painted zone types not yet turned into polygons counted one each." },
+        "rivers": { "type": "integer", "minimum": 0, "description": "Rivers." },
+        "deployment": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 7 }, "description": "The sides that have a deployment zone." },
+        "errors": { "type": "integer", "minimum": 0, "description": "The editor's diagnostics that are errors: each blocks a save." },
+        "warnings": { "type": "integer", "minimum": 0, "description": "The editor's diagnostics that are warnings." }
+      }
+    },
+    "map_plot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["map", "script", "operations", "size_mm", "zones", "rivers", "deployment", "errors", "warnings", "image", "sidecar", "width", "height", "checksum"],
+      "description": "Result of `il_cli map plot`: the picture of a map and its sidecar (map-plot.schema.json), which says where the deployment zones, the edges and the rivers are and counts the nav preview's cells.",
+      "properties": {
+        "map": { "type": "string", "pattern": "^[a-z0-9_]+:[a-z0-9_]+$", "description": "The map's Content ID after the last operation." },
+        "script": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }], "description": "The map script that made the map; null for a map of the content named by its id." },
+        "operations": { "type": "integer", "minimum": 0, "description": "Operations of the script that were applied (0 without a script)." },
+        "size_mm": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 1 }, "description": "The map's width and height in millimetres." },
+        "zones": { "type": "integer", "minimum": 0, "description": "Zone polygons, the painted zone types not yet turned into polygons counted one each." },
+        "rivers": { "type": "integer", "minimum": 0, "description": "Rivers." },
+        "deployment": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 7 }, "description": "The sides that have a deployment zone." },
+        "errors": { "type": "integer", "minimum": 0, "description": "The editor's diagnostics that are errors: each blocks a save." },
+        "warnings": { "type": "integer", "minimum": 0, "description": "The editor's diagnostics that are warnings." },
+        "image": { "$ref": "#/$defs/path", "description": "The PNG written (--out)." },
+        "sidecar": { "$ref": "#/$defs/path", "description": "The JSON written beside it." },
+        "width": { "type": "integer", "minimum": 1, "description": "The picture's width in pixels." },
+        "height": { "type": "integer", "minimum": 1, "description": "The picture's height in pixels." },
+        "checksum": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "FNV-1a (64 bits) of the PNG's bytes." }
       }
     }
   }

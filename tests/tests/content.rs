@@ -216,6 +216,7 @@ fn schema_examples_match_their_schemas() {
         "audio-log",
         "capture",
         "cli-output",
+        "map-plot",
         "map-script",
         "observation",
         "perf-report",

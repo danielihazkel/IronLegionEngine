@@ -20,9 +20,10 @@ use std::sync::Arc;
 
 use anyhow::Context;
 use il_core::{Angle, PlayerId, RegimentId, S, Scalar, StateHash, V2};
+use il_data::Registries;
 use il_sim_battle::components::{MoraleState, SoldierState};
 use il_sim_battle::formation::layout;
-use il_sim_battle::{BattleFrame, FrameStatics, NoopObserver, RegimentRow};
+use il_sim_battle::{BattleFrame, FrameStatics, LoadedMap, NoopObserver, RegimentRow};
 use serde_json::{Value, json};
 
 use crate::autoresolve::AiPlayers;
@@ -109,7 +110,7 @@ pub struct Picture {
 }
 
 /// A value of the sim to the millimetre.
-fn mm(v: S) -> i64 {
+pub(crate) fn mm(v: S) -> i64 {
     i64::from((v * S::from_i32(1000) + S::HALF).floor_i32())
 }
 
@@ -126,16 +127,20 @@ fn turn(angle: Angle<S>) -> i32 {
 /// The map's rectangle on a frame: millimetres of the world to pixels and
 /// back. North (`+y`) is up, as on the screen.
 #[derive(Clone, Copy, Debug)]
-struct Scale {
-    map_w: i64,
-    map_h: i64,
-    width: i64,
-    height: i64,
+pub(crate) struct Scale {
+    pub(crate) map_w: i64,
+    pub(crate) map_h: i64,
+    pub(crate) width: i64,
+    pub(crate) height: i64,
 }
 
 impl Scale {
     fn of(frame: &BattleFrame, width: u32) -> Self {
-        let map = frame.map();
+        Self::of_map(frame.map(), width)
+    }
+
+    /// The scale of a map drawn `width` pixels wide.
+    pub(crate) fn of_map(map: &LoadedMap, width: u32) -> Self {
         let (map_w, map_h) = (mm(map.width).max(1), mm(map.height).max(1));
         let width = i64::from(width.max(1));
         Self {
@@ -147,7 +152,7 @@ impl Scale {
     }
 
     /// The pixel a world point (in millimetres) falls in.
-    fn pixel(&self, (x, y): (i64, i64)) -> Px {
+    pub(crate) fn pixel(&self, (x, y): (i64, i64)) -> Px {
         (
             (x * self.width).div_euclid(self.map_w) as i32,
             ((self.map_h - y) * self.height).div_euclid(self.map_h) as i32,
@@ -172,8 +177,14 @@ impl Scale {
 /// colour, the rivers, and the height as shading (lighter above the map's
 /// mean height, darker below). The same for every frame of a battle.
 pub fn terrain(frame: &BattleFrame, width: u32) -> Canvas {
-    let scale = Scale::of(frame, width);
-    let (map, regs) = (frame.map(), frame.regs());
+    terrain_of(frame.map(), frame.regs(), width)
+}
+
+/// The ground of `map` at `width` pixels, as [`terrain`] draws a battle's:
+/// what `il_cli map plot` draws a map with before any battle is on it
+/// (T4-043).
+pub fn terrain_of(map: &LoadedMap, regs: &Registries, width: u32) -> Canvas {
+    let scale = Scale::of_map(map, width);
     let mut canvas = Canvas::new(scale.width as u32, scale.height as u32, GRASS);
     for py in 0..scale.height as i32 {
         for px in 0..scale.width as i32 {
@@ -226,7 +237,7 @@ fn offset(row: &RegimentRow, scale: Scale, along: i64, across: i64) -> Px {
     scale.pixel((x, y))
 }
 
-fn point(scale: Scale, p: V2) -> Px {
+pub(crate) fn point(scale: Scale, p: V2) -> Px {
     scale.pixel((mm(p.x), mm(p.y)))
 }
 
@@ -246,7 +257,7 @@ fn sides_of(frame: &BattleFrame, player: PlayerId) -> Vec<u8> {
         .collect()
 }
 
-fn side_colour(side: u8) -> Rgb {
+pub(crate) fn side_colour(side: u8) -> Rgb {
     SIDE_COLOURS[usize::from(side) % SIDE_COLOURS.len()]
 }
 
@@ -255,7 +266,7 @@ fn darker(c: Rgb) -> Rgb {
 }
 
 /// The pixel bounds of a set of pixels: `[x0, y0, x1, y1]`, both ends in.
-fn bounds(points: &[Px]) -> Option<[i32; 4]> {
+pub(crate) fn bounds(points: &[Px]) -> Option<[i32; 4]> {
     let first = points.first()?;
     let mut b = [first.0, first.1, first.0, first.1];
     for p in points {

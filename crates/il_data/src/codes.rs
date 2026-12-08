@@ -218,9 +218,10 @@ codes! {
         "Make the value a string, or an object of strings.";
 
     // ------------------------------------------------------------------- map
-    // Raised by the map editor's checks (`il_editor::diagnostics`), which
-    // `il_cli map check` prints from T4-043 on. They live here because the
-    // map definition does and the editor is a presentation crate.
+    // Raised by the map editor's checks (`il_mapedit::diagnostics`), which
+    // the editor shows and `il_cli map check` prints (T4-043), and by map
+    // scripts (`il_mapedit::script`). They live here because the map
+    // definition does.
     MAP_INVALID_ZONES = "map.invalid_zones", "Zone polygons the map cannot hold",
         "The painted zones do not turn into a valid polygon list: there are more polygons than a map may carry (255), or one of them is degenerate.",
         "Simplify the zones: merge small patches of one type and remove slivers.";
@@ -233,6 +234,12 @@ codes! {
     MAP_RIVER_WITHOUT_CROSSING = "map.river_without_crossing", "A river with no ford and no bridge",
         "Nothing crosses this river, so the two banks are connected only around its ends, if at all. This is a warning.",
         "Add a ford or a bridge, or shorten the river so that it can be walked around.";
+    MAP_SCRIPT_INVALID = "map.script_invalid", "A map script the schema refuses",
+        "The file is JSON5, but it is not a map script: an unknown operation, a field an operation does not have, a missing field, or a value outside its range. Nothing was applied.",
+        "Compare the script with `il_cli schema map-script` and the worked example `docs/schemas/examples/map-script.valley_crossing.json5`; the message names each place the schema refuses.";
+    MAP_SCRIPT_OP = "map.script_op", "An operation of a map script that cannot be applied",
+        "The script is well formed, but one operation cannot be carried out on the map as it stands at that point: a zone type or a map the loaded content does not have, a feature index past the end of its list, a wall without points, a size or an id the editor would refuse. Nothing was saved.",
+        "Read the message: it gives the operation's number, its name and the reason. Zone types are listed by `il_cli describe registry --kind zones`; feature indices count from 0 in the order the map file lists them at that point of the script.";
 }
 
 #[cfg(test)]

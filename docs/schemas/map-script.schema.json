@@ -14,7 +14,7 @@
       "minItems": 2,
       "maxItems": 2,
       "items": { "type": "number" },
-      "description": "A place on the map, `[x, y]` in metres. A point outside the map is moved to its edge, as a click there is."
+      "description": "A place on the map, `[x, y]` in metres, x east and y north from the south-west corner. A point of a line, a polygon or a single place that lies outside the map is moved to its edge, as a click there is; a brush stroke, a hill or a ridge may be centred outside it."
     },
     "points": {
       "type": "array",
@@ -57,7 +57,7 @@
         "radius": { "type": "number", "minimum": 2, "maximum": 400, "description": "Brush radius in metres." },
         "strength": { "type": "number", "exclusiveMinimum": 0, "maximum": 50, "description": "Metres a second at the centre (raise, lower), or how fast the ground approaches its target, per second (smooth, flatten)." },
         "from": { "$ref": "#/$defs/point", "description": "Where the stroke starts." },
-        "to": { "$ref": "#/$defs/point", "description": "Where the stroke ends. Left out: the brush stays on `from`." },
+        "to": { "$ref": "#/$defs/point", "description": "Where the stroke ends. Left out: one dab on `from`, which is a click of the brush, and `steps` is not read." },
         "steps": { "type": "integer", "minimum": 1, "maximum": 2000, "default": 1, "description": "The stroke is this many equal steps from `from` to `to`, with a dab of the brush at each end and at every step between (`steps` + 1 dabs)." },
         "dt": { "type": "number", "exclusiveMinimum": 0, "maximum": 5, "default": 0.1, "description": "Seconds each dab counts for: a dab changes the ground by `strength` x `dt` at its centre. The default is a single click's." }
       }
@@ -72,7 +72,7 @@
         "zone": { "$ref": "#/$defs/contentId", "description": "The zone type painted (`rome:forest`). The map's `base_zone` paints the ground back." },
         "radius": { "type": "number", "minimum": 2, "maximum": 400, "description": "Brush radius in metres." },
         "from": { "$ref": "#/$defs/point", "description": "Where the stroke starts." },
-        "to": { "$ref": "#/$defs/point", "description": "Where the stroke ends. Left out: the brush stays on `from`." },
+        "to": { "$ref": "#/$defs/point", "description": "Where the stroke ends. Left out: one dab on `from`, which is a click of the brush, and `steps` is not read." },
         "steps": { "type": "integer", "minimum": 1, "maximum": 2000, "default": 1, "description": "Equal steps from `from` to `to`, a dab at each end and at every step between. Keep a step shorter than the radius, or the stroke is a row of discs." },
         "dt": { "type": "number", "exclusiveMinimum": 0, "maximum": 5, "default": 0.1, "description": "Seconds each dab counts for; the zone brush paints whole cells, so this changes nothing but is taken as the editor takes it." }
       }
@@ -242,8 +242,8 @@
       "properties": {
         "op": { "const": "hill", "description": "A hill." },
         "at": { "$ref": "#/$defs/point", "description": "The summit." },
-        "radius": { "type": "number", "minimum": 2, "maximum": 4000, "description": "Distance in metres at which the hill meets the ground." },
-        "height": { "type": "number", "minimum": -200, "maximum": 200, "description": "Metres added at the summit; negative digs a hollow." },
+        "radius": { "type": "number", "minimum": 2, "maximum": 16384, "description": "Distance in metres at which the hill meets the ground. With `falloff: \"constant\"` and a radius larger than the map, the whole map is raised by `height`." },
+        "height": { "type": "number", "minimum": -200, "maximum": 200, "description": "Metres added at the summit; negative digs a hollow. The ground of a map is never below 0 m, and a new map lies at 0: raise it first, or the hollow is cut off flat." },
         "falloff": { "$ref": "#/$defs/falloff", "description": "The hill's profile. Default `smooth`." }
       }
     },
@@ -255,8 +255,8 @@
       "properties": {
         "op": { "const": "ridge", "description": "A ridge." },
         "points": { "$ref": "#/$defs/points", "minItems": 2, "description": "The crest line." },
-        "radius": { "type": "number", "minimum": 2, "maximum": 4000, "description": "Distance from the crest in metres at which the ridge meets the ground." },
-        "height": { "type": "number", "minimum": -200, "maximum": 200, "description": "Metres added along the crest; negative cuts a valley." },
+        "radius": { "type": "number", "minimum": 2, "maximum": 16384, "description": "Distance from the crest in metres at which the ridge meets the ground." },
+        "height": { "type": "number", "minimum": -200, "maximum": 200, "description": "Metres added along the crest; negative cuts a valley, down to 0 m and no further (see `hill`)." },
         "falloff": { "$ref": "#/$defs/falloff", "description": "The ridge's cross-section. Default `smooth`." }
       }
     },
@@ -268,7 +268,7 @@
       "properties": {
         "op": { "const": "noise", "description": "Rolling ground." },
         "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295, "description": "Seed of the noise." },
-        "amplitude": { "type": "number", "exclusiveMinimum": 0, "maximum": 100, "description": "The ground moves by up to this many metres up or down." },
+        "amplitude": { "type": "number", "exclusiveMinimum": 0, "maximum": 100, "description": "The ground moves by up to this many metres up or down. On ground at 0 m the downward half is cut off: raise a new map by at least this much first (a `hill` with `falloff: \"constant\"`)." },
         "scale": { "type": "number", "minimum": 8, "maximum": 4000, "description": "Size of the largest swells in metres, crest to crest." },
         "octaves": { "type": "integer", "minimum": 1, "maximum": 5, "default": 3, "description": "Layers of detail: each is half the size and half the height of the one before." },
         "area": {
@@ -308,7 +308,7 @@
                   "description": "Width and height in metres."
                 },
                 "height_cell": { "type": "number", "minimum": 1, "maximum": 64, "default": 4, "description": "Metres between two height samples." },
-                "base_zone": { "$ref": "#/$defs/contentId", "description": "The zone type of the ground. Default: the first zone type of the game that is plain ground." }
+                "base_zone": { "$ref": "#/$defs/contentId", "description": "The zone type of the ground. Default: the game's open ground, the first zone type whose id ends in `:open`, or else its first zone type that is not a crossing." }
               }
             }
           }

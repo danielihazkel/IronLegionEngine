@@ -231,7 +231,7 @@ cargo run --release -p il_app -- --mod path/to/mymod --threads 8
 10. Checks must list no errors. Target folder: your mod folder (or `game`), **Save**. The top bar names the two files written (`content/maps/river_valley.json5`, `assets/maps/river_valley.hgt`).
 11. `cargo run -p il_cli -- validate game/ path/to/mymod` reports no errors. Restart the app with the same `--mod`, **Custom battle** → the map picker lists `mymod:river_valley`; start a battle on it and fight it to a result.
 
-The game ships one map made this way, `rome:valley_crossing` (**Valley Crossing** in the custom battle picker, T3-064): `tests/tests/editor.rs::valley_crossing_session` runs steps 1 to 8 through the editor's own session API (the same calls the tool panel makes) and `cargo test -p il_tests --test editor -- --ignored build_valley_crossing` saves it into `game/`; the push-time test fails if the committed files drift from it. The check that it loads and is fought on needs no window (T3-064's Done when): `cargo test -p il_tests --test editor` (the map is the builder's and clean; a battle on it ends with a winner), `cargo run -p il_cli -- validate game/ --deny-warnings`, and `cargo test -p il_app --test shot`, whose `valley_bridge` capture (§5a; `docs/evidence/phase3/valley_bridge.png` is the picture) must hold both armies and the bridge. To look at it by hand: Main menu → **Map editor** → pick `rome:valley_crossing` (Checks lists nothing; `F5` shows the bridge corridor), then **Custom battle** → map Valley Crossing → start, deploy, and fight to the result screen.
+The game ships one map made this way, `rome:valley_crossing` (**Valley Crossing** in the custom battle picker, T3-064). Since T4-043 the steps above are written down as a map script, `game/maps_src/valley_crossing.json5`, one operation per step (§5h), and `cargo run -q -p il_cli -- map apply game/maps_src/valley_crossing.json5 --out game` makes the committed files from it through the same session calls the tool panel makes; the push-time test `cargo test -p il_tests --test map_script` fails if they drift from the script. The check that the map loads and is fought on needs no window (T3-064's Done when): `cargo test -p il_tests --test editor` (the map opens clean and is crossed at its crossings; a battle on it ends with a winner), `cargo run -p il_cli -- validate game/ --deny-warnings`, and `cargo test -p il_app --test shot`, whose `valley_bridge` capture (§5a; `docs/evidence/phase3/valley_bridge.png` is the picture) must hold both armies and the bridge. To look at it by hand: Main menu → **Map editor** → pick `rome:valley_crossing` (Checks lists nothing; `F5` shows the bridge corridor), then **Custom battle** → map Valley Crossing → start, deploy, and fight to the result screen.
 
 Things that would be wrong: Save enabled with an error listed, a painted forest whose edge moved after Save, a bridge that a regiment walks around instead of crossing (narrower than 8 m, or not covering the river's width), or a road drawn over a bridge hiding the bridge's colour.
 
@@ -408,6 +408,27 @@ cargo test -p il_assets --test flagship_samples -- --nocapture
 - Read it with any JSON Lines tool. "Was every charge heard?" is the lines whose `source` is `Charge`: each is a `play`, or a `drop` whose `reason` says why not.
 - The last command prints what each flagship sample measures (length, peak, loudness, silence at its ends, DC offset, the loop's seam) and fails when one is outside the bounds of the sample lints.
 
+### 5h. Maps without the editor's window (`il_cli map`, T4-043)
+
+A battle map made, checked and drawn by commands (Agent Interface Spec §8.4, Modding SDK §6.3). A map script is the list of editor operations that make a map; the command runs them through the editor's own code, with no window and no GPU.
+
+```
+cargo run -q -p il_cli -- map apply game/maps_src/valley_crossing.json5 --out game
+cargo run -q -p il_cli -- map check game/maps_src/valley_crossing.json5 --target game --deny-warnings
+cargo run -q -p il_cli -- map check rome:test_field
+cargo run -q -p il_cli -- map plot rome:valley_crossing --out target/plot/valley_map.png
+cargo run -q -p il_cli -- schema map-script
+cargo test -p il_tests --test map_script
+cargo test -p il_cli --test map
+```
+
+- **`map apply <script> --out <mod dir>`** writes `content/maps/<item>.json5` and `assets/maps/<item>.hgt` under the mod folder, exactly as the editor's Save does, and prints the two paths and how many operations it applied. An error among the editor's diagnostics saves nothing and exits 1. The first line above rewrites the flagship's Valley Crossing from its script; nothing changes unless the script did.
+- **`map check <script or map id>`** prints the editor's diagnostics and saves nothing: `warning[map.river_without_crossing] …`, then `<id>: <errors> errors, <warnings> warnings`. Errors exit 1, and so do warnings with `--deny-warnings`. `--target <mod dir>` adds the check of the map's namespace against the mod it would be saved into. `il_cli explain <code>` says what a code means.
+- **`map plot <script or map id> --out <png>`** draws the map from above (north up): the ground as `il_cli plot` draws it, cells no soldier can enter darkened, costly ground (forest, marsh, a ford) tinted yellow, a magenta dot in every cell of a corridor narrower than 12 m, each deployment zone outlined and each reinforcement edge a band in its side's colour. The `.json` beside it (`docs/schemas/map-plot.schema.json`) says where each of those is in pixels and counts the nav cells. `--width` takes 64 to 4096.
+- A script names its map (`map: { new: { id, size } }` for a blank one, `map: { open: "<id>" }` to edit one of the content) and lists `ops`: `height` and `zone_paint` strokes, `river`, `road`, `polygon`, `deployment`, `edge`, `structure`, `siege_point`, `meta`, the vertex edits, and `hill`, `ridge` and `noise`, which only scripts have. `docs/schemas/examples/map-script.valley_crossing.json5` is the flagship's, with a comment per step.
+- A fault in a script exits 1 and names the operation: `map.script_op` with its number, its name, the reason and its line; `map.script_invalid` when the schema refuses the file.
+- The ground of a map is never below 0 m and a new map lies at 0: to dig a hollow or roll the ground with `noise`, raise the map first (`{ op: "hill", at: [0, 0], radius: 16000, height: 10, falloff: "constant" }`).
+
 ## 6. Mods
 
 A mod is a folder with a `mod.json5` and a `content/` tree (Modding SDK, `docs/06-modding-sdk-spec.md`). `tests/mods/speed_override/` is the smallest example: it changes one number of the hastati; `tests/mods/velites_wedge_only/` (T3-040) leaves the velites only the wedge so a mixed cohort's groups share no formation and the setup warning shows.
@@ -436,8 +457,8 @@ cargo fmt --all --check
 The headless half, as the Linux job and an agent's sandbox run it (T4-014, REQ-PLAT-006). No GPU, window, UI or audio crate is built, so a bare Linux machine with the Rust toolchain is enough:
 
 ```
-cargo clippy -p il_core -p il_data -p il_ai -p il_sim_battle -p il_sim_campaign -p il_save -p il_assets -p il_cli -p il_tests --no-default-features --all-targets -- -D warnings
-cargo test   -p il_core -p il_data -p il_ai -p il_sim_battle -p il_sim_campaign -p il_save -p il_assets -p il_cli -p il_tests --no-default-features
+cargo clippy -p il_core -p il_data -p il_ai -p il_sim_battle -p il_sim_campaign -p il_save -p il_assets -p il_mapedit -p il_cli -p il_tests --no-default-features --all-targets -- -D warnings
+cargo test   -p il_core -p il_data -p il_ai -p il_sim_battle -p il_sim_campaign -p il_save -p il_assets -p il_mapedit -p il_cli -p il_tests --no-default-features
 ```
 
 `--no-default-features` turns off the `editor` feature of `il_tests` (the map editor's end-to-end tests, which link the renderer). Off Windows three tests report as ignored: they compare with bytes recorded on Windows that went through the platform's maths library (TDD §17), and each has a twin that checks repeatability everywhere.

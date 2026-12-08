@@ -1,5 +1,5 @@
-// Made in the Iron Legion map editor through its own tools by
-// tests/tests/editor.rs::build_valley_crossing (T3-064); rebuild it there.
+// Made by `il_cli map apply game/maps_src/valley_crossing.json5` (T3-064, T4-043);
+// change the script and apply it again rather than editing this file.
 // 1200 x 900 m: a forested ridge in the north-west, a west-east river with
 // an 8 m bridge under a south-north road and a 30 m ford, a marsh.
 {

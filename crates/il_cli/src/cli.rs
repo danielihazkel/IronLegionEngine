@@ -69,6 +69,70 @@ enum Command {
     Describe(DescribeArgs),
     /// Print a JSON Schema of `docs/schemas/` (T4-011).
     Schema(SchemaArgs),
+    /// Make, check and draw battle maps without the editor's window: a map
+    /// script applied, the editor's diagnostics, a picture (T4-043).
+    Map(MapArgs),
+}
+
+#[derive(Args)]
+struct MapArgs {
+    #[command(subcommand)]
+    what: MapWhat,
+}
+
+#[derive(Subcommand)]
+enum MapWhat {
+    /// Apply a map script and save the map it makes into a mod folder, as
+    /// the editor's Save does.
+    Apply(MapApplyArgs),
+    /// Print the editor's diagnostics for the map a script makes, or for a
+    /// map of the content; nothing is saved.
+    Check(MapCheckArgs),
+    /// Draw a map from above without a GPU: the ground, the deployment
+    /// zones, the reinforcement edges and the nav preview, with a sidecar
+    /// that says where each is.
+    Plot(MapPlotArgs),
+}
+
+#[derive(Args)]
+struct MapApplyArgs {
+    /// The map script (`maps_src/<name>.json5`).
+    script: PathBuf,
+    /// The mod folder the map is saved into: `content/maps/<item>.json5`
+    /// and `assets/maps/<item>.hgt` under it.
+    #[arg(long, value_name = "MOD DIR")]
+    out: PathBuf,
+    #[command(flatten)]
+    content: ContentArgs,
+}
+
+#[derive(Args)]
+struct MapCheckArgs {
+    /// A map script file, or the Content ID of a map of the content.
+    map: String,
+    /// The mod folder the map would be saved into: adds the check of the
+    /// map's namespace against that mod's.
+    #[arg(long, value_name = "MOD DIR")]
+    target: Option<PathBuf>,
+    /// Exit 1 on warnings too.
+    #[arg(long)]
+    deny_warnings: bool,
+    #[command(flatten)]
+    content: ContentArgs,
+}
+
+#[derive(Args)]
+struct MapPlotArgs {
+    /// A map script file, or the Content ID of a map of the content.
+    map: String,
+    /// The PNG to write; the sidecar is the same path ending `.json`.
+    #[arg(long, value_name = "FILE")]
+    out: PathBuf,
+    /// The picture's width in pixels (64 to 4096); its height follows the map.
+    #[arg(long, default_value_t = 1024)]
+    width: u32,
+    #[command(flatten)]
+    content: ContentArgs,
 }
 
 #[derive(Args)]
@@ -493,6 +557,11 @@ impl Command {
                 DescribeWhat::Diagnostics => "describe diagnostics",
             },
             Command::Schema(_) => "schema",
+            Command::Map(a) => match a.what {
+                MapWhat::Apply(_) => "map apply",
+                MapWhat::Check(_) => "map check",
+                MapWhat::Plot(_) => "map plot",
+            },
         }
     }
 
@@ -537,6 +606,14 @@ impl Command {
                 | DescribeWhat::AiInputs
                 | DescribeWhat::Diagnostics => Vec::new(),
             },
+            Command::Map(a) => {
+                let (what, content) = match &a.what {
+                    MapWhat::Apply(m) => (m.script.clone(), &m.content),
+                    MapWhat::Check(m) => (PathBuf::from(&m.map), &m.content),
+                    MapWhat::Plot(m) => (PathBuf::from(&m.map), &m.content),
+                };
+                with_content(&[&what], &content.content_root, &content.mods)
+            }
             Command::Genart(_)
             | Command::Genmap(_)
             | Command::Gensound(_)
@@ -1015,6 +1092,44 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
             a.list,
             out,
         )?)),
+        Command::Map(a) => {
+            let source =
+                |what: String, content: ContentArgs| -> anyhow::Result<crate::map::Source> {
+                    require_dirs(std::iter::once(&content.content_root).chain(&content.mods))?;
+                    Ok(crate::map::Source {
+                        what,
+                        content_root: content.content_root,
+                        mods: content.mods,
+                    })
+                };
+            match a.what {
+                MapWhat::Apply(m) => {
+                    require_dirs([&m.out])?;
+                    let opts = crate::map::ApplyOptions {
+                        source: source(m.script.to_string_lossy().into_owned(), m.content)?,
+                        out: m.out,
+                    };
+                    crate::map::apply(&opts, out)
+                }
+                MapWhat::Check(m) => {
+                    require_dirs(&m.target)?;
+                    let opts = crate::map::CheckOptions {
+                        source: source(m.map, m.content)?,
+                        target: m.target,
+                        deny_warnings: m.deny_warnings,
+                    };
+                    crate::map::check(&opts, out)
+                }
+                MapWhat::Plot(m) => {
+                    let opts = crate::map::PlotOptions {
+                        source: source(m.map, m.content)?,
+                        out: m.out,
+                        width: m.width,
+                    };
+                    crate::map::plot(&opts, out)
+                }
+            }
+        }
     }
 }
 

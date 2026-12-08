@@ -1734,6 +1734,7 @@ dependencies = [
  "il_assets",
  "il_core",
  "il_data",
+ "il_mapedit",
  "il_save",
  "il_sim_battle",
  "png",
@@ -1774,9 +1775,23 @@ dependencies = [
  "glam 0.33.7",
  "il_core",
  "il_data",
+ "il_mapedit",
  "il_render",
  "il_sim_battle",
  "il_ui",
+ "serde_json",
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "il_mapedit"
+version = "0.1.0"
+dependencies = [
+ "glam 0.33.7",
+ "il_core",
+ "il_data",
+ "il_sim_battle",
+ "serde",
  "serde_json",
  "thiserror 2.0.20",
 ]
@@ -1841,6 +1856,7 @@ dependencies = [
  "il_core",
  "il_data",
  "il_editor",
+ "il_mapedit",
  "il_sim_battle",
  "serde_json",
  "toml",

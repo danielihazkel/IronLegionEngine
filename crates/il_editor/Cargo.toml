@@ -10,6 +10,7 @@ description = "Iron Legion editors: the map editor (document, tools, panels, sav
 il_core.workspace = true
 il_data.workspace = true
 il_sim_battle.workspace = true
+il_mapedit.workspace = true
 il_render.workspace = true
 il_ui.workspace = true
 egui.workspace = true

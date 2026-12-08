@@ -23,7 +23,9 @@ use glam::Vec2;
 use il_cli::output::Outcome;
 use il_core::{PlayerId, RegimentId, Scalar, V2};
 use il_data::{ContentId, Registries};
-use il_editor::{BlankMap, EditorEffect, EditorInput, EditorSession, MapDocument};
+use il_editor::{
+    BlankMap, EditorEffect, EditorInput, EditorSession, EditorSessionExt, MapDocument,
+};
 use il_render::{
     AtlasId, AtlasUpload, Camera, ClearColour, DebugFlags, FrameJob, FrameSample, LineScene,
     RenderHost, RenderSnapshot, Rgba8Image, SpriteScene, TerrainMesh, UiFrame, atlas_path,
@@ -367,7 +369,7 @@ impl App {
         let mesh = match &self.state {
             AppState::Battle(session) => TerrainMesh::build(session.view().map(), &self.regs),
             // T3-060: the editor's document, rebuilt by the session on edits.
-            AppState::Editor(session) => session.terrain.clone(),
+            AppState::Editor(session) => session.view.terrain.clone(),
             AppState::MainMenu(_) => {
                 self.pending_terrain = None;
                 self.pending_clear_terrain = true;
@@ -522,7 +524,7 @@ impl App {
     fn current_camera_mut(&mut self) -> &mut Camera {
         if self.state.is_editor() {
             match &mut self.state {
-                AppState::Editor(s) => &mut s.camera,
+                AppState::Editor(s) => &mut s.view.camera,
                 _ => unreachable!("checked above"),
             }
         } else {
@@ -1059,7 +1061,7 @@ impl App {
             match effect {
                 EditorEffect::TerrainChanged => {
                     if let Some(session) = self.state.editor() {
-                        self.pending_terrain = Some(Arc::new(session.terrain.clone()));
+                        self.pending_terrain = Some(Arc::new(session.view.terrain.clone()));
                         self.pending_clear_terrain = false;
                     }
                 }
@@ -1258,7 +1260,7 @@ impl App {
                 job.camera = self.camera;
             }
             // T3-060: the editor draws its terrain and lines, no sprites.
-            (None, AppState::Editor(session)) => job.camera = Some(session.camera),
+            (None, AppState::Editor(session)) => job.camera = Some(session.view.camera),
             (None, AppState::MainMenu(_)) => {}
         }
         std::mem::swap(&mut job.lines, &mut self.lines);
@@ -1704,8 +1706,8 @@ impl App {
                     &[
                         ("title", &l.get("il.app.title") as &dyn Display),
                         ("map", &session.title_suffix()),
-                        ("zoom", &format!("{:.1}", session.camera.zoom)),
-                        ("rot", &session.camera.rotation),
+                        ("zoom", &format!("{:.1}", session.view.camera.zoom)),
+                        ("rot", &session.view.camera.rotation),
                     ],
                 )
             }

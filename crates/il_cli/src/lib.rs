@@ -14,6 +14,7 @@ pub mod genart;
 pub mod genmap;
 pub mod gensound;
 pub mod inspect;
+pub mod map;
 pub mod observe;
 pub mod output;
 pub mod play;

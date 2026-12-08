@@ -1,0 +1,25 @@
+[package]
+name = "il_mapedit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Iron Legion map editing without a renderer: the document, the tools' edits, the diagnostics, map scripts"
+
+[dependencies]
+il_core.workspace = true
+il_data.workspace = true
+il_sim_battle.workspace = true
+glam.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+# Not `workspace = true`: editing math is f32 (brush falloffs, distances), on
+# the tools' side of the sim boundary, as it was in `il_editor` (TDD §16).
+# Unsafe stays forbidden.
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+float_arithmetic = "allow"
