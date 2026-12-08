@@ -75,7 +75,8 @@
     { "if": { "properties": { "command": { "const": "assets gen" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_gen" }] } } } },
     { "if": { "properties": { "command": { "const": "assets lint" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_lint" }] } } } },
     { "if": { "properties": { "command": { "const": "assets sheet" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_sheet" }] } } } },
-    { "if": { "properties": { "command": { "const": "new game" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/new_game" }] } } } }
+    { "if": { "properties": { "command": { "const": "new game" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/new_game" }] } } } },
+    { "if": { "properties": { "command": { "const": "accept" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/accept" }] } } } }
   ],
   "$defs": {
     "code": {
@@ -257,6 +258,36 @@
             "properties": {
               "path": { "$ref": "#/$defs/path", "description": "The file written." },
               "bytes": { "type": "integer", "minimum": 0, "description": "The file's size." }
+            }
+          }
+        }
+      }
+    },
+    "accept": {
+      "type": "object",
+      "required": ["schema_version", "id", "game", "manifest", "quick", "partial", "passed", "report", "summary", "checks"],
+      "description": "Result of `accept`: the acceptance report itself, the document the command also writes as `report` (accept-report.schema.json describes every field; the fields a caller branches on are repeated here).",
+      "properties": {
+        "schema_version": { "const": 1, "description": "The version of the report's shape." },
+        "id": { "type": "string", "description": "The game's id." },
+        "game": { "$ref": "#/$defs/path", "description": "The game folder that was checked." },
+        "manifest": { "$ref": "#/$defs/path", "description": "The acceptance manifest read." },
+        "quick": { "type": "boolean", "description": "True for a --quick run, which accepts nothing." },
+        "partial": { "type": "boolean", "description": "True when checks were left out with --only or --skip; a partial report accepts nothing." },
+        "passed": { "type": "boolean", "description": "True when no check failed." },
+        "report": { "$ref": "#/$defs/path", "description": "The report file written, this same document." },
+        "summary": { "$ref": "#/$defs/path", "description": "The Markdown summary written beside it." },
+        "checks": {
+          "type": "array",
+          "description": "One row per check in the order run.",
+          "items": {
+            "type": "object",
+            "required": ["id", "status", "summary", "diagnostics"],
+            "properties": {
+              "id": { "type": "string", "description": "The check: validate, assets, scenarios, determinism, bands, result, strings, captures, minimums or brief." },
+              "status": { "enum": ["pass", "fail", "skipped"], "description": "Whether the check held, did not, or did not run." },
+              "summary": { "type": "string", "description": "What the check found, in one line." },
+              "diagnostics": { "type": "array", "items": { "$ref": "#/$defs/diagnostic" }, "description": "What the check found wrong." }
             }
           }
         }

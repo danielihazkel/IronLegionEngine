@@ -36,6 +36,24 @@ il_data::codes! {
     CAPTURE_NO_BLOCKS = "check.capture_no_blocks", "A far capture without a single regiment block",
         "At the aggregation tier soldiers in formation are drawn as one block per regiment. The simulation has such soldiers inside the camera's bounds (`world.in_view_in_formation`), yet no block was drawn.",
         "Check that the block sheet (`sprites_blocks`) loads and that the regiments' formations have ranks and files; a camera closer than the second detail threshold draws sprites instead.";
+    NOT_DETERMINISTIC = "check.not_deterministic", "A scenario that does not reproduce itself",
+        "The scenario was run four times: twice on one thread, once on eight, and once from a snapshot taken on the way and restored into a fresh world. The state hash, or the commands rejected, differed between two of the runs at the tick the message names. A battle that is not reproducible cannot be replayed, saved or balanced.",
+        "This is a fault of the engine or of the game's rules code, not of data files: report the scenario and the tick. `il_cli run <scenario> --hash-every 1 --threads 1` and `--threads 8` show the first differing tick; `il_cli inspect --at-tick` shows the state around it.";
+    COMMAND_REJECTED = "check.command_rejected", "A scripted command the battle refused",
+        "A scenario that no engine AI drives gives its orders in its `commands` list, and the simulation rejected one of them at the tick the message names: it names a regiment that does not exist or is not the player's, or asks for something the regiment cannot do then.",
+        "Read the rejection's reason in the message, then fix the command in the scenario file: `il_cli describe commands` lists every command with its fields.";
+    RESULT_MISMATCH = "check.result_mismatch", "A battle result that does not add up",
+        "After the battle, every regiment's initial strength must equal its survivors, its fled and its killed, every side's regiments must sum to the soldiers of the setup, and the summary must be the sums. One of these did not hold for the scenario the message names.",
+        "This is a fault of the engine's result accounting, not of data files: report the scenario. `il_cli autoresolve <scenario> --json` prints the result that does not add up.";
+    MISSING_STRING = "check.missing_string", "A text the game never wrote",
+        "The content names a locale key (a field ending in `_key`), or the engine's UI uses one of its own (`il.*`), and the game's English locale has no string for it. On screen the key itself would be shown.",
+        "Add the key to the game's `locale/en.json5`. For an engine key, copy the `il` block `il_cli new game` writes: it holds every string of the engine's UI.";
+    MINIMUM_UNMET = "check.minimum_unmet", "Less in the game than its manifest asks for",
+        "The game's `accept.json5` says under `minimums` how much the game must contain at least, counting only what the game folder itself defines, and the game holds less of the thing the message names.",
+        "Add what is missing to the game. Lower the minimum only if it was wrong, and never below a brief's.";
+    BRIEF_UNMET = "check.brief_unmet", "A game's manifest that asks for less than its brief",
+        "`--brief-manifest` names the minimums a brief sets. The game's own `accept.json5` must ask for at least as much of each, so that passing its own minimums means reaching the brief's, and for the thing the message names it asks for less or for nothing.",
+        "Raise that minimum in the game's `accept.json5` to the brief's, then build what it asks for.";
 
     // ------------------------------------------------------------------- cli
     USAGE = "cli.usage", "A command line that does not parse",

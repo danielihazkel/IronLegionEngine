@@ -1,0 +1,143 @@
+{
+  "brief": null,
+  "checks": [
+    {
+      "counts": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "diagnostics": [],
+      "evidence": "target/accept/demo/validate.json",
+      "id": "validate",
+      "note": null,
+      "status": "pass",
+      "summary": "0 errors, 0 warnings"
+    },
+    {
+      "counts": {
+        "errors": 0,
+        "samples": 18,
+        "sprite_sets": 7,
+        "waived": 0,
+        "warnings": 0
+      },
+      "diagnostics": [],
+      "evidence": "target/accept/demo/assets.json",
+      "id": "assets",
+      "note": null,
+      "status": "pass",
+      "summary": "7 sprite sets, 18 samples: 0 errors, 0 warnings, 0 waived"
+    },
+    {
+      "counts": {
+        "bands": 1,
+        "scenarios": 1,
+        "unusable": 0
+      },
+      "diagnostics": [],
+      "evidence": "target/accept/demo/scenarios.json",
+      "id": "scenarios",
+      "note": null,
+      "status": "pass",
+      "summary": "1 scenario, 1 band file: 0 unusable"
+    },
+    {
+      "counts": {
+        "failed": 0,
+        "files": 2,
+        "ticks": 3500
+      },
+      "diagnostics": [],
+      "evidence": "target/accept/demo/determinism.json",
+      "id": "determinism",
+      "note": null,
+      "status": "pass",
+      "summary": "2 files, each twice at 1 thread, at 8 threads and through a restore: equal"
+    },
+    {
+      "counts": {
+        "files": 1,
+        "held": 1,
+        "inactive": 0,
+        "not_held": 0,
+        "seeds": 50
+      },
+      "diagnostics": [],
+      "evidence": "target/accept/demo/bands.json",
+      "id": "bands",
+      "note": null,
+      "status": "pass",
+      "summary": "1 band file over 50 seeds: 1 assertion held, 0 did not, 0 inactive"
+    },
+    {
+      "counts": {
+        "failed": 0,
+        "files": 2
+      },
+      "diagnostics": [],
+      "evidence": "target/accept/demo/result.json",
+      "id": "result",
+      "note": null,
+      "status": "pass",
+      "summary": "2 results reconciled with the setup (to the end or 3000 ticks)"
+    },
+    {
+      "counts": {
+        "content_keys": 30,
+        "engine_keys": 268,
+        "missing": 0,
+        "scenario_keys": 2
+      },
+      "diagnostics": [],
+      "evidence": "target/accept/demo/strings.json",
+      "id": "strings",
+      "note": null,
+      "status": "pass",
+      "summary": "30 keys named by the content, 2 by the scenarios, 268 of the engine's UI: 0 missing"
+    },
+    {
+      "counts": {
+        "asked": 2,
+        "drawn": 2,
+        "shots": 2
+      },
+      "diagnostics": [],
+      "evidence": "target/accept/demo/shots",
+      "id": "captures",
+      "note": null,
+      "status": "pass",
+      "summary": "2 of 2 captures drawn on the software adapter, 0 checks failed"
+    },
+    {
+      "counts": {
+        "asked": 6,
+        "has_abilities": 0,
+        "has_bands": 1,
+        "has_factions": 2,
+        "has_formations": 7,
+        "has_maps": 1,
+        "has_scenarios": 1,
+        "has_shots": 2,
+        "has_units": 6,
+        "unmet": 0
+      },
+      "diagnostics": [],
+      "evidence": "target/accept/demo/minimums.json",
+      "id": "minimums",
+      "note": null,
+      "status": "pass",
+      "summary": "6 minimums asked for, 0 unmet"
+    }
+  ],
+  "content_hash": "346feb3ec79fa6c1",
+  "engine_version": "0.1.0",
+  "game": "games/demo",
+  "id": "demo",
+  "manifest": "games/demo/accept.json5",
+  "partial": false,
+  "passed": true,
+  "quick": false,
+  "report": "target/accept/demo/report.json",
+  "schema_version": 1,
+  "summary": "target/accept/demo/report.md"
+}

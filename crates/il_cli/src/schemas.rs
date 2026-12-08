@@ -19,7 +19,8 @@ macro_rules! embedded {
 }
 
 /// The schemas that describe no content kind, by file name.
-const OTHER: [(&str, &str); 17] = embedded![
+const OTHER: [(&str, &str); 18] = embedded![
+    "accept-report.schema.json",
     "accept.schema.json",
     "app-script.schema.json",
     "audio-log.schema.json",
@@ -54,6 +55,11 @@ pub fn all() -> Vec<(&'static str, &'static str)> {
         .collect();
     out.sort_unstable_by_key(|(file, _)| *file);
     out
+}
+
+/// The text of the schema with this file name (`accept.schema.json`).
+pub fn text(file: &str) -> Option<&'static str> {
+    all().into_iter().find(|(f, _)| *f == file).map(|(_, t)| t)
 }
 
 /// The schema asked for: by its name (`unit-type`), its file name

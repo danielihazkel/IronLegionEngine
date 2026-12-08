@@ -121,7 +121,7 @@ pub const FLAGSHIP: &[(&str, &str)] = &[
 ];
 
 /// The flagship's strings: the scaffold takes the engine's own block from it.
-const FLAGSHIP_LOCALE: &str = include_str!("../../../game/locale/en.json5");
+pub(crate) const FLAGSHIP_LOCALE: &str = include_str!("../../../game/locale/en.json5");
 
 /// The flagship's namespace in the files of [`FLAGSHIP`].
 const FLAGSHIP_NS: &str = "rome";

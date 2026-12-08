@@ -303,6 +303,7 @@ fn every_subcommand_that_reads_a_game_reads_a_scaffold() {
     let script = dir.join("maps_src/first_field.json5");
     let script = script.to_str().unwrap();
     let out = |name: &str| base.join(name).to_string_lossy().into_owned();
+    let accepted = out("accept");
     let (replay, plot, map_png, inspect, sheets, responses, requests, map_out) = (
         out("walk.ilrp"),
         out("plot.png"),
@@ -460,6 +461,11 @@ fn every_subcommand_that_reads_a_game_reads_a_scaffold() {
         ],
         vec!["genart", "--content-root", game],
         vec!["gensound", "--content-root", game],
+        // Held to its own manifest (T4-050); `il_app`'s tests draw the
+        // captures this run leaves out.
+        vec![
+            "accept", game, "--quick", "--skip", "captures", "--out", &accepted,
+        ],
     ];
     for row in &rows {
         run(row, 0);

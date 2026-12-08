@@ -4,6 +4,8 @@
 {
   rome: {
     mod: { name: "Iron Legion: Rome" },
+    // The general of a test scenario, who has no name of his own.
+    generals: { placeholder: "The general" },
     ai: { default: { name: "Standard commander" } },
     units: {
       hastati: { name: "Hastati" },
@@ -45,6 +47,7 @@
     maps: {
       test_field: { name: "Test field" },
       valley_crossing: { name: "Valley Crossing" },
+      wide_field: { name: "Wide field" },
     },
   },
   greece: {

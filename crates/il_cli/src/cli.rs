@@ -82,6 +82,47 @@ enum Command {
     /// scaffolds a game folder that validates, fights and draws at once
     /// (T4-012).
     New(NewArgs),
+    /// Hold a game to its `accept.json5`: validation, the asset lints,
+    /// every scenario's determinism, the outcome bands, the result
+    /// reconciliation, the strings, the captures and the manifest's
+    /// minimums; a report with one row a check (T4-050).
+    Accept(AcceptArgs),
+}
+
+#[derive(Args)]
+struct AcceptArgs {
+    /// The game folder: `mod.json5`, `accept.json5` and the content.
+    game: PathBuf,
+    /// The run between edits: every scenario for 200 ticks, one seed a
+    /// band file with no assertion evaluated, the first capture only.
+    #[arg(long)]
+    quick: bool,
+    /// A brief's manifest: the game's own minimums must reach its.
+    #[arg(long, value_name = "FILE")]
+    brief_manifest: Option<PathBuf>,
+    /// Where the machine has no graphics adapter, record the capture
+    /// check as skipped instead of exiting 3.
+    #[arg(long)]
+    allow_no_adapter: bool,
+    /// Run only this check (may repeat); the report is marked partial.
+    #[arg(long, value_name = "CHECK")]
+    only: Vec<String>,
+    /// Leave this check out (may repeat); the report is marked partial.
+    #[arg(long, value_name = "CHECK")]
+    skip: Vec<String>,
+    /// The report folder instead of `target/accept/<game id>`.
+    #[arg(long, value_name = "DIR")]
+    out: Option<PathBuf>,
+    /// The `il_app` that draws the captures, instead of the one beside
+    /// this program (which is built when it is not there).
+    #[arg(long, value_name = "FILE")]
+    app: Option<PathBuf>,
+    /// The adapter the captures are drawn on: auto, gpu or software.
+    #[arg(long, value_name = "KIND")]
+    adapter: Option<String>,
+    /// Files and seeds run side by side; every core when left out.
+    #[arg(long)]
+    jobs: Option<usize>,
 }
 
 #[derive(Args)]
@@ -747,6 +788,7 @@ impl Command {
             Command::New(a) => match a.what {
                 NewWhat::Game(_) => "new game",
             },
+            Command::Accept(_) => "accept",
         }
     }
 
@@ -809,6 +851,12 @@ impl Command {
                 AssetsWhat::Lint(l) => with_content(&[], &l.game, &l.mods),
                 AssetsWhat::Sheet(s) => with_content(&[], &s.game, &s.mods),
             },
+            Command::Accept(a) => {
+                let mut all = vec![a.game.clone()];
+                all.extend(a.brief_manifest.iter().cloned());
+                all.extend(a.app.iter().cloned());
+                all
+            }
             Command::Genart(_)
             | Command::Genmap(_)
             | Command::Gensound(_)
@@ -1410,6 +1458,29 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
                 crate::newgame::new_game(&opts, out)
             }
         },
+        Command::Accept(a) => {
+            require_dirs([&a.game])?;
+            if let Some(adapter) = &a.adapter
+                && !["auto", "gpu", "software"].contains(&adapter.as_str())
+            {
+                return Err(crate::output::bad_argument(format!(
+                    "--adapter {adapter}: auto, gpu or software"
+                )));
+            }
+            let mut opts = crate::accept::AcceptOptions::new(a.game);
+            opts.quick = a.quick;
+            opts.brief_manifest = a.brief_manifest;
+            opts.allow_no_adapter = a.allow_no_adapter;
+            opts.only = a.only;
+            opts.skip = a.skip;
+            opts.out = a.out;
+            opts.app = a.app;
+            opts.adapter = a.adapter;
+            if let Some(jobs) = a.jobs {
+                opts.jobs = jobs.max(1);
+            }
+            crate::accept::accept(&opts, out)
+        }
     }
 }
 

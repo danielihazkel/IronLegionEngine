@@ -212,6 +212,7 @@ fn schema_examples_match_their_schemas() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     for schema in [
         "accept",
+        "accept-report",
         "app-script",
         "audio-log",
         "capture",

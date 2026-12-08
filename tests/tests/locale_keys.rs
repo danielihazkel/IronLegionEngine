@@ -74,6 +74,32 @@ fn every_engine_key_used_by_the_ui_exists_in_the_flagship_locale() {
     }
 }
 
+/// T4-050: the data half of the string check, as `il_cli accept` runs it on
+/// any game. Every locale key the flagship's content names (a field ending
+/// in `_key`) and every key of the engine's own UI has a string.
+#[test]
+fn every_key_the_flagship_names_has_a_string() {
+    let roots = [workspace_root().join("game")];
+    let regs = il_data::load_roots(&roots).unwrap_or_else(|d| panic!("{d}"));
+    let set = il_data::discover_set(&roots).unwrap_or_else(|d| panic!("{d}"));
+    let (content, engine) = il_cli::checks::string_count(&set).unwrap();
+    assert!(
+        content >= 30 && engine >= 200,
+        "{content} and {engine} keys"
+    );
+    let missing = il_cli::checks::missing_strings(&regs, &set).unwrap();
+    assert!(
+        missing.is_empty(),
+        "keys with no string in game/locale/en.json5: {missing:?}"
+    );
+    // The engine's keys are the flagship's `il` block, which holds every
+    // key the UI's sources use (the test above).
+    let ui = engine_keys_in(&["crates/il_ui/src", "crates/il_app/src"]);
+    let known = il_cli::checks::engine_keys();
+    let unknown: Vec<&String> = ui.iter().filter(|k| !known.contains(*k)).collect();
+    assert!(unknown.is_empty(), "{unknown:?}");
+}
+
 #[test]
 fn panels_have_no_bare_english_labels() {
     // egui calls with a string literal are the only way a label could bypass

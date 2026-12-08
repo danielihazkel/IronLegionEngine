@@ -978,7 +978,7 @@ fn write_row(out: &mut dyn Write, file: &str, a: &AssertionResult) -> anyhow::Re
     Ok(())
 }
 
-fn need(a: &AssertionResult) -> String {
+pub(crate) fn need(a: &AssertionResult) -> String {
     if !a.detail.is_empty() {
         return a.detail_need.clone();
     }

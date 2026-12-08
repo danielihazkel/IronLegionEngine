@@ -1,0 +1,143 @@
+{
+  "brief": null,
+  "checks": [
+    {
+      "counts": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "diagnostics": [],
+      "evidence": "target/accept/rome/validate.json",
+      "id": "validate",
+      "note": null,
+      "status": "pass",
+      "summary": "0 errors, 0 warnings"
+    },
+    {
+      "counts": {
+        "errors": 0,
+        "samples": 18,
+        "sprite_sets": 9,
+        "waived": 0,
+        "warnings": 0
+      },
+      "diagnostics": [],
+      "evidence": "target/accept/rome/assets.json",
+      "id": "assets",
+      "note": null,
+      "status": "pass",
+      "summary": "9 sprite sets, 18 samples: 0 errors, 0 warnings, 0 waived"
+    },
+    {
+      "counts": {
+        "bands": 11,
+        "scenarios": 8,
+        "unusable": 0
+      },
+      "diagnostics": [],
+      "evidence": "target/accept/rome/scenarios.json",
+      "id": "scenarios",
+      "note": null,
+      "status": "pass",
+      "summary": "8 scenarios, 11 band files: 0 unusable"
+    },
+    {
+      "counts": {
+        "failed": 0,
+        "files": 19,
+        "ticks": 64100
+      },
+      "diagnostics": [],
+      "evidence": "target/accept/rome/determinism.json",
+      "id": "determinism",
+      "note": null,
+      "status": "pass",
+      "summary": "19 files, each twice at 1 thread, at 8 threads and through a restore: equal"
+    },
+    {
+      "counts": {
+        "files": 11,
+        "held": 16,
+        "inactive": 0,
+        "not_held": 0,
+        "seeds": 50
+      },
+      "diagnostics": [],
+      "evidence": "target/accept/rome/bands.json",
+      "id": "bands",
+      "note": null,
+      "status": "pass",
+      "summary": "11 band files over 50 seeds: 16 assertions held, 0 did not, 0 inactive"
+    },
+    {
+      "counts": {
+        "failed": 0,
+        "files": 19
+      },
+      "diagnostics": [],
+      "evidence": "target/accept/rome/result.json",
+      "id": "result",
+      "note": null,
+      "status": "pass",
+      "summary": "19 results reconciled with the setup (to the end or 3000 ticks)"
+    },
+    {
+      "counts": {
+        "content_keys": 41,
+        "engine_keys": 268,
+        "missing": 0,
+        "scenario_keys": 1
+      },
+      "diagnostics": [],
+      "evidence": "target/accept/rome/strings.json",
+      "id": "strings",
+      "note": null,
+      "status": "pass",
+      "summary": "41 keys named by the content, 1 by the scenarios, 268 of the engine's UI: 0 missing"
+    },
+    {
+      "counts": {
+        "asked": 4,
+        "drawn": 4,
+        "shots": 4
+      },
+      "diagnostics": [],
+      "evidence": "target/accept/rome/shots",
+      "id": "captures",
+      "note": null,
+      "status": "pass",
+      "summary": "4 of 4 captures drawn on the gpu adapter, 0 checks failed"
+    },
+    {
+      "counts": {
+        "asked": 6,
+        "has_abilities": 3,
+        "has_bands": 11,
+        "has_factions": 3,
+        "has_formations": 7,
+        "has_maps": 3,
+        "has_scenarios": 8,
+        "has_shots": 4,
+        "has_units": 8,
+        "unmet": 0
+      },
+      "diagnostics": [],
+      "evidence": "target/accept/rome/minimums.json",
+      "id": "minimums",
+      "note": null,
+      "status": "pass",
+      "summary": "6 minimums asked for, 0 unmet"
+    }
+  ],
+  "content_hash": "b1adebfb04460bee",
+  "engine_version": "0.1.0",
+  "game": "game",
+  "id": "rome",
+  "manifest": "game/accept.json5",
+  "partial": false,
+  "passed": true,
+  "quick": false,
+  "report": "target/accept/rome/report.json",
+  "schema_version": 1,
+  "summary": "target/accept/rome/report.md"
+}

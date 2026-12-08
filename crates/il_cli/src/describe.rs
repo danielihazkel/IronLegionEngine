@@ -175,7 +175,10 @@ fn content_error(content_root: &Path, roots: Vec<PathBuf>, d: Diagnostics) -> an
 }
 
 /// The merged objects of a registry kind.
-fn merged(kind: KindTag, set: &ModSet) -> Result<BTreeMap<ContentId, Value>, Diagnostics> {
+pub(crate) fn merged(
+    kind: KindTag,
+    set: &ModSet,
+) -> Result<BTreeMap<ContentId, Value>, Diagnostics> {
     match kind {
         KindTag::Unit => merged_json::<il_data::UnitType>(set),
         KindTag::Formation => merged_json::<il_data::FormationTemplate>(set),

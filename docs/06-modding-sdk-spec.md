@@ -328,11 +328,17 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `capture.ui_unsupported` | A capture that asks for the battle UI |
 | `check.band_not_held` | An outcome band that did not hold |
 | `check.bench_regression` | A stage slower than the baseline allows |
+| `check.brief_unmet` | A game's manifest that asks for less than its brief |
 | `check.capture_blank` | A capture with nothing in it |
 | `check.capture_counts` | A capture that drew a different number of soldiers than the battle holds |
 | `check.capture_no_blocks` | A far capture without a single regiment block |
+| `check.command_rejected` | A scripted command the battle refused |
+| `check.minimum_unmet` | Less in the game than its manifest asks for |
+| `check.missing_string` | A text the game never wrote |
+| `check.not_deterministic` | A scenario that does not reproduce itself |
 | `check.perf_threshold` | A performance threshold that did not hold |
 | `check.replay_diverged` | A replay that no longer reproduces |
+| `check.result_mismatch` | A battle result that does not add up |
 | `check.warnings_denied` | Warnings, with warnings denied |
 | `cli.bad_argument` | A flag value the command refuses |
 | `cli.capability_missing` | This machine cannot do that |

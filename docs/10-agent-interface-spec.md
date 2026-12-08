@@ -135,7 +135,7 @@ Worked examples for this section and for §5.1 are the files under `docs/schemas
 | `il_app shot`, `il_app --script`, `--perf-report`, `--audio-log`; `--offscreen` | Captures, the scripted application and its widget tree, the performance report, the sound log (§7) | built: `shot` (T4-030), `--perf-report` and `--offscreen` with it (T4-032), `--audio-log` (T4-033); `--script` and the widget tree T4-031 |
 | `il_cli assets gen / import / pack / lint / sheet` | The asset pipeline of §8: recipes to sheets and samples, outside files brought in, the lints, the contact sheets | `import`, `pack`, `lint`, `sheet` built (T4-040); `gen` built for sound recipes (T4-042) and for sprite recipes (T4-041) |
 | `il_cli map apply / check / plot` | Map scripts (§8.4): a map made from a list of the editor's operations, its diagnostics, its picture | built (T4-043) |
-| `il_cli accept <game dir>` | Is this game complete and working? (§10) | T4-050 |
+| `il_cli accept <game dir>` | Is this game complete and working? A report with one row a check (§10) | built (T4-050) |
 | `il_cli guard` | Is the engine still whole? What CI runs (§9) | T4-051 |
 
 ### 5.1 Output contract (T4-001; built in T4-010)
@@ -225,7 +225,7 @@ The three rows in bold changed their exit code in T4-010. They are the failures 
 | `check` | a check that ran and did not hold: a band, a replay, a bench comparison, denied warnings | `il_cli` |
 | `cli` | the invocation and the environment: usage, paths, caps, capabilities | `il_cli` |
 
-`app`, `accept` and `guard` are reserved for the tasks that build those commands (`app` is the scripted application of §7.2); `capture` shipped with T4-030 (§7.1), `play` with T4-020 (§6) and `asset` with T4-040 (§8.6). The codes live in a table beside the code that raises them (`il_data::codes`, `il_sim_battle::codes`, `il_assets::codes`, `il_cli::codes`; TDD §3.5), each entry with a title, a paragraph and a fix hint, made by a macro so that a code cannot exist without its entry. `il_cli explain <code>` prints one entry and `il_cli explain --list` all of them. The list of shipped codes (84 at T4-010, 92 at T4-030, 93 at T4-032, 129 at T4-040 with the 23 of the area `asset`) is a table in Modding SDK §3.6 that a test compares with `explain --list`: removing or renaming a code fails the test until the document changes too, and this section forbids that change.
+`app` and `guard` are reserved for the tasks that build those commands (`app` is the scripted application of §7.2); `accept` was reserved too and stays empty, because what acceptance finds (T4-050, §10) are checks that did not hold, so its six codes joined `check`; `capture` shipped with T4-030 (§7.1), `play` with T4-020 (§6) and `asset` with T4-040 (§8.6). The codes live in a table beside the code that raises them (`il_data::codes`, `il_sim_battle::codes`, `il_assets::codes`, `il_cli::codes`; TDD §3.5), each entry with a title, a paragraph and a fix hint, made by a macro so that a code cannot exist without its entry. `il_cli explain <code>` prints one entry and `il_cli explain --list` all of them. The list of shipped codes (84 at T4-010, 92 at T4-030, 93 at T4-032, 129 at T4-040 with the 23 of the area `asset`, 130 at T4-012, 136 at T4-050) is a table in Modding SDK §3.6 that a test compares with `explain --list`: removing or renaming a code fails the test until the document changes too, and this section forbids that change.
 
 ### 5.2 Looking inside a battle: `inspect` and `plot` (T4-013)
 
@@ -717,7 +717,56 @@ The sample bounds are the constants of `il_assets::measure::BOUNDS` (T4-033), an
 
 ## 10. Acceptance (T4-050)
 
-`il_cli accept <game dir>` reads the game's `accept.json5` and writes `target/accept/<id>/report.json` and a Markdown summary. It runs, and each must pass: validation with warnings denied; the asset lints; every scenario twice with equal hashes at one and eight threads and through a restore; the game's outcome bands; the result reconciliation; the string check (no missing locale key); the capture list, with the structural checks; and the manifest's own minimums (so many factions, units, maps, bands). A brief may ship a manifest of minimums that the game's own must contain, which is how a proof is held to its brief.
+```
+il_cli accept <game dir> [--quick] [--brief-manifest FILE] [--allow-no-adapter]
+                         [--only CHECK]... [--skip CHECK]... [--out DIR]
+                         [--app FILE] [--adapter auto|gpu|software] [--jobs N] [--json]
+```
+
+Built by T4-050 (`crates/il_cli/src/accept.rs`; the checks that run battles and read strings are `il_cli::checks`).
+
+`il_cli accept` answers one question: is this game complete and working? It reads the game folder's `accept.json5` (§4), runs every check of the table in order, each to its end whatever the others found, and writes a report under `target/accept/<game id>/` (`--out` names another folder). A game is **accepted** by a report that passed and is neither quick nor partial.
+
+| Check | What must hold | A failure is |
+|---|---|---|
+| `validate` | The game and the manifest's `mods` load with warnings denied: what `il_cli validate <game> --deny-warnings` reports. | the loader's own codes, or `check.warnings_denied` |
+| `assets` | `il_cli assets lint <game> --deny-warnings` (§8.6). A finding its source waived with a reason is a note and fails nothing; a warning nobody waived fails. | the `asset.*` codes |
+| `scenarios` | Every `*.json5` of the manifest's `scenarios` (folders walked one level, or single files) and of its `bands` matches `scenario.schema.json`, parses, and sets up a battle with the game's content (a band file with the mods it names). A path the manifest itself writes must exist; the defaults (`scenarios`, `scenarios/bands`) may be absent. A file that fails here is left out of `determinism` and `result`, so a broken scenario is reported once. | the loader's and the setup's codes (`setup.unknown_content` for a map the game does not have), `cli.not_found` |
+| `determinism` | Each usable file is run for its own budget (its `determinism` block; 10,000 ticks with the snapshot at 5,000 by default): once on one thread with a snapshot taken on the way, again on one thread, on eight threads, and from the snapshot restored into a fresh world. The state hash after every tick and the commands rejected at every tick are equal in all four. A scenario that no engine AI drives must have no command rejected at all. | `check.not_deterministic`, naming the first tick that differs; `check.command_rejected` |
+| `bands` | The band files of every band folder hold over `band_seeds` seeds each (the manifest's count, 50 by default, replaces each file's own), cross-file clauses settled inside a folder. | `check.band_not_held`, one per assertion, with how often it held and what it needs |
+| `result` | Each usable file run to its end or 3,000 ticks: per regiment `initial = survivors + fled + killed`, per side the regiments sum to the setup's soldiers, per regiment its unit groups sum to it, and the summary is the sums (REQ-SIM-061). | `check.result_mismatch` |
+| `strings` | Every locale key the content names (a string field whose name ends in `_key`, in every item of every registry kind after the mods' patches), every such key the scenario and band files name (a general's name), and every key of the engine's own UI has a string in the fallback language. The engine's keys are the `il` block of the flagship's locale as compiled into the tool, the block `new game` writes into a scaffold. | `check.missing_string`, naming the key and what names it |
+| `captures` | The capture list (`shots`, default `shots.json5`) is drawn by `il_app shot --list … --out <report folder>/shots --json` and every capture passes the structural checks of §7.1. A game with no capture list passes with nothing drawn; `minimums` says whether that is enough. | the `capture.*` and `check.capture_*` codes; `cli.capability_missing` where there is no adapter |
+| `minimums` | The game holds at least what its manifest's `minimums` ask for. Factions, units, formations, abilities and maps are counted in the game folder loaded alone, without the manifest's `mods`; scenarios and bands are the files found above; shots the entries of the capture list. Each kind under `ability_effects` is used by an ability of the game that one of its unit types has. | `check.minimum_unmet` |
+| `brief` | Only with `--brief-manifest`: each minimum of the brief's manifest is reached by the game's own manifest (a count at least as high, every effect kind named). With `minimums` this holds the game to its brief, and a game cannot pass by lowering its own bar. | `check.brief_unmet` |
+
+- **A row** has a status: `pass`, `fail`, or `skipped` with a note that says why. A check is skipped when it was left out with `--only` or `--skip`, when the content does not load (then `validate` has failed and says what is wrong, and the checks that need the content are not reported as failures beside it), or when there is no graphics adapter and `--allow-no-adapter` was given.
+- **The captures need the application.** `il_cli` links no GPU crate, so the check starts `il_app`: the file named by `--app`, else the `il_app` beside `il_cli`, else one built on the spot (`cargo build -p il_app`, in release when `il_cli` is a release build). `--adapter` is passed on (§7.1). When the application answers with exit code 3 the machine has no adapter: the row fails with `cli.capability_missing` and, if no other check failed, `accept` itself exits 3, since the game is not at fault; with `--allow-no-adapter` the row is `skipped` with its note and the command can exit 0. A fault of the game's outranks the machine's: with another failed row the exit code is 1.
+- **`--quick`** is the run between edits: every scenario for at most 200 ticks in `determinism` and `result` (the snapshot no later than half way), one seed a band file for 200 ticks with no assertion evaluated, and the first capture of the list only. It says that the game still stands, not that it is complete, and its report says so (`quick`).
+- **`--only CHECK` and `--skip CHECK`** (repeatable) choose among the checks, for an agent working on one thing. The rows left out are `skipped`, and the report is marked `partial`: it accepts nothing.
+- **The report.** `report.json` (`docs/schemas/accept-report.schema.json`) holds the game's id and folder, the manifest, the engine version, the content hash, `quick`, `partial`, `passed`, and one row a check: `id`, `status`, `summary`, `counts`, `evidence`, `note` and the check's `diagnostics`. Every check writes its detail beside it as `<check>.json` (the per-file hashes of `determinism`, the band harness's whole report and, as `bands.txt`, its table, the missing keys, what the application answered), and the captures are under `shots/`; a row's `evidence` names that file or folder. `report.md` is the same rows as a table with every failure's code, file, message and hint under it. The report holds no time and no duration, so two runs over the same game write the same bytes. With `--json` the envelope's `data` is the report and its `diagnostics` are those of the failed rows.
+- **Exit codes** (§5.1): 0 when every check that ran passed; 1 when one failed, and when the manifest itself is not valid; 2 for the invocation (a folder with no `accept.json5`, a check name that does not exist); 3 as said above.
+- **The text output** is one line a check as it finishes, with what it found and how long it took, the codes and messages of a failed check under its line, the report's path, and a closing line: `accepted`, `the quick checks pass`, `every check that ran passed (a partial run accepts nothing)` or `not accepted: 2 of 9 checks failed (bands, strings)`.
+
+```
+accept games/canaan
+  validate     pass     0 errors, 0 warnings (0.0 s)
+  assets       pass     7 sprite sets, 18 samples: 0 errors, 0 warnings, 0 waived (0.1 s)
+  scenarios    pass     1 scenario, 1 band file: 0 unusable (0.0 s)
+  determinism  pass     2 files, each twice at 1 thread, at 8 threads and through a restore: equal (9.4 s)
+  bands        pass     1 band file over 50 seeds: 1 assertion held, 0 did not, 0 inactive (44.9 s)
+  result       pass     2 results reconciled with the setup (to the end or 3000 ticks) (4.2 s)
+  strings      pass     30 keys named by the content, 2 by the scenarios, 268 of the engine's UI: 0 missing (0.0 s)
+  captures     pass     2 of 2 captures drawn on the software adapter, 0 checks failed (4.6 s)
+  minimums     pass     6 minimums asked for, 0 unmet (0.0 s)
+report: target/accept/canaan/report.json
+games/canaan: accepted
+```
+
+- **The same checks as the engine's own.** `determinism`, `result` and `strings` are functions of `il_cli::checks` that the workspace's tests call over the flagship (`tests/tests/determinism.rs`, `result.rs`, `locale_keys.rs`), so a game is held to exactly what the engine holds itself to. The flagship is the first game accepted: every push runs `il_cli accept game --quick`, on Windows and on Linux, and the nightly runs `il_cli accept game` in full on both, then scaffolds a game and accepts that.
+- **A corpus of broken games** under `tests/games/` holds five games that must be refused, each on exactly one check: a locale key the locale does not have (`strings`), a band that cannot hold (`bands`), a scenario on a map that does not exist (`scenarios`), a side colour that fails a lint (`assets`), a manifest that asks for more unit types than the game has (`minimums`). A folder holds only the files that differ from a scaffold; the tests lay it over one.
+
+Worked example: `docs/schemas/examples/accept-report.scaffold.json`, the report of a game as `new game` leaves it.
 
 ## 11. Documents and kit (T4-060, T4-061)
 

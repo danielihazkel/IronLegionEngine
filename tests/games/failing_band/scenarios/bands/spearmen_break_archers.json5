@@ -1,0 +1,35 @@
+// Broken on purpose (tests/games/failing_band): the scaffold's band with a
+// tick limit of 300, long before the spearmen can have won, so `spearmen
+// win` holds in no seed. Only the band check of `il_cli accept` may fail.
+{
+  map_id: "bk:first_field",
+  seed: 0,
+  determinism: { ticks: 400, snapshot_at: 200 },
+  sides: [
+    {
+      faction: "bk:south", player: 0, deployment_zone: 0,
+      general: { unit_type: "bk:south_captain", rank: 1, name_key: "bk.generals.south" },
+      regiments: [
+        { id: 1, unit_type: "bk:south_spearman", count: 120, formation: "bk:line", position: [260, 110], facing_deg: 90 },
+      ],
+    },
+    {
+      faction: "bk:north", player: 1, deployment_zone: 1,
+      general: { unit_type: "bk:north_captain", rank: 1, name_key: "bk.generals.north" },
+      regiments: [
+        { id: 2, unit_type: "bk:north_archer", count: 120, formation: "bk:loose", position: [260, 210], facing_deg: 270 },
+      ],
+    },
+  ],
+  commands: [
+    { tick: 1, player: 0, seq: 0, kind: { AttackRegiment: { regiments: [0], target: 1 } } },
+  ],
+  bands: {
+    seeds: 50,
+    seed_base: 1000,
+    tick_limit: 300,
+    assertions: [
+      { name: "spearmen win", kind: "winner", side: 0, min_fraction: 0.80 },
+    ],
+  },
+}

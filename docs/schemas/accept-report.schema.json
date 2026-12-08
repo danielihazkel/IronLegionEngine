@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/accept-report.schema.json",
+  "title": "Iron Legion acceptance report (report.json)",
+  "description": "What `il_cli accept <game folder>` writes as `target/accept/<game id>/report.json`, and the `data` of its --json envelope (Agent Interface Spec §10, REQ-AGT-041): one row per check, in the order run. The report holds no time and no duration, so two runs over the same game write the same bytes. A Markdown summary of the same rows is written beside it as `report.md`.",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "game", "manifest", "brief", "engine_version", "content_hash", "quick", "partial", "passed", "report", "summary", "checks"],
+  "properties": {
+    "schema_version": { "const": 1, "description": "The version of this report's shape." },
+    "id": { "type": "string", "minLength": 1, "description": "The game's id: its manifest's `id`, or the folder's name when `mod.json5` does not read." },
+    "game": { "$ref": "#/$defs/path", "description": "The game folder that was checked." },
+    "manifest": { "$ref": "#/$defs/path", "description": "The acceptance manifest read: the game folder's `accept.json5`." },
+    "brief": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }], "description": "The brief's manifest given with --brief-manifest; null without one." },
+    "engine_version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+", "description": "The engine's version." },
+    "content_hash": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hash" }], "description": "The content registry hash of the game with the manifest's mods; null when the content does not load." },
+    "quick": { "type": "boolean", "description": "True for a --quick run: every scenario for at most 200 ticks, one seed a band file with no assertion evaluated, the first capture only. A quick run says the game still stands, not that it is complete." },
+    "partial": { "type": "boolean", "description": "True when checks were left out with --only or --skip. A partial report accepts nothing." },
+    "passed": { "type": "boolean", "description": "True when no check has the status `fail`. A game is accepted by a report that passed and is neither quick nor partial." },
+    "report": { "$ref": "#/$defs/path", "description": "This file." },
+    "summary": { "$ref": "#/$defs/path", "description": "The Markdown summary written beside it." },
+    "checks": {
+      "type": "array",
+      "description": "One row per check, in the order run: validate, assets, scenarios, determinism, bands, result, strings, captures, minimums, and brief when a brief's manifest was given. Every check runs whatever the others found.",
+      "items": { "$ref": "#/$defs/check" }
+    }
+  },
+  "$defs": {
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^\\\\]*$",
+      "description": "A file path with forward slashes, relative to the directory the command was run in when the file lies under it, else absolute."
+    },
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$",
+      "description": "A 64-bit hash as sixteen lowercase hexadecimal digits."
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "status", "summary", "counts", "evidence", "note", "diagnostics"],
+      "properties": {
+        "id": {
+          "enum": ["validate", "assets", "scenarios", "determinism", "bands", "result", "strings", "captures", "minimums", "brief"],
+          "description": "The check. validate: the content loads with warnings denied. assets: the asset lints, warnings denied. scenarios: every scenario and band file the manifest names matches the scenario schema and sets up a battle with the game's content. determinism: each of those files run twice on one thread, once on eight and once through a snapshot restored on the way, to equal hashes after every tick. bands: the outcome bands over the manifest's seeds. result: every battle's result reconciles with its setup. strings: every locale key the content names and every key of the engine's UI has a string. captures: the capture list drawn, each capture passing its structural checks. minimums: the game holds at least what its manifest asks for. brief: the manifest asks for at least what the brief does."
+        },
+        "status": {
+          "enum": ["pass", "fail", "skipped"],
+          "description": "pass: the check ran and held. fail: it ran and did not hold, or could not run for a fault of its own (its diagnostics say which). skipped: it did not run, and `note` says why: left out with --only or --skip, the content did not load (then `validate` failed), or no graphics adapter with --allow-no-adapter."
+        },
+        "summary": { "type": "string", "minLength": 1, "description": "What the check found, in one line." },
+        "counts": {
+          "type": "object",
+          "description": "The numbers of the summary by name (files, seeds, errors, missing and so on; `has_<thing>` in `minimums` is what the game holds).",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        },
+        "evidence": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }],
+          "description": "Where the check's detail is: `<check>.json` beside the report (per-file hashes, the band report, the missing keys), and for `captures` the folder of images and sidecars (its `captures.json`, which holds what the application answered, when nothing was drawn). Null for a check that was left out or skipped before it began."
+        },
+        "note": {
+          "type": ["string", "null"],
+          "description": "Why the row is skipped, or what a quick run left out of the check."
+        },
+        "diagnostics": {
+          "type": "array",
+          "description": "What the check found wrong, as the commands themselves report it; empty for a check that passed.",
+          "items": { "$ref": "#/$defs/diagnostic" }
+        }
+      }
+    },
+    "diagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "severity", "message"],
+      "description": "A diagnostic as in the output envelope (cli-output.schema.json).",
+      "properties": {
+        "code": { "type": "string", "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*)+$", "description": "The problem's stable code; `il_cli explain <code>` says what it means and how to fix it." },
+        "severity": { "enum": ["error", "warning", "note"], "description": "An error fails the check; so does a warning in `validate` and `assets`, which deny warnings." },
+        "file": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }], "description": "The file to open to fix the problem; null when the problem is not in a file." },
+        "line": { "type": ["integer", "null"], "minimum": 1, "description": "1-based line in file; null when unknown." },
+        "column": { "type": ["integer", "null"], "minimum": 1, "description": "1-based column in file; null when unknown." },
+        "field": { "type": ["string", "null"], "description": "The JSON path of the offending field inside the file; null for a file-level problem." },
+        "message": { "type": "string", "minLength": 1, "description": "What is wrong." },
+        "expected": { "type": ["string", "null"], "description": "What the field should have held, when the check knows it." },
+        "hint": { "type": ["string", "null"], "description": "How to fix it." }
+      }
+    }
+  }
+}

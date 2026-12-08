@@ -5,10 +5,11 @@
 //! envelope's. A subcommand without a row here fails the test, so a new one
 //! cannot ship without `--json`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 const SCHEMA: &str = include_str!("../../../docs/schemas/cli-output.schema.json");
+const REPORT_SCHEMA: &str = include_str!("../../../docs/schemas/accept-report.schema.json");
 const SDK: &str = include_str!("../../../docs/06-modding-sdk-spec.md");
 
 fn root() -> PathBuf {
@@ -144,6 +145,8 @@ fn every_subcommand_speaks_the_envelope() {
     let skirmish = "tests/scenarios/ai_skirmish_300.json5";
     let new_game = scratch.join("new_game");
     let new_game = new_game.to_str().unwrap();
+    let accepted = scratch.join("accept");
+    let accepted = accepted.to_str().unwrap();
 
     // (arguments, exit code); in order: `replay` reads what `autoresolve` wrote.
     let rows: Vec<(Vec<&str>, i32)> = vec![
@@ -329,6 +332,14 @@ fn every_subcommand_speaks_the_envelope() {
         ),
         // A game scaffolded into the scratch folder (T4-012).
         (vec!["new", "game", "contract", "--out", new_game], 0),
+        // That game held to its manifest (T4-050); the captures are left
+        // to `il_app`'s tests, which have the application to draw them.
+        (
+            vec![
+                "accept", new_game, "--quick", "--skip", "captures", "--out", accepted,
+            ],
+            0,
+        ),
     ]);
     let covered: Vec<&str> = rows.iter().map(|(args, _)| args[0]).collect();
     for name in il_cli::cli::subcommand_names() {
@@ -560,6 +571,38 @@ fn every_subcommand_speaks_the_envelope() {
                 let written = d["written"].as_array().unwrap();
                 assert!(written.len() > 100, "{} files", written.len());
                 assert!(written.iter().all(|f| f["bytes"].as_u64() > Some(0)));
+            }
+            "accept" => {
+                assert!(codes(&e).is_empty());
+                let d = &e["data"];
+                assert_eq!(d["id"], "contract");
+                assert_eq!(d["passed"], true);
+                assert_eq!(d["quick"], true);
+                assert_eq!(d["partial"], true);
+                let problems = il_data::schema::validate_free(REPORT_SCHEMA, d);
+                assert!(problems.is_empty(), "{problems:?}");
+                let rows = d["checks"].as_array().unwrap();
+                let ids: Vec<&str> = rows.iter().map(|r| r["id"].as_str().unwrap()).collect();
+                assert_eq!(ids, il_cli::accept::CHECKS[..9]);
+                for row in rows {
+                    let want = if row["id"] == "captures" {
+                        "skipped"
+                    } else {
+                        "pass"
+                    };
+                    assert_eq!(row["status"], want, "{row}");
+                }
+                // The report on disk is the envelope's data.
+                assert!(
+                    d["report"]
+                        .as_str()
+                        .unwrap()
+                        .ends_with("/accept/report.json")
+                );
+                let written =
+                    std::fs::read_to_string(Path::new(accepted).join("report.json")).unwrap();
+                let written: serde_json::Value = serde_json::from_str(&written).unwrap();
+                assert_eq!(&written, d);
             }
             other => panic!("row without checks: {other}"),
         }

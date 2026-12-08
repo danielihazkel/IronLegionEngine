@@ -1,0 +1,23 @@
+// Broken on purpose (tests/games/unknown_map): a second scenario on a map
+// the game does not have. Only the scenarios check of `il_cli accept` may
+// fail; the scaffold's own scenario still runs in the checks after it.
+{
+  map_id: "bk:lost_field",
+  seed: 3,
+  sides: [
+    {
+      faction: "bk:south", player: 0, deployment_zone: 0,
+      general: { unit_type: "bk:south_captain", rank: 1, name_key: "bk.generals.south" },
+      regiments: [
+        { id: 1, unit_type: "bk:south_spearman", count: 60, formation: "bk:line", position: [260, 110], facing_deg: 90 },
+      ],
+    },
+    {
+      faction: "bk:north", player: 1, deployment_zone: 1,
+      general: { unit_type: "bk:north_captain", rank: 1, name_key: "bk.generals.north" },
+      regiments: [
+        { id: 2, unit_type: "bk:north_spearman", count: 60, formation: "bk:line", position: [260, 210], facing_deg: 270 },
+      ],
+    },
+  ],
+}
