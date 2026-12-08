@@ -1,4 +1,5 @@
-//! GPU atlases built from `il_data::SpriteSet` frame tables (T1-051, T1-023).
+//! GPU atlases built from `il_data::SpriteSet` frame tables (T1-051, T1-023),
+//! each with its team mask (T4-044): the sheet's own, or one white texel.
 
 use std::path::{Path, PathBuf};
 
@@ -30,11 +31,24 @@ pub enum AtlasError {
         need_w: u32,
         need_h: u32,
     },
+    #[error("mask {path} is {w}x{h} but its sheet is {sheet_w}x{sheet_h}")]
+    MaskSize {
+        path: PathBuf,
+        w: u32,
+        h: u32,
+        sheet_w: u32,
+        sheet_h: u32,
+    },
 }
 
 /// Absolute path of a sprite set's PNG.
 pub fn atlas_path(set: &SpriteSet, assets_root: &Path) -> PathBuf {
     assets_root.join(&set.atlas)
+}
+
+/// Absolute path of a sprite set's team mask, when it names one.
+pub fn mask_path(set: &SpriteSet, assets_root: &Path) -> Option<PathBuf> {
+    set.mask.as_ref().map(|m| assets_root.join(m))
 }
 
 /// Column of animation `name` at `time` seconds (looping); column 0 if the
@@ -47,6 +61,28 @@ pub fn anim_column(set: &SpriteSet, name: &str, time: f32) -> u32 {
         }
         _ => 0,
     }
+}
+
+/// A PNG's first frame as the file holds it, with what it is.
+fn decode_png(path: &Path) -> Result<(png::OutputInfo, Vec<u8>), AtlasError> {
+    let file = std::fs::File::open(path).map_err(|source| AtlasError::Io {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    let decoder = png::Decoder::new(std::io::BufReader::new(file));
+    let mut reader = decoder.read_info().map_err(|source| AtlasError::Png {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    let mut buf = vec![0u8; reader.output_buffer_size().unwrap_or(0)];
+    let info = reader
+        .next_frame(&mut buf)
+        .map_err(|source| AtlasError::Png {
+            path: path.to_path_buf(),
+            source,
+        })?;
+    buf.truncate(info.buffer_size());
+    Ok((info, buf))
 }
 
 /// Decoded RGBA8 pixels, rows from the top.
@@ -68,23 +104,7 @@ impl Rgba8Image {
     }
 
     pub fn load_png(path: &Path) -> Result<Self, AtlasError> {
-        let file = std::fs::File::open(path).map_err(|source| AtlasError::Io {
-            path: path.to_path_buf(),
-            source,
-        })?;
-        let decoder = png::Decoder::new(std::io::BufReader::new(file));
-        let mut reader = decoder.read_info().map_err(|source| AtlasError::Png {
-            path: path.to_path_buf(),
-            source,
-        })?;
-        let mut buf = vec![0u8; reader.output_buffer_size().unwrap_or(0)];
-        let info = reader
-            .next_frame(&mut buf)
-            .map_err(|source| AtlasError::Png {
-                path: path.to_path_buf(),
-                source,
-            })?;
-        buf.truncate(info.buffer_size());
+        let (info, buf) = decode_png(path)?;
         let pixels = match (info.color_type, info.bit_depth) {
             (png::ColorType::Rgba, png::BitDepth::Eight) => buf,
             (png::ColorType::Rgb, png::BitDepth::Eight) => buf
@@ -104,6 +124,40 @@ impl Rgba8Image {
             width: info.width,
             height: info.height,
             pixels,
+        })
+    }
+}
+
+/// A team mask (T4-044): one byte a pixel, rows from the top, 255 where
+/// the side's colour applies in full and 0 where the sheet keeps its own.
+#[derive(Clone, PartialEq, Eq)]
+pub struct MaskImage {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
+}
+
+impl MaskImage {
+    /// Reads a mask: an 8-bit grey PNG as `il_cli assets` writes it, or
+    /// the red channel of an 8-bit colour one.
+    pub fn load_png(path: &Path) -> Result<Self, AtlasError> {
+        let (info, buf) = decode_png(path)?;
+        let step = match (info.color_type, info.bit_depth) {
+            (png::ColorType::Grayscale, png::BitDepth::Eight) => 1,
+            (png::ColorType::GrayscaleAlpha, png::BitDepth::Eight) => 2,
+            (png::ColorType::Rgb, png::BitDepth::Eight) => 3,
+            (png::ColorType::Rgba, png::BitDepth::Eight) => 4,
+            (colour, _) => {
+                return Err(AtlasError::ColourType {
+                    path: path.to_path_buf(),
+                    colour,
+                });
+            }
+        };
+        Ok(Self {
+            width: info.width,
+            height: info.height,
+            pixels: buf.iter().step_by(step).copied().collect(),
         })
     }
 }
@@ -135,8 +189,20 @@ impl Atlas {
         layout: &wgpu::BindGroupLayout,
         set: &SpriteSet,
         image: &Rgba8Image,
+        mask: Option<&MaskImage>,
         path: &Path,
     ) -> Result<Self, AtlasError> {
+        if let Some(m) = mask
+            && (m.width != image.width || m.height != image.height)
+        {
+            return Err(AtlasError::MaskSize {
+                path: PathBuf::from(set.mask.as_deref().unwrap_or("mask")),
+                w: m.width,
+                h: m.height,
+                sheet_w: image.width,
+                sheet_h: image.height,
+            });
+        }
         let need_w = set.columns * set.frame_w;
         let need_h = set.facings * set.frame_h;
         if image.width < need_w || image.height < need_h {
@@ -202,6 +268,44 @@ impl Atlas {
             mapped_at_creation: false,
         });
         queue.write_buffer(&buffer, 0, bytemuck::bytes_of(&uniform));
+        // The mask: the sheet's own, or one white texel, under which the
+        // whole sheet takes the side's colour.
+        let white = [255u8];
+        let (mask_w, mask_h, mask_pixels) = match mask {
+            Some(m) => (m.width, m.height, m.pixels.as_slice()),
+            None => (1, 1, white.as_slice()),
+        };
+        let mask_size = wgpu::Extent3d {
+            width: mask_w,
+            height: mask_h,
+            depth_or_array_layers: 1,
+        };
+        let mask_texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("team mask"),
+            size: mask_size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::R8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &mask_texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            mask_pixels,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(mask_w),
+                rows_per_image: Some(mask_h),
+            },
+            mask_size,
+        );
+        let mask_view = mask_texture.create_view(&wgpu::TextureViewDescriptor::default());
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some(set.id.as_str()),
             layout,
@@ -217,6 +321,10 @@ impl Atlas {
                 wgpu::BindGroupEntry {
                     binding: 2,
                     resource: buffer.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&mask_view),
                 },
             ],
         });
@@ -260,6 +368,9 @@ mod tests {
                     },
                 ),
             ]),
+            mask: None,
+            icon: None,
+            icon_mask: None,
             deprecated: None,
         }
     }

@@ -14,9 +14,9 @@ use glam::Vec2;
 use il_core::{RegimentId, Scalar};
 use il_data::Registries;
 use il_render::{
-    AtlasId, Camera, Corpse, DebugFlags, LineScene, RenderSnapshot, SetAtlas, SnapshotInput,
-    SpriteScene, build_debug_lines, build_snapshot, deployment_outlines, ghost_markers,
-    scene_from_snapshot,
+    AtlasId, Camera, Corpse, DebugFlags, LineScene, RenderSnapshot, SetAtlas, SideColours,
+    SnapshotInput, SpriteScene, build_debug_lines, build_snapshot, deployment_outlines,
+    ghost_markers, scene_from_snapshot,
 };
 use il_sim_battle::{BattleFrame, FrameDetail};
 
@@ -45,6 +45,8 @@ pub struct SceneInputs<'a> {
     pub block_set: Option<u16>,
     /// One atlas per sprite set, in registry order.
     pub atlases: &'a [AtlasId],
+    /// The colour each side is drawn in (T4-044).
+    pub side_colours: &'a SideColours,
     /// The debug overlays to draw; the default draws none.
     pub debug: DebugFlags,
     /// The side the flow and line-of-sight overlays show.
@@ -151,7 +153,7 @@ pub fn build_battle_scene(
     };
     build_snapshot(view, &input, snapshot);
     lines.clear();
-    deployment_outlines(view.map(), &camera, screen, lines);
+    deployment_outlines(view.map(), &camera, screen, inputs.side_colours, lines);
     ghost_markers(view.map(), &snapshot.ghosts, &camera, screen, lines);
     // Projectiles as short lifted segments (T2-031, plan decision 9).
     for p in &snapshot.projectiles {
@@ -160,7 +162,15 @@ pub fn build_battle_scene(
         lines.segment(a, b, PROJECTILE_COLOUR);
     }
     // Returns at once when no overlay is on.
-    build_debug_lines(view, inputs.debug, inputs.flow_side, &camera, screen, lines);
+    build_debug_lines(
+        view,
+        inputs.debug,
+        inputs.flow_side,
+        &camera,
+        screen,
+        inputs.side_colours,
+        lines,
+    );
     // One atlas per sprite set, in registry order (`load_atlases`).
     let sets: Vec<SetAtlas<'_>> = inputs
         .atlases
@@ -171,7 +181,15 @@ pub fn build_battle_scene(
     let block_atlas = inputs
         .block_set
         .and_then(|i| inputs.atlases.get(usize::from(i)).copied());
-    scene_from_snapshot(snapshot, screen, inputs.time, &sets, block_atlas, sprites);
+    scene_from_snapshot(
+        snapshot,
+        screen,
+        inputs.time,
+        &sets,
+        block_atlas,
+        inputs.side_colours,
+        sprites,
+    );
 }
 
 #[cfg(test)]

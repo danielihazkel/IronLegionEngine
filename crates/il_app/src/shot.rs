@@ -822,6 +822,7 @@ fn capture(shot: &Shot, stage: &mut Stage) -> anyhow::Result<Captured> {
         .renderer
         .set_terrain(&TerrainMesh::build(frame.map(), &stage.regs));
     let selected = BTreeSet::new();
+    let side_colours = il_render::SideColours::of_battle(&frame, &stage.regs);
     let inputs = SceneInputs {
         view: &frame,
         regs: &stage.regs,
@@ -837,6 +838,7 @@ fn capture(shot: &Shot, stage: &mut Stage) -> anyhow::Result<Captured> {
         detail_z2: DETAIL_Z2,
         block_set: stage.block_set,
         atlases: &stage.atlases,
+        side_colours: &side_colours,
         debug: flags,
         flow_side: shot.observer.unwrap_or(0),
     };
@@ -920,6 +922,12 @@ fn capture(shot: &Shot, stage: &mut Stage) -> anyhow::Result<Captured> {
             "request": shot.request,
             "tier": snapshot.tier.label(),
             "observer": shot.observer,
+            "side_colours": (0..frame.sides().len())
+                .map(|s| {
+                    let [r, g, b, _] = side_colours.of(s as u8);
+                    format!("#{r:02x}{g:02x}{b:02x}")
+                })
+                .collect::<Vec<_>>(),
             "overlays": shot.overlays,
             "drawn": {
                 "soldiers": soldiers,

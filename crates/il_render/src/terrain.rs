@@ -13,8 +13,8 @@ use il_data::Registries;
 use il_sim_battle::LoadedMap;
 
 use crate::camera::Camera;
+use crate::colours::SideColours;
 use crate::lines::LineScene;
-use crate::scene::side_tint;
 
 /// Palette slot of river cells no crossing covers.
 pub const WATER_INDEX: u8 = 255;
@@ -274,9 +274,15 @@ impl TerrainGlobals {
 
 /// Appends the deployment polygon outlines of `map` to `lines`, following
 /// the ground and tinted per side.
-pub fn deployment_outlines(map: &LoadedMap, camera: &Camera, screen: Vec2, lines: &mut LineScene) {
+pub fn deployment_outlines(
+    map: &LoadedMap,
+    camera: &Camera,
+    screen: Vec2,
+    colours: &SideColours,
+    lines: &mut LineScene,
+) {
     for zone in &map.deployment {
-        let colour = side_tint(zone.side);
+        let colour = colours.of(zone.side);
         let n = zone.polygon.len();
         for k in 0..n {
             let a = zone.polygon[k];

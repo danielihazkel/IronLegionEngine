@@ -68,6 +68,8 @@ pub struct SetOut<'a> {
     pub comment: &'a [String],
     pub id: &'a str,
     pub atlas: &'a str,
+    /// The team mask beside the sheet, when there is one (T4-044).
+    pub mask: Option<&'a str>,
     pub frame: [u32; 2],
     pub facings: u32,
     pub origin: [u32; 2],
@@ -104,6 +106,9 @@ pub fn sprite_set_text(set: &SetOut) -> String {
     out.push_str("{\n");
     out.push_str(&format!("  id: {:?},\n", set.id));
     out.push_str(&format!("  atlas: {:?},\n", set.atlas));
+    if let Some(mask) = set.mask {
+        out.push_str(&format!("  mask: {mask:?},\n"));
+    }
     out.push_str(&format!("  frame_w: {},\n", set.frame[0]));
     out.push_str(&format!("  frame_h: {},\n", set.frame[1]));
     out.push_str(&format!("  facings: {},\n", set.facings));
@@ -348,9 +353,9 @@ fn pack_sprite(game: &Path, name: &str, shown: &str, recipe: &SpriteRecipe, out:
         source: shown.to_string(),
     };
     out.made.push(made(format!("assets/{atlas}"), png));
-    if let Some(mask) = mask {
-        out.made
-            .push(made(format!("assets/{}", recipe::mask_path(&atlas)), mask));
+    let mask_file = mask.is_some().then(|| recipe::mask_path(&atlas));
+    if let (Some(mask), Some(file)) = (mask, &mask_file) {
+        out.made.push(made(format!("assets/{file}"), mask));
     }
     let default_comment = [format!(
         "Made by `il_cli assets pack` from {shown}; change the recipe and pack again rather than editing this file."
@@ -364,6 +369,7 @@ fn pack_sprite(game: &Path, name: &str, shown: &str, recipe: &SpriteRecipe, out:
         comment: recipe.comment.as_deref().unwrap_or(&default_comment),
         id: &recipe.id,
         atlas: &atlas,
+        mask: mask_file.as_deref(),
         frame: recipe.frame.unwrap_or([64, 64]),
         facings: recipe.facings(),
         origin: recipe.origin.unwrap_or([0, 0]),
@@ -469,11 +475,29 @@ mod tests {
             comment: &comment,
             id: "rome:sprites_velites",
             atlas: "sprites/velites.png",
+            mask: None,
             frame: [64, 48],
             facings: 8,
             origin: [32, 40],
             states: &states,
         });
+        // With a team mask the set names it after its sheet (T4-044).
+        let masked = sprite_set_text(&SetOut {
+            comment: &[],
+            id: "rome:sprites_velites",
+            atlas: "sprites/velites.png",
+            mask: Some("sprites/velites.mask.png"),
+            frame: [64, 48],
+            facings: 8,
+            origin: [32, 40],
+            states: &states[..1],
+        });
+        assert!(
+            masked.contains(
+                "  atlas: \"sprites/velites.png\",\n  mask: \"sprites/velites.mask.png\",\n  frame_w: 64,\n"
+            ),
+            "{masked}"
+        );
         assert_eq!(
             text,
             "// Made for a test.\n{\n  id: \"rome:sprites_velites\",\n  atlas: \"sprites/velites.png\",\n  frame_w: 64,\n  frame_h: 48,\n  facings: 8,\n  columns: 7,\n  origin: [32, 40],\n  anims: {\n    idle: { first: 0, count: 1, fps: 1 },\n    walk: { first: 1, count: 4, fps: 8 },\n    \"2nd\": { first: 5, count: 2, fps: 6 },\n  },\n}\n"

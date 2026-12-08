@@ -17,7 +17,7 @@ use std::time::Instant;
 
 use il_data::SpriteSet;
 
-use crate::atlas::Rgba8Image;
+use crate::atlas::{AtlasError, MaskImage, Rgba8Image, atlas_path, mask_path};
 use crate::camera::Camera;
 use crate::egui_pass::EguiPaint;
 use crate::lines::LineScene;
@@ -49,6 +49,24 @@ impl<'a> From<&'a mut UiFrame> for EguiPaint<'a> {
 pub struct AtlasUpload {
     pub set: SpriteSet,
     pub image: Rgba8Image,
+    /// The sheet's team mask, when its set names one (T4-044).
+    pub mask: Option<MaskImage>,
+}
+
+impl AtlasUpload {
+    /// Decodes a sprite set's sheet, and its mask when it names one.
+    pub fn load(set: &SpriteSet, assets_root: &std::path::Path) -> Result<Self, AtlasError> {
+        let image = Rgba8Image::load_png(&atlas_path(set, assets_root))?;
+        let mask = match mask_path(set, assets_root) {
+            Some(path) => Some(MaskImage::load_png(&path)?),
+            None => None,
+        };
+        Ok(Self {
+            set: set.clone(),
+            image,
+            mask,
+        })
+    }
 }
 
 /// Everything one frame needs, owned. The render snapshot itself stays on

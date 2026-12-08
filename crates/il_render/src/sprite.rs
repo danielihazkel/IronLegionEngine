@@ -15,7 +15,10 @@ use crate::atlas::AtlasId;
 /// `flags` bit 0 = selected, bit 1 = hovered, bit 2 = a block quad (T3-031):
 /// then `pos` is the quad's centre, `frame_facing` its x axis and
 /// `_reserved` its y axis, each two `i16` quarter-pixels (`pack_axis`), the
-/// sheet's frame 0 stretched over the parallelogram they span.
+/// sheet's frame 0 stretched over the parallelogram they span. Bit 3 = a
+/// corpse (T4-044), drawn at half brightness. `tint` is the side's colour
+/// as sRGB bytes; the shader multiplies it into the share of a pixel the
+/// sheet's team mask marks, into all of it for a sheet without a mask.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct SpriteInstance {
@@ -34,6 +37,8 @@ impl SpriteInstance {
     pub const FLAG_HOVERED: u32 = 2;
     /// A block quad (T3-031).
     pub const FLAG_BLOCK: u32 = 4;
+    /// A corpse (T4-044): dimmed by the shader, whatever the mask.
+    pub const FLAG_CORPSE: u32 = 8;
     /// The largest axis component `pack_axis` keeps, pixels.
     pub const AXIS_MAX_PX: f32 = 32767.0 / 4.0;
 
@@ -173,6 +178,17 @@ impl SpritePipeline {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: false,
                         min_binding_size: None,
+                    },
+                    count: None,
+                },
+                // The team mask (T4-044), read through the sheet's sampler.
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
                     },
                     count: None,
                 },

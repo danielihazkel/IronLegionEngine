@@ -7,7 +7,7 @@ use std::sync::Arc;
 use glam::Vec2;
 use il_core::{Angle, PlayerId, RegimentId, Scalar, Tick, V2};
 use il_data::Registries;
-use il_render::{Camera, DebugFlags, LineScene, build_debug_lines};
+use il_render::{Camera, DebugFlags, LineScene, SideColours, build_debug_lines};
 use il_sim_battle::{
     AiState, ArmyPlan, Assignment, BattleWorld, Command, CommandKind, Role, SpeedMode,
 };
@@ -52,6 +52,7 @@ fn segments(world: &BattleWorld, flags: DebugFlags, camera: &Camera) -> usize {
         0,
         camera,
         SCREEN,
+        &SideColours::palette(),
         &mut lines,
     );
     lines.segment_count()

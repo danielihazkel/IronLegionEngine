@@ -9,8 +9,9 @@ use il_data::ContentId;
 use il_sim_battle::FireMode;
 use il_sim_battle::components::MoraleState;
 use il_ui::{
-    AbilitySlot, CardStripModel, CommandCardModel, HudModel, PauseModel, RegimentCard,
-    SelectedRegiment, SideTally, battle_hud, card_strip, casualties_line, command_card, pause_menu,
+    AbilitySlot, CardStripModel, CommandCardModel, HudModel, IconCache, IconImage, PauseModel,
+    RegimentCard, SelectedRegiment, SideTally, battle_hud, card_strip, casualties_line,
+    command_card, pause_menu,
 };
 
 fn regs() -> il_data::Registries {
@@ -44,6 +45,7 @@ fn the_card_strip_draws_and_reports_nothing_without_a_pointer() {
             selected: true,
             group: Some(3),
             tint: [214, 66, 52, 255],
+            icon: None,
         },
         RegimentCard {
             id: RegimentId(1),
@@ -57,6 +59,7 @@ fn the_card_strip_draws_and_reports_nothing_without_a_pointer() {
             selected: false,
             group: None,
             tint: [214, 66, 52, 255],
+            icon: None,
         },
     ];
     let model = CardStripModel {
@@ -65,6 +68,75 @@ fn the_card_strip_draws_and_reports_nothing_without_a_pointer() {
     };
     let out = run(|ctx| assert!(card_strip(ctx, &model).is_empty()));
     assert!(!out.shapes.is_empty());
+}
+
+/// Whether anything drawn uses `texture`.
+fn draws(shape: &egui::Shape, texture: egui::TextureId) -> bool {
+    match shape {
+        egui::Shape::Vec(shapes) => shapes.iter().any(|s| draws(s, texture)),
+        other => other.texture_id() == texture,
+    }
+}
+
+/// T4-044's Done-when: a regiment's card shows its unit's icon, and a card
+/// whose sprite set has none stays text.
+#[test]
+fn a_card_shows_its_units_icon() {
+    let regs = regs();
+    let ctx = egui::Context::default();
+    let mut cache = IconCache::default();
+    let side = [0xb0, 0x3a, 0x2e];
+    let icon = cache
+        .get(&ctx, 0, side, || {
+            let plain = IconImage {
+                width: 48,
+                height: 48,
+                rgba: vec![230; 48 * 48 * 4],
+            };
+            Some(plain.tinted(None, side))
+        })
+        .expect("the icon is a texture");
+    let card = |id: u32, icon| RegimentCard {
+        id: RegimentId(id),
+        unit: "Hastati".into(),
+        soldiers: 120,
+        initial: 160,
+        morale_state: MoraleState::Steady,
+        fatigue: "fresh".into(),
+        volleys: None,
+        engaged: false,
+        selected: false,
+        group: None,
+        tint: [side[0], side[1], side[2], 255],
+        icon,
+    };
+    let strip = |cards: &[RegimentCard]| {
+        let model = CardStripModel {
+            cards,
+            locale: &regs.locale,
+        };
+        ctx.begin_pass(egui::RawInput::default());
+        assert!(card_strip(&ctx, &model).is_empty());
+        let mut out = ctx.end_pass();
+        // No renderer applies the textures here (epaint asserts otherwise).
+        out.textures_delta.clear();
+        out
+    };
+    // The first pass of a window only measures it; the second draws.
+    let with = [card(0, Some(icon)), card(1, None)];
+    strip(&with);
+    let out = strip(&with);
+    let drawn = out
+        .shapes
+        .iter()
+        .filter(|s| draws(&s.shape, icon.texture))
+        .count();
+    assert_eq!(drawn, 1, "one card has the icon, the other is text");
+
+    let without = [card(0, None), card(1, None)];
+    strip(&without);
+    let out = strip(&without);
+    assert!(!out.shapes.iter().any(|s| draws(&s.shape, icon.texture)));
 }
 
 #[test]

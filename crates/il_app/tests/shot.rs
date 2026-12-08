@@ -260,6 +260,45 @@ fn valley_crossing_is_drawn_with_both_armies_and_the_bridge() {
     assert!(count(&river["world"]["soldiers"]) > 250);
 }
 
+/// T4-044's Done-when: each side is drawn in its faction's colour, and two
+/// armies of one faction are still told apart, the later in the faction's
+/// second colour. The sidecar says which colour is which side.
+#[test]
+fn two_armies_of_one_faction_have_two_side_colours() {
+    let dir = out_dir("side_colours");
+    let out = dir.to_str().expect("a UTF-8 path");
+    let colours = |scenario: &str, name: &str| -> Vec<String> {
+        let output = shot(&[
+            scenario,
+            "--name",
+            name,
+            "--tick",
+            "0",
+            "--out",
+            out,
+            "--adapter",
+            "software",
+        ]);
+        assert_eq!(code(&output), 0, "{}", text(&output.stderr));
+        sidecar(&dir, name)["battle"]["side_colours"]
+            .as_array()
+            .expect("a colour per side")
+            .iter()
+            .map(|c| c.as_str().unwrap().to_string())
+            .collect()
+    };
+    // Rome against Rome: the primary, then the secondary.
+    assert_eq!(
+        colours("tests/scenarios/idle_1000.json5", "rome_rome"),
+        ["#b03a2e", "#e0c060"]
+    );
+    // Rome against Greece: each its own primary.
+    assert_eq!(
+        colours("tests/scenarios/ai_skirmish_300.json5", "rome_greece"),
+        ["#b03a2e", "#3a6fb0"]
+    );
+}
+
 /// A picture is tied to a state: the sidecar's hash is the one `il_cli run`
 /// prints for that tick, and with `--ai` the one `autoresolve` records; a
 /// capture of that recording at the same tick is the same battle.

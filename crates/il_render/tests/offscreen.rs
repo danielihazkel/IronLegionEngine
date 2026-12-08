@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use il_data::{ContentId, SpriteSet};
 use il_render::{
     AdapterChoice, AdapterKind, AdapterRequest, ClearColour, FrameScene, HideAdapters, LineScene,
-    RenderError, Renderer, Rgba8Image, SpriteInstance, SpriteScene, coverage, side_tint,
+    MaskImage, RenderError, Renderer, Rgba8Image, SpriteInstance, SpriteScene, coverage, side_tint,
     srgb_encode,
 };
 
@@ -41,9 +41,20 @@ fn close(a: [u8; 4], b: [u8; 3]) -> bool {
     (0..3).all(|c| a[c].abs_diff(b[c]) <= 2)
 }
 
-/// What an sRGB target stores for a tint the shader treats as linear.
+/// What an sRGB target stores for a white texel under a tint: the tint
+/// itself, which the shader decodes and the target encodes again (T4-044).
 fn stored(tint: [u8; 4]) -> [u8; 3] {
-    [0, 1, 2].map(|c| srgb_encode(f64::from(tint[c]) / 255.0))
+    [tint[0], tint[1], tint[2]]
+}
+
+/// What the target stores for a texel multiplied by a tint: the product
+/// of the two in linear light.
+fn tinted(texel: [u8; 3], tint: [u8; 4]) -> [u8; 3] {
+    [0, 1, 2].map(|c| {
+        let linear = il_render::terrain::srgb_to_linear(texel[c])
+            * il_render::terrain::srgb_to_linear(tint[c]);
+        srgb_encode(f64::from(linear))
+    })
 }
 
 /// A one-frame white sheet, 16 px square, its origin in the middle.
@@ -57,6 +68,9 @@ fn white_sheet() -> (SpriteSet, Rgba8Image) {
         columns: 1,
         origin: [8.0, 8.0],
         anims: BTreeMap::new(),
+        mask: None,
+        icon: None,
+        icon_mask: None,
         deprecated: None,
     };
     let image = Rgba8Image {
@@ -65,6 +79,138 @@ fn white_sheet() -> (SpriteSet, Rgba8Image) {
         pixels: vec![255; 16 * 16 * 4],
     };
     (set, image)
+}
+
+/// The cloth of the two-tone sheet, pale so a tint shows true, and its
+/// bronze, a colour of the sheet's own.
+const CLOTH: [u8; 3] = [230, 230, 230];
+const BRONZE: [u8; 3] = [176, 141, 87];
+
+/// A one-frame sheet, cloth on its left half and bronze on its right, and
+/// the mask that gives the cloth to the side's colour.
+fn two_tone_sheet() -> (SpriteSet, Rgba8Image, MaskImage) {
+    let (mut set, mut image) = white_sheet();
+    set.mask = Some("white.mask.png".to_string());
+    let mut mask = vec![0u8; 16 * 16];
+    for y in 0..16 {
+        for x in 0..16 {
+            let left = x < 8;
+            let texel = if left { CLOTH } else { BRONZE };
+            image.pixels[(y * 16 + x) * 4..][..3].copy_from_slice(&texel);
+            mask[y * 16 + x] = if left { 255 } else { 0 };
+        }
+    }
+    let mask = MaskImage {
+        width: 16,
+        height: 16,
+        pixels: mask,
+    };
+    (set, image, mask)
+}
+
+/// One quad of 64 px in the middle of the target.
+fn one_quad(tint: [u8; 4], flags: u32) -> SpriteInstance {
+    SpriteInstance {
+        pos: [150.0, 100.0],
+        depth: 0.5,
+        frame_facing: SpriteInstance::pack_frame_facing(0, 0),
+        tint,
+        scale: 4.0,
+        flags,
+        _reserved: 0,
+    }
+}
+
+/// T4-044's Done-when: under a mask the masked pixels take the side's
+/// colour and the others keep the sheet's own; the same sheet without its
+/// mask is tinted whole, as every sheet was before.
+#[test]
+fn a_masked_pixel_takes_the_side_colour_and_an_unmasked_one_does_not() {
+    let mut renderer = software();
+    let (set, sheet, mask) = two_tone_sheet();
+    let masked = renderer
+        .upload_atlas_masked(&set, &sheet, Some(&mask))
+        .expect("the sheet and its mask upload");
+    let whole = renderer
+        .upload_atlas(&set, &sheet)
+        .expect("the sheet uploads without a mask");
+    let side = side_tint(1);
+    // The quad spans x 118 to 182: the cloth is left of 150, the bronze right.
+    let (cloth_at, bronze_at) = ((134, 100), (166, 100));
+
+    let mut sprites = SpriteScene::default();
+    sprites.push_batch(masked, [one_quad(side, 0)]);
+    let image = draw(&mut renderer, &sprites);
+    let cloth = image.pixel(cloth_at.0, cloth_at.1).expect("inside");
+    let bronze = image.pixel(bronze_at.0, bronze_at.1).expect("inside");
+    assert!(
+        close(cloth, tinted(CLOTH, side)),
+        "the masked cloth drew {cloth:?}, expected {:?}",
+        tinted(CLOTH, side)
+    );
+    assert!(
+        close(bronze, BRONZE),
+        "the unmasked bronze drew {bronze:?}, expected its own {BRONZE:?}"
+    );
+
+    sprites.clear();
+    sprites.push_batch(whole, [one_quad(side, 0)]);
+    let image = draw(&mut renderer, &sprites);
+    let cloth = image.pixel(cloth_at.0, cloth_at.1).expect("inside");
+    let bronze = image.pixel(bronze_at.0, bronze_at.1).expect("inside");
+    assert!(
+        close(cloth, tinted(CLOTH, side)),
+        "the cloth drew {cloth:?}"
+    );
+    assert!(
+        close(bronze, tinted(BRONZE, side)),
+        "without a mask the bronze is tinted too: {bronze:?}, expected {:?}",
+        tinted(BRONZE, side)
+    );
+}
+
+/// A mask of another size than its sheet is refused when it is uploaded.
+#[test]
+fn a_mask_must_be_the_size_of_its_sheet() {
+    let mut renderer = software();
+    let (set, sheet, mut mask) = two_tone_sheet();
+    mask.width = 8;
+    mask.pixels.truncate(8 * 16);
+    let refused = renderer
+        .upload_atlas_masked(&set, &sheet, Some(&mask))
+        .expect_err("a mask half as wide is refused")
+        .to_string();
+    assert!(
+        refused.contains("8x16") && refused.contains("16x16"),
+        "{refused}"
+    );
+}
+
+/// A corpse is dimmed by its flag, in the masked pixels and in the others.
+#[test]
+fn a_corpse_is_dimmer_than_the_living() {
+    let mut renderer = software();
+    let (set, sheet, mask) = two_tone_sheet();
+    let atlas = renderer
+        .upload_atlas_masked(&set, &sheet, Some(&mask))
+        .expect("the sheet and its mask upload");
+    let side = side_tint(1);
+    let mut sprites = SpriteScene::default();
+    sprites.push_batch(atlas, [one_quad(side, 0)]);
+    let living = draw(&mut renderer, &sprites);
+    sprites.clear();
+    sprites.push_batch(atlas, [one_quad(side, SpriteInstance::FLAG_CORPSE)]);
+    let dead = draw(&mut renderer, &sprites);
+    for (x, y) in [(134, 100), (166, 100)] {
+        let (l, d) = (living.pixel(x, y).unwrap(), dead.pixel(x, y).unwrap());
+        // Half the light is about three quarters of the stored value.
+        let brightest = (0..3).max_by_key(|c| l[*c]).unwrap();
+        assert!(
+            d[brightest] + 25 < l[brightest],
+            "({x}, {y}): the corpse {d:?} against the living {l:?}"
+        );
+        assert!((0..3).all(|c| d[c] <= l[c] + 2), "({x}, {y}): {d:?} {l:?}");
+    }
 }
 
 #[test]

@@ -1,7 +1,10 @@
 //! Turns a `RenderSnapshot` into the sprite scene for one frame (T1-052):
 //! projection, depth from projected y, facing remap, animation column, tint.
 //! T3-031: the reduced tier picks one frame per state, the aggregation tier
-//! adds one block quad per regiment through the block sheet.
+//! adds one block quad per regiment through the block sheet. T4-044: the
+//! tint is the side's colour of this battle (`SideColours`), a fighting
+//! soldier plays `attack` and a corpse lies in the last frame of `die`
+//! when the sheet has them, and a corpse is dimmed by a flag.
 
 use glam::Vec2;
 
@@ -9,23 +12,13 @@ use il_data::SpriteSet;
 
 use crate::atlas::{AtlasId, anim_column};
 use crate::camera::Camera;
-use crate::snapshot::{BlockInst, DetailTier, RenderSnapshot};
+use crate::colours::SideColours;
+use crate::snapshot::{BlockInst, DetailTier, RenderSnapshot, SoldierInst};
 use crate::sprite::{SpriteInstance, SpriteScene};
 
 /// Sheet pixels per world metre at `scale = 1` (a 0.4 m soldier radius is a
 /// 12 px disc in the placeholder art).
 pub const SHEET_PIXELS_PER_METRE: f32 = 30.0;
-
-/// Placeholder faction tints until `Faction.colour_primary` arrives (T1-023).
-pub fn side_tint(side: u8) -> [u8; 4] {
-    match side {
-        0 => [214, 66, 52, 255],
-        1 => [64, 96, 214, 255],
-        2 => [222, 190, 70, 255],
-        3 => [80, 190, 120, 255],
-        _ => [200, 200, 200, 255],
-    }
-}
 
 /// Depth pushed behind the living for a corpse on the same ground line.
 const CORPSE_DEPTH_BIAS: f32 = 0.002;
@@ -33,15 +26,9 @@ const CORPSE_DEPTH_BIAS: f32 = 0.002;
 /// A block's brightness at zero density; full density is the plain tint.
 const BLOCK_MIN_BRIGHTNESS: f32 = 0.45;
 
-/// A corpse keeps its side's hue at half brightness (T2-022).
-pub fn corpse_tint(tint: [u8; 4]) -> [u8; 4] {
-    [tint[0] / 2, tint[1] / 2, tint[2] / 2, 230]
-}
-
-/// The side tint shaded by the block's density (`count / capacity`).
-pub fn block_tint(side: u8, density: f32) -> [u8; 4] {
+/// The side's colour shaded by the block's density (`count / capacity`).
+pub fn block_tint(t: [u8; 4], density: f32) -> [u8; 4] {
     let k = BLOCK_MIN_BRIGHTNESS + (1.0 - BLOCK_MIN_BRIGHTNESS) * density.clamp(0.0, 1.0);
-    let t = side_tint(side);
     let shade = |c: u8| (f32::from(c) * k).round().clamp(0.0, 255.0) as u8;
     [shade(t[0]), shade(t[1]), shade(t[2]), 255]
 }
@@ -75,15 +62,36 @@ pub fn block_axes(cam: &Camera, screen: Vec2, b: &BlockInst) -> (Vec2, Vec2, Vec
     (p(centre), ax, ay, depth)
 }
 
+/// The sheet column a soldier is drawn with (T4-044): a corpse lies in
+/// the last frame of `die`, a fighting soldier plays `attack`, each when
+/// the sheet has the state; otherwise `walk` when he moves and `idle`.
+pub fn soldier_column(sheet: &SpriteSet, s: &SoldierInst, time: f32) -> u32 {
+    if s.corpse {
+        return sheet
+            .corpse_column()
+            .unwrap_or_else(|| anim_column(sheet, "idle", time));
+    }
+    let state = if s.fighting && sheet.anims.contains_key("attack") {
+        "attack"
+    } else if s.moving {
+        "walk"
+    } else {
+        "idle"
+    };
+    anim_column(sheet, state, time)
+}
+
 /// Clears and refills `out` with one batch per sprite set that has visible
-/// soldiers, then the blocks (T3-031). `time` drives the walk animation at
-/// the detailed tier; `block_set` is the block sheet's atlas.
+/// soldiers, then the blocks (T3-031). `time` drives the animations at the
+/// detailed tier; `block_set` is the block sheet's atlas; `colours` are
+/// the sides' colours of this battle.
 pub fn scene_from_snapshot(
     snap: &RenderSnapshot,
     screen: Vec2,
     time: f32,
     sets: &[SetAtlas<'_>],
     block_set: Option<AtlasId>,
+    colours: &SideColours,
     out: &mut SpriteScene,
 ) {
     out.clear();
@@ -108,19 +116,19 @@ pub fn scene_from_snapshot(
         // Corpses sit just behind anything living on the same ground line.
         let depth = (1.0 - ground_y / screen.y + if s.corpse { CORPSE_DEPTH_BIAS } else { 0.0 })
             .clamp(0.0, 1.0);
-        let column = anim_column(sheet, if s.moving { "walk" } else { "idle" }, anim_time);
-        let tint = if s.corpse {
-            corpse_tint(side_tint(s.side))
+        let column = soldier_column(sheet, s, anim_time);
+        let corpse = if s.corpse {
+            SpriteInstance::FLAG_CORPSE
         } else {
-            side_tint(s.side)
+            0
         };
         bucket.push(SpriteInstance {
             pos: p.to_array(),
             depth,
             frame_facing: SpriteInstance::pack_frame_facing(column, cam.facing_index(s.facing8)),
-            tint,
+            tint: colours.of(s.side),
             scale,
-            flags: u32::from(s.selected),
+            flags: u32::from(s.selected) | corpse,
             _reserved: 0,
         });
     }
@@ -138,7 +146,7 @@ pub fn scene_from_snapshot(
                 depth,
                 ax,
                 ay,
-                block_tint(b.side, density),
+                block_tint(colours.of(b.side), density),
                 b.selected,
             )
         });
@@ -149,6 +157,89 @@ pub fn scene_from_snapshot(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::colours::side_tint;
+    use il_data::Anim;
+    use std::collections::BTreeMap;
+
+    fn sheet(states: &[(&str, u32, u32)]) -> SpriteSet {
+        SpriteSet {
+            id: il_data::ContentId::new("test:sheet").unwrap(),
+            atlas: "sheet.png".to_string(),
+            frame_w: 64,
+            frame_h: 64,
+            facings: 8,
+            columns: 12,
+            origin: [32.0, 52.0],
+            anims: states
+                .iter()
+                .map(|(name, first, count)| {
+                    let anim = Anim {
+                        first: *first,
+                        count: *count,
+                        fps: 8.0,
+                    };
+                    (name.to_string(), anim)
+                })
+                .collect::<BTreeMap<_, _>>(),
+            mask: None,
+            icon: None,
+            icon_mask: None,
+            deprecated: None,
+        }
+    }
+
+    fn soldier() -> SoldierInst {
+        SoldierInst {
+            pos: [0.0, 0.0],
+            height: 0.0,
+            facing8: 0,
+            sprite_set: 0,
+            side: 0,
+            moving: false,
+            fighting: false,
+            selected: false,
+            corpse: false,
+        }
+    }
+
+    #[test]
+    fn a_soldier_plays_the_state_his_sheet_has() {
+        let full = sheet(&[
+            ("idle", 0, 1),
+            ("walk", 1, 4),
+            ("attack", 5, 4),
+            ("die", 9, 3),
+        ]);
+        let plain = sheet(&[("idle", 0, 1), ("walk", 1, 4)]);
+        let (idle, walking, fighting, dead) = (
+            soldier(),
+            SoldierInst {
+                moving: true,
+                ..soldier()
+            },
+            SoldierInst {
+                fighting: true,
+                moving: true,
+                ..soldier()
+            },
+            SoldierInst {
+                corpse: true,
+                ..soldier()
+            },
+        );
+        assert_eq!(soldier_column(&full, &idle, 0.25), 0);
+        assert_eq!(soldier_column(&full, &walking, 0.25), 3);
+        // Fighting wins over the shuffle of a melee; 0.25 s at 8 fps is
+        // the third attack frame.
+        assert_eq!(soldier_column(&full, &fighting, 0.25), 7);
+        // A corpse lies in the last frame of `die`, whatever the clock.
+        assert_eq!(soldier_column(&full, &dead, 0.0), 11);
+        assert_eq!(soldier_column(&full, &dead, 9.9), 11);
+        // A sheet without the states: he walks while he fights, and the
+        // fallen keep the idle frame.
+        assert_eq!(soldier_column(&plain, &fighting, 0.25), 3);
+        assert_eq!(soldier_column(&plain, &dead, 0.25), 0);
+    }
 
     #[test]
     fn an_unrotated_block_projects_to_its_extents() {
@@ -177,8 +268,8 @@ mod tests {
         // The centre sits 3 m behind the anchor: 6 px below the screen centre.
         assert!((centre.x - 640.0).abs() < 1e-3 && (centre.y - 406.0).abs() < 1e-3);
         assert!(depth > 0.0 && depth < 1.0);
-        assert_eq!(block_tint(0, 1.0), side_tint(0));
-        let dim = block_tint(0, 0.0);
+        assert_eq!(block_tint(side_tint(0), 1.0), side_tint(0));
+        let dim = block_tint(side_tint(0), 0.0);
         assert!(dim[0] < side_tint(0)[0] && dim[3] == 255);
     }
 }

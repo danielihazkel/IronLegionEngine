@@ -1103,6 +1103,7 @@ pub(crate) fn run_offscreen(
                 detail_z2: DETAIL_Z2,
                 block_set,
                 atlases: &atlases,
+                side_colours: handle.side_colours(),
                 debug: DebugFlags::default(),
                 flow_side: 0,
             },

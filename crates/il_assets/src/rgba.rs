@@ -34,6 +34,22 @@ pub fn tint(texel: Rgb, side: Rgb) -> Rgb {
     ]
 }
 
+/// A sheet's colour where its team mask gives `m` of 255 to the side's
+/// colour (T4-044): `texel × ((255 − m) + side × m / 255) / 255`, rounded.
+/// A mask of 255 is [`tint`]; a mask of 0 keeps the texel.
+pub fn tint_masked(texel: Rgb, side: Rgb, m: u8) -> Rgb {
+    let m = u32::from(m);
+    let mul = |t: u8, s: u8| {
+        let weight = (255 - m) * 255 + u32::from(s) * m;
+        ((u32::from(t) * weight + 32_512) / 65_025) as u8
+    };
+    [
+        mul(texel[0], side[0]),
+        mul(texel[1], side[1]),
+        mul(texel[2], side[2]),
+    ]
+}
+
 impl Image {
     /// A transparent image.
     pub fn new(width: u32, height: u32) -> Self {
@@ -130,6 +146,23 @@ impl Image {
         })
     }
 
+    /// The image under a side's colour, as the renderer draws it: tinted
+    /// where `mask` (one byte a pixel, the size of the image) says, all of
+    /// it without a mask.
+    pub fn tinted(&self, mask: Option<&[u8]>, side: Rgb) -> Self {
+        let mask = mask.filter(|m| m.len() * 4 == self.pixels.len());
+        let mut pixels = self.pixels.clone();
+        for (i, p) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let rgb = tint_masked([p[0], p[1], p[2]], side, mask.map_or(255, |m| m[i]));
+            p[..3].copy_from_slice(&rgb);
+        }
+        Self {
+            width: self.width,
+            height: self.height,
+            pixels,
+        }
+    }
+
     /// One byte a pixel from an image read as a mask: the red channel of a
     /// grey file, cut to nothing where the file is transparent.
     pub fn as_mask(&self) -> Vec<u8> {
@@ -219,6 +252,37 @@ pub fn difference(a: &Image, b: &Image, apart: u32) -> Difference {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mask_gives_a_share_of_a_pixel_to_the_side() {
+        let (cloth, side) = ([230, 230, 230], [0xb0, 0x3a, 0x2e]);
+        // All of it: the whole tint, for every texel and colour.
+        assert_eq!(tint_masked(cloth, side, 255), tint(cloth, side));
+        for t in [0u8, 1, 77, 128, 254, 255] {
+            for s in [0u8, 1, 58, 127, 200, 255] {
+                assert_eq!(tint_masked([t; 3], [s; 3], 255), tint([t; 3], [s; 3]));
+                assert_eq!(tint_masked([t; 3], [s; 3], 0), [t; 3], "none of it");
+            }
+        }
+        // Half of it lies between.
+        let half = tint_masked(cloth, side, 128);
+        assert!(
+            half[1] > tint(cloth, side)[1] && half[1] < cloth[1],
+            "{half:?}"
+        );
+
+        // An image: the left pixel masked, the right its own.
+        let image = Image {
+            width: 2,
+            height: 1,
+            pixels: vec![230, 230, 230, 255, 176, 141, 87, 255],
+        };
+        let masked = image.tinted(Some(&[255, 0]), side);
+        assert_eq!(&masked.pixels[..3], &tint(cloth, side));
+        assert_eq!(&masked.pixels[4..7], &[176, 141, 87]);
+        let whole = image.tinted(None, side);
+        assert_eq!(&whole.pixels[4..7], &tint([176, 141, 87], side));
+    }
 
     fn square(size: u32, from: u32, to: u32, colour: [u8; 4]) -> Image {
         let mut image = Image::new(size, size);

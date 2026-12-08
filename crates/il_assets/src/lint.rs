@@ -152,6 +152,13 @@ fn portrait(sheet: &Image, set: &SpriteSet) -> Image {
     frame(sheet, set, col.min(set.columns.saturating_sub(1)), row)
 }
 
+/// The cell of the sheet [`portrait`] cuts out: its column and row.
+fn portrait_cell(set: &SpriteSet) -> (u32, u32) {
+    let col = set.anims.get("idle").map_or(0, |a| a.first);
+    let row = if set.facings == 8 { PORTRAIT_ROW } else { 0 };
+    (col.min(set.columns.saturating_sub(1)), row)
+}
+
 fn find_set<'a>(regs: &'a Registries, id: &str) -> Option<&'a SpriteSet> {
     regs.sprite_sets
         .iter()
@@ -291,6 +298,58 @@ impl Lint<'_> {
         Some(image)
     }
 
+    /// A PNG a set names beside its sheet (its mask, its icon, the
+    /// icon's mask): read, or reported as missing.
+    fn beside(&mut self, set: &SpriteSet, what: &str, path: &str) -> Option<Image> {
+        let file = format!("assets/{path}");
+        match png_io::read_rgba(&self.game.join(&file)) {
+            Ok(image) => Some(image),
+            Err(e) => {
+                self.error(
+                    codes::SHEET_MISSING,
+                    &file,
+                    format!("the {what} of {} cannot be read: {e}", set.id),
+                );
+                None
+            }
+        }
+    }
+
+    /// The team mask of a set (T4-044), one byte a pixel, when the set
+    /// names one that is there and the size of its sheet; and the icon
+    /// with its own mask, held to the same rule.
+    fn mask(&mut self, set: &SpriteSet, sheet: &Image) -> Option<Image> {
+        if let Some(icon) = &set.icon
+            && let Some(image) = self.beside(set, "icon", icon)
+            && let Some(path) = &set.icon_mask
+            && let Some(mask) = self.beside(set, "icon's mask", path)
+            && (mask.width, mask.height) != (image.width, image.height)
+        {
+            self.error(
+                codes::SHEET_SIZE,
+                &format!("assets/{path}"),
+                format!(
+                    "the icon's mask is {} x {} pixels and the icon of {} is {} x {}",
+                    mask.width, mask.height, set.id, image.width, image.height
+                ),
+            );
+        }
+        let path = set.mask.as_ref()?;
+        let mask = self.beside(set, "mask", path)?;
+        if (mask.width, mask.height) != (sheet.width, sheet.height) {
+            self.error(
+                codes::SHEET_SIZE,
+                &format!("assets/{path}"),
+                format!(
+                    "the mask is {} x {} pixels and the sheet of {} is {} x {}",
+                    mask.width, mask.height, set.id, sheet.width, sheet.height
+                ),
+            );
+            return None;
+        }
+        Some(mask)
+    }
+
     fn sprite_set(&mut self, set: &SpriteSet) -> Option<Image> {
         let file = format!("assets/{}", set.atlas);
         let id = set.id.as_str().to_string();
@@ -308,6 +367,7 @@ impl Lint<'_> {
             self.report.sets.push(measure);
             return None;
         };
+        let mask = self.mask(set, &sheet);
         let used = !units.is_empty();
         if used && set.facings != 8 {
             self.error(
@@ -450,14 +510,18 @@ impl Lint<'_> {
                     );
                 }
             }
-            // Contrast: the tinted idle figure against every ground.
-            let pixels: Vec<Rgb> = idle
+            // Contrast: the idle figure as the renderer tints it (where
+            // its mask says, or all of it) against every ground.
+            let (col, row) = portrait_cell(set);
+            let idle_mask = mask.as_ref().map(|m| frame(m, set, col, row).as_mask());
+            let pixels: Vec<(Rgb, u8)> = idle
                 .pixels
                 .as_chunks::<4>()
                 .0
                 .iter()
-                .filter(|p| p[3] >= rgba::OPAQUE)
-                .map(|p| [p[0], p[1], p[2]])
+                .enumerate()
+                .filter(|(_, p)| p[3] >= rgba::OPAQUE)
+                .map(|(i, p)| ([p[0], p[1], p[2]], idle_mask.as_ref().map_or(255, |m| m[i])))
                 .collect();
             let grounds = self.grounds();
             let mut failing = 0;
@@ -465,8 +529,9 @@ impl Lint<'_> {
                 for (ground_name, ground) in &grounds {
                     let apart = pixels
                         .iter()
-                        .filter(|p| {
-                            rgba::distance(rgba::tint(**p, side), *ground) >= CONTRAST_DISTANCE
+                        .filter(|(p, m)| {
+                            rgba::distance(rgba::tint_masked(*p, side, *m), *ground)
+                                >= CONTRAST_DISTANCE
                         })
                         .count() as u32;
                     let share = apart * 1000 / (pixels.len() as u32).max(1);

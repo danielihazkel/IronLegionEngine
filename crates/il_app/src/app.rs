@@ -28,8 +28,7 @@ use il_editor::{
 };
 use il_render::{
     AtlasId, AtlasUpload, Camera, ClearColour, DebugFlags, FrameJob, FrameSample, LineScene,
-    RenderHost, RenderSnapshot, Rgba8Image, SpriteScene, TerrainMesh, UiFrame, atlas_path,
-    ground_height,
+    RenderHost, RenderSnapshot, SpriteScene, TerrainMesh, UiFrame, ground_height,
 };
 use il_sim_battle::{
     BattleFrame, BattlePhase, BattleSetup, BattleWorld, ScriptedCommands, SpeedMode,
@@ -167,6 +166,8 @@ pub struct App {
     pub(crate) debug: DebugFlags,
     /// One atlas per sprite set, in registry order.
     pub(crate) atlases: Vec<AtlasId>,
+    /// The card icons of the sprite sets, in the sides' colours (T4-044).
+    pub(crate) card_icons: crate::icons::CardIcons,
     /// Registry index of the aggregation block sheet, if the content has
     /// one (T3-031; looked up when a battle starts).
     pub(crate) block_set: Option<u16>,
@@ -288,6 +289,7 @@ impl App {
         // T3-031: the block sheet, looked up once here so a battle given on
         // the command line (no transition) has it too.
         let block_set = il_render::block_set_index(&regs);
+        let card_icons = crate::icons::CardIcons::new(launch.content_root.join("assets"));
         Self {
             state,
             launch,
@@ -315,6 +317,7 @@ impl App {
             show_profiler: DEV && perf.is_none(),
             debug: DebugFlags::default(),
             atlases: Vec::new(),
+            card_icons,
             block_set,
             camera: None,
             snapshot: RenderSnapshot::default(),
@@ -354,11 +357,9 @@ impl App {
     fn load_atlases(&mut self) -> anyhow::Result<()> {
         let assets_root = self.launch.content_root.join("assets");
         for (_, set) in self.regs.sprite_sets.iter() {
-            let image = Rgba8Image::load_png(&atlas_path(set, &assets_root))?;
-            self.pending_atlases.push(AtlasUpload {
-                set: set.clone(),
-                image,
-            });
+            // The sheet, and its team mask when the set names one (T4-044).
+            self.pending_atlases
+                .push(AtlasUpload::load(set, &assets_root)?);
             self.atlases.push(AtlasId(self.atlases.len() as u32));
         }
         Ok(())
@@ -1013,6 +1014,8 @@ impl App {
         };
         if let Some(regs) = reloaded {
             session.replace_registries(regs);
+            // A sprite set's index or icon may have changed with the content.
+            self.card_icons.clear();
         }
         session.set_detail(detail);
         let mut ticks = 0;
@@ -1218,6 +1221,7 @@ impl App {
             detail_z2: self.launch.settings.detail_z2,
             block_set: self.block_set,
             atlases: &self.atlases,
+            side_colours: session.side_colours(),
             // The overlays are developer tooling in the window.
             debug: if DEV {
                 self.debug
@@ -1420,7 +1424,13 @@ impl App {
                     let events: Vec<_> = session.events().iter().cloned().collect();
                     // T2-090: the panels' models.
                     let rows = battle_ui::selection_rows(session, &self.selection);
-                    let cards = battle_ui::card_models(session, &self.selection);
+                    let card_icons = &mut self.card_icons;
+                    let icon_ctx = ui.ctx().clone();
+                    let cards = battle_ui::card_models(
+                        session,
+                        &self.selection,
+                        &mut |index, set, side| card_icons.get(&icon_ctx, index, set, side),
+                    );
                     let card_model = CardStripModel {
                         cards: &cards,
                         locale,

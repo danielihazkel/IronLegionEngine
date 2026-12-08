@@ -773,6 +773,89 @@ fn a_units_contact_sheet_has_a_cell_per_state_and_facing() {
 /// Writes the corpus of broken inputs from the flagship's own files. Run
 /// it when a flagship sheet or sample the corpus is cut from changes:
 /// `cargo test -p il_cli --test assets -- --ignored regenerate`.
+/// T4-044: a grid with a mask beside it packs into a sheet, a mask and a
+/// sprite set that names the mask; the content loads with it; the lint
+/// judges the figure as the renderer tints it (only where the mask says)
+/// and refuses a mask that is not the size of its sheet.
+#[test]
+fn a_packed_mask_is_named_by_its_set_and_read_by_the_lint() {
+    let game = game_with("mask", None);
+    let source = scratch("mask_source");
+    let sets = flagship_sets();
+    let set = sets.iter().find(|s| s.name == "infantry").unwrap();
+    let committed = root().join("game/assets").join(set.atlas());
+    let sheet = png_io::read_rgba(&committed).unwrap();
+    std::fs::copy(&committed, source.join("infantry.png")).unwrap();
+    // A mask that gives nothing to the side: the discs keep their own grey.
+    let none = vec![0u8; (sheet.width * sheet.height) as usize];
+    std::fs::write(
+        source.join("infantry.mask.png"),
+        png_io::encode_grey(&none, sheet.width, sheet.height).unwrap(),
+    )
+    .unwrap();
+
+    envelope(&args(&set.import(&source.join("infantry.png"), &game)), 0);
+    envelope(&["assets", "pack", s(&game)], 0);
+    let mask_rel = set.atlas().replace(".png", ".mask.png");
+    let packed = text(&game.join("content/sprites/infantry.json5"));
+    assert!(
+        packed.contains(&format!(
+            "  atlas: {:?},\n  mask: {mask_rel:?},\n",
+            set.atlas()
+        )),
+        "{packed}"
+    );
+    let mask = png_io::read_rgba(&game.join("assets").join(&mask_rel)).unwrap();
+    assert_eq!((mask.width, mask.height), (sheet.width, sheet.height));
+    // The set, mask and all, is content the engine loads.
+    let out = il_cli(&["validate", s(&game)]);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+
+    // The lint judges the figure as the renderer tints it. Tinted whole,
+    // the flagship's discs are worst in gold on grass; under a mask that
+    // gives the side nothing they are their own grey under every side,
+    // so what the lint measured is another figure.
+    let contrast = |e: &Value| {
+        e["data"]["sprite_sets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["set"] == "rome:sprites_infantry")
+            .map(|m| m["contrast"].clone())
+            .expect("the infantry's measure")
+    };
+    let whole = contrast(&envelope(&["assets", "lint", "game"], 1));
+    let masked = contrast(&envelope(&["assets", "lint", s(&game)], 1));
+    assert!(whole["per_mille"].is_u64() && masked["per_mille"].is_u64());
+    assert_ne!(whole, masked, "the mask changed nothing the lint saw");
+    assert_eq!(whole["ground"], "rome:open", "{whole}");
+    assert_ne!(masked["ground"], "rome:open", "{masked}");
+
+    // A mask of another size than its sheet is a structural fault.
+    std::fs::write(
+        game.join("assets").join(&mask_rel),
+        png_io::encode_grey(&[255u8; 64 * 64], 64, 64).unwrap(),
+    )
+    .unwrap();
+    let wrong = envelope(&["assets", "lint", s(&game)], 1);
+    assert!(
+        has(&wrong, "error", "asset.sheet_size", "infantry.mask.png"),
+        "{wrong}"
+    );
+    // And a mask that is not there.
+    std::fs::remove_file(game.join("assets").join(&mask_rel)).unwrap();
+    let gone = envelope(&["assets", "lint", s(&game)], 1);
+    assert!(
+        has(&gone, "error", "asset.sheet_missing", "infantry.mask.png"),
+        "{gone}"
+    );
+}
+
 /// `assets gen` (T4-042): the flagship's sound recipes in a scratch game
 /// make the committed samples; a second run writes nothing; `--only`
 /// narrows to one recipe and refuses a name no recipe has; a recipe that
@@ -864,6 +947,7 @@ fn regenerate_the_broken_corpus() {
         comment: &comment,
         id: "rome:sprites_infantry",
         atlas: "sprites/units/infantry.png",
+        mask: None,
         frame: [64, 64],
         facings: 7,
         origin: [32, 52],

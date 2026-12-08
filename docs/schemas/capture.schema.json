@@ -39,7 +39,7 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["tick", "state_hash", "camera", "bounds", "request", "tier", "observer", "overlays", "drawn", "world"],
+          "required": ["tick", "state_hash", "camera", "bounds", "request", "tier", "observer", "side_colours", "overlays", "drawn", "world"],
           "properties": {
             "tick": { "type": "integer", "minimum": 0, "description": "The tick drawn, exactly: nothing is interpolated toward the next." },
             "state_hash": { "$ref": "#/$defs/hash", "description": "State hash of the battle at that tick." },
@@ -57,6 +57,7 @@
             "request": { "$ref": "#/$defs/camera", "description": "The camera as it was asked for." },
             "tier": { "enum": ["detailed", "reduced", "aggregation"], "description": "The detail tier the zoom selected (TDD §10.1)." },
             "observer": { "type": ["integer", "null"], "minimum": 0, "description": "The side whose fog of war was applied; null drew everything." },
+            "side_colours": { "type": "array", "items": { "type": "string", "pattern": "^#[0-9a-f]{6}$" }, "description": "The colour each side is drawn in, by side index, as `#rrggbb` (T4-044): its faction's `colour_primary`, or, where that would be hard to tell from an earlier side's, its `colour_secondary`, then a colour of the fixed palette. The team-masked pixels of the soldiers, the blocks, the deployment outlines and the UI all use it." },
             "overlays": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/overlay" }, "description": "The debug overlays drawn." },
             "drawn": {
               "type": "object",

@@ -13,6 +13,7 @@ pub mod casualties;
 pub mod command_card;
 pub mod context;
 pub mod custom_battle;
+pub mod icons;
 pub mod input;
 pub mod load_screen;
 pub mod minimap;
@@ -29,7 +30,9 @@ pub mod settings;
 pub use bindings::{
     Action, BindingError, Bindings, Button, Chord, Mods, Trigger, key_code_name, parse_chord,
 };
-pub use cards::{CardAction, CardStripModel, RegimentCard, card_strip, morale_colour};
+pub use cards::{
+    CARD_ICON_SIZE, CardAction, CardStripModel, RegimentCard, card_strip, morale_colour,
+};
 pub use casualties::{SideTally, casualties_line};
 pub use command_card::{
     AbilitySlot, CommandAction, CommandCardModel, command_card, selection_grid,
@@ -40,6 +43,7 @@ pub use custom_battle::{
     MapChoice, RowDraft, SideDraft, UnitChoice, custom_battle,
 };
 pub use egui;
+pub use icons::{CardIcon, IconCache, IconImage};
 pub use input::{Drag, Gesture, InputState, gesture_matches};
 pub use load_screen::{LoadAction, SaveEntry, load_screen};
 pub use minimap::{MapScale, MiniBlock, Minimap, MinimapAction, MinimapInput, render_fog};

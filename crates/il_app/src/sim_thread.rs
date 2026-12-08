@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 
 use il_core::{PlayerId, Tick};
 use il_data::Registries;
-use il_render::Corpse;
+use il_render::{Corpse, SideColours};
 use il_sim_battle::{
     BattleEvent, BattleFrame, BattleResult, BattleSetup, CommandKind, FrameDetail, FrameStatics,
 };
@@ -451,6 +451,9 @@ pub struct BattleHandle {
     replay_ticks: usize,
     local_player: PlayerId,
     stem: String,
+    /// The colour each side is drawn in, from its faction (T4-044); the
+    /// sides of a battle do not change, so this is computed once.
+    side_colours: SideColours,
     /// Inline: something changed that the next update must capture.
     dirty: bool,
 }
@@ -482,6 +485,7 @@ impl BattleHandle {
         };
         let local_player = s.local_player();
         let stem = s.scenario_stem().to_string();
+        let side_colours = SideColours::of_battle(&frame.battle, frame.battle.regs());
         let mut events = VecDeque::with_capacity(EVENT_RING);
         push_lines(&mut events, &frame.lines);
         let host = if threaded {
@@ -501,8 +505,15 @@ impl BattleHandle {
             replay_ticks,
             local_player,
             stem,
+            side_colours,
             dirty: false,
         }
+    }
+
+    /// The colour each side of this battle is drawn in (T4-044): the
+    /// soldiers, the blocks, the outlines and the UI use the same.
+    pub fn side_colours(&self) -> &SideColours {
+        &self.side_colours
     }
 
     pub fn is_threaded(&self) -> bool {

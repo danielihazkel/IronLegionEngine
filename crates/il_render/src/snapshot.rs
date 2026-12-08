@@ -87,8 +87,12 @@ pub struct SoldierInst {
     pub sprite_set: u16,
     pub side: u8,
     pub moving: bool,
+    /// In melee (`SoldierState::Fighting`): plays `attack` when the sprite
+    /// set has it (T4-044).
+    pub fighting: bool,
     pub selected: bool,
-    /// A corpse (T2-022): drawn dark at ground depth, never animated.
+    /// A corpse (T2-022): drawn dark at ground depth, never animated; with
+    /// the last frame of `die` when the sprite set has it (T4-044).
     pub corpse: bool,
 }
 
@@ -335,6 +339,7 @@ pub fn build_snapshot(view: &BattleFrame, input: &SnapshotInput, out: &mut Rende
             sprite_set: units.get(s.unit).sprite_set().index() as u16,
             side,
             moving: (cur - prev).length_squared() > 1e-8,
+            fighting: s.state == SoldierState::Fighting,
             selected,
             corpse: false,
         });
@@ -358,6 +363,7 @@ pub fn build_snapshot(view: &BattleFrame, input: &SnapshotInput, out: &mut Rende
                 sprite_set: c.sprite_set,
                 side: c.side,
                 moving: false,
+                fighting: false,
                 selected: false,
                 corpse: true,
             });

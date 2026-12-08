@@ -22,6 +22,8 @@ pub const SCALE: u32 = 2;
 const GAP: i32 = 4;
 const PAPER: Rgb = [30, 30, 34];
 const INK: Rgb = [230, 230, 230];
+/// The frames are tinted before they are drawn (`read_tinted`).
+const WHITE: Rgb = [255, 255, 255];
 
 /// One cell of a contact sheet.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -140,6 +142,19 @@ fn read_sheet(game: &Path, set: &SpriteSet) -> Result<Image, SheetError> {
     Ok(image)
 }
 
+/// The sheet as the renderer draws it for a side: tinted where the set's
+/// team mask says (T4-044), all of it for a set without a mask or with
+/// one that does not read (`il_cli assets lint` says so).
+fn read_tinted(game: &Path, set: &SpriteSet, side: Rgb) -> Result<Image, SheetError> {
+    let sheet = read_sheet(game, set)?;
+    let mask = set
+        .mask
+        .as_ref()
+        .and_then(|m| png_io::read_rgba(&game.join("assets").join(m)).ok())
+        .map(|m| m.as_mask());
+    Ok(sheet.tinted(mask.as_deref(), side))
+}
+
 /// The colour of the first faction (by id) that fields the unit: its
 /// primary. White for a unit no faction fields.
 fn side_of(regs: &Registries, unit: &UnitType) -> Rgb {
@@ -185,7 +200,8 @@ pub fn unit(
     ground: Option<&str>,
 ) -> Result<Contact, SheetError> {
     let (unit, set) = unit_and_set(regs, id)?;
-    let sheet = read_sheet(game, set)?;
+    let tint = side_of(regs, unit);
+    let sheet = read_tinted(game, set, tint)?;
     let all = grounds(regs);
     let ground = match ground {
         None => default_ground(&all),
@@ -199,7 +215,6 @@ pub fn unit(
             ))
         })?,
     };
-    let tint = side_of(regs, unit);
     let states = states(set);
     let (fw, fh) = (int(set.frame_w * SCALE), int(set.frame_h * SCALE));
     let label_w = raster::text_width("se", 2) + GAP;
@@ -235,7 +250,7 @@ pub fn unit(
                     set.frame_w,
                     set.frame_h,
                 );
-                frame.draw(&mut canvas, x + int(n) * fw, y, SCALE, tint);
+                frame.draw(&mut canvas, x + int(n) * fw, y, SCALE, WHITE);
             }
             cells.push(Cell {
                 unit: unit.id.as_str().to_string(),
@@ -277,7 +292,7 @@ pub fn faction(game: &Path, regs: &Registries, id: &str) -> Result<Contact, Shee
     let mut portraits = Vec::new();
     for u in &units {
         let (_, set) = unit_and_set(regs, u.id.as_str())?;
-        let sheet = read_sheet(game, set)?;
+        let sheet = read_tinted(game, set, tint)?;
         let col = set
             .anims
             .get("idle")
@@ -329,7 +344,7 @@ pub fn faction(game: &Path, regs: &Registries, id: &str) -> Result<Contact, Shee
                 canvas.text(x, GAP, item(u.id.as_str()), INK, 1);
             }
             canvas.fill_rect(x, y, x + w, y + h, *colour);
-            frame.draw(&mut canvas, x, y, SCALE, tint);
+            frame.draw(&mut canvas, x, y, SCALE, WHITE);
             cells.push(Cell {
                 unit: u.id.as_str().to_string(),
                 set: set.id.as_str().to_string(),
