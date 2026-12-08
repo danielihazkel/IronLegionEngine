@@ -1679,6 +1679,7 @@ dependencies = [
  "clap",
  "egui",
  "glam 0.33.7",
+ "il_assets",
  "il_audio",
  "il_cli",
  "il_core",
@@ -1693,6 +1694,13 @@ dependencies = [
  "serde_json",
  "sysinfo",
  "winit",
+]
+
+[[package]]
+name = "il_assets"
+version = "0.1.0"
+dependencies = [
+ "il_data",
 ]
 
 [[package]]
@@ -1723,6 +1731,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "il_assets",
  "il_core",
  "il_data",
  "il_save",

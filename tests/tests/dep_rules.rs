@@ -14,6 +14,9 @@
 //!   it obeys their bans on GPU, window, UI, audio and `rand` (T4-001).
 //! - No scripting language is embedded (SAD ADR-018): no manifest names the
 //!   crates of the retired design (T4-005).
+//! - The asset pipeline (`il_assets`, T4-033) works on the CPU: of the
+//!   workspace it may depend on `il_core` and `il_data` only, and it never
+//!   pulls in the GPU, the window, the UI, audio playback or `rand`.
 
 use std::path::{Path, PathBuf};
 
@@ -59,6 +62,27 @@ const PRESENTATION_ALLOWED: &[(&str, &[&str])] = &[
         "il_editor",
         &["il_core", "il_data", "il_sim_battle", "il_render", "il_ui"],
     ),
+];
+
+/// Tool crates that are neither simulation nor presentation, and the
+/// workspace crates each may depend on. `il_assets` (T4-033, Agent Interface
+/// Spec §8) makes and checks what is seen and heard without drawing or
+/// playing it: `il_cli` calls it, so it must stay free of everything the
+/// headless tools are free of.
+const TOOLS_ALLOWED: &[(&str, &[&str])] = &[("il_assets", &["il_core", "il_data"])];
+
+/// External crates a tool crate must not pull in.
+const TOOLS_FORBIDDEN: &[&str] = &[
+    "wgpu",
+    "winit",
+    "egui",
+    "egui-wgpu",
+    "egui-winit",
+    "kira",
+    "rodio",
+    "cpal",
+    "rand",
+    "glam",
 ];
 
 /// Presentation crates whose manifest does not exist yet: listed so the
@@ -247,6 +271,67 @@ fn presentation_crates_only_read_the_sim() {
         "SAD §5.2 presentation rule violations:\n  {}",
         violations.join("\n  ")
     );
+}
+
+/// T4-033: the asset pipeline is a library the headless tools call. It
+/// reads content through `il_data` and nothing else of the workspace, and
+/// draws and plays nothing.
+#[test]
+fn tool_crates_stay_on_the_cpu() {
+    let manifests = crate_manifests();
+    let mut violations = Vec::new();
+    for (crate_name, allowed) in TOOLS_ALLOWED {
+        let (_, table) = manifests
+            .iter()
+            .find(|(n, _)| n == crate_name)
+            .unwrap_or_else(|| panic!("missing crate {crate_name}"));
+        for dep in dependency_names(table) {
+            let workspace_crate = dep.starts_with("il_") || dep == "game_rules";
+            if (workspace_crate && !allowed.contains(&dep.as_str()))
+                || TOOLS_FORBIDDEN.contains(&dep.as_str())
+            {
+                violations.push(format!("{crate_name} depends on {dep}"));
+            }
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "SAD §5.2 tool crate violations:
+  {}",
+        violations.join(
+            "
+  "
+        )
+    );
+    // The rule bites on the edges it names.
+    let deps = |text: &str| dependency_names(&text.parse::<toml::Table>().expect("parses"));
+    let breaks = |text: &str| {
+        deps(text).iter().any(|dep| {
+            (dep.starts_with("il_") && !["il_core", "il_data"].contains(&dep.as_str()))
+                || TOOLS_FORBIDDEN.contains(&dep.as_str())
+        })
+    };
+    assert!(!breaks(
+        "[dependencies]
+il_data = \"1\"
+png = \"1\""
+    ));
+    assert!(breaks(
+        "[dependencies]
+il_audio = \"1\""
+    ));
+    assert!(breaks(
+        "[dependencies]
+il_render = \"1\""
+    ));
+    assert!(breaks(
+        "[dev-dependencies]
+wgpu = \"1\""
+    ));
+    assert!(breaks(
+        "[target.'cfg(windows)'.dependencies]
+kira = \"1\""
+    ));
 }
 
 #[test]

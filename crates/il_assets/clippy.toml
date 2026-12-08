@@ -1,0 +1,8 @@
+# Overrides the workspace clippy.toml: this crate reads and writes asset
+# files (samples, sheets, recipes). Wall-clock stays banned: what the
+# pipeline writes depends on its inputs and on nothing else.
+
+disallowed-methods = [
+  { path = "std::time::Instant::now", reason = "SIM-DET-006: no wall-clock in anything that feeds the sim" },
+  { path = "std::time::SystemTime::now", reason = "SIM-DET-006: no wall-clock in anything that feeds the sim" },
+]

@@ -10,6 +10,7 @@ il_core.workspace = true
 il_data.workspace = true
 il_sim_battle.workspace = true
 il_save.workspace = true
+il_assets.workspace = true
 clap.workspace = true
 anyhow.workspace = true
 serde.workspace = true

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ironlegion.dev/schemas/audio-log.schema.json",
   "title": "Iron Legion sound log record (one line of il_app --audio-log)",
-  "description": "One record of the sound log (Agent Interface Spec §7.4, REQ-AGT-023). The log is JSON Lines: a `header` record first, then one record for every decision the sound router took, in the order taken. It is written with or without an audio device, so what a player would hear is checked by reading it. Time is the frame index and the simulation tick; no wall-clock value is written.",
+  "description": "One record of the sound log (Agent Interface Spec §7.4, REQ-AGT-023). The log is JSON Lines: a `header` record first, then one record for every decision the sound router took, in the order taken. It is written with or without an audio device, so what a player would hear is checked by reading it. Time is the frame index and the simulation tick; no wall-clock value is written. Every battle event that asks for a sound is exactly one `play` or one `drop`. A window that plays several battles writes a `header` at the start of each.",
   "x-schema-version": 1,
   "oneOf": [
     {
@@ -17,7 +17,7 @@
         "seed": { "type": "integer", "minimum": 0, "description": "The battle's seed." },
         "sound_set": { "type": "string", "pattern": "^[a-z0-9_]+:[a-z0-9_]+$", "description": "Content id of the sound set in use." },
         "device": { "enum": ["none", "default"], "description": "none: no audio device was opened (offscreen, or the machine has none) and nothing was audible. default: the system's output device played what the log says." },
-        "frame_ms": { "type": ["number", "null"], "exclusiveMinimum": 0, "description": "The fixed length of a frame in milliseconds in an offscreen run: the router's intervals and voice lengths are counted on `frame × frame_ms`, so the log is the same on every run. Null in a window, where frames take the time they take and two runs differ." },
+        "frame_ms": { "type": ["number", "null"], "exclusiveMinimum": 0, "description": "The fixed length of a frame in milliseconds in a run with no window: the router's intervals and voice lengths are counted on `frame × frame_ms`, so the log is the same on every run. A tick is heard in one such frame, three frames to a tick (`frame` is `tick × 3`). Null in a window, where frames take the time they take and two runs differ." },
         "observer": { "type": ["integer", "null"], "minimum": 0, "description": "The side whose victory or defeat is heard; null for a spectator." }
       }
     },
@@ -54,7 +54,7 @@
         "pos": { "$ref": "#/$defs/pos", "description": "Where the battle event happened, in world metres; null for events without a place." },
         "reason": {
           "enum": ["culled", "interval", "event_voices", "set_voices", "frame_cap", "no_sample", "zoom"],
-          "description": "Why. culled: outside the camera's view plus the set's pad. interval: inside the event's `min_interval_ms`, or a second one in the same frame. event_voices: the event's `max_voices` are all sounding. set_voices: the set's `max_voices` are all sounding. frame_cap: the frame already started its eight. no_sample: the event has no sample, or its file did not load. zoom: the camera is at or beyond the far zoom, where only the roar plays."
+          "description": "Why: the first of these that holds, asked in the order no_sample, culled, zoom, interval, event_voices, set_voices, frame_cap. culled: outside the camera's view plus the set's pad, or the event's regiment is not on the field any more. interval: inside the event's `min_interval_ms`, or a second one in the same frame. event_voices: the event's `max_voices` are all sounding. set_voices: the set's `max_voices` are all sounding. frame_cap: the frame already started its eight. no_sample: the event has no sample, or its file did not load. zoom: the camera is at or beyond the far zoom, where only the roar plays."
         }
       }
     },

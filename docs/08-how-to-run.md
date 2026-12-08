@@ -209,6 +209,8 @@ Two AI armies fight on their own. Expect: at the default zoom, as the lines clos
 
 Things that would be wrong: a charge still audible at the strategic zoom (only the roar belongs there), the roar playing with nobody engaged, a sound for a fight off the edge of the screen, a machine-gun of clashes (the intervals cap them), or an `audio:` warning naming a missing sample.
 
+The command that checks all of this without ears (T4-033): `cargo test -p il_app --test audio_log` reads the sound log of this battle heard from a ladder of cameras and holds each of the five; §5g shows how to write and read such a log yourself. Listening is left as a spot check of how the samples sound, which no log says.
+
 ### 4i. Make a map in the editor (Phase 3, T3-063; the walkthrough for T3-064)
 
 ```
@@ -387,6 +389,25 @@ cargo run -q -p il_cli -- schema unit-type                                 # a J
 - `schema` takes the schema's name (`unit-type`, `scenario`, `cli-output`) or the kind's (`units`, `rules/combat`) and prints the file under `docs/schemas/` as it is written. Every field in every schema has a description.
 - Add `--json` to any of them for the table as data.
 
+### 5g. The sound log (`--audio-log`, T4-033)
+
+What a player would hear, written down: every decision of the sound router as a JSON line (Agent Interface Spec §7.4, `docs/schemas/audio-log.schema.json`). It needs no audio device.
+
+```
+cargo run -q -p il_app -- shot tests/scenarios/ai_skirmish_300.json5 --tick 3000 --camera "{center: {x: 420, y: 150}, zoom: 12}" --out target/shots --adapter software --audio-log target/sound.jsonl
+cargo run -p il_app -- tests/scenarios/ai_skirmish_300.json5 --offscreen --adapter software --perf-report target/perf.json --from-tick 1940 --ticks 40 --zoom-sweep 12,2 --audio-log target/sound_perf.jsonl
+cargo run --release -p il_app -- tests/scenarios/ai_skirmish_300.json5 --threads 8 --audio-log target/sound_window.jsonl
+cargo test -p il_app --test audio_log
+cargo test -p il_assets --test flagship_samples -- --nocapture
+```
+
+- The first line is a `header` (the sound set, whether a device was open, the observer's side). After it: `play` (a sound started: the event, the battle event that caused it, where, the sample, the gain and the pan), `drop` (a sound that was asked for and not started, with the reason: `no_sample`, `culled`, `zoom`, `interval`, `event_voices`, `set_voices`, `frame_cap`) and `mix` (the zoom, the engaged soldiers, the gains of the effects and of the roar; written when a gain moves).
+- `shot --audio-log` is the quick way to hear a whole battle: it is stepped to `--tick` as fast as the machine goes, heard each tick from where the shot's camera would stand at that tick, and drawn once. The text names the number of records. `--observer <side>` listens as that side (its victory or defeat at the end). It takes one shot, not a `--list`.
+- `--offscreen --perf-report … --audio-log` hears the measured ticks, each under its zoom step's zoom. Both forms count three frames to a tick and read no clock, so the same line writes the same file every time.
+- In a window the log follows the frames as they are drawn (`frame_ms` is null in the header) and two runs differ; it says what you heard in that run.
+- Read it with any JSON Lines tool. "Was every charge heard?" is the lines whose `source` is `Charge`: each is a `play`, or a `drop` whose `reason` says why not.
+- The last command prints what each flagship sample measures (length, peak, loudness, silence at its ends, DC offset, the loop's seam) and fails when one is outside the bounds of the sample lints.
+
 ## 6. Mods
 
 A mod is a folder with a `mod.json5` and a `content/` tree (Modding SDK, `docs/06-modding-sdk-spec.md`). `tests/mods/speed_override/` is the smallest example: it changes one number of the hastati; `tests/mods/velites_wedge_only/` (T3-040) leaves the velites only the wedge so a mixed cohort's groups share no formation and the setup warning shows.
@@ -415,8 +436,8 @@ cargo fmt --all --check
 The headless half, as the Linux job and an agent's sandbox run it (T4-014, REQ-PLAT-006). No GPU, window, UI or audio crate is built, so a bare Linux machine with the Rust toolchain is enough:
 
 ```
-cargo clippy -p il_core -p il_data -p il_ai -p il_sim_battle -p il_sim_campaign -p il_save -p il_cli -p il_tests --no-default-features --all-targets -- -D warnings
-cargo test   -p il_core -p il_data -p il_ai -p il_sim_battle -p il_sim_campaign -p il_save -p il_cli -p il_tests --no-default-features
+cargo clippy -p il_core -p il_data -p il_ai -p il_sim_battle -p il_sim_campaign -p il_save -p il_assets -p il_cli -p il_tests --no-default-features --all-targets -- -D warnings
+cargo test   -p il_core -p il_data -p il_ai -p il_sim_battle -p il_sim_campaign -p il_save -p il_assets -p il_cli -p il_tests --no-default-features
 ```
 
 `--no-default-features` turns off the `editor` feature of `il_tests` (the map editor's end-to-end tests, which link the renderer). Off Windows three tests report as ignored: they compare with bytes recorded on Windows that went through the platform's maths library (TDD §17), and each has a twin that checks repeatability everywhere.

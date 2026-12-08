@@ -19,5 +19,8 @@ pub mod router;
 pub mod sink;
 
 pub use engine::AudioEngine;
-pub use router::{EventRouter, FrameInput, RegimentPos, near_weight, roar_gain};
+pub use router::{
+    DropReason, EventRouter, FrameInput, MAX_PLAYS_PER_FRAME, NoLog, RegimentPos, RouteDecision,
+    RouteLog, near_weight, roar_gain,
+};
 pub use sink::{AudioSink, NullSink, PlayRequest, SampleId, Volumes};

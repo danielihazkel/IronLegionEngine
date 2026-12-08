@@ -47,6 +47,7 @@ use winit::window::{Window, WindowId};
 
 use crate::HotReloadHandle;
 use crate::audio::AppAudio;
+use crate::audio_log::LogWriter;
 use crate::battle_ui::{self, Armed, BattleUi};
 use crate::bench::SpriteBench;
 use crate::menus::draft_from;
@@ -120,6 +121,9 @@ pub struct Launch {
     pub perf: Option<PerfRun>,
     /// `--json`: the measured run's text goes to standard error.
     pub json: bool,
+    /// `--audio-log`: the sound log every battle of the window is written
+    /// into (T4-033); the app takes it.
+    pub audio_log: Option<LogWriter>,
 }
 
 pub struct App {
@@ -275,7 +279,10 @@ impl App {
         let perf = launch.perf.take();
         let bindings = load_bindings(&regs, &launch.settings);
         let ui_scale_user = launch.settings.ui_scale;
-        let audio = AppAudio::new(launch.mute, &launch.settings.volume);
+        let mut audio = AppAudio::new(launch.mute, &launch.settings.volume);
+        if let Some(log) = launch.audio_log.take() {
+            audio.set_log(log);
+        }
         // T3-031: the block sheet, looked up once here so a battle given on
         // the command line (no transition) has it too.
         let block_set = il_render::block_set_index(&regs);
@@ -1082,8 +1089,14 @@ impl App {
                 .and_then(|s| view.sides().get(usize::from(s)))
                 .map(|s| s.faction.clone());
             let assets_root = self.launch.content_root.join("assets");
-            self.audio
-                .start_battle(&self.regs, faction.as_ref(), &assets_root);
+            let seed = session.setup().map(|s| s.seed);
+            self.audio.start_battle(
+                &self.regs,
+                faction.as_ref(),
+                &assets_root,
+                seed,
+                observer_side,
+            );
         }
         let now_ms = self.started.elapsed().as_millis() as u64;
         self.audio

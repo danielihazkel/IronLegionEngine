@@ -82,6 +82,7 @@ IronLegionEngine/
     il_save/                 snapshot container format, JSON header, schema versions, migrations, replay files
     il_net/                  lockstep session, transport trait, hash exchange, resync (Phase 8)
     il_editor/               map editor (Phase 3, T3-060); unit and formation editors (Phase 7); a presentation crate that may write files
+    il_assets/               asset pipeline on the CPU, integers only: WAV reading and sample measurements (T4-033); import, pack, lint, contact sheets and recipe generators (T4-040..042)
     il_app/                  library and binary: winit event loop, state machine, accumulator, wiring of all crates; the agent's capture and offscreen commands (T4-030)
     il_cli/                  binary: headless scenario runner, hash printer, benchmark driver, desync report tool
   game/
@@ -118,6 +119,9 @@ flowchart TD
     app -->|scenario loading| cli
     cli[il_cli] --> simb
     cli --> data
+    assets[il_assets] -.-> data
+    cli --> assets
+    app --> assets
     benches[benches/] --> simb
     benches -.->|dev: bench setups| cli
     tests[tests/] --> cli
@@ -150,11 +154,12 @@ flowchart TD
     game_rules -.-> simc
 ```
 
-Hard rules, enforced by `tests/tests/dep_rules.rs` (six tests over every `Cargo.toml`, all three dependency tables; cargo-deny is not used, T0-002):
+Hard rules, enforced by `tests/tests/dep_rules.rs` (eight tests over every `Cargo.toml`, all three dependency tables; cargo-deny is not used, T0-002):
 
 - Sim crates (`il_core`, `il_data`, `il_ai`, `il_sim_battle`, `il_sim_campaign`) must not depend on `wgpu`, `winit`, `egui`, `egui-wgpu`, `egui-winit`, any audio crate (`kira`, `rodio`, `cpal`), `rand`, `glam`, `game_rules`, or any non-sim workspace crate (`il_render`, `il_ui`, `il_audio`, `il_app`, `il_cli`, `il_save`, `il_net`, `il_editor`). Clock and filesystem use are not manifest facts, so clippy carries them: `disallowed_methods` bans `Instant::now` and `SystemTime::now` in the sim crates and in `il_cli` (its bench `StageTimer` is the one marked exception, §9.3), and `il_sim_battle`'s clippy bans `std::fs` (the loader in `il_data` runs only at load).
 - Presentation crates `il_render`, `il_ui` and `il_audio` (T2-100) may depend on `il_core`, `il_data` and `il_sim_battle` and on nothing else in the workspace; `il_render` never depends on `winit`, `il_ui` never on `wgpu`, `il_audio` on neither nor on `egui`. They read the sim only through `BattleWorld::view() -> BattleView` and never hold `&mut`.
 - `il_editor` (T3-003 rule, the crate arrives in T3-060) is a presentation crate that may depend on `il_core`, `il_data`, `il_sim_battle` (for `NavGrid` and `LoadedMap` only), `il_render` and `il_ui`, and never on `il_app` or on any other workspace crate; unlike the other presentation crates it may write files (it saves maps into a mod folder), so its own `clippy.toml` re-allows `std::fs` the way il_data's does. `dep_rules.rs` lists it with that allowed set; the crate arrived with T3-060 and `ARRIVES_LATER` is empty. `il_app` depends on it (the `Editor` state, TDD §15).
+- `il_assets` (T4-033, Agent Interface Spec §8) is a tool crate, neither simulation nor presentation: it makes and checks what is seen and heard without drawing or playing it. Of the workspace it may depend on `il_core` and `il_data` only, and it never pulls in a GPU, window, UI or audio crate, `rand` or `glam` (`tool_crates_stay_on_the_cpu`). It keeps the workspace lints, the ban on float arithmetic included, so that what it writes is the same bytes on Windows and on Linux; it reads and writes files, so it carries the local `clippy.toml` that `il_cli` does. `il_cli` and `il_app` depend on it; no simulation crate does.
 - No `il_*` crate depends on `game/` or on `game_rules`.
 - A game's rules crate (`game/rules` today, `games/<id>/rules` once one exists; T4-001) implements traits that the sim crates define and runs inside the simulation. Of the workspace it may depend on the sim crates only, and it obeys their bans on GPU, window, UI and audio crates, `rand` and `glam` (`game_rules_crates_depend_only_on_sim_crates`). The crate that will hand rules crates to the binaries, `games_registry`, is **not built** until a first trait exists (Agent Interface Spec §4, PRD OQ-10): it sits outside the `il_` prefix, depends on every rules crate, and only `il_cli` and `il_app` depend on it.
 - `il_sim_campaign` will depend on `il_sim_battle` only for the shared `BattleSetup` and `BattleResult` types (they live in `il_sim_battle::interface`).
@@ -172,12 +177,13 @@ Hard rules, enforced by `tests/tests/dep_rules.rs` (six tests over every `Cargo.
 | `il_ai` | Utility-AI core (response curves, scoring, per-channel selection with deterministic tie-break, decision cadence helpers) over the `il_data::ai` content kinds; the soldier FSM stayed in `il_sim_battle` | REQ-AI-001, 005, 006, 007 |
 | `il_render` | wgpu setup, atlases, instance buffers, isometric projection, camera, interpolation, LOD tiers, terrain, projectiles, debug overlays, profiler overlay | REQ-RNDR-*, REQ-TOOL-003 |
 | `il_ui` | egui panels, selection, input mapping, drag-formation gesture, Command emission, minimap, cards | REQ-UI-*, REQ-INP-* |
-| `il_audio` | Event-driven sound playback (the event router with rate limits and a camera listener), zoom mixing between the roar loop and the individual effects, the kira engine (built on Windows only since T4-030; elsewhere the router runs into the null sink); music state arrives with Phase 5 | REQ-AUD-001, 002 |
+| `il_audio` | Event-driven sound playback (the event router with rate limits and a camera listener), zoom mixing between the roar loop and the individual effects, the kira engine (built on Windows only since T4-030; elsewhere the router runs into the null sink); every decision of the router readable through `RouteLog` (T4-033); music state arrives with Phase 5 | REQ-AUD-001, 002, REQ-AGT-023 |
 | `il_save` | Save container, header, versioning, migrations, replay format | REQ-SAVE-*, REQ-TECH-006 |
 | `il_net` | Lockstep session, transport trait, input delay, hash exchange, resync | REQ-NET-004..007 |
 | `il_editor` | Map editor, unit editor, formation editor | REQ-TOOL-004, 005, REQ-MOD-009 |
 | `il_app` | Window, event loop, app state machine, accumulator, wiring; the battle frame builder shared with the capture command (`il_app::scene`, T4-030) | REQ-SIM-021, REQ-RNDR-003, REQ-AGT-020 |
 | `il_cli` | Headless runner, hash printing, benchmarks, desync report | REQ-TOOL-001, 002, 007, REQ-TEST-002 |
+| `il_assets` | The asset pipeline on the CPU, in integer arithmetic: WAV reading and writing, what a sample measures and the bounds the sample lints hold it to (T4-033); import, pack, lint, contact sheets and the recipe generators with T4-040..042 | REQ-AGT-023, 030, 031 |
 | `game/rules`, `games/<id>/rules` | A game's own Rust behind engine traits, inside the simulation: campaign events, missions, triggers and scenario logic (Phase 7; empty until then) | REQ-VIS-020, REQ-MOD-012 |
 
 ## 6. Runtime view

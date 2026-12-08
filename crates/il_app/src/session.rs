@@ -31,6 +31,8 @@ use il_sim_battle::{
 };
 use il_ui::EventLine;
 
+use crate::audio_log::AudioTap;
+
 /// Wall seconds per simulation tick, as the accumulator's type.
 pub const TICK: f64 = TICK_SECONDS as f64;
 
@@ -70,6 +72,8 @@ pub struct BattleSession {
     /// The result carried by `Ended` (T2-070); the sim stops stepping then.
     result: Option<il_sim_battle::BattleResult>,
     mode: SessionMode,
+    /// The sound log of a run with no window (T4-033): told every tick.
+    audio_tap: Option<Box<AudioTap>>,
 }
 
 impl Deref for BattleSession {
@@ -116,11 +120,23 @@ impl BattleSession {
             corpses: Vec::new(),
             result: None,
             mode: SessionMode::Live,
+            audio_tap: None,
         };
         for text in warnings {
             session.push_event(Tick::ZERO, text);
         }
         session
+    }
+
+    /// Hands every tick stepped from here on, with its events, to `tap`
+    /// (`--audio-log` with no window, T4-033).
+    pub fn set_audio_tap(&mut self, tap: AudioTap) {
+        self.audio_tap = Some(Box::new(tap));
+    }
+
+    /// Takes the tap back, to end its log.
+    pub fn take_audio_tap(&mut self) -> Option<AudioTap> {
+        self.audio_tap.take().map(|tap| *tap)
     }
 
     /// Names the replay file after the scenario.
@@ -323,6 +339,9 @@ impl BattleSession {
             *mismatch = Some(next);
         }
         self.route_events(next, &out);
+        if let Some(tap) = self.audio_tap.as_mut() {
+            tap.tick(&self.core.world, &out.events);
+        }
         out
     }
 
