@@ -1,0 +1,185 @@
+{
+  "base": "a65eef3914302e8930678c8b9c5da02f5137b95a",
+  "maths": "913dc878102212ec",
+  "passed": true,
+  "profile": "full",
+  "quick": false,
+  "seconds": 2025,
+  "steps": [
+    {
+      "diagnostics": [],
+      "id": "fmt",
+      "seconds": 2,
+      "status": "pass",
+      "summary": "formatted"
+    },
+    {
+      "diagnostics": [],
+      "id": "clippy",
+      "seconds": 32,
+      "status": "pass",
+      "summary": "no warning"
+    },
+    {
+      "diagnostics": [],
+      "id": "dep_rules",
+      "seconds": 0,
+      "status": "pass",
+      "summary": "every manifest keeps the rules of SAD §5.2"
+    },
+    {
+      "diagnostics": [],
+      "id": "docs_rule",
+      "seconds": 0,
+      "status": "pass",
+      "summary": "101 files changed against a65eef3914"
+    },
+    {
+      "diagnostics": [],
+      "id": "tests",
+      "seconds": 1697,
+      "status": "pass",
+      "summary": "every test passed"
+    },
+    {
+      "diagnostics": [],
+      "id": "hash_goldens",
+      "seconds": 165,
+      "status": "pass",
+      "summary": "5 scenarios: one thread equals eight, and both the windows goldens"
+    },
+    {
+      "diagnostics": [],
+      "id": "bands_smoke",
+      "seconds": 4,
+      "status": "pass",
+      "summary": "11 band files ran one seed for 200 ticks"
+    },
+    {
+      "diagnostics": [],
+      "id": "accept_quick",
+      "seconds": 109,
+      "status": "pass",
+      "summary": "`accept game --quick` passes"
+    },
+    {
+      "diagnostics": [
+        {
+          "code": "guard.bench_slower",
+          "column": null,
+          "expected": null,
+          "field": null,
+          "file": null,
+          "hint": "On the target machine, profile the stage the message names (`il_cli bench --strict` fails on it there); on any other machine, read it as a hint.",
+          "line": null,
+          "message": "bench --soldiers 2000 --ticks 100 --baseline benches/baseline.json: RegimentMovement took 0.184882 ms against 0.13424049999999998 ms in the baseline (37.72445722416112 %)",
+          "severity": "warning"
+        },
+        {
+          "code": "guard.bench_slower",
+          "column": null,
+          "expected": null,
+          "field": null,
+          "file": null,
+          "hint": "On the target machine, profile the stage the message names (`il_cli bench --strict` fails on it there); on any other machine, read it as a hint.",
+          "line": null,
+          "message": "bench --soldiers 2000 --ticks 100 --baseline benches/baseline.json: Integrate took 0.14071 ms against 0.10603599999999995 ms in the baseline (32.70021502131358 %)",
+          "severity": "warning"
+        },
+        {
+          "code": "guard.bench_slower",
+          "column": null,
+          "expected": null,
+          "field": null,
+          "file": null,
+          "hint": "On the target machine, profile the stage the message names (`il_cli bench --strict` fails on it there); on any other machine, read it as a hint.",
+          "line": null,
+          "message": "bench --soldiers 2000 --ticks 100 --baseline benches/baseline.json: Combat took 0.20571699999999996 ms against 0.16761483333333316 ms in the baseline (22.73197777841868 %)",
+          "severity": "warning"
+        },
+        {
+          "code": "guard.bench_slower",
+          "column": null,
+          "expected": null,
+          "field": null,
+          "file": null,
+          "hint": "On the target machine, profile the stage the message names (`il_cli bench --strict` fails on it there); on any other machine, read it as a hint.",
+          "line": null,
+          "message": "bench --scenario tests/scenarios/perf_10k.json5 --ticks 300 --baseline benches/baseline.json: Ai took 0.6983166666666668 ms against 0.15618725000000014 ms in the baseline (347.1022229193908 %)",
+          "severity": "warning"
+        },
+        {
+          "code": "guard.bench_slower",
+          "column": null,
+          "expected": null,
+          "field": null,
+          "file": null,
+          "hint": "On the target machine, profile the stage the message names (`il_cli bench --strict` fails on it there); on any other machine, read it as a hint.",
+          "line": null,
+          "message": "bench --scenario tests/scenarios/perf_10k.json5 --ticks 300 --baseline benches/baseline.json: Formation took 0.6701443333333333 ms against 0.40893283333333363 ms in the baseline (63.8763823072818 %)",
+          "severity": "warning"
+        },
+        {
+          "code": "guard.bench_slower",
+          "column": null,
+          "expected": null,
+          "field": null,
+          "file": null,
+          "hint": "On the target machine, profile the stage the message names (`il_cli bench --strict` fails on it there); on any other machine, read it as a hint.",
+          "line": null,
+          "message": "bench --scenario tests/scenarios/perf_10k.json5 --ticks 300 --baseline benches/baseline.json: RegimentMovement took 0.5001373333333331 ms against 0.4136644999999995 ms in the baseline (20.904098208411337 %)",
+          "severity": "warning"
+        },
+        {
+          "code": "guard.bench_slower",
+          "column": null,
+          "expected": null,
+          "field": null,
+          "file": null,
+          "hint": "On the target machine, profile the stage the message names (`il_cli bench --strict` fails on it there); on any other machine, read it as a hint.",
+          "line": null,
+          "message": "bench --scenario tests/scenarios/perf_10k.json5 --ticks 300 --baseline benches/baseline.json: Death took 0.17339866666666665 ms against 0.11367949999999967 ms in the baseline (52.532925168273216 %)",
+          "severity": "warning"
+        },
+        {
+          "code": "guard.bench_slower",
+          "column": null,
+          "expected": null,
+          "field": null,
+          "file": null,
+          "hint": "On the target machine, profile the stage the message names (`il_cli bench --strict` fails on it there); on any other machine, read it as a hint.",
+          "line": null,
+          "message": "bench --scenario tests/scenarios/perf_10k.json5 --ticks 300 --baseline benches/baseline.json: EventsAndHash took 0.9604789999999997 ms against 0.6401827499999996 ms in the baseline (50.0320025805132 %)",
+          "severity": "warning"
+        },
+        {
+          "code": "guard.bench_slower",
+          "column": null,
+          "expected": null,
+          "field": null,
+          "file": null,
+          "hint": "On the target machine, profile the stage the message names (`il_cli bench --strict` fails on it there); on any other machine, read it as a hint.",
+          "line": null,
+          "message": "bench --scenario tests/scenarios/large/perf_20k.json5 --ticks 300 --baseline benches/baseline.json: Ai took 1.4951436666666673 ms against 0.8578051166666669 ms in the baseline (74.29875826302197 %)",
+          "severity": "warning"
+        },
+        {
+          "code": "guard.bench_slower",
+          "column": null,
+          "expected": null,
+          "field": null,
+          "file": null,
+          "hint": "On the target machine, profile the stage the message names (`il_cli bench --strict` fails on it there); on any other machine, read it as a hint.",
+          "line": null,
+          "message": "bench --scenario tests/scenarios/large/perf_20k.json5 --ticks 300 --baseline benches/baseline.json: Formation took 1.2940369999999999 ms against 1.065225850000001 ms in the baseline (21.480059838953284 %)",
+          "severity": "warning"
+        }
+      ],
+      "id": "bench",
+      "seconds": 16,
+      "status": "pass",
+      "summary": "3 bench runs, 10 stages slower than the baseline (a warning: timings mean something only on the machine the baseline was recorded on)"
+    }
+  ],
+  "system": "windows"
+}

@@ -340,6 +340,9 @@ fn every_subcommand_speaks_the_envelope() {
             ],
             0,
         ),
+        // The engine's own check (T4-051), one step of it: the one that
+        // reads manifests only and asks git nothing.
+        (vec!["guard", "--only", "dep_rules"], 0),
     ]);
     let covered: Vec<&str> = rows.iter().map(|(args, _)| args[0]).collect();
     for name in il_cli::cli::subcommand_names() {
@@ -603,6 +606,27 @@ fn every_subcommand_speaks_the_envelope() {
                     std::fs::read_to_string(Path::new(accepted).join("report.json")).unwrap();
                 let written: serde_json::Value = serde_json::from_str(&written).unwrap();
                 assert_eq!(&written, d);
+            }
+            "guard" => {
+                assert!(codes(&e).is_empty());
+                let d = &e["data"];
+                assert_eq!(d["profile"], "full");
+                assert_eq!(d["quick"], false);
+                assert_eq!(d["passed"], true);
+                assert_eq!(d["system"], il_cli::guard::system());
+                assert_eq!(d["maths"], il_cli::guard::maths());
+                assert!(d["base"].is_null(), "no step asked git: {d}");
+                let steps = d["steps"].as_array().unwrap();
+                let ids: Vec<&str> = steps.iter().map(|s| s["id"].as_str().unwrap()).collect();
+                assert_eq!(ids, il_cli::guard::STEPS);
+                for step in steps {
+                    let want = if step["id"] == "dep_rules" {
+                        "pass"
+                    } else {
+                        "skipped"
+                    };
+                    assert_eq!(step["status"], want, "{step}");
+                }
             }
             other => panic!("row without checks: {other}"),
         }

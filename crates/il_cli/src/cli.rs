@@ -87,6 +87,41 @@ enum Command {
     /// reconciliation, the strings, the captures and the manifest's
     /// minimums; a report with one row a check (T4-050).
     Accept(AcceptArgs),
+    /// Is the engine still whole? The formatter, clippy with warnings
+    /// denied, the dependency rules, the docs rule, the tests, the
+    /// flagship's hash goldens, a smoke run of its bands, its quick
+    /// acceptance and the bench comparison, each step to its end; what
+    /// every CI job runs (T4-051). Run it from the workspace root.
+    Guard(GuardArgs),
+}
+
+#[derive(Args)]
+struct GuardArgs {
+    /// The run between edits: the formatter, clippy on the crates whose
+    /// files changed, the dependency and docs rules, and the idle battle's
+    /// first thousand ticks against its golden.
+    #[arg(long)]
+    quick: bool,
+    /// Run only this step (may repeat): fmt, clippy, dep_rules, docs_rule,
+    /// tests, hash_goldens, bands_smoke, accept_quick, bench.
+    #[arg(long, value_name = "STEP")]
+    only: Vec<String>,
+    /// Leave this step out (may repeat).
+    #[arg(long, value_name = "STEP")]
+    skip: Vec<String>,
+    /// The packages looked at: full (the workspace), headless (what builds
+    /// with no GPU, window, UI or audio crate) or graphics (the rest, on
+    /// the software adapter).
+    #[arg(long, value_name = "NAME", default_value = "full")]
+    profile: String,
+    /// Record this system's hash goldens instead of comparing with them;
+    /// the value is the reason the simulation's results changed.
+    #[arg(long, value_name = "REASON")]
+    bless_hashes: Option<String>,
+    /// The commit the docs rule compares with, instead of the merge base
+    /// with `origin/main`.
+    #[arg(long, value_name = "COMMIT")]
+    base: Option<String>,
 }
 
 #[derive(Args)]
@@ -789,6 +824,7 @@ impl Command {
                 NewWhat::Game(_) => "new game",
             },
             Command::Accept(_) => "accept",
+            Command::Guard(_) => "guard",
         }
     }
 
@@ -862,9 +898,39 @@ impl Command {
             | Command::Gensound(_)
             | Command::Explain(_)
             | Command::Schema(_)
-            | Command::New(_) => Vec::new(),
+            | Command::New(_)
+            | Command::Guard(_) => Vec::new(),
         }
     }
+}
+
+impl GuardArgs {
+    fn options(&self) -> anyhow::Result<crate::guard::GuardOptions> {
+        let mut opts = crate::guard::GuardOptions::new(std::env::current_dir()?);
+        opts.quick = self.quick;
+        opts.only.clone_from(&self.only);
+        opts.skip.clone_from(&self.skip);
+        opts.profile = crate::guard::Profile::parse(&self.profile)?;
+        opts.bless.clone_from(&self.bless_hashes);
+        opts.base.clone_from(&self.base);
+        Ok(opts)
+    }
+}
+
+/// For the program's `main`, before it runs a line: when the line is a
+/// `guard` whose steps make cargo link `il_cli` again, the program moves
+/// its own file out of cargo's way (`guard::step_aside`, Windows only) and
+/// `main` puts it back afterwards (`guard::step_back`). `None` for every
+/// other line.
+pub fn guard_steps_aside(args: &[OsString]) -> Option<crate::guard::Aside> {
+    let cli = Cli::try_parse_from(args).ok()?;
+    let Command::Guard(a) = cli.command else {
+        return None;
+    };
+    let opts = a.options().ok()?;
+    crate::guard::builds_il_cli(&opts)
+        .then(|| crate::guard::step_aside(&opts.root))
+        .flatten()
 }
 
 impl BandsArgs {
@@ -1481,6 +1547,7 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
             }
             crate::accept::accept(&opts, out)
         }
+        Command::Guard(a) => crate::guard::guard(&a.options()?, out),
     }
 }
 
@@ -1545,6 +1612,9 @@ mod tests {
             "describe commands",
             "describe ai-inputs",
             "describe diagnostics",
+            // The engine's own check: always the flagship, from the
+            // workspace root.
+            "guard",
         ];
         // The game's folder under another name: `validate`'s roots, the
         // asset commands' game.

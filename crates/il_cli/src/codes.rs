@@ -5,8 +5,9 @@
 //! as asked, T4-030; `il_app shot` reports them, and they live here so that
 //! `il_cli explain` knows every code) and `play` (a request of the play
 //! protocol that was not carried out, T4-020; reported in the response's
-//! `error`, never through the exit code). [`all`] chains every table of the
-//! engine.
+//! `error`, never through the exit code) and `guard` (a step of `il_cli
+//! guard` that did not hold, T4-051: the engine's own checks, where `check`
+//! is a game's). [`all`] chains every table of the engine.
 
 use il_data::codes::CodeInfo;
 
@@ -141,6 +142,41 @@ il_data::codes! {
     PLAY_BATTLE_ENDED = "play.battle_ended", "A command after the battle ended",
         "Nothing moves after the end of a battle, so a command given then has no tick to run in.",
         "Ask for the `result`, or `load` a battle to play another.";
+
+    // ----------------------------------------------------------------- guard
+    GUARD_FMT = "guard.fmt", "Code the formatter would rewrite",
+        "`cargo fmt --all --check` found a file whose layout differs from what the formatter writes. The workspace keeps one layout so that a diff shows what changed and nothing else.",
+        "Run `cargo fmt --all` and keep what it rewrote.";
+    GUARD_CLIPPY = "guard.clippy", "A clippy finding, with warnings denied",
+        "`cargo clippy --all-targets -- -D warnings` failed. Among its lints are the determinism rules of TDD §18 (no `HashMap` in a simulation crate, no clock, no float arithmetic outside `il_core::scalar`); each finding names its rule in the reason clippy prints.",
+        "Read clippy's output above the guard's result: it names the file, the line and the reason. Fix the code; an `allow` needs a comment that says why the rule does not apply there.";
+    GUARD_TESTS = "guard.tests", "A failing test",
+        "`cargo test` over the profile's packages failed, or the application no longer builds without its developer tooling. The tests are what holds every earlier task's Done when.",
+        "Read the test output above the guard's result for the tests that failed, then run one alone: `cargo test -p <package> --test <file> <name>`.";
+    GUARD_DEP_RULE = "guard.dep_rule", "A dependency the architecture forbids",
+        "A `Cargo.toml` names a crate its package may not depend on (SAD §5.2): a simulation crate reaching for the GPU, the window, the UI, audio, `rand` or a non-simulation engine crate; an engine crate depending on `game_rules`; a presentation crate reading past the simulation's own crates; a tool crate leaving the CPU; a game's rules crate depending on more than the simulation; or a retired scripting crate.",
+        "Remove the dependency from the manifest the entry names. What the crate needed from it belongs on the other side of the boundary: the simulation says what happened in Events and its snapshot, and the presentation side reads those.";
+    GUARD_DOCS_RULE = "guard.docs_rule", "A simulation change without a docs change",
+        "A source file of a simulation crate (`crates/il_core`, `il_data`, `il_ai`, `il_sim_*`, under `src/`) differs from the base commit, and no file under `docs/` does. The docs are the source of truth: a rule that changes in code and not in its spec leaves the next reader with the wrong rule (REQ-VIS-025).",
+        "Change the document that describes what you changed, in the same commit (the Simulation Spec for a rule, the TDD for a mechanism). `--base <commit>` names another commit to compare with.";
+    GUARD_HASH_GOLDEN = "guard.hash_golden", "A battle whose hashes left their golden",
+        "The guard runs the flagship's determinism scenarios and compares each run's `tick,hash` lines with the log committed for this system under `tests/golden/hash_logs/<windows or linux>/`. They differ from the tick the message names, or the system has no log: the simulation's results changed. Each system has its own set, since results differ between systems from the first tick (PRD OQ-12).",
+        "If the change was not meant, find it: `il_cli inspect` at the tick the message names shows the state. If it was meant, record the new logs with `il_cli guard --only hash_goldens --bless-hashes \"<reason>\"` on Windows and on Linux, and put `Hash-bless: <reason>` in the commit message.";
+    GUARD_GOLDEN_OTHER_MATHS = "guard.golden_other_maths", "Hash goldens recorded with another maths library",
+        "The simulation takes `sin`, `cos` and `atan2` from the platform's maths library, and libraries differ: Windows from Linux, and one version of a C library from the next (PRD OQ-12). Each golden set names the fingerprint of the library it was recorded with (`maths.txt`), and this machine's is another, so its hashes cannot equal the set's. The guard still ran every scenario on one thread and on eight and compared those; the goldens were not compared. A warning: it changes no exit code.",
+        "Nothing is wrong with the tree. To hold the goldens on this machine too, record a set for it with `il_cli guard --only hash_goldens --bless-hashes \"<reason>\"`; otherwise rely on a machine whose library is the set's (the Windows set is the target PC's and the hosted runner's).";
+    GUARD_BLESS_REASON = "guard.bless_reason", "Hash goldens that moved without a reason",
+        "A golden log under `tests/golden/hash_logs/` differs from the base commit, and no commit since carries a `Hash-bless: <reason>` line in its message. The reason is what tells a later reader that the simulation's results were changed on purpose, and why.",
+        "Add `Hash-bless: <reason>` as a line of its own to the message of the commit that carries the new logs.";
+    GUARD_BANDS = "guard.bands", "A band file whose scripted commands were rejected",
+        "The smoke run plays every band file of `tests/scenarios/bands/` for one seed and 200 ticks with no assertion evaluated, to see that each still loads and that the simulation accepts the commands a scripted file gives. One of them had a command rejected.",
+        "Run `il_cli bands --seeds 1 --max-ticks 200` and read the file's row, then fix the command in the band file or the change that made the simulation refuse it.";
+    GUARD_ACCEPT = "guard.accept", "The flagship no longer passes its quick acceptance",
+        "`il_cli accept game --quick` holds the flagship to its own `accept.json5`: validation, the asset lints, every scenario's determinism for 200 ticks, the strings, the first capture and the minimums. A check failed; its diagnostics follow this entry.",
+        "Read the entries beside this one, or `target/guard/accept/report.md`; `il_cli accept game --quick --only <check>` runs one check again.";
+    GUARD_BENCH_SLOWER = "guard.bench_slower", "A stage slower than the bench baseline",
+        "A stage's mean time is more than 20 % over `benches/baseline.json`. In the guard this is a warning and never changes the exit code: timings mean something only on the machine the baseline was recorded on.",
+        "On the target machine, profile the stage the message names (`il_cli bench --strict` fails on it there); on any other machine, read it as a hint.";
 }
 
 /// Every code of the engine with its explain entry, sorted by code:
@@ -167,9 +203,9 @@ mod tests {
     use super::*;
 
     /// The areas of Agent Interface Spec §5.1 that have shipped codes.
-    const AREAS: [&str; 13] = [
+    const AREAS: [&str; 14] = [
         "schema", "content", "merge", "mod", "locale", "map", "setup", "command", "asset", "check",
-        "cli", "capture", "play",
+        "cli", "capture", "play", "guard",
     ];
 
     #[test]
@@ -202,7 +238,7 @@ mod tests {
         }
         for info in ALL {
             assert!(
-                ["check", "cli", "capture", "play"].contains(&info.code.area()),
+                ["check", "cli", "capture", "play", "guard"].contains(&info.code.area()),
                 "{}",
                 info.code
             );

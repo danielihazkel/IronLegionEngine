@@ -76,7 +76,8 @@
     { "if": { "properties": { "command": { "const": "assets lint" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_lint" }] } } } },
     { "if": { "properties": { "command": { "const": "assets sheet" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_sheet" }] } } } },
     { "if": { "properties": { "command": { "const": "new game" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/new_game" }] } } } },
-    { "if": { "properties": { "command": { "const": "accept" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/accept" }] } } } }
+    { "if": { "properties": { "command": { "const": "accept" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/accept" }] } } } },
+    { "if": { "properties": { "command": { "const": "guard" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/guard" }] } } } }
   ],
   "$defs": {
     "code": {
@@ -288,6 +289,37 @@
               "status": { "enum": ["pass", "fail", "skipped"], "description": "Whether the check held, did not, or did not run." },
               "summary": { "type": "string", "description": "What the check found, in one line." },
               "diagnostics": { "type": "array", "items": { "$ref": "#/$defs/diagnostic" }, "description": "What the check found wrong." }
+            }
+          }
+        }
+      }
+    },
+    "guard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["profile", "quick", "system", "maths", "base", "passed", "seconds", "steps"],
+      "description": "Result of `guard`: one row per step, every step listed whether it ran or not. The same document is written as target/guard/report.json.",
+      "properties": {
+        "profile": { "enum": ["full", "headless", "graphics"], "description": "The packages looked at: the whole workspace, the ones that build with no GPU, window, UI or audio crate, or the rest." },
+        "quick": { "type": "boolean", "description": "True for a --quick run: the formatter, clippy on the crates that changed, the dependency and docs rules, a determinism smoke." },
+        "system": { "enum": ["windows", "linux", "macos"], "description": "The system the guard ran on, which names the hash golden set it compared with (tests/golden/hash_logs/<system>/)." },
+        "maths": { "$ref": "#/$defs/hash", "description": "The fingerprint of this machine's maths library (sin, cos and atan2 are the platform's, PRD OQ-12). A golden set is compared only on a machine whose fingerprint is the one in the set's maths.txt; elsewhere the step warns with guard.golden_other_maths." },
+        "base": { "type": ["string", "null"], "description": "The commit the docs rule and the bless check compared with, as its full hash; null when no step that ran asked git." },
+        "passed": { "type": "boolean", "description": "True when no step failed; a skipped step fails nothing." },
+        "seconds": { "type": "integer", "minimum": 0, "description": "The time the steps took together, in whole seconds." },
+        "steps": {
+          "type": "array",
+          "description": "The steps in the order run: fmt, clippy, dep_rules, docs_rule, tests, hash_goldens, bands_smoke, accept_quick, bench.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "status", "summary", "seconds", "diagnostics"],
+            "properties": {
+              "id": { "enum": ["fmt", "clippy", "dep_rules", "docs_rule", "tests", "hash_goldens", "bands_smoke", "accept_quick", "bench"], "description": "The step." },
+              "status": { "enum": ["pass", "fail", "skipped"], "description": "Whether the step held, did not, or did not run (left out with --only or --skip, or not part of --quick or of the profile; the summary says which)." },
+              "summary": { "type": "string", "description": "What the step found, in one line." },
+              "seconds": { "type": "integer", "minimum": 0, "description": "The time the step took, in whole seconds." },
+              "diagnostics": { "type": "array", "items": { "$ref": "#/$defs/diagnostic" }, "description": "What the step found: errors of a step that failed, and the bench comparison's warnings, which fail nothing." }
             }
           }
         }

@@ -293,7 +293,7 @@ Warnings (do not stop loading):
 
 Every diagnostic carries a stable code of the form `area.problem` (Agent Interface Spec §5.1). The text form above does not print it. `il_cli <command> --json` prints it with every diagnostic, beside a fix hint and a `file` that opens from the working directory, and `il_cli explain <code>` prints the paragraph behind it. A code is never renamed and never reused; one that is no longer raised stays in this table, marked retired. The table is compared with `il_cli explain --list` by `crates/il_cli/tests/json_contract.rs`, and `tests/mods/broken/<code>/` holds the smallest mod that raises each code a file can reach (`tests/tests/broken_mods.rs`).
 
-The areas: `schema` (one file's own text and shape), `content` (what the files say together), `merge` (override directives), `mod` (manifests and load order), `locale`, `map` (the map editor's checks), `setup` (a battle the simulation refuses or adjusts), `command` (a Command it rejects), `capture` (a capture that cannot be drawn as asked; `il_app shot`, T4-030), `check` (a check that ran and did not hold), `cli` (the invocation and the environment) and `play` (a request of a play session that was not carried out; it is the `error` of that request's response and never an exit code: `il_cli play`, T4-020, Agent Interface Spec §6.7).
+The areas: `schema` (one file's own text and shape), `content` (what the files say together), `merge` (override directives), `mod` (manifests and load order), `locale`, `map` (the map editor's checks), `setup` (a battle the simulation refuses or adjusts), `command` (a Command it rejects), `capture` (a capture that cannot be drawn as asked; `il_app shot`, T4-030), `check` (a check that ran and did not hold), `cli` (the invocation and the environment), `guard` (a step of `il_cli guard` that did not hold, a fault of the engine's own tree; T4-051, Agent Interface Spec §9) and `play` (a request of a play session that was not carried out; it is the `error` of that request's response and never an exit code: `il_cli play`, T4-020, Agent Interface Spec §6.7).
 
 <!-- codes:begin -->
 | Code | Problem |
@@ -379,6 +379,17 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `content.unknown_reference` | A content id that no loaded mod defines |
 | `content.unsupported_effect` | An ability effect the engine does not execute yet |
 | `content.wrong_namespace` | New content outside the mod's own namespace |
+| `guard.accept` | The flagship no longer passes its quick acceptance |
+| `guard.bands` | A band file whose scripted commands were rejected |
+| `guard.bench_slower` | A stage slower than the bench baseline |
+| `guard.bless_reason` | Hash goldens that moved without a reason |
+| `guard.clippy` | A clippy finding, with warnings denied |
+| `guard.dep_rule` | A dependency the architecture forbids |
+| `guard.docs_rule` | A simulation change without a docs change |
+| `guard.fmt` | Code the formatter would rewrite |
+| `guard.golden_other_maths` | Hash goldens recorded with another maths library |
+| `guard.hash_golden` | A battle whose hashes left their golden |
+| `guard.tests` | A failing test |
 | `locale.wrong_value` | A locale entry that is not text |
 | `map.deployment_far_from_edge` | A deployment zone far from its reinforcement edge |
 | `map.invalid_zones` | Zone polygons the map cannot hold |

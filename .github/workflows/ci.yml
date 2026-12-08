@@ -1,20 +1,25 @@
-# T0-051 (REQ-TEST-002, REQ-TEST-005). Windows is the platform people play
-# on (REQ-PLAT-001) and the `check` job is the full suite. Its determinism
-# step is the Phase 0 exit checklist proof: two runs of a scenario must
-# print identical hashes.
+# T4-051 (REQ-AGT-040): every job runs one command, `il_cli guard`, the same
+# one a person or an agent runs before a push; what CI checks and what the
+# machine at hand checks cannot drift apart, because they are one program.
+# Its steps are in Agent Interface Spec §9 and TDD §17: the formatter,
+# clippy with warnings denied, the dependency rules, the docs rule, the
+# tests, the flagship's hash goldens (one thread against eight, and both
+# against the log committed for the system), a smoke run of the bands, the
+# flagship's quick acceptance, and the bench comparison as a warning.
 #
-# T4-014 (REQ-PLAT-006): `linux-headless` builds and tests the packages an
-# agent needs in a sandbox (everything but the window, the renderer, the UI,
-# the audio and the editor) with no system graphics or audio package, and
-# repeats the determinism proof there. `hash-compare` then sets the two
-# platforms' one-thread hash logs side by side in the run summary. It never
-# fails: whether Windows and Linux agree is recorded, not required (PRD
-# OQ-12; the trigonometry of `il_core::scalar` is the platform's).
+# Windows is the platform people play on (REQ-PLAT-001, T0-051) and `check`
+# is the whole workspace. T4-014 (REQ-PLAT-006): `linux-headless` is the
+# guard's headless profile, the packages an agent needs in a sandbox, built
+# with no system graphics or audio package. T4-030 (REQ-AGT-020, PRD A-7):
+# `linux-graphics` is the graphics profile, the rest of the workspace on
+# lavapipe, the software Vulkan adapter and the one system package any job
+# installs. `hash-compare` then sets the two systems' one-thread hash logs
+# side by side in the run summary; it never fails (PRD OQ-12: the
+# trigonometry of `il_core::scalar` is the platform's, so each system has
+# its own golden set).
 #
-# T4-030 (REQ-AGT-020, PRD A-7): `linux-graphics` draws frames with no
-# window on lavapipe, the software Vulkan adapter, the one system package
-# any job installs. On Windows the same tests run in `check` on WARP, which
-# ships with the system.
+# The checkout is whole (`fetch-depth: 0`): the docs rule compares with the
+# merge base with `origin/main`.
 name: ci
 
 on:
@@ -29,10 +34,12 @@ env:
 
 jobs:
   check:
-    name: fmt, clippy, test (windows)
+    name: guard (windows)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install the pinned toolchain
         uses: dtolnay/rust-toolchain@master
@@ -43,88 +50,46 @@ jobs:
       - name: Cache cargo registry and target
         uses: Swatinem/rust-cache@v2
 
-      - name: Format
-        run: cargo fmt --all --check
+      # Built for release: the hash goldens and the quick acceptance run
+      # inside the guard itself. The bench comparison only warns here
+      # (T1-080): a runner is not the machine the baseline was recorded on.
+      - name: Guard
+        run: cargo run --release -q -p il_cli -- guard
 
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
-
-      - name: Test
-        run: cargo test --workspace
-
-      - name: Build the app without developer tooling
-        run: cargo build -p il_app --no-default-features
-
-      - name: Validate the flagship content (REQ-TEST-005)
-        run: cargo run -p il_cli -- validate game/ --deny-warnings --verbose
-
-      # T4-030 (REQ-AGT-020): the flagship's captures on WARP, each checked
-      # against the simulation; the pictures are kept to be looked at.
-      - name: Capture the flagship's shot list (software adapter)
-        run: cargo run -p il_app -- shot --list game/shots.json5 --out target/shots --adapter software --json
-
-      - name: Keep the captures
-        uses: actions/upload-artifact@v4
-        with:
-          name: shots-windows
-          path: target/shots
-          if-no-files-found: error
-
-      - name: Determinism proof (exit checklist)
-        shell: pwsh
-        run: |
-          # T2-112: the 10k fight runs 1,500 ticks here (its in-process budget is 800);
-          # T3-026: the 20k fight 1,000 ticks (its in-process budget is 400).
-          # T4-014: the one-thread logs are kept for the hash-compare job.
-          New-Item -ItemType Directory -Force hashlogs | Out-Null
-          foreach ($pair in @(@("idle_1000", 10000, 1000), @("move_reform_2000", 10000, 1000), @("perf_10k", 1500, 100), @("large/perf_20k", 1000, 100))) {
-            $scenario = $pair[0]; $ticks = $pair[1]; $every = $pair[2]
-            $a = "hashlogs/$(Split-Path $scenario -Leaf).hashlog"
-            cargo run --release -p il_cli -- run tests/scenarios/$scenario.json5 --ticks $ticks --hash-every $every --hash-log $a
-            cargo run --release -p il_cli -- run tests/scenarios/$scenario.json5 --ticks $ticks --hash-every $every --threads 8 --hash-log b.hashlog
-            if ((Get-Content $a | Measure-Object -Line).Lines -ne ($ticks / $every)) { throw "unexpected hash line count" }
-            if ((Compare-Object (Get-Content $a) (Get-Content b.hashlog)).Count -ne 0) { throw "hash logs differ for $scenario" }
-            Get-Content $a
-          }
-
+      # Kept also when the guard failed: a golden that no longer holds is
+      # read from the log the run made.
       - name: Keep the hash logs
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: hashlogs-windows
-          path: hashlogs/*.hashlog
-          if-no-files-found: error
+          path: target/guard/hashlogs
+          if-no-files-found: warn
 
-      # Warn-only (T1-080): CI runners are not the target machine, so a
-      # +20 % change here is a hint; `--strict` is for the recording PC.
-      - name: Benchmark against the checked-in baseline
-        run: cargo run --release -p il_cli -- bench --soldiers 2000 --ticks 100 --baseline benches/baseline.json
+      # The guard's result, and the flagship's quick acceptance with its
+      # capture, drawn on WARP, to be looked at.
+      - name: Keep the guard's report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guard-windows
+          path: |
+            target/guard/report.json
+            target/guard/accept
 
-      # T2-111: the 10k fight, keyed `perf_10k` in the baseline; warn-only here too.
-      - name: Benchmark the 10k fight against the baseline
-        run: cargo run --release -p il_cli -- bench --scenario tests/scenarios/perf_10k.json5 --ticks 300 --baseline benches/baseline.json
-
-      # T3-024: the 20k fight, keyed `perf_20k`; warn-only, 300 ticks.
-      - name: Benchmark the 20k fight against the baseline
-        run: cargo run --release -p il_cli -- bench --scenario tests/scenarios/large/perf_20k.json5 --ticks 300 --baseline benches/baseline.json
-
-  # T4-014 (REQ-PLAT-006): what an agent's sandbox can build and run. The
-  # eight packages below pull in no GPU, window, UI or audio crate once
-  # il_tests drops its `editor` feature, so the runner needs nothing
-  # installed. Tests whose committed goldens went through the platform's
-  # maths library are marked `ignore` off Windows (TDD §17).
   linux-headless:
-    name: clippy, test, determinism (linux, headless)
+    name: guard --profile headless (linux)
     runs-on: ubuntu-latest
-    env:
-      HEADLESS: -p il_core -p il_data -p il_ai -p il_sim_battle -p il_sim_campaign -p il_save -p il_assets -p il_mapedit -p il_cli -p il_tests
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install the pinned toolchain
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.98.1
-          components: clippy
+          components: rustfmt, clippy
 
       - name: Cache cargo registry and target
         uses: Swatinem/rust-cache@v2
@@ -135,55 +100,35 @@ jobs:
           uname -srm
           ldd --version | head -n 1
 
-      - name: Clippy (headless packages)
-        run: cargo clippy $HEADLESS --no-default-features --all-targets -- -D warnings
+      - name: Guard (headless packages)
+        run: cargo run --release -q -p il_cli -- guard --profile headless
 
-      - name: Test (headless packages)
-        run: cargo test $HEADLESS --no-default-features
-
-      - name: Validate the flagship content (REQ-TEST-005)
-        run: cargo run -p il_cli -- validate game/ --deny-warnings --verbose
-
-      - name: Determinism proof (one thread against eight)
-        run: |
-          set -euo pipefail
-          mkdir -p hashlogs
-          while read -r scenario ticks every; do
-            a="hashlogs/$(basename "$scenario").hashlog"
-            cargo run --release -p il_cli -- run "tests/scenarios/$scenario.json5" --ticks "$ticks" --hash-every "$every" --hash-log "$a"
-            cargo run --release -p il_cli -- run "tests/scenarios/$scenario.json5" --ticks "$ticks" --hash-every "$every" --threads 8 --hash-log b.hashlog
-            if [ "$(wc -l < "$a")" -ne $((ticks / every)) ]; then echo "unexpected hash line count for $scenario"; exit 1; fi
-            if ! cmp "$a" b.hashlog; then echo "hash logs differ for $scenario"; exit 1; fi
-            cat "$a"
-          done <<'SCENARIOS'
-          idle_1000 10000 1000
-          move_reform_2000 10000 1000
-          perf_10k 1500 100
-          large/perf_20k 1000 100
-          SCENARIOS
-
-      # The peak-memory path off Windows (sysinfo samples) is exercised here.
-      - name: Benchmark with peak memory
-        run: cargo run --release -p il_cli -- bench --soldiers 2000 --ticks 100 --memory
-
+      # Kept also when the guard failed: a golden that no longer holds is
+      # read from the log the run made.
       - name: Keep the hash logs
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: hashlogs-linux
-          path: hashlogs/*.hashlog
-          if-no-files-found: error
+          path: target/guard/hashlogs
+          if-no-files-found: warn
 
-  # T4-030 (REQ-AGT-020, PRD A-7, R-10): the offscreen target on a runner
-  # with no GPU, and the five packages `linux-headless` leaves out, the
-  # application among them. `mesa-vulkan-drivers` is lavapipe; the tests ask
-  # for the software adapter by name and fail on a machine that has none.
+      - name: Keep the guard's report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guard-linux-headless
+          path: |
+            target/guard/report.json
+            target/guard/accept
+
   linux-graphics:
-    name: clippy, test (linux, software adapter)
+    name: guard --profile graphics (linux, software adapter)
     runs-on: ubuntu-latest
-    env:
-      GRAPHICS: -p il_render -p il_ui -p il_audio -p il_editor -p il_app
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install the pinned toolchain
         uses: dtolnay/rust-toolchain@master
@@ -200,21 +145,19 @@ jobs:
           sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
           ls /usr/share/vulkan/icd.d/
 
-      - name: Clippy (graphics packages)
-        run: cargo clippy $GRAPHICS --all-targets -- -D warnings
+      # A debug build: this profile runs no battle inside the guard but
+      # the 200 ticks of the quick acceptance.
+      - name: Guard (graphics packages)
+        run: cargo run -q -p il_cli -- guard --profile graphics
 
-      - name: Test (graphics packages)
-        run: cargo test $GRAPHICS
-
-      - name: Capture the flagship's shot list (lavapipe)
-        run: cargo run -p il_app -- shot --list game/shots.json5 --out target/shots --adapter software --json
-
-      - name: Keep the captures
+      - name: Keep the guard's report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shots-linux
-          path: target/shots
-          if-no-files-found: error
+          name: guard-linux-graphics
+          path: |
+            target/guard/report.json
+            target/guard/accept
 
   # T4-014 (PRD OQ-12): informational. Equal logs would mean a Windows and a
   # Linux machine can share a lockstep session or a replay today; different

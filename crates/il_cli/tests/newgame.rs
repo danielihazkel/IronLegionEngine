@@ -499,7 +499,8 @@ fn every_subcommand_that_reads_a_game_reads_a_scaffold() {
     }
 
     // Every subcommand is either walked above or reads no game.
-    let reads_no_game = ["explain", "schema", "new", "genmap"];
+    // `guard` is the engine's own check, held against the flagship.
+    let reads_no_game = ["explain", "schema", "new", "genmap", "guard"];
     let walked: Vec<&str> = rows.iter().map(|r| r[0]).collect();
     for name in il_cli::cli::subcommand_names() {
         assert!(

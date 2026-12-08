@@ -57,7 +57,7 @@ Phases 0 to 3 are complete. When this table was written Phase 3 was built except
 | Saves and replays (T2-101, T3-070) | yes | `replay --verify` yes; the quick save is a key press | Covered by the play protocol's snapshot | T4-022 |
 | Game-specific Rust (`game/rules`) | an empty crate | Unproven: nothing shows how a second game's crate reaches the binaries (PRD OQ-10) | | T4-001, T4-071 |
 | Lua host (`il_script`) | never built | — | Retired (D-12); SDK §5 and TDD §13 now describe the event and mission traits | done (T4-005) |
-| Tests and CI (T0-051, nightly) | Windows runners | `cargo test --workspace` (about 8 minutes), clippy, fmt | No single command equal to what CI runs; no Linux | T4-014, T4-051 |
+| Tests and CI (T0-051, nightly) | Windows runners | `cargo test --workspace` (about 8 minutes), clippy, fmt | No single command equal to what CI runs; no Linux | T4-014, T4-051 (built: `il_cli guard`, §9) |
 | Documents | the source of truth, kept in step with the code | Yes, for engine work | docs/08 is a set of walkthroughs for a person at a window; nothing describes the loop from a brief to an accepted game | T4-052, T4-060 |
 | Done-criteria that needed the owner | T1-062 (the M4 check, never signed off), T2-090, T2-091, T2-100, T3-024, T3-025, T3-030, T3-031 ticked on the owner's observation; T3-032 and T3-064 still open | — | Each gets a command twin; the ticks stand | T4-052; T3-032 by T4-032, T3-064 by T4-030 |
 
@@ -136,7 +136,7 @@ Worked examples for this section and for §5.1 are the files under `docs/schemas
 | `il_cli assets gen / import / pack / lint / sheet` | The asset pipeline of §8: recipes to sheets and samples, outside files brought in, the lints, the contact sheets | `import`, `pack`, `lint`, `sheet` built (T4-040); `gen` built for sound recipes (T4-042) and for sprite recipes (T4-041) |
 | `il_cli map apply / check / plot` | Map scripts (§8.4): a map made from a list of the editor's operations, its diagnostics, its picture | built (T4-043) |
 | `il_cli accept <game dir>` | Is this game complete and working? A report with one row a check (§10) | built (T4-050) |
-| `il_cli guard` | Is the engine still whole? What CI runs (§9) | T4-051 |
+| `il_cli guard` | Is the engine still whole? What CI runs (§9) | built (T4-051) |
 
 ### 5.1 Output contract (T4-001; built in T4-010)
 
@@ -224,8 +224,9 @@ The three rows in bold changed their exit code in T4-010. They are the failures 
 | `asset` | a sheet, a frame, a sample or a recipe: the lints of §8.6 and the faults of `assets import` and `assets pack` (T4-040) | `il_assets` |
 | `check` | a check that ran and did not hold: a band, a replay, a bench comparison, denied warnings | `il_cli` |
 | `cli` | the invocation and the environment: usage, paths, caps, capabilities | `il_cli` |
+| `guard` | a step of `il_cli guard` that did not hold (§9): a fault of the engine's tree, where `check` is a fault of a game | `il_cli` |
 
-`app` and `guard` are reserved for the tasks that build those commands (`app` is the scripted application of §7.2); `accept` was reserved too and stays empty, because what acceptance finds (T4-050, §10) are checks that did not hold, so its six codes joined `check`; `capture` shipped with T4-030 (§7.1), `play` with T4-020 (§6) and `asset` with T4-040 (§8.6). The codes live in a table beside the code that raises them (`il_data::codes`, `il_sim_battle::codes`, `il_assets::codes`, `il_cli::codes`; TDD §3.5), each entry with a title, a paragraph and a fix hint, made by a macro so that a code cannot exist without its entry. `il_cli explain <code>` prints one entry and `il_cli explain --list` all of them. The list of shipped codes (84 at T4-010, 92 at T4-030, 93 at T4-032, 129 at T4-040 with the 23 of the area `asset`, 130 at T4-012, 136 at T4-050) is a table in Modding SDK §3.6 that a test compares with `explain --list`: removing or renaming a code fails the test until the document changes too, and this section forbids that change.
+`app` is reserved for the task that builds the scripted application (§7.2); `guard` shipped with T4-051 (§9); `accept` was reserved too and stays empty, because what acceptance finds (T4-050, §10) are checks that did not hold, so its six codes joined `check`; `capture` shipped with T4-030 (§7.1), `play` with T4-020 (§6) and `asset` with T4-040 (§8.6). The codes live in a table beside the code that raises them (`il_data::codes`, `il_sim_battle::codes`, `il_assets::codes`, `il_cli::codes`; TDD §3.5), each entry with a title, a paragraph and a fix hint, made by a macro so that a code cannot exist without its entry. `il_cli explain <code>` prints one entry and `il_cli explain --list` all of them. The list of shipped codes (84 at T4-010, 92 at T4-030, 93 at T4-032, 129 at T4-040 with the 23 of the area `asset`, 130 at T4-012, 136 at T4-050, 147 at T4-051 with the 11 of the area `guard`) is a table in Modding SDK §3.6 that a test compares with `explain --list`: removing or renaming a code fails the test until the document changes too, and this section forbids that change.
 
 ### 5.2 Looking inside a battle: `inspect` and `plot` (T4-013)
 
@@ -713,7 +714,52 @@ The sample bounds are the constants of `il_assets::measure::BOUNDS` (T4-033), an
 
 ## 9. The guard (T4-051)
 
-`il_cli guard` is the one command that answers "is the engine still whole?": format, clippy with warnings denied, the workspace tests (dependency rules and the determinism corpus among them), the flagship's hash goldens, a smoke run of the flagship outcome bands, and the bench comparison as a warning. CI calls the same command, so a green guard on the agent's machine means a green push. `--quick` runs the subset that fits in a minute for use between edits. The guard also fails when a simulation crate changed and no file under `docs/` did.
+```
+il_cli guard [--quick] [--only STEP]... [--skip STEP]... [--profile full|headless|graphics]
+             [--bless-hashes "<reason>"] [--base COMMIT] [--json]
+```
+
+Built by T4-051 (`crates/il_cli/src/guard.rs`; the dependency rules are `il_cli::deprules`).
+
+`il_cli guard` answers one question: is the engine still whole? It is run from the workspace root, before a push and by every CI job, so what CI checks and what the machine at hand checks are one program and cannot drift apart: a green guard here means a green push. It runs the steps of the table in order, each to its end whatever the others found, prints a line a step as it finishes, and exits 1 when one failed.
+
+| Step | What must hold | A failure is |
+|---|---|---|
+| `fmt` | `cargo fmt --all --check` finds nothing to rewrite. | `guard.fmt` |
+| `clippy` | `cargo clippy <packages> --all-targets -- -D warnings`. The determinism rules a lint can hold are among them (TDD §18): a `HashMap` in a simulation crate is refused with the reason `SIM-DET-003`, a clock with `SIM-DET-006`. | `guard.clippy`; clippy's own output names the file, the line and the rule |
+| `dep_rules` | No `Cargo.toml` names a crate its package may not depend on (SAD §5.2): the tables of `il_cli::deprules`, which `tests/tests/dep_rules.rs` holds too. Manifests are read; nothing is built. | `guard.dep_rule`, one an edge, naming the manifest |
+| `docs_rule` | When a file under `crates/il_core`, `il_data`, `il_ai` or `il_sim_*`, in `src/`, differs from the base, a file under `docs/` differs too (REQ-VIS-025). The crates' tests and benches ask for no document. | `guard.docs_rule`, one a source file |
+| `tests` | `cargo test <packages>`; on the whole workspace also `cargo build -p il_app --no-default-features`, the application without its developer tooling. | `guard.tests` |
+| `hash_goldens` | Five battles of the flagship (`idle_1000` and `move_reform_2000` for 10,000 ticks with a hash every 1,000; the AI skirmish `ai_skirmish_300` for 3,000 every 200; the 10k fight `perf_10k` for 1,500 every 100; the 20k fight `large/perf_20k` for 1,000 every 100) are each run on one thread and on eight. The two logs are equal, and equal to the log committed for this system. | `check.not_deterministic` (one thread against eight); `guard.hash_golden`, naming the scenario, the set and the first tick that differs; `guard.bless_reason` |
+| `bands_smoke` | Every band file of `tests/scenarios/bands/` runs one seed for 200 ticks with no assertion evaluated, and no scripted file has a command rejected. | `guard.bands` |
+| `accept_quick` | `il_cli accept game --quick` (§10): the flagship is the first game the engine is held to. The report is under `target/guard/accept/`; the capture is drawn on the software adapter by an `il_app` the step builds. | `guard.accept`, followed by the diagnostics of the checks that failed |
+| `bench` | `il_cli bench` against `benches/baseline.json`: the generated 2k battle for 100 ticks, the 10k and the 20k fight for 300 each. A stage more than 20 % over the baseline is a **warning** and fails nothing: timings mean something only on the machine the baseline was recorded on. | `guard.bench_slower` (warning) |
+
+- **The base** of `docs_rule` (and of the bless check below) is the merge base of `HEAD` with `origin/main`, or with `main` where there is no remote; on that branch itself, the commit before `HEAD` (its first parent, so a merge is judged by what it brought). `--base COMMIT` names another. What differs is everything since the base: commits, the working tree, and files not yet added. CI checks the repository out whole (`fetch-depth: 0`) for this.
+- **Hash goldens** are what catches a change that is deterministic but different: two runs of one build agree with each other whatever the build computes. A golden set is a folder under `tests/golden/hash_logs/`, one a system (`windows/`, `linux/`), holding a `<scenario>.txt` of `tick,hash` lines a battle and `maths.txt`, the fingerprint of the maths library the set was recorded with. The simulation takes `sin`, `cos` and `atan2` from the platform, and libraries differ: Windows from Linux, and one version of a C library from the next (PRD OQ-12; measured again here: the target PC and the hosted Windows runner agree, the hosted Linux runner and Ubuntu 24.04 agree with neither nor with each other). So a set is compared only on a machine whose fingerprint (`il_core::scalar::maths_fingerprint`, a hash over the three functions at twenty thousand inputs) is the set's. On any other machine the step still runs every battle on one thread and on eight and compares those, and reports the warning `guard.golden_other_maths` in place of a comparison it could only fail. The Windows set is the target PC's and holds in CI; the Linux set is Ubuntu 24.04's (glibc 2.39), so the hosted Linux runner warns today.
+- **Blessing.** When results were meant to change, `il_cli guard --only hash_goldens --bless-hashes "<reason>"` rewrites the set of the system it runs on (run it on Windows and on Linux), stamps `maths.txt`, and adds a row to `tests/golden/hash_logs/blessings.md`: the day, the system, the fingerprint, the reason. An empty reason is refused, and so is `--bless-hashes` on a run that would not make the full logs (`--quick`, or without the step). The commit that carries the new set repeats the reason in a line `Hash-bless: <reason>` of its message: the step fails with `guard.bless_reason` when a golden differs from the base in commits and no commit since carries such a line.
+- **Profiles** narrow the packages, as CI's Linux jobs need. `full` (the default) is the whole workspace and every step. `headless` is the ten packages that build with no GPU, window, UI or audio crate (`il_core`, `il_data`, `il_ai`, `il_sim_battle`, `il_sim_campaign`, `il_save`, `il_assets`, `il_mapedit`, `il_cli`, `il_tests`), with `--no-default-features`: every step, the acceptance without its captures, and one bench run, with `--memory` and no baseline. `graphics` is the other five (`il_render`, `il_ui`, `il_audio`, `il_editor`, `il_app`): `clippy`, `tests` and `accept_quick` with its capture; a step that is not part of a profile is listed as `skipped`.
+- **`--quick`** is the run between edits: `fmt`, `clippy` on the packages whose files differ from the base (skipped when none does), `dep_rules`, `docs_rule`, and as a determinism smoke the first 1,000 ticks of `idle_1000` against the first line of its golden. Under a minute once the build is warm.
+- **`--only STEP` and `--skip STEP`** (repeatable) choose among the steps; the others are listed as `skipped`.
+- **How to run it.** `cargo run --release -q -p il_cli -- guard` for the whole of it: the hash goldens, the band smoke and the quick acceptance run inside the guard's own process, so a release build is what makes them quick. `cargo run -q -p il_cli -- guard --quick` between edits, with the debug build that is already there. On Windows the guard first moves its own program file aside (to `target/guard/il_cli-aside-<pid>.exe`, and back at the end if the place is still free): the cargo commands it starts link `il_cli.exe` again, and Windows lets a running program be renamed but neither overwritten nor deleted.
+- **Output.** A line a step with its status, what it found and its seconds, the codes and messages of what it found under the line, and a closing line. Everything `cargo` prints goes to standard error, above the step's line. With `--json` the envelope's `data` (§5.1, `cli-output.schema.json`) holds `profile`, `quick`, `system`, `maths`, `base`, `passed`, `seconds` and one row a step (`id`, `status`, `summary`, `seconds`, `diagnostics`), and its `diagnostics` are every step's. The same document is written as `target/guard/report.json`, the one-thread hash logs as `target/guard/hashlogs/<scenario>.hashlog` with the machine's `maths.txt`, and the flagship's quick acceptance under `target/guard/accept/`; CI keeps all three.
+- **Exit codes** (§5.1): 0 when every step that ran passed, warnings or not; 1 when one failed; 2 for the invocation (a step or a profile that does not exist, a bless without a reason, a folder that is no workspace root).
+- **CI is the guard and nothing else.** `ci.yml` has one job a profile: `guard` on Windows, `guard --profile headless` and `guard --profile graphics` on Linux (the second installs lavapipe, the one system package). Around that one command a job only checks out, installs the toolchain and keeps the reports. The job `hash-compare` still sets the two systems' logs side by side and never fails.
+- **Each rule has been broken once, on purpose** (`crates/il_cli/tests/guard.rs`): a simulation crate made to depend on `il_render` fails `dep_rules` naming `il_core`'s manifest; a simulation source changed in a scratch repository, with no document, fails `docs_rule` naming the file, and passes once a file under `docs/` changes; the flagship with one combat constant changed (`base_hit`) fails `hash_goldens` naming the skirmish and the tick; a `HashMap` in a scratch copy of `il_core` fails `clippy` with `SIM-DET-003` in clippy's words. The last builds a workspace from nothing, so it is ignored at push time and runs in the nightly.
+
+```
+guard (full, windows goldens, maths 913dc878102212ec)
+  fmt           pass     formatted (2 s)
+  clippy        pass     no warning (32 s)
+  dep_rules     pass     every manifest keeps the rules of SAD §5.2 (0 s)
+  docs_rule     pass     101 files changed against a65eef3914 (0 s)
+  tests         pass     every test passed (1697 s)
+  hash_goldens  pass     5 scenarios: one thread equals eight, and both the windows goldens (165 s)
+  bands_smoke   pass     11 band files ran one seed for 200 ticks (4 s)
+  accept_quick  pass     `accept game --quick` passes (109 s)
+  bench         pass     3 bench runs within the baseline (16 s)
+guard: 9 steps passed in 2025 s
+```
 
 ## 10. Acceptance (T4-050)
 

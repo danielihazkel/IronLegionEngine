@@ -25,6 +25,7 @@ jobs:
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.98.1
+          components: clippy
 
       - name: Cache cargo registry and target
         uses: Swatinem/rust-cache@v2
@@ -70,6 +71,13 @@ jobs:
         continue-on-error: true
         run: cargo test --release -p il_cli --test timing -- --ignored --nocapture
 
+      # T4-051: the guard's slow seeded violation. A `HashMap` goes into a
+      # scratch copy of `il_core`, built and linted from nothing, and
+      # `guard --only clippy` must fail on it naming SIM-DET-003. The three
+      # quick ones run with every push.
+      - name: The guard refuses a HashMap in a simulation crate
+        run: cargo test --release -p il_cli --test guard -- --ignored --nocapture
+
   # T4-050 (REQ-AGT-041): the flagship held to its acceptance manifest in
   # full, on both systems: every scenario's whole determinism budget, the
   # bands over 50 seeds, every capture. Every push runs the same command
@@ -107,7 +115,9 @@ jobs:
       - name: Accept the flagship
         run: cargo run --release -p il_cli -- accept game --adapter software
 
+      # Whatever the flagship did: the scaffold is its own question.
       - name: Scaffold a game and accept it
+        if: ${{ !cancelled() }}
         run: |
           cargo run --release -p il_cli -- new game nightly --out target/nightly_game
           cargo run --release -p il_cli -- accept target/nightly_game --adapter software

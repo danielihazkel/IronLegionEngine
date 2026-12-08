@@ -25,6 +25,7 @@ cargo run -q -p il_cli -- map apply game/maps_src/valley_crossing.json5 --out ga
 cargo run -q -p il_cli -- assets lint game   # sheets and samples: `assets import <png, folder or wav> --game G (--sprites ID --frame WxH --origin X,Y --anims idle:1,walk:4@8 | --sound NAME)` brings files into assets_src/, `assets pack G` makes sheets and sprite sets, `assets gen G [--only NAME]` renders the recipes (sounds into samples; drawn sprites into sheets, team masks, card icons and sprite sets), `assets sheet G --unit U --faction F --out DIR` draws contact sheets
 cargo run -q -p il_cli -- new game <id>   # scaffolds games/<id>/: a game that validates, fights and draws at once (two factions, recipes, a map script, a scenario, a band, shots, accept.json5); then --content-root games/<id> on any command
 cargo run -q -p il_cli -- accept games/<id>   # is the game complete? validate, asset lints, every scenario's determinism, the bands, results, strings, captures (drawn by il_app) and the manifest's minimums; a report under target/accept/<id>/; --quick between edits, --only <check> for one
+cargo run --release -q -p il_cli -- guard   # is the engine still whole? what every CI job runs: fmt, clippy, the dependency and docs rules, the tests, the hash goldens, a band smoke, `accept game --quick`, the bench comparison; `--quick` between edits; `--only <step>`; `--profile headless|graphics`; `--only hash_goldens --bless-hashes "<reason>"` when results were meant to change (then `Hash-bless: <reason>` in the commit message)
 cargo run -q -p il_cli -- sweep <scenario> --seeds 10 --jobs 8 --set rome:hastati.speed_walk=1.4,1.6   # a scenario over seeds and combinations of content or rules overrides (rules.<file>.<field>=…); a row of outcomes each
 cargo run -q -p il_cli -- describe rules --json    # what the engine has: describe kinds | registry --kind K | rules | commands | ai-inputs | diagnostics; `schema <name>` prints a JSON Schema
 cargo run --release -p il_cli -- bench --soldiers 2000 --baseline benches/baseline.json
@@ -51,6 +52,7 @@ cargo test --release -p il_cli --test timing -- --ignored --nocapture   # the ag
 ## Rules that clippy cannot fully enforce
 - Sim crates (`il_core`, `il_data`, `il_ai`, `il_sim_*`) never depend on wgpu, winit, egui, audio crates, `rand`, or `game_rules` (`tests/tests/dep_rules.rs`).
 - No `HashMap` iteration, no `Instant`, no float literals outside `il_core::scalar`; all arithmetic through `Scalar`.
+- A change under `crates/{il_core,il_data,il_ai,il_sim_*}/src` changes a file under `docs/` in the same commit (`il_cli guard`'s docs rule), and a change to a battle's results is blessed: the goldens under `tests/golden/hash_logs/` re-recorded on Windows and in WSL, with a `Hash-bless: <reason>` line in the commit message.
 - Parallel systems write only their own entity or a per-entity buffer applied in ascending stable id order.
 
 ## Commits

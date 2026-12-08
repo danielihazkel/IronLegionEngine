@@ -13,7 +13,10 @@
 //!
 //! Determinism note (REQ-PLAT-003): `f32::sin`, `cos`, `atan2` and `sqrt`
 //! call the platform maths library. Results are stable across machines that
-//! run the same build on the same OS, which is the MVP contract.
+//! run the same build on the same OS with the same maths library, which is
+//! the MVP contract. `sqrt` is exact everywhere; the other three are not,
+//! and differ between Windows and Linux and between versions of a C
+//! library (PRD OQ-12). [`maths_fingerprint`] tells two libraries apart.
 #![allow(clippy::float_arithmetic)]
 
 use core::fmt::Debug;
@@ -22,6 +25,39 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::hash::{Hashable, StateHasher};
+
+/// A fingerprint of the platform's maths library as the simulation uses
+/// it (T4-051): one hash over the bits of `sin` and `cos` at 4,096 angles
+/// around the circle and at 4,096 far ones, and of `atan2` over a 64 by 64
+/// grid. These three are the only functions of [`Scalar`] whose result is
+/// the platform's to choose, so two machines with different fingerprints
+/// run the same battle to different hashes, and the hash goldens name the
+/// fingerprint they were recorded with (`il_cli guard`, TDD §17). It reads
+/// no state and feeds nothing back into a battle.
+pub fn maths_fingerprint() -> u64 {
+    // FNV-1a over the little-endian bytes of every result.
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut eat = |v: f32| {
+        for byte in v.to_bits().to_le_bytes() {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    };
+    for k in 0..4096 {
+        let near = k as f32 * (core::f32::consts::TAU / 4096.0);
+        eat(f32::sin(near));
+        eat(f32::cos(near));
+        let far = (k as f32 - 2048.0) * 7.31;
+        eat(f32::sin(far));
+        eat(f32::cos(far));
+    }
+    for y in -32..32 {
+        for x in -32..32 {
+            eat(f32::atan2(y as f32 * 0.37 + 0.11, x as f32 * 0.53 + 0.07));
+        }
+    }
+    hash
+}
 
 /// Simulation number type. See the module docs.
 pub trait Scalar:
@@ -350,6 +386,13 @@ mod tests {
         assert_eq!(Scalar::min(1.0f32, 2.0), 1.0);
         assert_eq!(Scalar::max(1.0f32, 2.0), 2.0);
         assert_eq!(Scalar::sqrt(16.0f32), 4.0);
+    }
+
+    #[test]
+    fn the_maths_fingerprint_is_the_same_every_time() {
+        let first = maths_fingerprint();
+        assert_eq!(first, maths_fingerprint());
+        assert_ne!(first, 0xcbf2_9ce4_8422_2325, "something was hashed");
     }
 
     #[test]
