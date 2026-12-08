@@ -173,13 +173,40 @@ fn schema_examples_match_their_schemas() {
         let schema = name.split('.').next().unwrap();
         seen.insert(schema.to_string());
         let text = std::fs::read_to_string(path).unwrap();
-        let value = if name.ends_with(".json5") {
-            json5_value(&text)
+        // A `.jsonl` example is a session: every line is a value of the
+        // schema (T4-002, `play.session.jsonl`).
+        let values: Vec<serde_json::Value> = if name.ends_with(".jsonl") {
+            text.lines()
+                .enumerate()
+                .map(|(i, l)| {
+                    serde_json::from_str(l).unwrap_or_else(|e| panic!("{name} line {}: {e}", i + 1))
+                })
+                .collect()
+        } else if name.ends_with(".json5") {
+            vec![json5_value(&text)]
         } else {
-            serde_json::from_str(&text).unwrap_or_else(|e| panic!("{name}: {e}"))
+            vec![serde_json::from_str(&text).unwrap_or_else(|e| panic!("{name}: {e}"))]
         };
-        for line in il_data::schema::validate_free(&schema_text(schema), &value) {
-            failures.push(format!("{name}: {line}"));
+        let schema_text = schema_text(schema);
+        for (i, value) in values.iter().enumerate() {
+            let found = il_data::schema::validate_free(&schema_text, value);
+            // A session shows wrong requests too: the line a response
+            // refuses as unreadable must be one the schema refuses.
+            let refused = values.get(i + 1).is_some_and(|next| {
+                matches!(
+                    next["error"]["code"].as_str(),
+                    Some("play.bad_request" | "play.unknown_request" | "play.bad_field")
+                )
+            });
+            if refused && value.get("v").is_none() {
+                if found.is_empty() {
+                    failures.push(format!("{name} [{}]: refused, yet valid", i + 1));
+                }
+                continue;
+            }
+            for line in found {
+                failures.push(format!("{name} [{}]: {line}", i + 1));
+            }
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
@@ -189,12 +216,180 @@ fn schema_examples_match_their_schemas() {
         "audio-log",
         "capture",
         "cli-output",
+        "observation",
         "perf-report",
+        "play",
+        "plot",
         "shots",
         "widget-tree",
     ] {
         assert!(seen.contains(schema), "no example for {schema}.schema.json");
     }
+}
+
+/// T4-002: the worked play session of the Agent Interface Spec §6.6 holds
+/// together beyond each line's shape: requests and responses alternate and
+/// answer each other, the inline setup is a scenario file's content, every
+/// observation is one, and the `fair` mark only ever goes from true to false.
+#[test]
+fn the_worked_play_session_is_a_session() {
+    let text = std::fs::read_to_string(
+        il_tests::workspace_root().join("docs/schemas/examples/play.session.jsonl"),
+    )
+    .unwrap();
+    let lines: Vec<serde_json::Value> = text
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(lines.len() % 2, 0, "a request and a response per pair");
+    let observation = schema_text("observation");
+    let mut names = std::collections::BTreeSet::new();
+    let mut fair = true;
+    for pair in lines.chunks(2) {
+        let (request, response) = (&pair[0], &pair[1]);
+        assert!(request.get("v").is_none(), "{request}");
+        assert_eq!(response["v"], 1, "{response}");
+        assert_eq!(request["id"], response["id"]);
+        let name = request["request"].as_str().unwrap();
+        if response["ok"] == true {
+            assert_eq!(response["request"], name, "{response}");
+            names.insert(name.to_string());
+        }
+        if let Some(setup) = request.get("setup") {
+            let found = il_data::schema::validate_free(SCENARIO_SCHEMA, setup);
+            assert!(found.is_empty(), "{}", found.join("\n"));
+        }
+        if let Some(o) = response.get("observation") {
+            let found = il_data::schema::validate_free(&observation, o);
+            assert!(found.is_empty(), "{}", found.join("\n"));
+            assert_eq!(o["tick"], response["tick"]);
+            assert_eq!(o["hash"], response["hash"]);
+            let debug = request["as"] == "debug";
+            assert_eq!(o["view"], if debug { "debug" } else { "fair" });
+        }
+        let now = response["fair"].as_bool().unwrap();
+        assert!(fair || !now, "the fair mark came back: {response}");
+        let ends = request["as"] == "debug" || (name == "restore" && response["ok"] == true);
+        assert!(!(ends && now), "{name} must end the fair mark: {response}");
+        fair = now;
+    }
+    for name in [
+        "load", "step", "command", "observe", "snapshot", "restore", "record", "quit",
+    ] {
+        assert!(names.contains(name), "the session never shows `{name}`");
+    }
+}
+
+/// T4-002: what the play and observation schemas must refuse. The fair
+/// view's "never contains" list (Agent Interface Spec §6.4) is in the
+/// schema, so an observation that leaks is not a valid observation.
+#[test]
+fn play_and_observation_schemas_reject_what_the_spec_forbids() {
+    let example = |name: &str| -> serde_json::Value {
+        serde_json::from_str(
+            &std::fs::read_to_string(
+                il_tests::workspace_root()
+                    .join("docs/schemas/examples")
+                    .join(name),
+            )
+            .unwrap(),
+        )
+        .unwrap()
+    };
+    let observation = schema_text("observation");
+    let bad =
+        |value: &serde_json::Value| !il_data::schema::validate_free(&observation, value).is_empty();
+    let fair = example("observation.fair.json");
+    let debug = example("observation.debug.json");
+    assert!(!bad(&fair) && !bad(&debug));
+
+    // A fair view with a plan, an exact fatigue, a path, or no player.
+    let mut v = fair.clone();
+    v["plans"] = debug["plans"].clone();
+    assert!(bad(&v), "plans in a fair view");
+    for key in [
+        "fatigue",
+        "integrity",
+        "energy",
+        "rout_count",
+        "los_radius",
+        "seen_by",
+        "path",
+    ] {
+        let mut v = fair.clone();
+        v["regiments"][0][key] = debug["regiments"][0][key].clone();
+        assert!(bad(&v), "`{key}` on a regiment of a fair view");
+    }
+    let mut v = fair.clone();
+    v["as"] = serde_json::Value::Null;
+    assert!(bad(&v), "a fair view of nobody");
+    // An enemy in view carries nothing but what its sprites show.
+    for key in [
+        "morale",
+        "morale_state",
+        "fatigue_state",
+        "order",
+        "engaged",
+        "initial",
+        "groups",
+        "formation",
+        "ranks",
+        "files",
+        "fire",
+        "volleys",
+        "abilities",
+        "statuses",
+    ] {
+        let mut v = fair.clone();
+        v["enemies"][0][key] = fair["regiments"][0][key].clone();
+        assert!(bad(&v), "`{key}` on an enemy in view");
+    }
+    // A debug view has no fog lists and no player.
+    let mut v = debug.clone();
+    v["marks"] = serde_json::json!([]);
+    assert!(bad(&v), "marks in a debug view");
+    let mut v = debug.clone();
+    v["as"] = serde_json::json!(0);
+    assert!(bad(&v), "a debug view of a player");
+
+    let play = schema_text("play");
+    let bad = |value: serde_json::Value| !il_data::schema::validate_free(&play, &value).is_empty();
+    use serde_json::json;
+    assert!(!bad(json!({ "request": "step", "ticks": 20 })));
+    assert!(
+        bad(json!({ "request": "step", "ticks": 20, "until": { "tick": 40 } })),
+        "both ticks and until"
+    );
+    assert!(bad(json!({ "request": "step" })), "neither ticks nor until");
+    assert!(
+        bad(json!({ "request": "step", "until": { "regiment": 3 } })),
+        "a filter without its event"
+    );
+    assert!(bad(json!({ "request": "step", "ticks": 0 })));
+    assert!(bad(json!({ "request": "load" })), "a load of nothing");
+    assert!(
+        bad(json!({ "request": "load", "scenario": "a.json5", "setup": {} })),
+        "two sources"
+    );
+    assert!(
+        bad(json!({ "request": "command", "player": 255, "kind": "ConfirmDeployment" })),
+        "the engine's player"
+    );
+    assert!(bad(
+        json!({ "request": "observe", "as": 0, "detail": "everything" })
+    ));
+    assert!(bad(json!({ "request": "record" })), "a record of nothing");
+    assert!(
+        bad(json!({ "request": "quit", "now": true })),
+        "an unknown field"
+    );
+    assert!(bad(json!({ "request": "jump" })), "an unknown request");
+    let response = |ok: bool| json!({ "v": 1, "id": null, "ok": ok, "request": "result", "tick": 3, "hash": "00000000000000aa", "phase": "Battle", "fair": true });
+    assert!(!bad(response(true)));
+    assert!(bad(response(false)), "a failure without its error");
+    let mut with_error = response(true);
+    with_error["error"] = json!({ "code": "play.no_result", "message": "x" });
+    assert!(bad(with_error), "an error on a success");
 }
 
 /// T4-030: the worked example of a capture list is the flagship's own list,
@@ -643,5 +838,99 @@ fn seeing_and_measuring_schemas_reject_what_the_spec_forbids() {
         &|v| {
             v["record"] = serde_json::json!("note");
         },
+    );
+}
+
+/// T4-011 (REQ-AGT-001): every property of every schema under
+/// `docs/schemas/` says what it is, so an agent that reads a schema (or
+/// `il_cli schema`) never meets a bare name. A property is an entry of a
+/// `properties` object. Two things are not: an entry written as `true` or
+/// `false`, which only allows or forbids a key, and an entry under `if`,
+/// `then`, `else`, `not` or `contains`, which restates a property to
+/// constrain it (it is described where it is declared).
+#[test]
+fn every_schema_property_has_a_description() {
+    fn walk(node: &serde_json::Value, path: &str, total: &mut usize, missing: &mut Vec<String>) {
+        match node {
+            serde_json::Value::Object(map) => {
+                for (key, value) in map {
+                    let here = format!("{path}/{key}");
+                    match (key.as_str(), value) {
+                        ("properties", serde_json::Value::Object(props)) => {
+                            for (name, prop) in props {
+                                let at = format!("{here}/{name}");
+                                if let serde_json::Value::Object(fields) = prop {
+                                    *total += 1;
+                                    let described = fields
+                                        .get("description")
+                                        .and_then(serde_json::Value::as_str)
+                                        .is_some_and(|d| !d.trim().is_empty());
+                                    if !described {
+                                        missing.push(at.clone());
+                                    }
+                                }
+                                walk(prop, &at, total, missing);
+                            }
+                        }
+                        ("if" | "then" | "else" | "not" | "contains", _) => {}
+                        _ => walk(value, &here, total, missing),
+                    }
+                }
+            }
+            serde_json::Value::Array(items) => {
+                for (i, item) in items.iter().enumerate() {
+                    walk(item, &format!("{path}/{i}"), total, missing);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let dir = il_tests::workspace_root().join("docs/schemas");
+    let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.to_string_lossy().ends_with(".schema.json"))
+        .collect();
+    files.sort();
+    assert!(files.len() >= 33, "{} schemas", files.len());
+    let mut total = 0;
+    let mut missing = Vec::new();
+    for file in &files {
+        let schema: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        let name = file.file_name().unwrap().to_string_lossy().into_owned();
+        let mut here = Vec::new();
+        walk(&schema, "", &mut total, &mut here);
+        missing.extend(here.into_iter().map(|p| format!("{name}: {p}")));
+    }
+    assert!(total > 1000, "{total} properties found");
+    assert!(
+        missing.is_empty(),
+        "schema properties without a description (say what the field is, with its unit):\n  {}",
+        missing.join("\n  ")
+    );
+}
+
+/// T4-011: every tunable of the rules schemas states its unit in `x-unit`,
+/// which `il_cli describe rules` prints beside the value.
+#[test]
+fn every_rules_tunable_states_its_unit() {
+    let mut missing = Vec::new();
+    for (kind, path) in il_data::schema::rule_fields() {
+        let mut node = &il_data::schema::schema(kind).raw;
+        for seg in path.split('.') {
+            node = &node["properties"][seg];
+        }
+        let unit = node.get("x-unit").and_then(serde_json::Value::as_str);
+        if !unit.is_some_and(|u| il_cli::describe::UNITS.contains(&u)) {
+            missing.push(format!("{}: {path} ({unit:?})", kind.schema_file()));
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "rules fields without an `x-unit` of the vocabulary {:?}:\n  {}",
+        il_cli::describe::UNITS,
+        missing.join("\n  ")
     );
 }

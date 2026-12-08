@@ -135,10 +135,10 @@
           "required": ["op"],
           "properties": {
             "op": { "const": "click", "description": "Press and release a mouse button on a widget or on a point of the ground." },
-            "widget": { "$ref": "#/$defs/widget" },
-            "ground": { "$ref": "#/$defs/ground" },
-            "button": { "$ref": "#/$defs/button" },
-            "modifiers": { "$ref": "#/$defs/modifiers" },
+            "widget": { "$ref": "#/$defs/widget", "description": "The widget to click; give this or ground." },
+            "ground": { "$ref": "#/$defs/ground", "description": "The ground point to click, projected through the current camera; give this or widget." },
+            "button": { "$ref": "#/$defs/button", "description": "The mouse button; default left." },
+            "modifiers": { "$ref": "#/$defs/modifiers", "description": "Keys held during the click." },
             "double": { "type": "boolean", "default": false, "description": "A double click." }
           },
           "oneOf": [{ "required": ["widget"] }, { "required": ["ground"] }]
@@ -149,10 +149,10 @@
           "required": ["op", "from", "to"],
           "properties": {
             "op": { "const": "drag", "description": "Press at one ground point, move, release at another: a box selection with the left button, a formation drag with the right." },
-            "from": { "$ref": "#/$defs/ground" },
-            "to": { "$ref": "#/$defs/ground" },
-            "button": { "$ref": "#/$defs/button" },
-            "modifiers": { "$ref": "#/$defs/modifiers" },
+            "from": { "$ref": "#/$defs/ground", "description": "The ground point where the button is pressed." },
+            "to": { "$ref": "#/$defs/ground", "description": "The ground point where the button is released." },
+            "button": { "$ref": "#/$defs/button", "description": "The mouse button: left box-selects, right drags a formation; default left." },
+            "modifiers": { "$ref": "#/$defs/modifiers", "description": "Keys held during the drag." },
             "frames": { "type": "integer", "minimum": 2, "maximum": 600, "default": 6, "description": "Frames the drag takes from press to release." }
           }
         },
@@ -162,7 +162,7 @@
           "required": ["op", "widget", "value"],
           "properties": {
             "op": { "const": "set", "description": "Give a widget a value: a checkbox, a slider, a text field, a choice." },
-            "widget": { "$ref": "#/$defs/widget" },
+            "widget": { "$ref": "#/$defs/widget", "description": "The widget that is given the value." },
             "value": { "type": ["boolean", "number", "string"], "description": "The value, of the type the widget holds. A choice takes the locale key or the content id of the option." }
           }
         },

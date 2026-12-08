@@ -14,9 +14,9 @@
       "additionalProperties": false,
       "description": "List override operation. Only valid inside an override object.",
       "properties": {
-        "$append": { "type": "array" },
-        "$remove": { "type": "array" },
-        "$replace": { "type": "array" }
+        "$append": { "type": "array", "description": "Elements added to the end of the existing list, after any $replace and $remove in the same object; duplicates are kept." },
+        "$remove": { "type": "array", "description": "Elements removed from the existing list: every equal element, compared by id when both are objects with an id." },
+        "$replace": { "type": "array", "description": "A list that replaces the existing one; applied before $remove and $append in the same object." }
       }
     }
   },

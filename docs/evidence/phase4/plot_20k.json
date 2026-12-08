@@ -1,0 +1,24 @@
+{
+  "first_engaged_tick": 1792,
+  "fog": {
+    "max_ms": 161.22,
+    "mean_ms": 154.85,
+    "p95_ms": 161.22,
+    "response_bytes": 143752,
+    "runs": 10
+  },
+  "limit_ms": 1000.0,
+  "plain": {
+    "max_ms": 137.71,
+    "mean_ms": 115.58,
+    "p95_ms": 137.71,
+    "response_bytes": 161621,
+    "runs": 10
+  },
+  "regiments_drawn_under_fog": 99,
+  "regiments_living": 102,
+  "scenario": "tests/scenarios/large/perf_20k.json5",
+  "soldiers_alive": 19557,
+  "tick": 3292,
+  "width": 1024
+}

@@ -1,0 +1,33 @@
+{
+  "ok": true,
+  "command": "inspect",
+  "engine_version": "0.1.0",
+  "exit_code": 0,
+  "data": {
+    "at_tick": 2000,
+    "ended": false,
+    "events": 8,
+    "hash": "3df8c36456377fba",
+    "last_tick": 2000,
+    "observations": [
+      {
+        "hash": "9d98c4ba6c1c8224",
+        "tick": 1000
+      },
+      {
+        "hash": "3df8c36456377fba",
+        "tick": 2000
+      }
+    ],
+    "scenario": "tests/scenarios/valley_crossing_skirmish.json5",
+    "traces": [
+      0
+    ],
+    "written": [
+      "target/inspect/valley_crossing_skirmish/observations.jsonl",
+      "target/inspect/valley_crossing_skirmish/events.jsonl",
+      "target/inspect/valley_crossing_skirmish/trace_regiment_0.jsonl"
+    ]
+  },
+  "diagnostics": []
+}

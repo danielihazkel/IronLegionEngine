@@ -1,0 +1,30 @@
+// T4-023 sweep scenario: 80 hastati walk 300 m north into 80 hastati that
+// stand and wait. The only thing between the order and first contact is
+// the walk, so `il_cli sweep --set rome:hastati.speed_walk=…` moves the
+// tick of first contact and nothing else decides it.
+//
+// RegimentIds: the walkers 0 (side 0), the standers 1 (side 1).
+{
+  map_id: "rome:test_field",
+  seed: 23,
+  sides: [
+    {
+      faction: "rome:rome", player: 0, deployment_zone: 0,
+      general: { unit_type: "rome:general", rank: 1, name_key: "rome.generals.placeholder" },
+      regiments: [
+        { id: 1, unit_type: "rome:hastati", count: 80, formation: "rome:line", position: [400, 150], facing_deg: 90 },
+      ],
+    },
+    {
+      faction: "rome:rome", player: 1, deployment_zone: 1,
+      general: { unit_type: "rome:general", rank: 1, name_key: "rome.generals.placeholder" },
+      regiments: [
+        { id: 2, unit_type: "rome:hastati", count: 80, formation: "rome:line", position: [400, 450], facing_deg: 270 },
+      ],
+    },
+  ],
+  commands: [
+    { tick: 1, player: 0, seq: 0, kind: { SetSpeedMode: { regiments: [0], mode: "Walk" } } },
+    { tick: 1, player: 0, seq: 1, kind: { AttackMove: { regiments: [0], target: { x: 400, y: 450 } } } },
+  ],
+}

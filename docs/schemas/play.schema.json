@@ -1,0 +1,265 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/play.schema.json",
+  "title": "Iron Legion play protocol: one line of a session",
+  "description": "A request or a response of `il_cli play` (Agent Interface Spec §6, REQ-AGT-010). A session is JSON Lines on standard input and output: one request per line in, one response per line out, in order. A line with `request` and no `v` is a request; a line with `v` is a response. The protocol holds no wall clock: a battle advances only when a `step` asks it to.",
+  "x-schema-version": 1,
+  "oneOf": [{ "$ref": "#/$defs/request" }, { "$ref": "#/$defs/response" }],
+  "$defs": {
+    "hash": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "A state hash: 16 lower-case hex digits." },
+    "phase": { "enum": ["Deployment", "Battle", "Pursuit", "Ended"], "description": "The battle phase (SIM-FLOW)." },
+    "player": { "type": "integer", "minimum": 0, "maximum": 254, "description": "A player id of the setup. 255, the engine AI, is never a request's player." },
+    "path": { "type": "string", "minLength": 1, "pattern": "^[^\\\\]*$", "description": "A file path with forward slashes, relative to the working directory or absolute." },
+    "id": { "type": ["string", "integer", "null"], "description": "Anything the agent likes; the response echoes it." },
+    "request": {
+      "type": "object",
+      "required": ["request"],
+      "description": "One request. Unknown fields are refused (`play.bad_field`).",
+      "properties": {
+        "id": { "$ref": "#/$defs/id", "description": "Echoed in the response, so a batch file's lines can be matched." },
+        "request": { "enum": ["load", "step", "command", "observe", "snapshot", "restore", "result", "record", "quit"], "description": "What is asked." },
+        "v": false
+      },
+      "oneOf": [
+        {
+          "title": "load",
+          "description": "Builds the world and replaces any session already loaded. The battle stands at tick 0 afterwards.",
+          "additionalProperties": false,
+          "oneOf": [{ "required": ["scenario"] }, { "required": ["setup"] }],
+          "properties": {
+            "id": true,
+            "request": { "const": "load", "description": "Load a battle from a scenario file or an inline setup, replacing any battle already loaded." },
+            "scenario": { "$ref": "#/$defs/path", "description": "A scenario file (Modding SDK §4.13)." },
+            "setup": { "type": "object", "description": "A scenario file's content given inline: a `BattleSetup` with an optional `commands` list, read exactly as a scenario file is (`scenario.schema.json` describes it)." },
+            "seed": { "type": "integer", "minimum": 0, "description": "Replaces the setup's seed." },
+            "threads": { "type": "integer", "minimum": 1, "maximum": 64, "default": 1, "description": "Worker threads of the sim. The results do not depend on it." },
+            "ai": {
+              "oneOf": [{ "enum": ["all", "none"] }, { "type": "array", "items": { "$ref": "#/$defs/player" }, "uniqueItems": true }],
+              "default": "none",
+              "description": "Players handed to the engine AI at tick 1, as `autoresolve --ai`: `none` leaves the setup as written (sides already owned by player 255 are the engine's either way), `all` hands over every player, a list those players. The players not handed over are the agent's."
+            },
+            "script": { "type": "boolean", "default": false, "description": "Whether the file's own `commands` are fed at their ticks for the players the agent keeps. Off by default: the agent gives the orders." }
+          }
+        },
+        {
+          "title": "step",
+          "description": "Advances the battle. Exactly one of `ticks` and `until`. Stops early when the battle ends.",
+          "additionalProperties": false,
+          "oneOf": [{ "required": ["ticks"] }, { "required": ["until"] }],
+          "properties": {
+            "id": true,
+            "request": { "const": "step", "description": "Advance the battle by a number of ticks, or until a tick, a phase or an event." },
+            "ticks": { "type": "integer", "minimum": 1, "maximum": 200000, "description": "How many ticks to step (20 ticks are one second of battle)." },
+            "until": {
+              "type": "object",
+              "additionalProperties": false,
+              "minProperties": 1,
+              "description": "Step until a tick, a phase or an event; always bounded by `max_ticks`.",
+              "oneOf": [{ "required": ["tick"] }, { "required": ["phase"] }, { "required": ["event"] }],
+              "properties": {
+                "tick": { "type": "integer", "minimum": 1, "description": "Stop when the battle stands at this tick." },
+                "phase": { "$ref": "#/$defs/phase", "description": "Stop when the battle enters this phase." },
+                "event": { "type": "string", "pattern": "^[A-Z][A-Za-z]+$", "description": "Stop after the tick in which an event of this kind happens (a `BattleEvent` variant by name; Agent Interface Spec §6.5 lists them), as the request's `as` view sees it." },
+                "regiment": { "type": "integer", "minimum": 0, "description": "With `event`: only an event of this regiment counts." },
+                "side": { "type": "integer", "minimum": 0, "description": "With `event`: only an event of this side, or of a regiment of this side, counts." }
+              },
+              "dependentRequired": { "regiment": ["event"], "side": ["event"] }
+            },
+            "max_ticks": { "type": "integer", "minimum": 1, "maximum": 200000, "default": 12000, "description": "With `until`: the most ticks this request may step, so that a condition that never comes cannot hang the session." },
+            "events": { "enum": ["default", "all", "none"], "default": "default", "description": "default: regiment- and battle-level events in full, per-soldier events as counts. all: every event. none: the counts only." },
+            "as": { "oneOf": [{ "$ref": "#/$defs/player" }, { "const": "debug" }], "description": "Whose fog filters the events: a player the agent holds (default: the lowest one), or `debug` for every event, which ends the session's `fair` mark." }
+          }
+        },
+        {
+          "title": "command",
+          "description": "Queues one Command for the next tick, stamped as the application stamps a player's (the session's tick plus one, the player's next sequence number). The sim checks it when that tick is stepped; the verdict is in that `step`'s response.",
+          "additionalProperties": false,
+          "required": ["player", "kind"],
+          "properties": {
+            "id": true,
+            "request": { "const": "command", "description": "Queue one Command of a player the agent holds for the next tick." },
+            "player": { "$ref": "#/$defs/player", "description": "The player giving the order: one the agent holds." },
+            "kind": { "description": "The Command in the scenario file's shape: an externally tagged `CommandKind`, `{ \"Move\": { \"regiments\": [0], \"target\": [520, 150], \"speed\": \"Run\" } }` or the bare string of a variant without fields, `\"ConfirmDeployment\"` (Modding SDK §4.13; `il_cli describe commands`).", "oneOf": [{ "type": "string" }, { "type": "object", "minProperties": 1, "maxProperties": 1 }] }
+          }
+        },
+        {
+          "title": "observe",
+          "description": "The state at the session's tick (observation.schema.json). Does not advance the battle.",
+          "additionalProperties": false,
+          "required": ["as"],
+          "properties": {
+            "id": true,
+            "request": { "const": "observe", "description": "Return the state at the session's tick as a player or debug sees it, without advancing." },
+            "as": { "oneOf": [{ "$ref": "#/$defs/player" }, { "const": "debug" }], "description": "A player the agent holds, for that player's fair view; or `debug`, which ends the session's `fair` mark." },
+            "detail": { "enum": ["summary", "regiments", "soldiers"], "default": "regiments", "description": "How much to return." },
+            "max_soldiers": { "type": "integer", "minimum": 1, "maximum": 32768, "default": 2000, "description": "Detail `soldiers`: the most soldiers to list; beyond it every k-th is listed." }
+          }
+        },
+        {
+          "title": "snapshot",
+          "description": "Keeps this moment under a name, to come back to with `restore`. With `path` it is also written as a battle save the application can load.",
+          "additionalProperties": false,
+          "required": ["name"],
+          "properties": {
+            "id": true,
+            "request": { "const": "snapshot", "description": "Keep the current moment under a name, and with a path also write it as a battle save." },
+            "name": { "type": "string", "pattern": "^[a-z0-9_]+$", "maxLength": 64, "description": "The snapshot's name; a second snapshot of the same name replaces the first. A session keeps at most 16 names." },
+            "path": { "$ref": "#/$defs/path", "description": "Also write the snapshot to this `.ilsv` file: a battle save that holds the recording so far and everything the session would still have fed, so `restore` with this path, or the application, continues it." }
+          }
+        },
+        {
+          "title": "restore",
+          "description": "Goes back to a snapshot: the world, the queued commands and the recording as they were then. Ends the session's `fair` mark. A snapshot is named, or is a save file; a save file needs no `load` before it.",
+          "additionalProperties": false,
+          "oneOf": [{ "required": ["name"] }, { "required": ["path"] }],
+          "properties": {
+            "id": true,
+            "request": { "const": "restore", "description": "Go back to a named snapshot of this session, or load a battle save file." },
+            "name": { "type": "string", "pattern": "^[a-z0-9_]+$", "maxLength": 64, "description": "A snapshot taken in this session." },
+            "path": { "$ref": "#/$defs/path", "description": "A `.ilsv` battle save (a session's `snapshot` with a path, or the application's quick save); it replaces the session's battle and its named snapshots." },
+            "threads": { "type": "integer", "minimum": 1, "maximum": 64, "description": "With `path`: the simulation's threads; the session's when left out, 1 in a session without a battle." }
+          }
+        },
+        {
+          "title": "result",
+          "description": "The `BattleResult` once the battle has ended.",
+          "additionalProperties": false,
+          "properties": { "id": true, "request": { "const": "result", "description": "Return the BattleResult once the battle has ended." } }
+        },
+        {
+          "title": "record",
+          "description": "Writes the session so far: a replay, a scenario file whose `commands` are the session's, or both.",
+          "additionalProperties": false,
+          "anyOf": [{ "required": ["replay"] }, { "required": ["scenario"] }],
+          "properties": {
+            "id": true,
+            "request": { "const": "record", "description": "Write the session so far as a replay, a scenario file, or both." },
+            "replay": { "$ref": "#/$defs/path", "description": "Write the `.ilrp` replay here (`il_cli replay <file> --verify` re-simulates it)." },
+            "scenario": { "$ref": "#/$defs/path", "description": "Write a scenario file here: the setup with every command the session fed, so that `il_cli run` on it reaches the session's hashes. Its first line is a comment with the session's `fair` mark, tick and hash." }
+          }
+        },
+        {
+          "title": "quit",
+          "description": "Ends the session; the process exits 0 after the response. The end of the input does the same without a response.",
+          "additionalProperties": false,
+          "properties": { "id": true, "request": { "const": "quit", "description": "End the session with exit code 0." } }
+        }
+      ]
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "id", "ok", "request", "tick", "hash", "phase", "fair"],
+      "description": "The answer to one request. On an error only `error` is added and the session goes on as it was.",
+      "properties": {
+        "v": { "const": 1, "description": "Protocol version." },
+        "id": { "$ref": "#/$defs/id", "description": "The request's `id`, or null." },
+        "ok": { "type": "boolean", "description": "Whether the request was carried out." },
+        "request": { "type": ["string", "null"], "description": "The request's name; null when the line could not be read as a request." },
+        "tick": { "type": ["integer", "null"], "minimum": 0, "description": "Ticks completed; null before a `load`." },
+        "hash": { "oneOf": [{ "$ref": "#/$defs/hash" }, { "type": "null" }], "description": "The state hash of that tick; null before a `load`." },
+        "phase": { "oneOf": [{ "$ref": "#/$defs/phase" }, { "type": "null" }], "description": "The battle phase; null before a `load`." },
+        "fair": { "type": "boolean", "description": "True until the session first uses a debug observation, debug events or a restore. A recording carries the mark it had when written." },
+        "error": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code", "message"],
+          "description": "Why the request was not carried out.",
+          "properties": {
+            "code": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$", "description": "A diagnostic code (`il_cli explain <code>`): `play.*` for the protocol's own, or the code of the fault a `load` met." },
+            "message": { "type": "string", "minLength": 1, "description": "What was wrong, naming the field or the value." },
+            "hint": { "type": "string", "description": "What to do about it." }
+          }
+        },
+        "players": {
+          "type": "array",
+          "description": "`load`, and `restore` of a save file: the setup's players.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["player", "sides", "controller"],
+            "properties": {
+              "player": { "type": "integer", "minimum": 0, "maximum": 255, "description": "The player id; 255 is the engine AI." },
+              "sides": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "description": "The sides the player owns in the setup." },
+              "controller": { "enum": ["agent", "engine"], "description": "agent: commands for this player come from `command` requests. engine: the engine AI decides (player 255, or a player named in `ai`)." }
+            }
+          }
+        },
+        "warnings": { "type": "array", "items": { "type": "string" }, "description": "`load`: the setup check's soft findings." },
+        "stepped": { "type": "integer", "minimum": 0, "description": "`step`: ticks stepped by this request." },
+        "stopped": { "enum": ["ticks", "tick", "phase", "event", "ended", "max_ticks"], "description": "`step`: why it stopped: the count was reached, the `until` condition came, the battle ended, or `max_ticks` ran out first." },
+        "events": {
+          "type": "array",
+          "description": "`step`: the events of the stepped ticks in order, as the `as` view may know them.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["tick", "event"],
+            "properties": {
+              "tick": { "type": "integer", "minimum": 1, "description": "The tick the event happened in." },
+              "event": { "description": "A `BattleEvent`, externally tagged: `{ \"Engaged\": { \"regiment\": 3 } }`.", "oneOf": [{ "type": "string" }, { "type": "object", "minProperties": 1, "maxProperties": 1 }] }
+            }
+          }
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["regiments", "projectiles_hit"],
+          "description": "`step`: the per-soldier events of the stepped ticks as counts.",
+          "properties": {
+            "regiments": {
+              "type": "array",
+              "description": "One row per regiment that lost a soldier, ascending id; in a fair view only own regiments and enemy regiments seen in the tick it happened.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["regiment", "died", "fled", "withdrew"],
+                "properties": {
+                  "regiment": { "type": "integer", "minimum": 0, "description": "RegimentId." },
+                  "died": { "type": "integer", "minimum": 0, "description": "Soldiers killed." },
+                  "fled": { "type": "integer", "minimum": 0, "description": "Soldiers who ran off the field." },
+                  "withdrew": { "type": "integer", "minimum": 0, "description": "Soldiers who left the field in order." }
+                }
+              }
+            },
+            "projectiles_hit": { "type": "integer", "minimum": 0, "description": "Missiles that hit a soldier; in a fair view, a soldier of an own regiment or of an enemy in view." }
+          }
+        },
+        "fed": { "type": "integer", "minimum": 0, "description": "`step`: commands handed to the sim in the stepped ticks (the agent's, the script's, the tick-1 hand-overs)." },
+        "rejected": {
+          "type": "array",
+          "description": "`step`: the agent's commands the sim refused in the stepped ticks. A queued command that is not listed here was accepted.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["tick", "player", "seq", "code", "reason"],
+            "properties": {
+              "tick": { "type": "integer", "minimum": 1, "description": "The tick the command was stamped for." },
+              "player": { "type": "integer", "minimum": 0, "maximum": 255, "description": "The command's player." },
+              "seq": { "type": "integer", "minimum": 0, "description": "The command's sequence number, as `queued` gave it." },
+              "code": { "type": "string", "pattern": "^command\\.[a-z0-9_]+$", "description": "The rejection's diagnostic code (`il_cli explain`)." },
+              "reason": { "description": "The sim's `RejectReason`, externally tagged, with its fields.", "oneOf": [{ "type": "string" }, { "type": "object", "minProperties": 1, "maxProperties": 1 }] }
+            }
+          }
+        },
+        "queued": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tick", "seq"],
+          "description": "`command`: how the command was stamped.",
+          "properties": {
+            "tick": { "type": "integer", "minimum": 1, "description": "The tick it will be applied in: the next one." },
+            "seq": { "type": "integer", "minimum": 0, "description": "Its sequence number among the player's commands." }
+          }
+        },
+        "observation": { "type": "object", "description": "`observe`: the observation (observation.schema.json)." },
+        "snapshot_tick": { "type": "integer", "minimum": 0, "description": "`snapshot` and `restore`: the tick of the snapshot." },
+        "result": { "type": "object", "description": "`result`: the `BattleResult`, as `il_cli autoresolve` prints it." },
+        "written": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "`snapshot` with a path, and `record`: the files written." }
+      },
+      "allOf": [
+        { "if": { "properties": { "ok": { "const": false } } }, "then": { "required": ["error"] }, "else": { "properties": { "error": false } } }
+      ]
+    }
+  }
+}

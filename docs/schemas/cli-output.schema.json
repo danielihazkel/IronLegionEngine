@@ -14,8 +14,8 @@
     },
     "command": {
       "type": "string",
-      "pattern": "^[a-z][a-z0-9_]*( [a-z][a-z0-9_]*)*$",
-      "description": "The subcommand that ran, as typed (a nested one as 'assets lint'). 'il_cli' when the command line could not be parsed."
+      "pattern": "^[a-z][a-z0-9_]*( [a-z][a-z0-9_-]*)*$",
+      "description": "The subcommand that ran, as typed (a nested one as 'describe rules'). 'il_cli' when the command line could not be parsed."
     },
     "engine_version": {
       "type": "string",
@@ -55,7 +55,18 @@
     { "if": { "properties": { "command": { "const": "autoresolve" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/autoresolve" }] } } } },
     { "if": { "properties": { "command": { "const": "replay" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/replay" }] } } } },
     { "if": { "properties": { "command": { "enum": ["genmap", "genart", "gensound"] } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/written" }] } } } },
-    { "if": { "properties": { "command": { "const": "explain" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/explain" }] } } } }
+    { "if": { "properties": { "command": { "const": "explain" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/explain" }] } } } },
+    { "if": { "properties": { "command": { "const": "play" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/play" }] } } } },
+    { "if": { "properties": { "command": { "const": "inspect" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/inspect" }] } } } },
+    { "if": { "properties": { "command": { "const": "plot" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/plot" }] } } } },
+    { "if": { "properties": { "command": { "const": "sweep" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/sweep" }] } } } },
+    { "if": { "properties": { "command": { "const": "describe kinds" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/describe_kinds" }] } } } },
+    { "if": { "properties": { "command": { "const": "describe registry" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/describe_registry" }] } } } },
+    { "if": { "properties": { "command": { "const": "describe rules" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/describe_rules" }] } } } },
+    { "if": { "properties": { "command": { "const": "describe commands" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/describe_commands" }] } } } },
+    { "if": { "properties": { "command": { "const": "describe ai-inputs" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/describe_ai_inputs" }] } } } },
+    { "if": { "properties": { "command": { "const": "describe diagnostics" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/explain" }] } } } },
+    { "if": { "properties": { "command": { "const": "schema" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/schema" }] } } } }
   ],
   "$defs": {
     "code": {
@@ -79,7 +90,7 @@
       "additionalProperties": false,
       "required": ["code", "severity", "message"],
       "properties": {
-        "code": { "$ref": "#/$defs/code" },
+        "code": { "$ref": "#/$defs/code", "description": "The problem's stable code; `il_cli explain <code>` says what it means and how to fix it." },
         "severity": { "enum": ["error", "warning"], "description": "A warning never changes the exit code unless the command was asked to deny warnings." },
         "file": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }], "description": "The file to open to fix the problem; null when the problem is not in a file." },
         "line": { "type": ["integer", "null"], "minimum": 1, "description": "1-based line in file; null when unknown." },
@@ -107,7 +118,7 @@
             "required": ["tick", "hash"],
             "properties": {
               "tick": { "type": "integer", "minimum": 0, "description": "The tick the hash was taken after." },
-              "hash": { "$ref": "#/$defs/hash" }
+              "hash": { "$ref": "#/$defs/hash", "description": "The state hash after that tick, as `il_cli run` prints it." }
             }
           }
         },
@@ -206,8 +217,8 @@
                       "required": ["tick", "expected", "got"],
                       "properties": {
                         "tick": { "type": "integer", "minimum": 0, "description": "The divergent tick." },
-                        "expected": { "$ref": "#/$defs/hash" },
-                        "got": { "$ref": "#/$defs/hash" }
+                        "expected": { "$ref": "#/$defs/hash", "description": "The hash the recording holds for that tick." },
+                        "got": { "$ref": "#/$defs/hash", "description": "The hash the re-simulation produced for that tick." }
                       }
                     }
                   ]
@@ -232,7 +243,7 @@
             "additionalProperties": false,
             "required": ["path", "bytes"],
             "properties": {
-              "path": { "$ref": "#/$defs/path" },
+              "path": { "$ref": "#/$defs/path", "description": "The file written." },
               "bytes": { "type": "integer", "minimum": 0, "description": "The file's size." }
             }
           }
@@ -252,10 +263,322 @@
             "additionalProperties": false,
             "required": ["code", "title", "explain", "hint"],
             "properties": {
-              "code": { "$ref": "#/$defs/code" },
+              "code": { "$ref": "#/$defs/code", "description": "The diagnostic code." },
               "title": { "type": "string", "minLength": 1, "description": "The problem in a few words." },
               "explain": { "type": "string", "minLength": 1, "description": "A paragraph: what the check is and why it fails." },
               "hint": { "type": "string", "minLength": 1, "description": "How to fix it." }
+            }
+          },
+          "description": "One entry for `explain <code>`, every code sorted by code for `explain --list`."
+        }
+      }
+    },
+    "play": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["content_root", "script", "out", "requests", "refused"],
+      "description": "Result of `il_cli play`: what a session came to. The session itself is the JSON Lines of play.schema.json; an envelope is printed only for a session run from a script (`--script`), since in a live session standard output is the responses themselves.",
+      "properties": {
+        "content_root": { "$ref": "#/$defs/path", "description": "The game the session loaded its content from." },
+        "script": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }], "description": "The file the requests were read from (--script)." },
+        "out": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }], "description": "The file the responses were written to (--out); null when they went to standard error beside this envelope." },
+        "requests": { "type": "integer", "minimum": 0, "description": "Lines answered." },
+        "refused": { "type": "integer", "minimum": 0, "description": "Of those, the lines answered `ok: false`." }
+      }
+    },
+    "tick_hash": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tick", "hash"],
+      "description": "A tick with its state hash, as `il_cli run` prints it.",
+      "properties": {
+        "tick": { "type": "integer", "minimum": 0, "description": "Ticks completed." },
+        "hash": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "The state hash of that tick." }
+      }
+    },
+    "inspect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scenario", "at_tick", "last_tick", "hash", "ended", "observations", "events", "traces", "written"],
+      "description": "Result of `il_cli inspect`: which ticks were observed and which files hold what. `observations.jsonl` has one debug observation (observation.schema.json) per line.",
+      "properties": {
+        "scenario": { "$ref": "#/$defs/path", "description": "The scenario file that was stepped." },
+        "at_tick": { "type": "integer", "minimum": 0, "description": "The tick asked for (--at-tick)." },
+        "last_tick": { "type": "integer", "minimum": 0, "description": "Where the battle stood when the inspection stopped: `at_tick`, or the tick the battle ended at." },
+        "hash": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "The state hash of `last_tick`." },
+        "ended": { "type": "boolean", "description": "The battle ended at or before `at_tick`." },
+        "observations": { "type": "array", "items": { "$ref": "#/$defs/tick_hash" }, "description": "The observations written, in order: the multiples of --every and the last tick." },
+        "events": { "type": ["integer", "null"], "minimum": 0, "description": "Events written to `events.jsonl` (--events); null without the flag." },
+        "traces": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "description": "The regiments followed tick by tick (--trace regiment R), each in `trace_regiment_<R>.jsonl`." },
+        "written": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "The files written." }
+      }
+    },
+    "plot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scenario", "image", "sidecar", "width", "height", "checksum", "ended", "frames"],
+      "description": "Result of `il_cli plot`: the picture and its sidecar (plot.schema.json), which says where each regiment was drawn.",
+      "properties": {
+        "scenario": { "$ref": "#/$defs/path", "description": "The scenario file that was stepped." },
+        "image": { "$ref": "#/$defs/path", "description": "The PNG written (--out)." },
+        "sidecar": { "$ref": "#/$defs/path", "description": "The JSON written beside it." },
+        "width": { "type": "integer", "minimum": 1, "description": "The picture's width in pixels." },
+        "height": { "type": "integer", "minimum": 1, "description": "The picture's height in pixels." },
+        "checksum": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "FNV-1a (64 bits) of the PNG's bytes." },
+        "ended": { "type": "boolean", "description": "The battle ended before the last frame's tick; that frame shows where it ended." },
+        "frames": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/tick_hash" }, "description": "The frames from left to right." }
+      }
+    },
+    "describe_kinds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kinds"],
+      "description": "Result of `il_cli describe kinds`: every content kind the engine loads.",
+      "properties": {
+        "kinds": {
+          "type": "array",
+          "minItems": 1,
+          "description": "The kinds, in the engine's own order.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "label", "path", "schema", "schema_file", "sdk", "registry"],
+            "properties": {
+              "kind": { "type": "string", "description": "The kind's name in these tools: the folder of a registry kind under `content/` (`units`, `ai/profiles`), `rules/<file>` for a rules file, `manifest`, `input/bindings`." },
+              "label": { "type": "string", "description": "The kind's name in diagnostics (`unit type`)." },
+              "path": { "type": "string", "description": "Where a mod keeps the kind's files, from the mod's root (`content/units/*.json5`)." },
+              "schema": { "type": "string", "description": "The name `il_cli schema` prints the kind's schema by (`unit-type`)." },
+              "schema_file": { "$ref": "#/$defs/path", "description": "The schema's file in the repository." },
+              "sdk": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)*$", "description": "The section of the Modding SDK Spec (docs/06-modding-sdk-spec.md) that describes the kind." },
+              "registry": { "type": "boolean", "description": "True for a kind with many items, each with a Content ID, that `describe registry --kind` lists; false for a kind that is one file." }
+            }
+          }
+        }
+      }
+    },
+    "describe_registry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "content_hash", "items"],
+      "description": "Result of `il_cli describe registry --kind K`: the loaded items of one kind.",
+      "properties": {
+        "kind": { "type": "string", "description": "The kind asked for, as `describe kinds` names it." },
+        "content_hash": { "$ref": "#/$defs/hash", "description": "The content registry hash of the content that was loaded (the game and every --mod)." },
+        "items": {
+          "type": "array",
+          "description": "The items that loaded, sorted by id; one item with --id.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "value"],
+            "properties": {
+              "id": { "type": "string", "description": "The item's Content ID." },
+              "value": { "type": "object", "description": "The item after every mod's overrides, `$from` copies and list operations: what one file would hold to define it alone. A field the item leaves out takes the default its schema states." }
+            }
+          }
+        }
+      }
+    },
+    "describe_rules": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fields"],
+      "description": "Result of `il_cli describe rules`: every tunable of the rules files.",
+      "properties": {
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "description": "The tunables, file by file.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["field", "file", "path", "value", "default", "unit", "rules", "description"],
+            "properties": {
+              "field": { "type": "string", "pattern": "^rules\\.[a-z_]+\\.", "description": "The tunable's name, as `il_cli sweep --set` takes it (`rules.combat.projectile_cap`)." },
+              "file": { "type": "string", "description": "The rules file, `content/rules/<file>.json5`." },
+              "path": { "type": "string", "description": "The field inside the file, nested fields joined by dots." },
+              "value": { "description": "The value in force: the game's file with every --mod merged over it. Null when no loaded mod sets the field." },
+              "default": { "description": "The value of the game's own file, before any --mod; equal to `value` when no mod changes it." },
+              "unit": { "type": ["string", "null"], "description": "What the number counts, from the schema's `x-unit`: ticks (20 a second), m, m/s2, deg, deg/s, fraction (a share: 0.15 is 15 %), multiplier, morale (points of 100), morale/s, fatigue (0 to 1), fatigue/s, hp, count, number (no dimension), flag, choice, table." },
+              "rules": { "type": "array", "items": { "type": "string", "pattern": "^SIM-[A-Z]+-[0-9]+$" }, "description": "The rules of the Simulation Spec the field's description names: where its meaning is defined." },
+              "description": { "type": "string", "description": "The field's description from its schema." },
+              "type": { "description": "The JSON type the schema asks for, when it states one." },
+              "minimum": { "type": "number", "description": "The smallest value the schema takes, when it states one." },
+              "maximum": { "type": "number", "description": "The largest value the schema takes, when it states one." },
+              "exclusiveMinimum": { "type": "number", "description": "The bound the value must exceed, when the schema states one." },
+              "enum": { "type": "array", "description": "The values the schema takes, when it lists them." }
+            }
+          }
+        }
+      }
+    },
+    "code_title": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "title"],
+      "description": "A diagnostic code with its one-line title; `il_cli explain <code>` has the rest.",
+      "properties": {
+        "code": { "$ref": "#/$defs/code", "description": "The code." },
+        "title": { "type": "string", "description": "What the code means, in a line." }
+      }
+    },
+    "describe_commands": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["commands", "common_rejections"],
+      "description": "Result of `il_cli describe commands`: every Command a player can give a battle.",
+      "properties": {
+        "commands": {
+          "type": "array",
+          "minItems": 1,
+          "description": "The Command kinds, in the order of the engine's `CommandKind`.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "summary", "fields", "phases", "rejections", "example"],
+            "properties": {
+              "kind": { "type": "string", "description": "The kind's name: the key of the Command in a scenario file and in the play protocol's `command` request." },
+              "summary": { "type": "string", "description": "What the Command does." },
+              "fields": {
+                "type": "array",
+                "description": "The Command's fields; none for a Command written as its bare name.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["name", "type", "required", "description"],
+                  "properties": {
+                    "name": { "type": "string", "description": "The field's key." },
+                    "type": { "type": "string", "description": "How the value is written in JSON, in words." },
+                    "required": { "type": "boolean", "description": "False for a field that may be left out or null." },
+                    "description": { "type": "string", "description": "What the field means." }
+                  }
+                }
+              },
+              "phases": { "type": "array", "items": { "enum": ["Deployment", "Battle", "Pursuit", "Ended"] }, "description": "The battle phases that take the Command; in any other the simulation rejects it with `command.wrong_phase`." },
+              "rejections": { "type": "array", "items": { "$ref": "#/$defs/code_title" }, "description": "Why the simulation rejects this kind, beyond `common_rejections`." },
+              "example": { "description": "A Command of the kind as the engine writes it: a string for a kind without fields, else an object with the kind as its one key. A position may also be written `[x, y]`." }
+            }
+          }
+        },
+        "common_rejections": { "type": "array", "items": { "$ref": "#/$defs/code_title" }, "description": "What any Command can be rejected for." }
+      }
+    },
+    "describe_ai_inputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inputs"],
+      "description": "Result of `il_cli describe ai-inputs`: every input a consideration of an AI action set can read.",
+      "properties": {
+        "inputs": {
+          "type": "array",
+          "minItems": 1,
+          "description": "The inputs: the regiment scope's, then the army scope's.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["input", "scope", "raw", "description"],
+            "properties": {
+              "input": { "type": "string", "description": "The input's name, as a consideration's `input` writes it." },
+              "scope": { "enum": ["any", "regiment", "army"], "description": "The action sets that may read it: those of this `scope`; `any` fits both." },
+              "raw": { "type": "string", "description": "What the input yields before the consideration divides it by its `scale`: `0 or 1`, `0 to 1`, `metres`." },
+              "description": { "type": "string", "description": "What the input measures." }
+            }
+          }
+        }
+      }
+    },
+    "schema": {
+      "description": "Result of `il_cli schema <name>` (one schema) or `il_cli schema --list` (their names).",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "file", "schema"],
+          "properties": {
+            "name": { "type": "string", "description": "The schema's name: its file name without `.schema.json`." },
+            "file": { "$ref": "#/$defs/path", "description": "The schema's file in the repository." },
+            "schema": { "type": "object", "description": "The JSON Schema itself (draft 2020-12), as the binary holds it." }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["schemas"],
+          "properties": {
+            "schemas": {
+              "type": "array",
+              "minItems": 1,
+              "description": "Every schema, sorted by name.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "file", "title"],
+                "properties": {
+                  "name": { "type": "string", "description": "The name `il_cli schema` takes." },
+                  "file": { "$ref": "#/$defs/path", "description": "The schema's file in the repository." },
+                  "title": { "type": "string", "description": "The schema's title." }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "mean_spread": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mean", "spread"],
+      "description": "A count over the seeds of a row.",
+      "properties": {
+        "mean": { "type": "number", "minimum": 0, "description": "The mean over the seeds." },
+        "spread": { "type": "number", "minimum": 0, "description": "The standard deviation over the seeds (of the population; 0 for one seed)." }
+      }
+    },
+    "sweep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scenario", "seeds", "seed_base", "tick_limit", "kept", "rows"],
+      "description": "Result of `il_cli sweep`: one row per combination of overrides.",
+      "properties": {
+        "scenario": { "$ref": "#/$defs/path", "description": "The scenario or band file that was run." },
+        "seeds": { "type": "integer", "minimum": 1, "description": "Seeds per row." },
+        "seed_base": { "type": "integer", "minimum": 0, "description": "The first seed; seed i of a row is `seed_base + i`." },
+        "tick_limit": { "type": "integer", "minimum": 1, "description": "Every seed stops here at the latest (and as soon as a side has no soldier left)." },
+        "kept": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }], "description": "The folder the generated overlay mods were kept in (--keep), or null: they were removed." },
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "description": "The combinations in order, the first --set varying slowest.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["combination", "overrides", "content_hash", "seeds", "draw", "sides", "first_contact", "end_tick", "rejected", "outcomes"],
+            "properties": {
+              "combination": { "type": "string", "description": "The overrides of this row as text, or `(as written)` for a sweep without --set." },
+              "overrides": { "type": "object", "description": "The overrides of this row: each --set's field as written, with the value this row gave it." },
+              "content_hash": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "The content registry hash of the content this row ran with: two rows with one hash ran the same content." },
+              "seeds": { "type": "integer", "minimum": 1, "description": "Seeds run." },
+              "draw": { "type": "number", "minimum": 0, "maximum": 1, "description": "The fraction of seeds no side won." },
+              "sides": {
+                "type": "array",
+                "description": "One entry per side of the setup.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["side", "win", "lost", "fled", "routed"],
+                  "properties": {
+                    "side": { "type": "integer", "minimum": 0, "description": "The side's index in the setup." },
+                    "win": { "type": "number", "minimum": 0, "maximum": 1, "description": "The fraction of seeds this side won: it had soldiers left and every other side had none, or a strictly smaller fraction of its own left (the rule of the band files' `winner` assertion)." },
+                    "lost": { "$ref": "#/$defs/mean_spread", "description": "Soldiers dead at the end." },
+                    "fled": { "$ref": "#/$defs/mean_spread", "description": "Soldiers that fled the field." },
+                    "routed": { "type": "number", "minimum": 0, "description": "The mean number of the side's regiments that routed at least once." }
+                  }
+                }
+              },
+              "first_contact": { "type": ["number", "null"], "minimum": 0, "description": "The mean tick of the first melee contact, over the seeds that had one; null when no seed had." },
+              "end_tick": { "type": "number", "minimum": 0, "description": "The mean tick the seeds stopped at." },
+              "rejected": { "type": "integer", "minimum": 0, "description": "Commands the sim rejected, over all seeds: more than 0 on a scripted scenario means its orders were not carried out." },
+              "outcomes": { "type": "array", "items": { "type": "object" }, "description": "What each seed produced, as the band report writes it (seed, end_tick, rejected, initial, survivors, fled, first_contact, first_rout, hash)." }
             }
           }
         }

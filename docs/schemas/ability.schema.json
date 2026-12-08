@@ -17,8 +17,8 @@
       "additionalProperties": false,
       "required": ["type", "stat"],
       "properties": {
-        "type": { "enum": ["buff", "debuff"] },
-        "stat": { "$ref": "#/$defs/stat" },
+        "type": { "enum": ["buff", "debuff"], "description": "buff or debuff; an enemy target takes only the debuffs of an ability, a friendly target every effect (SIM-ABIL-003)." },
+        "stat": { "$ref": "#/$defs/stat", "description": "The stat the effect changes (SIM-ABIL-005)." },
         "mult": { "type": "number", "minimum": 0, "maximum": 100, "default": 1.0, "description": "Multiplied into the stat (armour: onto the armour value); for morale_per_s unused." },
         "add": { "type": "number", "minimum": -1000, "maximum": 1000, "default": 0, "description": "Added to the stat after the multiplier; morale_per_s is purely additive (morale per second)." }
       }
@@ -31,10 +31,10 @@
           "additionalProperties": false,
           "required": ["type", "amount"],
           "properties": {
-            "type": { "const": "damage" },
-            "amount": { "type": "number", "minimum": 0 },
-            "armour_penetration": { "type": "number", "minimum": 0, "maximum": 1, "default": 0 },
-            "per_tick": { "type": "boolean", "default": false }
+            "type": { "const": "damage", "description": "Deals damage to the target regiments (Phase 6; rejected at load before then, SIM-ABIL-002)." },
+            "amount": { "type": "number", "minimum": 0, "description": "Hit points of damage the effect deals (Phase 6)." },
+            "armour_penetration": { "type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "Fraction 0 to 1 of the target's armour the damage ignores (Phase 6)." },
+            "per_tick": { "type": "boolean", "default": false, "description": "Whether the amount applies every tick or once (Phase 6)." }
           }
         },
         {
@@ -42,9 +42,9 @@
           "additionalProperties": false,
           "required": ["type", "amount"],
           "properties": {
-            "type": { "const": "heal" },
-            "amount": { "type": "number", "minimum": 0 },
-            "per_tick": { "type": "boolean", "default": false }
+            "type": { "const": "heal", "description": "Restores hit points to the target regiments (Phase 6; rejected at load before then, SIM-ABIL-002)." },
+            "amount": { "type": "number", "minimum": 0, "description": "Hit points the effect restores (Phase 6)." },
+            "per_tick": { "type": "boolean", "default": false, "description": "Whether the amount applies every tick or once (Phase 6)." }
           }
         },
         {
@@ -52,27 +52,27 @@
           "additionalProperties": false,
           "required": ["type", "unit_type", "count", "formation"],
           "properties": {
-            "type": { "const": "summon" },
-            "unit_type": { "$ref": "#/$defs/contentId" },
-            "count": { "type": "integer", "minimum": 1, "maximum": 1000 },
-            "formation": { "$ref": "#/$defs/contentId" }
+            "type": { "const": "summon", "description": "Brings new soldiers onto the field (Phase 6; rejected at load before then, SIM-ABIL-002)." },
+            "unit_type": { "$ref": "#/$defs/contentId", "description": "Content id of the unit type summoned (Phase 6)." },
+            "count": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Soldiers summoned (Phase 6)." },
+            "formation": { "$ref": "#/$defs/contentId", "description": "Content id of the formation template the summoned soldiers take (Phase 6)." }
           }
         },
         {
           "type": "object",
           "additionalProperties": false,
           "required": ["type"],
-          "properties": { "type": { "const": "fear" } }
+          "properties": { "type": { "const": "fear", "description": "Sets the fear morale factor of the target while the status lasts (SIM-MOR-018; Phase 6, rejected at load before then)." } }
         },
         {
           "type": "object",
           "additionalProperties": false,
           "required": ["type", "effects", "radius"],
           "properties": {
-            "type": { "const": "area" },
-            "effects": { "type": "array", "items": { "$ref": "#/$defs/effect" } },
-            "radius": { "type": "number", "minimum": 0, "maximum": 1000 },
-            "duration_ticks": { "type": "integer", "minimum": 0, "maximum": 65535, "default": 0 }
+            "type": { "const": "area", "description": "Applies its nested effects to the regiments within radius (Phase 6; rejected at load before then, SIM-ABIL-002)." },
+            "effects": { "type": "array", "items": { "$ref": "#/$defs/effect" }, "description": "The effects applied inside the area (Phase 6)." },
+            "radius": { "type": "number", "minimum": 0, "maximum": 1000, "description": "Metres within which regiments are affected (Phase 6)." },
+            "duration_ticks": { "type": "integer", "minimum": 0, "maximum": 65535, "default": 0, "description": "Ticks the area lasts (Phase 6)." }
           }
         },
         {
@@ -80,8 +80,8 @@
           "additionalProperties": false,
           "required": ["type", "max_distance"],
           "properties": {
-            "type": { "const": "teleport" },
-            "max_distance": { "type": "number", "minimum": 0, "maximum": 5000 }
+            "type": { "const": "teleport", "description": "Moves a regiment to another place (Phase 6; rejected at load before then, SIM-ABIL-002)." },
+            "max_distance": { "type": "number", "minimum": 0, "maximum": 5000, "description": "Metres the teleport may cover at most (Phase 6)." }
           }
         }
       ]
@@ -90,9 +90,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "$append": { "type": "array" },
-        "$remove": { "type": "array" },
-        "$replace": { "type": "array" }
+        "$append": { "type": "array", "description": "Elements added to the end of the existing list, after any $replace and $remove in the same object; duplicates are kept." },
+        "$remove": { "type": "array", "description": "Elements removed from the existing list: every equal element, compared by id when both are objects with an id." },
+        "$replace": { "type": "array", "description": "A list that replaces the existing one; applied before $remove and $append in the same object." }
       }
     }
   },
@@ -100,12 +100,12 @@
   "additionalProperties": false,
   "required": ["id", "name_key", "targeting", "cooldown_ticks", "effects"],
   "properties": {
-    "$override": { "enum": ["merge", "replace"] },
-    "$delete": { "const": true },
-    "$from": { "$ref": "#/$defs/contentId" },
-    "deprecated": { "type": "string" },
-    "id": { "$ref": "#/$defs/contentId" },
-    "name_key": { "$ref": "#/$defs/locKey" },
+    "$override": { "enum": ["merge", "replace"], "description": "Override mode when an item with this id already exists. Default merge." },
+    "$delete": { "const": true, "description": "Remove the item with this id from the registry." },
+    "$from": { "$ref": "#/$defs/contentId", "description": "Copy this existing ability as the base for a new id, then merge the remaining fields." },
+    "deprecated": { "type": "string", "description": "Marks the item deprecated; message names the replacement." },
+    "id": { "$ref": "#/$defs/contentId", "description": "Content id." },
+    "name_key": { "$ref": "#/$defs/locKey", "description": "Display name key." },
     "description_key": { "$ref": "#/$defs/locKey", "description": "Tooltip (render only)." },
     "icon": { "$ref": "#/$defs/assetPath", "description": "Icon path under assets_root (render only)." },
     "targeting": {
@@ -114,7 +114,7 @@
     },
     "radius": { "type": "number", "minimum": 0, "maximum": 1000, "default": 0, "description": "Metres, for point and area targeting." },
     "range": { "type": "number", "minimum": 0, "maximum": 5000, "default": 0, "description": "Metres from the user's anchor to the target anchor or point." },
-    "cooldown_ticks": { "type": "integer", "minimum": 0, "maximum": 65535 },
+    "cooldown_ticks": { "type": "integer", "minimum": 0, "maximum": 65535, "description": "Ticks before the ability can be used again; the slot counts down at Stage 12 (SIM-ABIL-003, SIM-ABIL-004)." },
     "duration_ticks": { "type": "integer", "minimum": 0, "maximum": 65535, "default": 0, "description": "Status duration; a buff or debuff needs at least 1." },
     "energy_cost": { "type": "number", "minimum": 0, "maximum": 10000, "default": 0, "description": "Phase 6 resource (SIM-ABIL-006); antiquity content uses 0." },
     "effects": {
@@ -126,7 +126,7 @@
     },
     "stacking": { "enum": ["refresh", "stack", "highest"], "default": "refresh", "description": "How a second application combines with an active status of the same ability (SIM-ABIL-004)." },
     "max_stacks": { "type": "integer", "minimum": 1, "maximum": 255, "default": 1, "description": "Stack cap for stacking = stack." },
-    "requires_not_engaged": { "type": "boolean", "default": false },
-    "requires_not_moving": { "type": "boolean", "default": false }
+    "requires_not_engaged": { "type": "boolean", "default": false, "description": "Refused (Engaged) while the using regiment is in melee (SIM-ABIL-003)." },
+    "requires_not_moving": { "type": "boolean", "default": false, "description": "Refused (Moving) while the using regiment's anchor follows a path (SIM-ABIL-003)." }
   }
 }

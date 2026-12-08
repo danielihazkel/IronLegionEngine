@@ -16,32 +16,34 @@
   "additionalProperties": false,
   "required": ["id", "name_key", "size", "heightmap", "base_zone", "deployment"],
   "properties": {
-    "$override": { "enum": ["merge", "replace"] },
-    "$delete": { "const": true },
-    "$from": { "$ref": "#/$defs/contentId" },
-    "deprecated": { "type": "string" },
-    "id": { "$ref": "#/$defs/contentId" },
-    "name_key": { "$ref": "#/$defs/locKey" },
+    "$override": { "enum": ["merge", "replace"], "description": "Override mode when an item with this id already exists. Default merge." },
+    "$delete": { "const": true, "description": "Remove the item with this id from the registry." },
+    "$from": { "$ref": "#/$defs/contentId", "description": "Copy this existing map as the base for a new id, then merge the remaining fields." },
+    "deprecated": { "type": "string", "description": "Marks the item deprecated; message names the replacement." },
+    "id": { "$ref": "#/$defs/contentId", "description": "Content id." },
+    "name_key": { "$ref": "#/$defs/locKey", "description": "Display name key." },
     "size": {
       "type": "object", "additionalProperties": false, "required": ["w", "h"],
-      "properties": { "w": { "type": "number", "exclusiveMinimum": 0, "maximum": 8192 }, "h": { "type": "number", "exclusiveMinimum": 0, "maximum": 8192 } }
+      "properties": { "w": { "type": "number", "exclusiveMinimum": 0, "maximum": 8192, "description": "Width of the map in metres, along x." }, "h": { "type": "number", "exclusiveMinimum": 0, "maximum": 8192, "description": "Height of the map in metres, along y." } },
+      "description": "The map rectangle in metres, from 0 to w in x and 0 to h in y."
     },
-    "campaign_terrain_tags": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9_]+$" }, "default": [] },
-    "weather_allowed": { "type": "array", "items": { "enum": ["clear", "rain", "fog"] }, "default": ["clear"] },
+    "campaign_terrain_tags": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9_]+$" }, "default": [], "description": "Tags the campaign picks battle maps by (Phase 5); the battle does not read them." },
+    "weather_allowed": { "type": "array", "items": { "enum": ["clear", "rain", "fog"] }, "default": ["clear"], "description": "Weathers a battle on this map may have; the custom battle builder offers these." },
     "heightmap": {
       "type": "object", "additionalProperties": false, "required": ["cell", "path"],
       "properties": {
         "cell": { "type": "number", "exclusiveMinimum": 0, "maximum": 64, "description": "Metres per height sample (SIM-CORE-001 height_cell)." },
         "path": { "$ref": "#/$defs/assetPath", "description": "16-bit little-endian raw heights (.hgt) under assets_root, row-major from y = 0, ceil(w/cell)+1 by ceil(h/cell)+1 samples." },
         "scale": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000, "default": 0.01, "description": "Metres per raw unit." }
-      }
+      },
+      "description": "The terrain heights: a 16-bit sidecar file sampled every cell metres."
     },
     "base_zone": { "$ref": "#/$defs/contentId", "description": "Zone type of the ground outside every zone polygon (content/zones/)." },
     "zones": {
       "type": "array", "default": [],
       "items": {
         "type": "object", "additionalProperties": false, "required": ["type", "polygon"],
-        "properties": { "type": { "$ref": "#/$defs/contentId", "description": "A zone type ContentId (content/zones/)." }, "polygon": { "$ref": "#/$defs/polygon" } }
+        "properties": { "type": { "$ref": "#/$defs/contentId", "description": "A zone type ContentId (content/zones/)." }, "polygon": { "$ref": "#/$defs/polygon", "description": "The area this zone type covers." } }
       },
       "description": "Later polygons override earlier ones where they overlap. Ford and bridge crossings are zone polygons of a passable zone type laid over a river."
     },
@@ -49,22 +51,25 @@
       "type": "array", "default": [],
       "items": {
         "type": "object", "additionalProperties": false, "required": ["width", "points"],
-        "properties": { "width": { "type": "number", "exclusiveMinimum": 0, "maximum": 500 }, "points": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/point" } } }
-      }
+        "properties": { "width": { "type": "number", "exclusiveMinimum": 0, "maximum": 500, "description": "River width in metres." }, "points": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/point" }, "description": "The river centre line, at least two points in metres." } }
+      },
+      "description": "River polylines; zone cells within half the width are impassable unless a crossing zone covers them (SIM-MOVE-032)."
     },
     "deployment": {
       "type": "array", "minItems": 1,
       "items": {
         "type": "object", "additionalProperties": false, "required": ["side", "polygon"],
-        "properties": { "side": { "type": "integer", "minimum": 0, "maximum": 7 }, "polygon": { "$ref": "#/$defs/polygon" } }
-      }
+        "properties": { "side": { "type": "integer", "minimum": 0, "maximum": 7, "description": "The deployment zone number a scenario side's deployment_zone names." }, "polygon": { "$ref": "#/$defs/polygon", "description": "The area that side deploys in; a Deploy must put the anchor inside it (SIM-FLOW-011)." } }
+      },
+      "description": "Deployment polygons; a scenario side's deployment_zone picks the one whose side equals it (SIM-FLOW-011)."
     },
     "reinforcement_edges": {
       "type": "array", "default": [],
       "items": {
         "type": "object", "additionalProperties": false, "required": ["side", "edge"],
-        "properties": { "side": { "type": "integer", "minimum": 0, "maximum": 7 }, "edge": { "$ref": "#/$defs/edge" } }
-      }
+        "properties": { "side": { "type": "integer", "minimum": 0, "maximum": 7, "description": "The deployment zone number whose sides may use this edge." }, "edge": { "$ref": "#/$defs/edge", "description": "The map edge reinforcements enter from." } }
+      },
+      "description": "Map edges reinforcements may enter from, per deployment zone (SIM-FLOW-016)."
     },
     "structures": { "type": "array", "default": [], "items": { "type": "object" }, "description": "Reserved for walls, gates and towers (Phase 6); parsed and stored inert." },
     "siege_points": { "type": "array", "default": [], "items": { "type": "object" }, "description": "Reserved for ladders, rams and towers (Phase 6); parsed and stored inert." }

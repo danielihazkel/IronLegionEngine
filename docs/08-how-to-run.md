@@ -307,6 +307,86 @@ cargo run -p il_app -- tests/scenarios/ai_skirmish_300.json5 --offscreen --adapt
 - `--offscreen` measures with no window on any machine, Linux included: tick times mean what they mean in a window, frame times measure drawing without a display. `--adapter software` asks for WARP or lavapipe. CI runs this form.
 - The first three commands are the evidence of the 2k, 10k and 20k tiers (PRD §6.1); their reports are in `docs/evidence/phase3/`.
 
+### 5c. Play a battle over the protocol (`il_cli play`, T4-020..022)
+
+`il_cli play` holds one battle and plays it by lines: one JSON request per line on standard input, one JSON response per line on standard output (Agent Interface Spec §6, `docs/schemas/play.schema.json`). It is what an agent uses to give orders during a battle and see what comes of them; a person can type the lines too.
+
+```
+cargo run -q -p il_cli -- play
+{"request": "load", "scenario": "tests/scenarios/phases_all_four.json5"}
+{"request": "command", "player": 0, "kind": "ConfirmDeployment"}
+{"request": "command", "player": 1, "kind": "ConfirmDeployment"}
+{"request": "step", "until": {"phase": "Battle"}}
+{"request": "command", "player": 0, "kind": {"SetSpeedMode": {"regiments": [0, 1], "mode": "Run"}}}
+{"request": "command", "player": 0, "kind": {"AttackMove": {"regiments": [0, 1], "target": [400, 480]}}}
+{"request": "step", "until": {"event": "Engaged"}, "max_ticks": 4000}
+{"request": "step", "until": {"phase": "Ended"}, "max_ticks": 20000}
+{"request": "result"}
+{"request": "quit"}
+```
+
+- This session confirms both deployments, sends player 0's two regiments across the field at a run, steps until they are engaged (tick 3,564) and then to the end (tick 4,313), and prints the result.
+- Every response starts `{ "v": 1, "id", "ok", "request", "tick", "hash", "phase", "fair" }`: where the battle stands after the request. The hash is the one `il_cli run` prints for that tick.
+- `load` takes a scenario file (or `setup`, the same content inline), and optionally `seed`, `threads`, `ai` (`"none"`, the default; `"all"`; or a list of players the engine AI plays) and `script: true` to have the file's own commands fed. Its response lists the players and who controls each.
+- `command` queues one Command for the next tick and answers how it was stamped (`queued: { tick, seq }`). The simulation judges a command when its tick is stepped: the `step` that runs that tick lists a refused command in `rejected` with its `command.*` code.
+- `step` takes `ticks`, or `until` a `tick`, a `phase` or an `event` (bounded by `max_ticks`, 12,000 unless given). It returns what happened: regiment- and battle-level events in full, the per-soldier ones as counts (`events: "all"` lists those too, `"none"` returns the counts alone), filtered to what the player may know; `as: "debug"` lists everything and ends the session's `fair` mark.
+- A line that cannot be carried out is answered `ok: false` with `error: { code, message, hint }` and the session goes on; `il_cli explain play.bad_field` explains a code. The end of the input or `quit` ends the session with exit code 0.
+- `observe` returns the state at the session's tick without advancing it: `{"request": "observe", "as": 0}` is what the UI may show player 0 (its own regiments as their cards show them, the enemy regiments its side sees, a last-known mark for each one it saw and lost), `"as": "debug"` is everything with exact values, each regiment's waypoints and the engine AI's plans, and ends the session's `fair` mark. `detail` is `summary`, `regiments` (the default) or `soldiers` (capped by `max_soldiers`, 2,000 unless given). Positions are `[x, y]` in metres and angles radians, as a Command takes them (`docs/schemas/observation.schema.json`).
+- `snapshot` keeps the moment under a name and `restore` goes back to it (the world, the queued commands and the recording), so two orders can be tried from one moment: `{"request": "snapshot", "name": "before_charge"}`, and later `{"request": "restore", "name": "before_charge"}`. A session keeps sixteen names. With `"path": "saves/quick.ilsv"` the snapshot is also written as a battle save: `{"request": "restore", "path": "saves/quick.ilsv"}` continues it in any session, without a `load` before it, and in the window `Ctrl+L` continues that file (§4g).
+- `record` writes the session so far: `{"request": "record", "replay": "target/play/x.ilrp", "scenario": "target/play/x.json5"}`. `cargo run -p il_cli -- replay target/play/x.ilrp --verify` re-simulates the replay, and `cargo run -p il_cli -- run target/play/x.json5 --ticks N --hash-every N` prints the session's hash for its last tick N, so a playtest becomes a test scenario by copying the file. A restore or a debug view ends the session's `fair` mark, and both files say which mark they had.
+- A session from a file: `cargo run -q -p il_cli -- play --script session.jsonl --out responses.jsonl` (add `--json` for one envelope with the number of requests answered and refused). `docs/schemas/examples/play.session.jsonl` is such a session with its responses, line by line.
+- The timing limits of the agent tools are measured on the target PC, in release, and never at push time: `cargo test --release -p il_cli --test timing -- --ignored --nocapture` (an observation of the 20k fight under 50 ms and a plot of it under a second; about four minutes each, most of it stepping to the fight). The figures go to `target/timing/`; the recorded ones are in `docs/evidence/phase4/`.
+
+### 5d. Look inside a battle (`il_cli inspect`, `il_cli plot`, T4-013)
+
+Two commands show what happens inside a battle without a window or a GPU. Both step the scenario as `il_cli run` does (`--ai all` or `--ai 1,2` to let the engine AI play, as in `autoresolve`) and stop at `--at-tick`; a battle that ends first is looked at where it ended.
+
+```
+cargo run -q -p il_cli -- inspect tests/scenarios/valley_crossing_skirmish.json5 --at-tick 2000 --every 500 --events --trace regiment 0
+cargo run -q -p il_cli -- plot tests/scenarios/valley_crossing_skirmish.json5 --at-tick 2000 --out target/plot/valley.png
+cargo run -q -p il_cli -- plot tests/scenarios/phases_all_four.json5 --at-tick 3600 --strip 3 --width 600 --path 0 --fog 1 --out target/plot/strip.png
+```
+
+- `inspect` writes into `target/inspect/<scenario>/` (or `--out DIR`): `observations.jsonl`, one line per observed tick (every `--every` ticks and the last), each the debug observation of §5c (`docs/schemas/observation.schema.json`): every regiment with exact morale, fatigue, order, path and who sees it, and the engine AI's plans; `events.jsonl` with `--events`, every event with its tick; `trace_regiment_0.jsonl` with `--trace regiment 0`, that regiment's row tick by tick. It prints `tick,hash` for each observation, the hashes `il_cli run --hash-every` prints.
+- `--detail summary` keeps only the side totals, `--detail soldiers` adds the soldiers (capped by `--max-soldiers`, 2,000 unless given).
+- `plot` writes a PNG and, beside it, a `.json` sidecar (`docs/schemas/plot.schema.json`). North is up. The ground is each zone in its colour, the rivers, and the height as light and dark; each regiment is the rectangle of its formation in its side's colour (side 0 blue, side 1 red) with a tick ahead of its front and its id beside it; routing soldiers are dots; a general is a ringed disc; the tick is in the corner.
+- `--strip 3` puts three moments side by side (here ticks 1,200, 2,400 and 3,600); `--path 0` draws regiment 0's path (under a fog, only while the viewer sees it); `--fog 1` draws what player 1's sides know (their own regiments, the enemies they see, a grey diamond where they last saw one) and shades the ground beyond their sight. `--width` is a frame's width in pixels, 1,024 unless given, up to 4,096 for a large map.
+- The sidecar says where each regiment is in the picture: its position, facing and strength as `inspect` prints them, how it was drawn, and its pixel bounds. Read it when the picture cannot be looked at.
+- The same state gives the same PNG, byte for byte, on Windows and Linux; the sidecar's `checksum` names the bytes.
+
+### 5e. Try a change over many seeds (`il_cli sweep`, T4-023)
+
+`sweep` runs one scenario for many seeds and for every combination of the values you give, and prints a row per combination: who won how often, each side's losses, when the armies met.
+
+```
+cargo run -q -p il_cli -- sweep tests/scenarios/sweep/hastati_advance.json5 --seeds 10 --jobs 8 --set rome:hastati.speed_walk=1.6,2.4,3.2
+cargo run -q -p il_cli -- sweep tests/scenarios/bands/melee_cavalry_rear_charge.json5 --set rules.combat.projectile_cap=0,100 --set rome:hastati.speed_run=4.0,5.0
+```
+
+- `--set <content id>.<field>=<v1,v2,…>` changes a field of a content item (`rome:hastati.speed_walk`), `--set rules.<file>.<field>=…` a field of a rules file (`rules.combat.projectile_cap`). Several `--set` multiply: the second command runs four combinations. Without `--set` there is one row, the scenario as written.
+- A row reads `combination | content hash | seeds | side 0 win … lost mean±spread fled mean±spread routed … | side 1 … | draw | contact | end | rejected`: the fraction of seeds each side won, the dead and the fled per side, how many of its regiments routed, the mean tick of first contact and of the end, and the commands the simulation refused (not 0 on a scripted scenario means its orders did not run).
+- A scenario file runs `--seeds` seeds (10 unless given) from its own seed; a band file brings its own seeds, tick limit and mods. `--seed-base`, `--max-ticks` and `--jobs` (seeds in parallel) change that.
+- Each combination is a small mod generated for the run. `--keep target/sweep` keeps them: a combination that works can be copied into the game as it is.
+- A field or an item that does not exist stops the command before anything runs (`cli.unknown_override`, exit code 2). `--json` gives the table with every seed's outcome.
+
+### 5f. Ask the engine what it has (`il_cli describe`, `il_cli schema`, T4-011)
+
+```
+cargo run -q -p il_cli -- describe kinds                                   # every content kind: folder, schema, SDK section
+cargo run -q -p il_cli -- describe registry --kind units --id rome:hastati # a loaded item, after every mod
+cargo run -q -p il_cli -- describe rules                                   # every tunable: value, unit, the rules that read it
+cargo run -q -p il_cli -- describe commands                                # every Command: fields, phases, rejections, an example
+cargo run -q -p il_cli -- describe ai-inputs                               # what an AI consideration can read
+cargo run -q -p il_cli -- describe diagnostics                             # every diagnostic code with its fix
+cargo run -q -p il_cli -- schema unit-type                                 # a JSON Schema; --list names them
+```
+
+- `describe registry` and `describe rules` read the game (`--content-root`, `game` unless given) and any `--mod` after it. A registry item is shown as one object after every override; a tunable shows the value in force and, when a mod changed it, the game's own.
+- A tunable's name is what `sweep --set` takes: `rules.combat.projectile_cap`. Its unit is in square brackets (`ticks` are simulation ticks, 20 a second; `fraction` is a share, 0.15 for 15 %).
+- `--kind` takes the folder under `content/` (`units`, `maps`, `ai/profiles`); `describe kinds` lists them.
+- `schema` takes the schema's name (`unit-type`, `scenario`, `cli-output`) or the kind's (`units`, `rules/combat`) and prints the file under `docs/schemas/` as it is written. Every field in every schema has a description.
+- Add `--json` to any of them for the table as data.
+
 ## 6. Mods
 
 A mod is a folder with a `mod.json5` and a `content/` tree (Modding SDK, `docs/06-modding-sdk-spec.md`). `tests/mods/speed_override/` is the smallest example: it changes one number of the hastati; `tests/mods/velites_wedge_only/` (T3-040) leaves the velites only the wedge so a mixed cohort's groups share no formation and the setup warning shows.

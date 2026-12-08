@@ -289,6 +289,21 @@ impl SeedOutcome {
         }
     }
 
+    /// The side that won this seed, by the rule of the `winner` assertion:
+    /// it has soldiers left, and every other side has none or a strictly
+    /// smaller surviving fraction. `None` is a draw (T4-023).
+    pub fn winner(&self) -> Option<u8> {
+        (0..self.initial.len() as u8)
+            .find(|side| matches!(self.holds(&AssertionKind::Winner { side: *side }), Ok(true)))
+    }
+
+    /// How many regiments of `side` routed at least once (T4-023).
+    pub fn routed_regiments(&self, side: u8) -> usize {
+        self.regiments_of(side)
+            .filter(|r| self.first_rout.contains_key(r))
+            .count()
+    }
+
     fn first_rout_of_side(&self, side: u8) -> Option<u32> {
         self.regiments_of(side)
             .filter_map(|r| self.first_rout.get(&r))
@@ -765,6 +780,37 @@ fn hold_morale(world: &mut BattleWorld, sides: &[u8]) -> il_core::StateHash {
     world.recompute_hash()
 }
 
+/// The content one file runs with: `base` (the game and `mods`, already
+/// loaded) when the file adds nothing, or the game with `mods` and then
+/// `extra`, each of which must be a mod folder. `file` and `what` name the
+/// file and its list in a failure (`bands.mods` of a band file; the
+/// generated overlay of a sweep, T4-023).
+pub fn registries_for(
+    base: &Arc<Registries>,
+    content_root: &Path,
+    mods: &[PathBuf],
+    extra: &[PathBuf],
+    file: &Path,
+    what: &str,
+) -> anyhow::Result<Arc<Registries>> {
+    if extra.is_empty() {
+        return Ok(base.clone());
+    }
+    for m in extra {
+        if !m.join("mod.json5").is_file() {
+            bail!(
+                "{}: {what} entry {} has no mod.json5",
+                file.display(),
+                m.display()
+            );
+        }
+    }
+    let mut all = mods.to_vec();
+    all.extend(extra.iter().cloned());
+    crate::load_registries_with_mods(content_root, &all)
+        .with_context(|| format!("{}: {what}", file.display()))
+}
+
 /// Runs every seed of one band file on `jobs` threads.
 pub fn run_file(
     scenario: &Scenario,
@@ -963,23 +1009,14 @@ pub fn run_bands(opts: &BandOptions, out: &mut dyn Write) -> anyhow::Result<Band
             .map(|f| f.to_string_lossy().into_owned())
             .unwrap_or_default();
         let (scenario, bands) = load_band_file(&path)?;
-        let regs = if bands.mods.is_empty() {
-            base_regs.clone()
-        } else {
-            for m in &bands.mods {
-                if !m.join("mod.json5").is_file() {
-                    bail!(
-                        "{}: bands.mods entry {} has no mod.json5",
-                        path.display(),
-                        m.display()
-                    );
-                }
-            }
-            let mut mods = opts.mods.clone();
-            mods.extend(bands.mods.iter().cloned());
-            crate::load_registries_with_mods(&opts.content_root, &mods)
-                .with_context(|| format!("{}: bands.mods", path.display()))?
-        };
+        let regs = registries_for(
+            &base_regs,
+            &opts.content_root,
+            &opts.mods,
+            &bands.mods,
+            &path,
+            "bands.mods",
+        )?;
         let outcomes = run_file(&scenario, &bands, opts, &regs)?;
         let assertions = evaluate(&bands, &outcomes)?;
         let rejected: u32 = outcomes.iter().map(|o| o.rejected).sum();

@@ -3,7 +3,9 @@
 //! exit code 1), `cli` (the invocation and the environment; exit code 2, or
 //! 3 for a missing capability) and `capture` (a capture that cannot be made
 //! as asked, T4-030; `il_app shot` reports them, and they live here so that
-//! `il_cli explain` knows every code). [`all`] chains every table of the
+//! `il_cli explain` knows every code) and `play` (a request of the play
+//! protocol that was not carried out, T4-020; reported in the response's
+//! `error`, never through the exit code). [`all`] chains every table of the
 //! engine.
 
 use il_data::codes::CodeInfo;
@@ -54,9 +56,15 @@ il_data::codes! {
     NOT_A_REPLAY = "cli.not_a_replay", "A file that is not a replay this build reads",
         "The file is another kind of save, or a replay written with another replay format version.",
         "Give a `.ilrp` file written by this build (`autoresolve --record-replay`, or the application).";
-    CONTENT_DIFFERS = "cli.content_differs", "A replay recorded with other content",
-        "The loaded content's hash differs from the one stored in the replay, so its hashes are not expected to match.",
-        "Load the mods the replay names, or pass `--force` to verify anyway.";
+    CONTENT_DIFFERS = "cli.content_differs", "A replay or a save written with other content",
+        "The loaded content's hash differs from the one stored in the file: a replay's hashes are not expected to match, and a battle save cannot be continued.",
+        "Load the mods the file names; for a replay, `--force` verifies anyway.";
+    NOT_A_SAVE = "cli.not_a_save", "A file that is not a battle save this build reads",
+        "The file is no save file at all, a replay or another kind of save, or a battle save written with another save format version.",
+        "Give a `.ilsv` file written by this build: the application's quick save, or the `path` of a play session's `snapshot`.";
+    UNKNOWN_OVERRIDE = "cli.unknown_override", "An override of a field or an item that does not exist",
+        "`il_cli sweep --set` names a content item the loaded content does not have, a rules file that does not exist, or a field the kind's schema does not have. Nothing was run.",
+        "Check the spelling against `il_cli describe` (or the kind's schema under `docs/schemas/`): `<content id>.<field>` for an item, `rules.<file>.<field>` for a rules file.";
     UNKNOWN_CODE = "cli.unknown_code", "A diagnostic code that does not exist",
         "`il_cli explain` was asked for a code that is not in the engine's tables.",
         "Run `il_cli explain --list` for every code.";
@@ -83,6 +91,35 @@ il_data::codes! {
     CAPTURE_BAD_LIST = "capture.bad_list", "A capture list or a shot that the schema refuses",
         "The list (`shots.json5`), or a shot given by flags, does not match `docs/schemas/shots.schema.json`. The message carries the schema's own words and the place in the document.",
         "Fix the field the message names; the schema's descriptions say what each field takes.";
+
+    // ------------------------------------------------------------------ play
+    PLAY_BAD_REQUEST = "play.bad_request", "A line that is not a request",
+        "A line of a play session is not a JSON object: it is not JSON at all, it is a list or a bare value, it is not UTF-8, or it is longer than 1 MiB. The session goes on with the next line.",
+        "Send one JSON object per line, `{ \"request\": \"<name>\", … }`, with no line break inside it.";
+    PLAY_UNKNOWN_REQUEST = "play.unknown_request", "A request the protocol does not have",
+        "The line is an object, but its `request` is missing or names no request of the play protocol.",
+        "The requests are in Agent Interface Spec §6.2 and in `docs/schemas/play.schema.json`.";
+    PLAY_BAD_FIELD = "play.bad_field", "A request with a field it cannot take",
+        "A field of the request is missing, is not one the request has, has the wrong type or is out of range; or a command's `kind` is not a Command. Nothing was changed.",
+        "The message names the field and what it takes; `docs/schemas/play.schema.json` has every request's fields.";
+    PLAY_NO_SESSION = "play.no_session", "A request before any battle is loaded",
+        "Every request but `load` and `quit` acts on a loaded battle, and no `load` has succeeded yet in this session.",
+        "Send a `load` first, and read its response: a `load` that failed leaves no battle.";
+    PLAY_UNKNOWN_PLAYER = "play.unknown_player", "A player the battle does not have",
+        "The request names a player that owns no side of the loaded setup.",
+        "The response to `load` lists the setup's players with the sides each owns.";
+    PLAY_NOT_YOUR_PLAYER = "play.not_your_player", "A player the engine AI holds",
+        "A command or a fair view was asked for a player the engine AI plays: player 255, or one handed over with `ai` at `load`. The agent gives orders and sees only for the players it kept.",
+        "Use a player whose `controller` is `agent` in the response to `load`, or load the battle with another `ai`.";
+    PLAY_UNKNOWN_SNAPSHOT = "play.unknown_snapshot", "A snapshot this session never took",
+        "`restore` names a snapshot, and the session has none of that name: snapshots live in the session that took them and are gone after a `load` or a `restore` of a file.",
+        "Take the snapshot first (`snapshot` with that `name`), or restore a file with `path`.";
+    PLAY_NO_RESULT = "play.no_result", "A result asked for before the battle ended",
+        "`result` returns the battle's result, and there is none until the phase is Ended.",
+        "Step until the phase is Ended (`step` with `until: { phase: \"Ended\" }`), then ask again.";
+    PLAY_BATTLE_ENDED = "play.battle_ended", "A command after the battle ended",
+        "Nothing moves after the end of a battle, so a command given then has no tick to run in.",
+        "Ask for the `result`, or `load` a battle to play another.";
 }
 
 /// Every code of the engine with its explain entry, sorted by code:
@@ -108,9 +145,9 @@ mod tests {
     use super::*;
 
     /// The areas of Agent Interface Spec §5.1 that have shipped codes.
-    const AREAS: [&str; 11] = [
+    const AREAS: [&str; 12] = [
         "schema", "content", "merge", "mod", "locale", "map", "setup", "command", "check", "cli",
-        "capture",
+        "capture", "play",
     ];
 
     #[test]
@@ -143,7 +180,7 @@ mod tests {
         }
         for info in ALL {
             assert!(
-                ["check", "cli", "capture"].contains(&info.code.area()),
+                ["check", "cli", "capture", "play"].contains(&info.code.area()),
                 "{}",
                 info.code
             );

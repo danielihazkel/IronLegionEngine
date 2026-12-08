@@ -1,0 +1,769 @@
+{
+  "ok": true,
+  "command": "describe commands",
+  "engine_version": "0.1.0",
+  "exit_code": 0,
+  "data": {
+    "commands": [
+      {
+        "example": {
+          "Move": {
+            "facing": null,
+            "regiments": [
+              0,
+              1
+            ],
+            "speed": "Run",
+            "target": {
+              "x": 520.0,
+              "y": 150.0
+            }
+          }
+        },
+        "fields": [
+          {
+            "description": "The regiments the Command addresses; every one must exist and belong to the player, or the whole Command is rejected.",
+            "name": "regiments",
+            "required": true,
+            "type": "[regiment id]"
+          },
+          {
+            "description": "Where the regiment's anchor goes.",
+            "name": "target",
+            "required": true,
+            "type": "[x, y] in metres"
+          },
+          {
+            "description": "The facing to turn to on arrival; without it the regiment stays as it arrived.",
+            "name": "facing",
+            "required": false,
+            "type": "angle in radians, counter-clockwise from +x, or null"
+          },
+          {
+            "description": "The speed mode of this order.",
+            "name": "speed",
+            "required": true,
+            "type": "\"Walk\" | \"Run\" | \"March\""
+          }
+        ],
+        "kind": "Move",
+        "phases": [
+          "Battle",
+          "Pursuit"
+        ],
+        "rejections": [
+          {
+            "code": "command.unknown_regiment",
+            "title": "A command for a regiment that does not exist"
+          },
+          {
+            "code": "command.not_owner",
+            "title": "A command for another player's regiment"
+          },
+          {
+            "code": "command.routing",
+            "title": "A command for a regiment that is routing"
+          }
+        ],
+        "summary": "Each regiment goes to the point (clamped to the map) and reforms there. An engaged regiment breaks off, pays the disengage shock (SIM-MOR-025) and ignores `facing`."
+      },
+      {
+        "example": {
+          "AttackRegiment": {
+            "regiments": [
+              0
+            ],
+            "target": 9
+          }
+        },
+        "fields": [
+          {
+            "description": "The regiments the Command addresses; every one must exist and belong to the player, or the whole Command is rejected.",
+            "name": "regiments",
+            "required": true,
+            "type": "[regiment id]"
+          },
+          {
+            "description": "An enemy regiment with soldiers left that every addressed regiment's side can see.",
+            "name": "target",
+            "required": true,
+            "type": "regiment id"
+          }
+        ],
+        "kind": "AttackRegiment",
+        "phases": [
+          "Battle",
+          "Pursuit"
+        ],
+        "rejections": [
+          {
+            "code": "command.unknown_regiment",
+            "title": "A command for a regiment that does not exist"
+          },
+          {
+            "code": "command.not_owner",
+            "title": "A command for another player's regiment"
+          },
+          {
+            "code": "command.routing",
+            "title": "A command for a regiment that is routing"
+          },
+          {
+            "code": "command.invalid_target",
+            "title": "A target that cannot be attacked"
+          },
+          {
+            "code": "command.not_visible",
+            "title": "A target the commander cannot see"
+          }
+        ],
+        "summary": "Each regiment chases the target regiment and fights it (SIM-CMBT-004), at the speed mode it already has. Changing target while engaged pays the disengage shock."
+      },
+      {
+        "example": {
+          "AttackMove": {
+            "regiments": [
+              0
+            ],
+            "target": {
+              "x": 520.0,
+              "y": 150.0
+            }
+          }
+        },
+        "fields": [
+          {
+            "description": "The regiments the Command addresses; every one must exist and belong to the player, or the whole Command is rejected.",
+            "name": "regiments",
+            "required": true,
+            "type": "[regiment id]"
+          },
+          {
+            "description": "Where the regiment's anchor goes.",
+            "name": "target",
+            "required": true,
+            "type": "[x, y] in metres"
+          }
+        ],
+        "kind": "AttackMove",
+        "phases": [
+          "Battle",
+          "Pursuit"
+        ],
+        "rejections": [
+          {
+            "code": "command.unknown_regiment",
+            "title": "A command for a regiment that does not exist"
+          },
+          {
+            "code": "command.not_owner",
+            "title": "A command for another player's regiment"
+          },
+          {
+            "code": "command.routing",
+            "title": "A command for a regiment that is routing"
+          }
+        ],
+        "summary": "Each regiment goes to the point and attacks the enemy it meets on the way (SIM-CMBT-005), at the speed mode it already has."
+      },
+      {
+        "example": {
+          "Halt": {
+            "regiments": [
+              0
+            ]
+          }
+        },
+        "fields": [
+          {
+            "description": "The regiments the Command addresses; every one must exist and belong to the player, or the whole Command is rejected.",
+            "name": "regiments",
+            "required": true,
+            "type": "[regiment id]"
+          }
+        ],
+        "kind": "Halt",
+        "phases": [
+          "Battle",
+          "Pursuit"
+        ],
+        "rejections": [
+          {
+            "code": "command.unknown_regiment",
+            "title": "A command for a regiment that does not exist"
+          },
+          {
+            "code": "command.not_owner",
+            "title": "A command for another player's regiment"
+          },
+          {
+            "code": "command.routing",
+            "title": "A command for a regiment that is routing"
+          }
+        ],
+        "summary": "Each regiment stops where it stands and its order ends."
+      },
+      {
+        "example": {
+          "SetFormation": {
+            "ranks": 4,
+            "regiments": [
+              0
+            ],
+            "template": "rome:line"
+          }
+        },
+        "fields": [
+          {
+            "description": "The regiments the Command addresses; every one must exist and belong to the player, or the whole Command is rejected.",
+            "name": "regiments",
+            "required": true,
+            "type": "[regiment id]"
+          },
+          {
+            "description": "The formation template to take.",
+            "name": "template",
+            "required": true,
+            "type": "content id of a formation"
+          },
+          {
+            "description": "The depth asked for; without it the template's own.",
+            "name": "ranks",
+            "required": false,
+            "type": "integer or null"
+          }
+        ],
+        "kind": "SetFormation",
+        "phases": [
+          "Deployment",
+          "Battle",
+          "Pursuit"
+        ],
+        "rejections": [
+          {
+            "code": "command.unknown_regiment",
+            "title": "A command for a regiment that does not exist"
+          },
+          {
+            "code": "command.not_owner",
+            "title": "A command for another player's regiment"
+          },
+          {
+            "code": "command.routing",
+            "title": "A command for a regiment that is routing"
+          },
+          {
+            "code": "command.unknown_content",
+            "title": "A command that names content that is not loaded"
+          },
+          {
+            "code": "command.formation_not_allowed",
+            "title": "A formation the regiment's unit does not have"
+          }
+        ],
+        "summary": "Each regiment morphs into the formation template (SIM-FORM-032). Every regiment's unit types must list the template, or none changes."
+      },
+      {
+        "example": {
+          "SetFacing": {
+            "facing": 0.0,
+            "regiments": [
+              0
+            ]
+          }
+        },
+        "fields": [
+          {
+            "description": "The regiments the Command addresses; every one must exist and belong to the player, or the whole Command is rejected.",
+            "name": "regiments",
+            "required": true,
+            "type": "[regiment id]"
+          },
+          {
+            "description": "The facing to take.",
+            "name": "facing",
+            "required": true,
+            "type": "angle in radians, counter-clockwise from +x"
+          }
+        ],
+        "kind": "SetFacing",
+        "phases": [
+          "Deployment",
+          "Battle",
+          "Pursuit"
+        ],
+        "rejections": [
+          {
+            "code": "command.unknown_regiment",
+            "title": "A command for a regiment that does not exist"
+          },
+          {
+            "code": "command.not_owner",
+            "title": "A command for another player's regiment"
+          },
+          {
+            "code": "command.routing",
+            "title": "A command for a regiment that is routing"
+          }
+        ],
+        "summary": "Each regiment turns in place to the facing, by a wheel or an about-face."
+      },
+      {
+        "example": {
+          "SetSpeedMode": {
+            "mode": "March",
+            "regiments": [
+              0
+            ]
+          }
+        },
+        "fields": [
+          {
+            "description": "The regiments the Command addresses; every one must exist and belong to the player, or the whole Command is rejected.",
+            "name": "regiments",
+            "required": true,
+            "type": "[regiment id]"
+          },
+          {
+            "description": "The speed mode.",
+            "name": "mode",
+            "required": true,
+            "type": "\"Walk\" | \"Run\" | \"March\""
+          }
+        ],
+        "kind": "SetSpeedMode",
+        "phases": [
+          "Battle",
+          "Pursuit"
+        ],
+        "rejections": [
+          {
+            "code": "command.unknown_regiment",
+            "title": "A command for a regiment that does not exist"
+          },
+          {
+            "code": "command.not_owner",
+            "title": "A command for another player's regiment"
+          },
+          {
+            "code": "command.routing",
+            "title": "A command for a regiment that is routing"
+          }
+        ],
+        "summary": "Sets the speed mode of each regiment's order; `AttackRegiment`, `AttackMove` and `GroupFormation` keep it."
+      },
+      {
+        "example": {
+          "GroupFormation": {
+            "anchor": {
+              "x": 400.0,
+              "y": 200.0
+            },
+            "facing": 0.0,
+            "regiments": [
+              0,
+              1,
+              2
+            ],
+            "template": "rome:battle_line",
+            "width": 300.0
+          }
+        },
+        "fields": [
+          {
+            "description": "The regiments the Command addresses; every one must exist and belong to the player, or the whole Command is rejected.",
+            "name": "regiments",
+            "required": true,
+            "type": "[regiment id]"
+          },
+          {
+            "description": "The group formation template.",
+            "name": "template",
+            "required": true,
+            "type": "content id of a group formation"
+          },
+          {
+            "description": "The centre of the arrangement.",
+            "name": "anchor",
+            "required": true,
+            "type": "[x, y] in metres"
+          },
+          {
+            "description": "The facing of the arrangement.",
+            "name": "facing",
+            "required": true,
+            "type": "angle in radians, counter-clockwise from +x"
+          },
+          {
+            "description": "The width the arrangement may take.",
+            "name": "width",
+            "required": true,
+            "type": "metres"
+          }
+        ],
+        "kind": "GroupFormation",
+        "phases": [
+          "Battle",
+          "Pursuit"
+        ],
+        "rejections": [
+          {
+            "code": "command.unknown_regiment",
+            "title": "A command for a regiment that does not exist"
+          },
+          {
+            "code": "command.not_owner",
+            "title": "A command for another player's regiment"
+          },
+          {
+            "code": "command.routing",
+            "title": "A command for a regiment that is routing"
+          },
+          {
+            "code": "command.unknown_content",
+            "title": "A command that names content that is not loaded"
+          }
+        ],
+        "summary": "Arranges the regiments as one body by a group formation template: each is given a place and a depth, and moves there at the speed mode it already has."
+      },
+      {
+        "example": {
+          "FireMode": {
+            "mode": {
+              "Target": 9
+            },
+            "regiments": [
+              3
+            ]
+          }
+        },
+        "fields": [
+          {
+            "description": "The regiments the Command addresses; every one must exist and belong to the player, or the whole Command is rejected.",
+            "name": "regiments",
+            "required": true,
+            "type": "[regiment id]"
+          },
+          {
+            "description": "Shoot at what comes in range, do not shoot, or shoot at one visible enemy regiment with soldiers left.",
+            "name": "mode",
+            "required": true,
+            "type": "\"FireAtWill\" | \"Hold\" | { \"Target\": regiment id }"
+          }
+        ],
+        "kind": "FireMode",
+        "phases": [
+          "Battle",
+          "Pursuit"
+        ],
+        "rejections": [
+          {
+            "code": "command.unknown_regiment",
+            "title": "A command for a regiment that does not exist"
+          },
+          {
+            "code": "command.not_owner",
+            "title": "A command for another player's regiment"
+          },
+          {
+            "code": "command.routing",
+            "title": "A command for a regiment that is routing"
+          },
+          {
+            "code": "command.not_ranged",
+            "title": "A fire order for a unit that cannot shoot"
+          },
+          {
+            "code": "command.invalid_target",
+            "title": "A target that cannot be attacked"
+          },
+          {
+            "code": "command.not_visible",
+            "title": "A target the commander cannot see"
+          }
+        ],
+        "summary": "Sets how each regiment shoots (SIM-PROJ-001); every one must be of a unit with a `ranged` block. The target is chosen anew under the new mode."
+      },
+      {
+        "example": {
+          "UseAbility": {
+            "ability": "rome:testudo",
+            "regiment": 0,
+            "target": "SelfTarget"
+          }
+        },
+        "fields": [
+          {
+            "description": "The regiment that uses the ability; it must exist and belong to the player.",
+            "name": "regiment",
+            "required": true,
+            "type": "regiment id"
+          },
+          {
+            "description": "The ability.",
+            "name": "ability",
+            "required": true,
+            "type": "content id of an ability"
+          },
+          {
+            "description": "What the ability is aimed at; the form must fit the ability's `targeting`.",
+            "name": "target",
+            "required": true,
+            "type": "\"SelfTarget\" | { \"Point\": [x, y] } | { \"Regiment\": regiment id }"
+          }
+        ],
+        "kind": "UseAbility",
+        "phases": [
+          "Battle",
+          "Pursuit"
+        ],
+        "rejections": [
+          {
+            "code": "command.unknown_regiment",
+            "title": "A command for a regiment that does not exist"
+          },
+          {
+            "code": "command.not_owner",
+            "title": "A command for another player's regiment"
+          },
+          {
+            "code": "command.routing",
+            "title": "A command for a regiment that is routing"
+          },
+          {
+            "code": "command.unknown_content",
+            "title": "A command that names content that is not loaded"
+          },
+          {
+            "code": "command.ability_not_owned",
+            "title": "An ability the regiment does not have"
+          },
+          {
+            "code": "command.ability_on_cooldown",
+            "title": "An ability that is still cooling down"
+          },
+          {
+            "code": "command.ability_no_energy",
+            "title": "Not enough energy for the ability"
+          },
+          {
+            "code": "command.ability_bad_target",
+            "title": "A target the ability does not take"
+          },
+          {
+            "code": "command.ability_out_of_range",
+            "title": "A target beyond the ability's range"
+          },
+          {
+            "code": "command.ability_engaged",
+            "title": "An ability that cannot be used in melee"
+          },
+          {
+            "code": "command.ability_moving",
+            "title": "An ability that cannot be used on the move"
+          }
+        ],
+        "summary": "The regiment uses an ability of its unit type or of its living general (SIM-ABIL-003)."
+      },
+      {
+        "example": {
+          "Withdraw": {
+            "regiments": [
+              0
+            ]
+          }
+        },
+        "fields": [
+          {
+            "description": "The regiments the Command addresses; every one must exist and belong to the player, or the whole Command is rejected.",
+            "name": "regiments",
+            "required": true,
+            "type": "[regiment id]"
+          }
+        ],
+        "kind": "Withdraw",
+        "phases": [
+          "Battle",
+          "Pursuit"
+        ],
+        "rejections": [
+          {
+            "code": "command.unknown_regiment",
+            "title": "A command for a regiment that does not exist"
+          },
+          {
+            "code": "command.not_owner",
+            "title": "A command for another player's regiment"
+          }
+        ],
+        "summary": "Each regiment marches for its side's escape edge and leaves the battle (SIM-FLOW-014); its soldiers count as withdrawn. A routing or shattered regiment ignores it without a rejection."
+      },
+      {
+        "example": {
+          "Deploy": {
+            "facing": 0.0,
+            "position": {
+              "x": 400.0,
+              "y": 150.0
+            },
+            "regiment": 0,
+            "template": null
+          }
+        },
+        "fields": [
+          {
+            "description": "The regiment to place; it must exist and belong to the player.",
+            "name": "regiment",
+            "required": true,
+            "type": "regiment id"
+          },
+          {
+            "description": "Where the anchor goes; inside the side's deployment polygon.",
+            "name": "position",
+            "required": true,
+            "type": "[x, y] in metres"
+          },
+          {
+            "description": "The facing to stand in.",
+            "name": "facing",
+            "required": true,
+            "type": "angle in radians, counter-clockwise from +x"
+          },
+          {
+            "description": "A formation template to take first; it is not checked against the unit's list here.",
+            "name": "template",
+            "required": false,
+            "type": "content id of a formation, or null"
+          }
+        ],
+        "kind": "Deploy",
+        "phases": [
+          "Deployment"
+        ],
+        "rejections": [
+          {
+            "code": "command.unknown_regiment",
+            "title": "A command for a regiment that does not exist"
+          },
+          {
+            "code": "command.not_owner",
+            "title": "A command for another player's regiment"
+          },
+          {
+            "code": "command.routing",
+            "title": "A command for a regiment that is routing"
+          },
+          {
+            "code": "command.outside_deployment_zone",
+            "title": "A deployment outside the side's zone"
+          },
+          {
+            "code": "command.unknown_content",
+            "title": "A command that names content that is not loaded"
+          }
+        ],
+        "summary": "Places a regiment during the deployment (SIM-FLOW-011): its anchor moves to the position and its soldiers stand on their slots."
+      },
+      {
+        "example": "ConfirmDeployment",
+        "fields": [],
+        "kind": "ConfirmDeployment",
+        "phases": [
+          "Deployment"
+        ],
+        "rejections": [],
+        "summary": "Every side the player owns confirms its deployment; the battle begins once every side has (SIM-FLOW-011)."
+      },
+      {
+        "example": "Pause",
+        "fields": [],
+        "kind": "Pause",
+        "phases": [
+          "Deployment",
+          "Battle",
+          "Pursuit",
+          "Ended"
+        ],
+        "rejections": [],
+        "summary": "Recorded for replays and peers; the simulation does nothing with it (SIM-DET-008)."
+      },
+      {
+        "example": {
+          "SetSpeed": {
+            "mult_x100": 200
+          }
+        },
+        "fields": [
+          {
+            "description": "The game speed the application runs at, in hundredths (100 is real time).",
+            "name": "mult_x100",
+            "required": true,
+            "type": "integer"
+          }
+        ],
+        "kind": "SetSpeed",
+        "phases": [
+          "Deployment",
+          "Battle",
+          "Pursuit",
+          "Ended"
+        ],
+        "rejections": [],
+        "summary": "Recorded for replays and peers; the simulation does nothing with it (SIM-DET-008)."
+      },
+      {
+        "example": "Surrender",
+        "fields": [],
+        "kind": "Surrender",
+        "phases": [
+          "Deployment",
+          "Battle",
+          "Pursuit"
+        ],
+        "rejections": [],
+        "summary": "Every side the player owns gives up and is defeated at the end of the tick (SIM-FLOW-017)."
+      },
+      {
+        "example": {
+          "TransferControl": {
+            "from": 0,
+            "to": 255
+          }
+        },
+        "fields": [
+          {
+            "description": "The player whose sides are handed over.",
+            "name": "from",
+            "required": true,
+            "type": "player id"
+          },
+          {
+            "description": "The player who takes them; 255 is the engine AI.",
+            "name": "to",
+            "required": true,
+            "type": "player id"
+          }
+        ],
+        "kind": "TransferControl",
+        "phases": [
+          "Deployment",
+          "Battle",
+          "Pursuit"
+        ],
+        "rejections": [],
+        "summary": "Hands every side of player `from` to player `to`; 255 is the engine AI. Only `from` itself or the engine may send it; from anyone else it is rejected with `command.wrong_phase`."
+      }
+    ],
+    "common_rejections": [
+      {
+        "code": "command.stale_tick",
+        "title": "A command stamped with the wrong tick"
+      },
+      {
+        "code": "command.wrong_phase",
+        "title": "A command the battle phase does not allow"
+      }
+    ]
+  },
+  "diagnostics": []
+}

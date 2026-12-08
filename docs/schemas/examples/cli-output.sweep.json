@@ -1,0 +1,200 @@
+{
+  "ok": true,
+  "command": "sweep",
+  "engine_version": "0.1.0",
+  "exit_code": 0,
+  "data": {
+    "kept": null,
+    "rows": [
+      {
+        "combination": "rome:hastati.speed_walk=1.6",
+        "content_hash": "ff7e9b901a21ddec",
+        "draw": 0.0,
+        "end_tick": 7000.0,
+        "first_contact": 6042.0,
+        "outcomes": [
+          {
+            "end_tick": 7000,
+            "first_contact": {
+              "0": 6043,
+              "1": 6042
+            },
+            "first_rout": {
+              "0": 6241
+            },
+            "fled": [
+              0,
+              0
+            ],
+            "hash": "ad834a6052647da0",
+            "initial": [
+              81,
+              81
+            ],
+            "rejected": 0,
+            "seed": 23,
+            "survivors": [
+              64,
+              76
+            ]
+          },
+          {
+            "end_tick": 7000,
+            "first_contact": {
+              "0": 6043,
+              "1": 6042
+            },
+            "first_rout": {
+              "0": 6225
+            },
+            "fled": [
+              0,
+              0
+            ],
+            "hash": "34b7ba1f8e7a84f8",
+            "initial": [
+              81,
+              81
+            ],
+            "rejected": 0,
+            "seed": 24,
+            "survivors": [
+              60,
+              75
+            ]
+          }
+        ],
+        "overrides": {
+          "rome:hastati.speed_walk": 1.6
+        },
+        "rejected": 0,
+        "seeds": 2,
+        "sides": [
+          {
+            "fled": {
+              "mean": 0.0,
+              "spread": 0.0
+            },
+            "lost": {
+              "mean": 19.0,
+              "spread": 2.0
+            },
+            "routed": 1.0,
+            "side": 0,
+            "win": 0.0
+          },
+          {
+            "fled": {
+              "mean": 0.0,
+              "spread": 0.0
+            },
+            "lost": {
+              "mean": 5.5,
+              "spread": 0.5
+            },
+            "routed": 0.0,
+            "side": 1,
+            "win": 1.0
+          }
+        ]
+      },
+      {
+        "combination": "rome:hastati.speed_walk=3.2",
+        "content_hash": "726686429b12783c",
+        "draw": 0.0,
+        "end_tick": 5423.0,
+        "first_contact": 2849.0,
+        "outcomes": [
+          {
+            "end_tick": 5424,
+            "first_contact": {
+              "0": 2849,
+              "1": 2849
+            },
+            "first_rout": {
+              "0": 3024
+            },
+            "fled": [
+              55,
+              0
+            ],
+            "hash": "116365c23175c7fb",
+            "initial": [
+              81,
+              81
+            ],
+            "rejected": 0,
+            "seed": 23,
+            "survivors": [
+              0,
+              70
+            ]
+          },
+          {
+            "end_tick": 5422,
+            "first_contact": {
+              "0": 2849,
+              "1": 2849
+            },
+            "first_rout": {
+              "0": 3022
+            },
+            "fled": [
+              51,
+              0
+            ],
+            "hash": "fdd427eede6a0b19",
+            "initial": [
+              81,
+              81
+            ],
+            "rejected": 0,
+            "seed": 24,
+            "survivors": [
+              0,
+              75
+            ]
+          }
+        ],
+        "overrides": {
+          "rome:hastati.speed_walk": 3.2
+        },
+        "rejected": 0,
+        "seeds": 2,
+        "sides": [
+          {
+            "fled": {
+              "mean": 53.0,
+              "spread": 2.0
+            },
+            "lost": {
+              "mean": 28.0,
+              "spread": 2.0
+            },
+            "routed": 1.0,
+            "side": 0,
+            "win": 0.0
+          },
+          {
+            "fled": {
+              "mean": 0.0,
+              "spread": 0.0
+            },
+            "lost": {
+              "mean": 8.5,
+              "spread": 2.5
+            },
+            "routed": 0.0,
+            "side": 1,
+            "win": 1.0
+          }
+        ]
+      }
+    ],
+    "scenario": "tests/scenarios/sweep/hastati_advance.json5",
+    "seed_base": 23,
+    "seeds": 2,
+    "tick_limit": 7000
+  },
+  "diagnostics": []
+}

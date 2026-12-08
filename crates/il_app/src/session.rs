@@ -5,21 +5,29 @@
 //! the multiplier to zero and is also recorded as a `Pause` command so replays
 //! and peers see it (SIM-DET-008). Events and rejected commands are routed
 //! to a ring the developer panel shows (T1-070 routing stub; audio subscribes
-//! in its phase). The session is also the replay recorder (T2-101, plan I1):
-//! it keeps what it fed the sim, what the engine AI produced and every tick's
-//! hash, can snapshot itself into a battle save and continue from one, and
-//! can play a recording back with the AI on, checking every hash.
+//! in its phase).
+//!
+//! The battle itself, the commands waiting for their tick and the recording
+//! (what was fed, what the engine AI produced, every tick's hash; T2-101,
+//! plan I1) are an [`il_cli::session::SessionCore`] (T4-020), the same one
+//! `il_cli play` and `autoresolve` step, so a command is stamped and a battle
+//! recorded in one place. The session derefs to it: `session.world`,
+//! `hashes()`, `replay()` are the core's. What is here is what a window
+//! adds: the wall clock, speed and pause, the local player, a playback's
+//! expected hashes, the event ring and the corpses.
 
 use std::collections::VecDeque;
+use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
+use il_cli::session::SessionCore;
 use il_core::{PlayerId, Scalar, StateHash, TICK_SECONDS, Tick};
 use il_data::Registries;
 use il_render::Corpse;
 use il_save::{BattleSave, Replay, SaveError};
 use il_sim_battle::{
-    BattleEvent, BattlePhase, BattleSetup, BattleWorld, Command, CommandKind, NoopObserver,
-    ScriptedCommands, Snapshot, StageObserver, StepOutput,
+    BattleEvent, BattlePhase, BattleSetup, BattleWorld, CommandKind, NoopObserver,
+    ScriptedCommands, StageObserver, StepOutput,
 };
 use il_ui::EventLine;
 
@@ -46,24 +54,12 @@ pub enum SessionMode {
 }
 
 pub struct BattleSession {
-    pub world: BattleWorld,
+    /// The battle, the queued commands and the recording (T4-020).
+    core: SessionCore,
     accumulator: f64,
     speed: f32,
     paused: bool,
     local_player: PlayerId,
-    input_delay: u32,
-    next_seq: u16,
-    /// Commands queued this frame, stamped for the tick they will run in.
-    pending: Vec<Command>,
-    /// The scenario's scripted stream, fed tick by tick (T1-081).
-    script: ScriptedCommands,
-    /// Every command handed to the sim, in order: the replay (T2-101).
-    command_log: Vec<Command>,
-    /// Every command the engine AI produced (`StepOutput.ai_commands`),
-    /// kept apart from the fed ones (plan I1).
-    ai_log: Vec<Command>,
-    /// One state hash per completed tick.
-    hashes: Vec<StateHash>,
     /// The last `EVENT_RING` events and rejections, oldest first.
     events: VecDeque<EventLine>,
     /// Lines ever pushed to `events` (the sim thread sends the new ones,
@@ -73,11 +69,21 @@ pub struct BattleSession {
     corpses: Vec<Corpse>,
     /// The result carried by `Ended` (T2-070); the sim stops stepping then.
     result: Option<il_sim_battle::BattleResult>,
-    /// Players whose sides go to the engine AI at tick 1 (`--ai`, T2-081).
-    ai_players: Vec<PlayerId>,
     mode: SessionMode,
-    /// The scenario file's stem, for the replay's file name.
-    scenario_stem: String,
+}
+
+impl Deref for BattleSession {
+    type Target = SessionCore;
+
+    fn deref(&self) -> &SessionCore {
+        &self.core
+    }
+}
+
+impl DerefMut for BattleSession {
+    fn deref_mut(&mut self) -> &mut SessionCore {
+        &mut self.core
+    }
 }
 
 impl BattleSession {
@@ -87,56 +93,44 @@ impl BattleSession {
         script: ScriptedCommands,
         ai_players: Vec<PlayerId>,
     ) -> Self {
-        // T3-040: the setup check's soft findings open the event ring.
-        let warnings: Vec<String> = world
+        Self::over(SessionCore::new(world, script, ai_players), local_player)
+    }
+
+    /// The window's half around a core, with the setup check's soft
+    /// findings opening the event ring (T3-040).
+    fn over(core: SessionCore, local_player: PlayerId) -> Self {
+        let warnings: Vec<String> = core
+            .world
             .setup_warnings()
             .iter()
             .map(|w| format!("setup warning: {w}"))
             .collect();
-        let mut session = Self::build(world, local_player, script, ai_players);
+        let mut session = Self {
+            core,
+            accumulator: 0.0,
+            speed: 1.0,
+            paused: false,
+            local_player,
+            events: VecDeque::with_capacity(EVENT_RING),
+            lines_pushed: 0,
+            corpses: Vec::new(),
+            result: None,
+            mode: SessionMode::Live,
+        };
         for text in warnings {
             session.push_event(Tick::ZERO, text);
         }
         session
     }
 
-    fn build(
-        world: BattleWorld,
-        local_player: PlayerId,
-        script: ScriptedCommands,
-        ai_players: Vec<PlayerId>,
-    ) -> Self {
-        Self {
-            world,
-            accumulator: 0.0,
-            speed: 1.0,
-            paused: false,
-            local_player,
-            input_delay: 0,
-            next_seq: 0,
-            pending: Vec::new(),
-            script,
-            command_log: Vec::new(),
-            ai_log: Vec::new(),
-            hashes: Vec::new(),
-            events: VecDeque::with_capacity(EVENT_RING),
-            lines_pushed: 0,
-            corpses: Vec::new(),
-            result: None,
-            ai_players,
-            mode: SessionMode::Live,
-            scenario_stem: String::from("battle"),
-        }
-    }
-
     /// Names the replay file after the scenario.
     pub fn with_stem(mut self, stem: impl Into<String>) -> Self {
-        self.scenario_stem = stem.into();
+        self.core = self.core.with_stem(stem);
         self
     }
 
     pub fn scenario_stem(&self) -> &str {
-        &self.scenario_stem
+        self.core.stem()
     }
 
     /// Playback of a recording (plan decision 18): the setup's world, the
@@ -146,17 +140,10 @@ impl BattleSession {
         regs: Arc<Registries>,
         threads: usize,
     ) -> Result<Self, SaveError> {
-        let mut world =
-            BattleWorld::new(&replay.setup, regs).map_err(|e| SaveError::Setup(e.to_string()))?;
-        world.set_threads(threads.max(1));
-        let mut s = Self::new(
-            world,
-            PlayerId(0),
-            ScriptedCommands::new(replay.commands),
-            Vec::new(),
-        );
+        let (core, expected) = SessionCore::from_replay(replay, regs, threads)?;
+        let mut s = Self::over(core, PlayerId(0));
         s.mode = SessionMode::Replay {
-            expected: replay.hashes,
+            expected,
             mismatch: None,
         };
         Ok(s)
@@ -169,30 +156,11 @@ impl BattleSession {
         regs: Arc<Registries>,
         threads: usize,
     ) -> Result<Self, SaveError> {
-        let snapshot =
-            Snapshot::from_bytes(&save.snapshot).map_err(|e| SaveError::Decode(e.to_string()))?;
-        let mut world =
-            BattleWorld::restore(&snapshot, regs).map_err(|e| SaveError::Decode(e.to_string()))?;
-        world.set_threads(threads.max(1));
-        let mut s = Self::new(
-            world,
-            save.local_player,
-            ScriptedCommands::new(save.script),
-            Vec::new(),
-        );
-        s.next_seq = save
-            .replay
-            .commands
-            .iter()
-            .filter(|c| c.player == save.local_player)
-            .map(|c| c.seq.wrapping_add(1))
-            .max()
-            .unwrap_or(0);
-        s.command_log = save.replay.commands;
-        s.ai_log = save.replay.ai_commands;
-        s.hashes = save.replay.hashes;
-        s.scenario_stem = save.scenario_stem;
-        Ok(s)
+        let local_player = save.local_player;
+        Ok(Self::over(
+            SessionCore::from_save(save, regs, threads)?,
+            local_player,
+        ))
     }
 
     pub fn mode(&self) -> &SessionMode {
@@ -206,7 +174,7 @@ impl BattleSession {
     /// Playback: every recorded tick has been stepped.
     pub fn replay_finished(&self) -> bool {
         match &self.mode {
-            SessionMode::Replay { expected, .. } => self.hashes.len() >= expected.len(),
+            SessionMode::Replay { expected, .. } => self.core.hashes().len() >= expected.len(),
             SessionMode::Live => false,
         }
     }
@@ -221,25 +189,12 @@ impl BattleSession {
 
     /// The recording so far (T2-101); `None` for a world without a setup.
     pub fn replay(&self) -> Option<Replay> {
-        Some(Replay {
-            setup: self.world.setup()?.clone(),
-            commands: self.command_log.clone(),
-            ai_commands: self.ai_log.clone(),
-            hashes: self.hashes.clone(),
-            checkpoints: Vec::new(),
-            ended_tick: (self.world.phase() == BattlePhase::Ended).then(|| self.world.tick().0),
-        })
+        self.core.replay()
     }
 
     /// A battle save of this moment (plan I12); `None` without a setup.
     pub fn save(&self) -> Option<BattleSave> {
-        Some(BattleSave {
-            snapshot: self.world.snapshot().to_bytes(),
-            replay: self.replay()?,
-            script: self.script.remaining_commands().to_vec(),
-            local_player: self.local_player,
-            scenario_stem: self.scenario_stem.clone(),
-        })
+        self.core.save(self.local_player)
     }
 
     /// The setup the world was built from (Rematch, T2-091).
@@ -295,25 +250,14 @@ impl BattleSession {
         self.queue(CommandKind::Pause);
     }
 
-    /// The tick the next `step` will simulate, plus the input delay.
-    pub fn target_tick(&self) -> Tick {
-        Tick(self.world.tick().0 + 1 + self.input_delay)
-    }
-
-    /// Queues a command from the local player for the next tick. A
-    /// playback accepts none (the recording is the only input).
+    /// Queues a command from the local player for the next tick (the
+    /// core stamps it). A playback accepts none (the recording is the only
+    /// input).
     pub fn queue(&mut self, kind: CommandKind) {
         if self.is_replay() {
             return;
         }
-        let command = Command {
-            tick: self.target_tick(),
-            player: self.local_player,
-            seq: self.next_seq,
-            kind,
-        };
-        self.next_seq = self.next_seq.wrapping_add(1);
-        self.pending.push(command);
+        self.core.queue(self.local_player, kind);
     }
 
     /// Advances wall time by `dt` seconds and steps the sim zero or more
@@ -369,32 +313,9 @@ impl BattleSession {
 
     fn step_once(&mut self, observer: &mut dyn StageObserver) -> StepOutput {
         let next = self.world.tick().next();
-        let (mut now, later): (Vec<Command>, Vec<Command>) =
-            self.pending.drain(..).partition(|c| c.tick <= next);
-        self.pending = later;
-        now.extend(self.script.take_for(next));
-        // `--ai` (T2-081, SIM-CMD-002): the engine takes the listed players'
-        // sides at tick 1, issued as the engine so ownership passes.
-        if next == Tick(1) {
-            for (seq, from) in self.ai_players.iter().enumerate() {
-                now.push(Command {
-                    tick: next,
-                    player: PlayerId::ENGINE_AI,
-                    seq: seq as u16,
-                    kind: CommandKind::TransferControl {
-                        from: *from,
-                        to: PlayerId::ENGINE_AI,
-                    },
-                });
-            }
-        }
-        self.command_log.extend(now.iter().cloned());
-        let out = self.world.step_observed(&now, observer);
-        // Networking Spec §2.7: the AI's commands for the next tick are
-        // kept apart from the fed ones (T2-101, plan I1).
-        self.ai_log.extend(out.ai_commands.iter().cloned());
-        let index = self.hashes.len();
-        self.hashes.push(out.hash);
+        let index = self.core.hashes().len();
+        // The core feeds the tick's commands and records the tick (T4-020).
+        let out = self.core.step(observer);
         if let SessionMode::Replay { expected, mismatch } = &mut self.mode
             && mismatch.is_none()
             && expected.get(index).is_some_and(|h| *h != out.hash)
@@ -485,21 +406,6 @@ impl BattleSession {
         } else {
             f64::from(self.speed)
         }
-    }
-
-    /// The commands fed to the sim so far.
-    pub fn command_log(&self) -> &[Command] {
-        &self.command_log
-    }
-
-    /// The commands the engine AI produced so far.
-    pub fn ai_log(&self) -> &[Command] {
-        &self.ai_log
-    }
-
-    /// One hash per completed tick.
-    pub fn hashes(&self) -> &[StateHash] {
-        &self.hashes
     }
 }
 
@@ -594,6 +500,11 @@ mod tests {
 
     /// A session over the flagship content with one five-man regiment.
     fn game_session() -> BattleSession {
+        game_session_with_ai(Vec::new())
+    }
+
+    /// [`game_session`] with these players handed to the engine at tick 1.
+    fn game_session_with_ai(ai_players: Vec<PlayerId>) -> BattleSession {
         use il_data::ContentId;
         use il_sim_battle::{BattleSetup, GeneralSetup, RegimentSetup, SideSetup};
         let regs = game_regs();
@@ -627,7 +538,7 @@ mod tests {
             victory: Default::default(),
         };
         let world = BattleWorld::new(&setup, regs).unwrap();
-        BattleSession::new(world, PlayerId(0), ScriptedCommands::default(), Vec::new())
+        BattleSession::new(world, PlayerId(0), ScriptedCommands::default(), ai_players)
     }
 
     /// The AI-versus-AI skirmish of the determinism corpus, as a session.
@@ -650,8 +561,7 @@ mod tests {
     /// tick 1 and the AI's commands join the AI log (T2-101).
     #[test]
     fn ai_players_are_transferred_at_tick_one_and_logged() {
-        let mut s = game_session();
-        s.ai_players = vec![PlayerId(0)];
+        let mut s = game_session_with_ai(vec![PlayerId(0)]);
         let outs = s.advance(TICK * 1.5);
         assert_eq!(outs.len(), 1);
         assert!(outs[0].rejected.is_empty(), "{:?}", outs[0].rejected);
@@ -793,6 +703,66 @@ mod tests {
         let replay = l.replay().unwrap();
         assert_eq!(replay.ticks(), 800);
         assert!(il_save::verify(&replay, regs, 1).unwrap().ok());
+    }
+
+    /// T4-022: a battle save written by an `il_cli play` session (`snapshot`
+    /// with a `path`) is one the application loads. Taken at tick 0, with a
+    /// command still queued and player 1 handed to the engine AI, it
+    /// continues here to the hashes of the session that wrote it.
+    #[test]
+    fn a_play_sessions_save_loads_and_continues_to_its_hashes() {
+        use il_cli::play::{Line, Protocol};
+        use serde_json::{Value, json};
+        let regs = game_regs();
+        let dir = std::env::temp_dir().join(format!("il_app_play_save_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("start.ilsv");
+        let scenario = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/scenarios/phases_all_four.json5");
+        let mut play = Protocol::new(regs.clone());
+        let mut ask = |request: Value| -> Value {
+            let r = serde_json::to_value(play.handle(&Line::Text(request.to_string()))).unwrap();
+            assert_eq!(r["ok"], true, "{request}: {r}");
+            r
+        };
+        ask(
+            json!({ "request": "load", "scenario": scenario.to_string_lossy(), "script": true, "ai": [1] }),
+        );
+        ask(json!({ "request": "command", "player": 0,
+            "kind": { "Deploy": { "regiment": 0, "position": [300, 120], "facing": 1.5707964, "template": null } } }));
+        ask(json!({ "request": "snapshot", "name": "start", "path": file.to_string_lossy() }));
+        let ticks = [1u32, 100, 250, 400];
+        let hashes: Vec<String> = ticks
+            .iter()
+            .map(|tick| {
+                let r =
+                    ask(json!({ "request": "step", "until": { "tick": tick }, "events": "none" }));
+                assert!(r["rejected"].as_array().unwrap().is_empty(), "{r}");
+                r["hash"].as_str().unwrap().to_string()
+            })
+            .collect();
+
+        let mut loaded = crate::replay_io::load_save(&file, regs.clone(), 1).unwrap();
+        assert_eq!(loaded.world.tick(), Tick(0));
+        assert_eq!(loaded.local_player(), PlayerId(0));
+        assert_eq!(loaded.scenario_stem(), "phases_all_four");
+        for (tick, hash) in ticks.iter().zip(&hashes) {
+            run_to(&mut loaded, *tick);
+            assert_eq!(&loaded.world.hash().to_string(), hash, "tick {tick}");
+        }
+        assert!(
+            loaded.command_log().iter().any(|c| matches!(
+                c.kind,
+                CommandKind::TransferControl {
+                    from: PlayerId(1),
+                    ..
+                }
+            )),
+            "the hand-over rode in the save"
+        );
+        let replay = loaded.replay().unwrap();
+        assert!(il_save::verify(&replay, regs, 1).unwrap().ok());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// T2-101 (plan decision 18): a playback feeds the recording, accepts

@@ -119,11 +119,11 @@ Worked examples for this section and for §5.1 are the files under `docs/schemas
 | `il_cli bench` | Per-stage tick cost, baseline comparison, peak memory | built (T1-080, T3-025) |
 | `il_cli genmap`, `genart`, `gensound` | Placeholder map, sheets and samples for the flagship | built; become recipes of `map` and `assets` (T4-041..043) and stay as aliases while the flagship's files reproduce byte for byte |
 | `--json` on every subcommand; `il_cli explain <code>`, `explain --list` | The output contract of §5.1 | built (T4-010) |
-| `il_cli describe …`, `il_cli schema <kind>` | List and describe kinds, fields, tunables, Commands, AI inputs, registries | T4-011 |
+| `il_cli describe <what>`, `il_cli schema <name>` | What the engine has: content kinds, loaded items, rule tunables, Commands, AI inputs, diagnostics; the JSON Schemas (§5.4) | built (T4-011) |
 | `il_cli new game <id>` | Scaffold `games/<id>/`, valid and playable at once | T4-012 |
-| `il_cli inspect <scenario>`, `il_cli plot` | State and events at a tick as JSON; a schematic PNG without a GPU | T4-013 |
-| `il_cli sweep` | A scenario over seeds and content overrides; outcome statistics | T4-023 |
-| `il_cli play` | The play protocol of §6 | T4-020..022 |
+| `il_cli inspect <scenario>`, `il_cli plot <scenario>` | State and events at a tick as JSON; a schematic PNG without a GPU (§5.2) | built (T4-013) |
+| `il_cli sweep <scenario>` | A scenario over seeds and over combinations of content and rules overrides; outcome statistics per combination (§5.3) | built (T4-023) |
+| `il_cli play` | The play protocol of §6 | built (T4-020..022): `load`, `step`, `command`, `observe`, `snapshot`, `restore`, `result`, `record`, `quit`; `--script` and `--out` run a session from a file |
 | `il_app shot`, `il_app --script`, `--perf-report`, `--audio-log`; `--offscreen` | Captures, the scripted application and its widget tree, the performance report, the sound log (§7) | T4-030..033 |
 | `il_cli assets import / pack / lint / sheet / gen` | The asset pipeline of §8 | T4-040..042 |
 | `il_cli map apply / check / plot` | Map scripts (§8.4) | T4-043 |
@@ -156,10 +156,10 @@ Worked examples for this section and for §5.1 are the files under `docs/schemas
 | Field | Meaning |
 |---|---|
 | `ok` | `true` exactly when `exit_code` is 0. |
-| `command` | The subcommand as typed (a nested one as `assets lint`); `il_cli` when the command line could not be parsed. |
+| `command` | The subcommand as typed (a nested one with its parent, `describe rules`); `il_cli` when the command line could not be parsed. |
 | `engine_version` | The workspace package version. |
 | `exit_code` | The process exit code, repeated so that a saved document explains itself. |
-| `data` | The command's result, shaped per command in the schema (`run`, `validate`, `bench`, `bands`, `autoresolve`, `replay`, the generators, `explain`; each later command adds its shape with its task). `null` when the command stopped before it had a result. |
+| `data` | The command's result, shaped per command in the schema (`run`, `validate`, `bench`, `bands`, `autoresolve`, `replay`, the generators, `explain`, `play`, `inspect`, `plot`, `sweep`, the six of `describe`, `schema`; each later command adds its shape with its task). `null` when the command stopped before it had a result. |
 | `diagnostics` | Every problem found, in the order met. When `ok` is false at least one entry has severity `error`: the reason for a failure is always here, even when `data` holds the detail (a band that did not hold, a replay that diverged, warnings that were denied). |
 
 A diagnostic always has `code`, `severity` (`error` or `warning`) and `message`, and has `file`, `line`, `column` (both 1-based), `field` (the path of the offending field inside the file), `expected` and `hint` when they are known. `message` is the sentence the text output prints; `hint` is the code's standing fix hint or a more specific one (a nearest match).
@@ -218,22 +218,192 @@ The three rows in bold changed their exit code in T4-010. They are the failures 
 
 `asset`, `app`, `play`, `accept` and `guard` are reserved for the tasks that build those commands (`app` is the scripted application of §7.2); `capture` shipped with T4-030 (§7.1). The codes live in a table beside the code that raises them (`il_data::codes`, `il_sim_battle::codes`, `il_cli::codes`; TDD §3.5), each entry with a title, a paragraph and a fix hint, made by a macro so that a code cannot exist without its entry. `il_cli explain <code>` prints one entry and `il_cli explain --list` all of them. The list of shipped codes (84 at T4-010, 92 at T4-030, 93 at T4-032) is a table in Modding SDK §3.6 that a test compares with `explain --list`: removing or renaming a code fails the test until the document changes too, and this section forbids that change.
 
-## 6. The play protocol (T4-002 completes, T4-020..022 build; campaign in T5-028)
+### 5.2 Looking inside a battle: `inspect` and `plot` (T4-013)
 
-`il_cli play` holds one session and speaks JSON Lines on standard input and output: one request per line, one response per line, each carrying the protocol version.
+Both step a scenario file as `il_cli run` steps it (its own commands fed; `--ai all` or `--ai 1,2` hands players to the engine AI at tick 1, as `autoresolve --ai` does; the default is `none`) and stop at `--at-tick N`. A battle that ends before N is looked at where it ended, and the envelope says `ended: true`. Neither links a GPU crate, and both run in the Linux headless job.
 
-| Request | Effect |
+`il_cli inspect <scenario> --at-tick N [--every K] [--detail summary|regiments|soldiers] [--max-soldiers M] [--events] [--trace regiment R]… [--out DIR]` writes into `DIR` (default `target/inspect/<scenario stem>/`):
+
+- `observations.jsonl`: the debug observation of §6.3 ([`schemas/observation.schema.json`](schemas/observation.schema.json), `view: "debug"`), one line per tick observed: every multiple of K up to N with `--every`, and always the last tick.
+- `events.jsonl`, with `--events`: every event of every tick as `{ "tick", "event" }`, the event as the play protocol prints it in the debug view (§6.5).
+- `trace_regiment_<R>.jsonl`, with `--trace regiment R` (repeatable): one line per tick, `{ "tick", "hash", "regiment" }`, the regiment's row of the debug view (position, facing, strength, morale and its state, fatigue, order, engaged, path). It answers when a regiment's morale fell, or where it stopped and why.
+
+The text output is `tick,hash` per observation (the hashes `il_cli run --hash-every` prints for those ticks) and a `wrote` line per file; `--json` carries the same as `data`. The observation counts a soldier that withdrew among those who left the field, as the casualties line of the HUD does, and `autoresolve`'s `BattleResult` among the survivors; everything else is the same count (`tests/tests/inspect.rs` reconciles the two for every scenario of the test set).
+
+`il_cli plot <scenario> --at-tick N --out F.png [--width 1024] [--strip K] [--path R]… [--fog PLAYER]` draws the battle from above, north up, on the CPU, and writes a sidecar `F.json` ([`schemas/plot.schema.json`](schemas/plot.schema.json)) beside the picture:
+
+- **The ground.** Each zone in its `colour`, the rivers in blue, and the height as shading: lighter above the map's mean height, darker below.
+- **The regiments.** Each one that stands in formation is the rectangle of its formation (files by ranks at the formation's spacing; the anchor is the middle of the front rank) in its side's colour, with a tick ahead of its front and its id on a small plate behind it. The colours are a fixed palette by side index (blue, red, gold, purple, …), so two sides of one faction still differ. A routing regiment is drawn as its soldiers, one dot each; a soldier that runs from a regiment still in formation is a darker dot; each side's general is a ringed disc. The tick stands in the top-left corner.
+- **`--strip K`** lays K frames side by side at the ticks N/K, 2N/K, …, N: a battle's course in one picture.
+- **`--path R`** (repeatable) draws what is left of regiment R's path; under a fog, only while the viewer sees that regiment.
+- **`--fog PLAYER`** draws the battle as the sides that player has in the setup know it: their own regiments, the enemy regiments they see now, a grey diamond where they last saw one they have lost, and nothing of the rest. The ground beyond the sight radius of every one of their regiments is shaded. The shading is a guide (a radius, not the line of sight over hills); which regiments are drawn is exact.
+- **The sidecar** has, per frame, the tick, the state hash, the phase and the frame's place in the picture, and per regiment its id, side, position, facing and strength exactly as `inspect` prints them, how it was drawn (`rect`, `dots`, `mark`, `none`), its colour, the rectangle's corners and its pixel bounds. A world point `[x, y]` falls in the pixel `[origin.x + floor(x / map.size[0] × frame_size[0]), floor((map.size[1] - y) / map.size[1] × frame_size[1])]`. This is what a test, or an agent that cannot look at a PNG, reads.
+
+A frame is 64 to 4,096 pixels wide (its height follows the map's shape) and a strip has 16 frames at most. The picture is made with integer arithmetic only: a position is taken to the millimetre and an angle to 1/1024 of a turn through a committed sine table, so one state gives the same bytes on every platform, and the sidecar's `checksum` (FNV-1a of the PNG's bytes) names them. The simulation's own results differ between Windows and Linux from the first tick on (PRD OQ-12), so the check both CI jobs make is of the tick-0 plot of the Valley Crossing skirmish against one committed checksum; a plot of a later tick is checked on each system against that system's `inspect` output.
+
+### 5.3 Trying a change over many seeds: `sweep` (T4-023)
+
+`il_cli sweep <scenario> [--seeds N] [--seed-base B] [--set <field>=<v1,v2,…>]… [--jobs J] [--max-ticks T] [--keep DIR]` runs one scenario for every seed and for every combination of the `--set` values, and prints one row per combination. It is how an agent answers "what does this number do to this fight" before it edits a file.
+
+- **The scenario** is a scenario file or a band file. A band file brings its seeds, its first seed, its tick limit, its `bands.mods` and its harness; its assertions are not evaluated (`il_cli bands` does that). A plain scenario runs `--seeds` seeds (10 unless given) from its own `seed`, each to the limit `autoresolve` would give it. A seed stops at the tick limit, or as soon as a side has no soldier left, as in the band harness. The scenario's own commands are fed; a side of player 255 is played by the engine AI.
+- **`--set`** names a field and the values to try. `rome:hastati.speed_walk=1.4,1.6,1.8` is a field of a content item, found by its Content ID (prefix the kind's folder, `units/rome:hastati.…`, if two kinds have an item of that id); `rules.combat.projectile_cap=0,100` is a field of a rules file (the owner's amendment of 2026-12-07: most balance work is in the rules). A nested field is written with dots (`rules.morale.thresholds.shaken=…`). A value is a number, `true` or `false`, or text. Several `--set` multiply: every combination is a row, the first `--set` varying slowest, 256 combinations at most.
+- **A combination** is a generated overlay mod loaded after the game and the `--mod` folders, exactly as a hand-written mod is: an override file (`$override: "merge"`) per item, a rules file per rules file. `--keep DIR` keeps the mods, so a combination that works can be copied into the game; without it they are removed.
+- **A row** has the combination, the content hash it ran with (two rows with one hash ran the same content), and over its seeds: the fraction each side won and the fraction drawn (the rule of the band files' `winner` assertion), per side the mean and the spread of the dead and of the fled and the mean number of regiments that routed, the mean tick of first contact, the mean tick the seeds stopped at, and the commands the sim rejected (more than none, on a scripted scenario, means its orders were not carried out). `--json` gives the rows as `data` with every seed's outcome as the band report writes it.
+- **What is checked first.** The item exists in the loaded content, the rules file exists, and the field is one the kind's schema has: otherwise `cli.unknown_override` (exit code 2) names it and nothing runs. A value the schema refuses is found when the overlay is loaded and is reported as any content error is (exit code 1), with the generated file.
+
+The seeds are run by the band harness's own runner, so the row of a sweep without `--set` is, seed for seed, what `il_cli bands` runs for that file.
+
+### 5.4 Asking the engine what it has: `describe` and `schema` (T4-011)
+
+An agent that builds a game must not have to read the engine's source to learn what a unit file may hold or which Commands exist. `describe` answers from the engine's own tables, so the answer cannot be out of date; with `--json` each answer is the envelope's `data` (the `command` is the subcommand with its parent, `describe rules`).
+
+| Command | What it lists |
 |---|---|
-| `load { scenario \| setup, seed?, threads?, ai: [players] }` | Build the world; the named players are the engine AI's, the rest the agent's |
-| `step { ticks \| until: { event \| phase \| tick } }` | Advance; the response carries the tick, the hash and the events since the last response |
-| `observe { as: player n \| "debug", detail }` | The state: a fair view under that player's fog, or everything including the AI's plans |
-| `command { player, kind, … }` | Any Command a player may issue, in the scenario file's command shape; the response says accepted or rejected with the reason |
-| `snapshot { name }`, `restore { name }` | Branch a battle to try two orders from one moment |
-| `result` | The `BattleResult` once the battle has ended |
-| `record { replay?, scenario? }` | Write the session as a replay and as a scenario file with its commands scripted |
-| `quit` | End the session |
+| `il_cli describe kinds` | Every content kind: its name in these tools (the folder of a kind with many items, `units`; `rules/<file>`; `manifest`; `input/bindings`), where a mod keeps its files, its schema, its section of the Modding SDK Spec, and whether it is a registry |
+| `il_cli describe registry --kind K [--id ID] [--content-root R] [--mod M]…` | The loaded items of a kind, each as one object after every mod's overrides, `$from` copies and list operations: the flagship's hastati as the engine holds them, written as an author would write them (Content IDs, not handles). Content that does not validate fails as it does everywhere (exit code 1) |
+| `il_cli describe rules [--content-root R] [--mod M]…` | Every tunable of the eight rules files: its name as `sweep --set` takes it (`rules.combat.projectile_cap`), the value in force, the game's own value before any `--mod` (`default`), its unit, the rules of the Simulation Spec its description names, the description, and the schema's type and bounds |
+| `il_cli describe commands` | Every Command kind: what it does, its fields (how each is written, whether it may be left out), the battle phases that take it, the codes the simulation rejects it with, and an example in the shape a scenario file and the play protocol's `command` request take |
+| `il_cli describe ai-inputs` | Every input a consideration of an AI action set can read: its scope, what it yields before the consideration's `scale`, and what it measures |
+| `il_cli describe diagnostics` | Every diagnostic code with its title, paragraph and fix: `explain --list` in full |
+| `il_cli schema <name>`, `il_cli schema --list` | A JSON Schema of `docs/schemas/` as its file is written; the name is the file's without `.schema.json` (`unit-type`, `scenario`, `cli-output`), or the kind's (`units`, `rules/combat`). With `--json`, `data.schema` is the schema |
 
-Rules: a session is as deterministic as a scenario file (commands are stamped at the session's own tick, and a recorded session replays to the same hashes); the fair view never contains what that player's fog hides; observations validate against `docs/schemas/observation.schema.json`; a batch mode reads the requests from a file. The protocol holds no wall clock: the agent may think for as long as it likes between steps.
+Two rules of the schemas make these answers complete, and tests hold both:
+
+- **Every property is described.** Each entry of a `properties` object in every file under `docs/schemas/` has a `description` that says what the field is, with its unit. (An entry written `true` or `false`, and an entry under `if`, `then`, `else`, `not` or `contains`, restates a property and is described where it is declared.)
+- **Every tunable states its unit.** Each field of a rules schema has `x-unit`, one of: `ticks` (20 a second), `m`, `m/s2`, `deg`, `deg/s`, `fraction` (a share where 1 is the whole: 0.15 is 15 %), `multiplier` (a factor on another value), `morale` (points of the 0 to 100 scale), `morale/s`, `fatigue` (the 0 to 1 scale), `fatigue/s`, `hp`, `count`, `number` (no dimension), `flag`, `choice`, `table` (an object of several values).
+
+A field an item leaves out is not in `describe registry`'s value; it takes the default its schema states.
+
+## 6. The play protocol (T4-002; built by T4-020..022; campaign in T5-028)
+
+`il_cli play` holds one battle and lets an agent play it: give orders, advance time, and see what a player would see. Schemas: [`schemas/play.schema.json`](schemas/play.schema.json) (one line of a session) and [`schemas/observation.schema.json`](schemas/observation.schema.json) (the state at a tick). TDD §19 has the code's shape.
+
+### 6.1 A session
+
+A session is JSON Lines on standard input and output: one request per line in, one response per line out, in order. `il_cli play [--content-root game] [--mod DIR]…` loads the content once and then waits for lines. `--script requests.jsonl` reads the requests from a file instead, and `--out responses.jsonl` (with `--script` only) writes the responses to one: the same session, with nothing to pipe (T4-022).
+
+- A request is `{ "id"?, "request": "<name>", … }`. `id` is anything the agent likes and comes back in the response.
+- A response is `{ "v": 1, "id", "ok", "request", "tick", "hash", "phase", "fair", … }`: the protocol version, whether the request was carried out, and where the battle stands (ticks completed, the state hash of that tick as `il_cli run` prints it, the phase). `tick`, `hash` and `phase` are null before a `load`.
+- A request that cannot be carried out answers `ok: false` with `error: { code, message, hint }` and changes nothing: the session goes on. The codes are in §6.7; `il_cli explain <code>` says more. A line that is not JSON, not an object, or longer than 1 MiB is `play.bad_request`.
+- The end of the input, or `quit`, ends the session with exit code 0. Nothing a line contains can make the process exit otherwise or hang: every `step` is bounded.
+- There is no wall clock. The battle advances only when a `step` asks, so an agent may think for as long as it likes between requests, and a session is as deterministic as a scenario file.
+- `--json` (the envelope of §5.1) is accepted only with `--script`; without it standard output is the session itself, and the line is refused before any input is read (`cli.bad_argument`, exit code 2). With `--script --json` the envelope's `data` holds the number of requests answered and of those refused; a refused line is the session's business and does not change the exit code, which is 0 for a session that ran. Give `--out` as well: without it the responses go to standard error, where `--json` sends every command's text.
+
+**As built (T4-020..022).** Every request of §6.2, and `--script` with `--out`. The tests are `crates/il_cli/tests/play.rs`, `observe.rs` and `play_record.rs`.
+
+### 6.2 Requests
+
+| Request | Fields | The response adds |
+|---|---|---|
+| `load` | `scenario` (a path) or `setup` (a scenario file's content inline); `seed?` (replaces the setup's); `threads?` (default 1); `ai?`: `"none"` (default), `"all"` or a list of players handed to the engine AI at tick 1, as `autoresolve --ai`; `script?` (default false): feed the file's own `commands` for the players the agent keeps | `players: [{ player, sides, controller: "agent" \| "engine" }]`, `warnings` |
+| `step` | `ticks: n`, or `until: { tick }`, `{ phase }` or `{ event, regiment?, side? }` with `max_ticks?` (default 12,000, at most 200,000); `events?`: `"default"`, `"all"`, `"none"`; `as?`: whose fog filters the events (default the agent's lowest player; `"debug"` for all) | `stepped`, `stopped` (`ticks`, `tick`, `phase`, `event`, `ended`, `max_ticks`), `events`, `counts`, `fed`, `rejected` |
+| `command` | `player`, `kind` | `queued: { tick, seq }` |
+| `observe` | `as`: a player the agent holds, or `"debug"`; `detail?`: `summary`, `regiments` (default), `soldiers`; `max_soldiers?` (default 2,000) | `observation` |
+| `snapshot` | `name` (lower-case letters, digits and underscores, 64 at most; a name already used is replaced; a session keeps 16 at most); `path?` to also write a battle save (`.ilsv`) the application can load | `snapshot_tick`, `written` |
+| `restore` | `name` of a snapshot this session took, or `path` of a battle save with `threads?` (default the session's, or 1); a save needs no `load` before it | `snapshot_tick`; with `path` also `players`, as `load` |
+| `result` | | `result`: the `BattleResult`, as `autoresolve` prints it; `play.no_result` before the battle has ended |
+| `record` | `replay?` and/or `scenario?` (paths; their folders are made) | `written` |
+| `quit` | | |
+
+`load` replaces any session already loaded and leaves the battle at tick 0, in the Deployment phase when a regiment has no position and in Battle otherwise; the deployment is played with the same requests (`Deploy`, `ConfirmDeployment` as Commands). A player is the agent's unless it is 255 (the engine AI) or named in `ai`.
+
+`step` stops early when the battle ends (`stopped: "ended"`); a `step` after the end steps nothing. `until: { tick: N }` with N not after the session's tick steps nothing. `until: { event }` stops after the tick in which an event of that kind happens as the `as` view may know it (§6.5), so stepping cannot reveal what the view hides. The condition asked for is looked at first: a `step` until the phase `Ended`, or until the event `Ended`, that reaches it stopped for the `phase` or the `event`, and `stopped: "ended"` says that the battle ended before what was asked for came. With `ticks`, a `max_ticks` given as well is a second bound. A `step` without `as` reports for the agent's lowest player; when the engine holds every player (`ai: "all"`) it reports what every player knows, the first row of §6.5's table.
+
+A `load` that fails leaves the session as it was: a battle already loaded stays loaded. Fields are checked before anything is done, in every request: a field the request does not have, a missing one, a wrong type or a value out of range is `play.bad_field`, with the field named in the message, and nothing changes.
+
+### 6.3 Observations
+
+`observe` returns the state at the session's tick and does not advance it. Positions are `[x, y]` in metres from the map's south-west corner; angles are radians counter-clockwise from +x; both are what a Command takes, so a value read can be sent back.
+
+- **The fair view** (`as: n`) is what the UI may show player `n`: its own regiments as their cards show them, the enemy regiments its side sees at this tick, and a last-known mark for each regiment it saw earlier and no longer sees. Fog is per side (SIM-VIS-001..006), so two players of one side see alike.
+- **The debug view** (`as: "debug"`) is every regiment of every side with exact morale and fatigue, formation integrity, sight radius, who sees it, the waypoints ahead of it, and the army plan of every side the engine AI decides for (what the debug overlay draws).
+
+| Detail | Holds |
+|---|---|
+| `summary` | the header (`tick`, `phase`, `hash`, `view`, `as`, `map`) and `sides`: per side its player, faction and the alive, killed and fled totals the HUD's casualties line shows every player |
+| `regiments` | plus `regiments` (own in the fair view, all in the debug view), and in the fair view `enemies` and `marks` |
+| `soldiers` | plus `soldiers`: living soldiers in ascending id order, every k-th when there are more than `max_soldiers` (`sampled_every: k`); in the fair view those of own regiments and of enemies in view |
+
+An own regiment: `id` (the RegimentId a Command names), `side`, `unit`, `groups` (the unit groups of a mixed regiment with their living counts), `pos`, `facing`, `strength`, `initial`, `morale` (the whole number the selection card shows) and `morale_state`, `fatigue_state`, `order` (`kind`, `target`, `target_regiment`, `speed`), `engaged`, `formation`, `ranks`, `files`, `fire`, `volleys`, `abilities` (with cooldowns), `statuses`. An enemy in view: `id`, `side`, `unit`, `pos`, `facing`, `strength`, `routing`, `withdrawing`, and nothing else (owner's decision, 2026-12-07: what its sprites show a player today). A mark: `id`, `side`, `pos`, `facing`, `strength`, `seen_tick`.
+
+**As built (T4-021, `il_cli::observe`).** An observation is read from one captured `BattleFrame` and written field by field: the fair view lists what may be shown and is never the debug view with fields taken away. For a fair view the frame is captured without paths and plans, so they are not even asked of the sim.
+
+- `morale` is the whole number in the fair view and the value to four decimals in the debug view, as are `fatigue`, `integrity`, `energy` and a soldier's `hp` there.
+- `order.target` is the point of a `Move` or an `AttackMove` and null otherwise; `order.target_regiment` is the regiment of an `AttackRegiment` order and null otherwise.
+- An enemy's `routing` is true while its morale state is Routing or Shattered (its soldiers are seen running); `withdrawing` while its order is Withdraw.
+- A mark is the freshest memory among the player's sides; a regiment is in `enemies` or in `marks`, never in both, and in neither once the memory has faded (SIM-VIS-005).
+- `soldiers` lists living soldiers of the regiments the view lists whole or sees. A debug soldier's `ammo` is present only for a soldier that carries missiles.
+- `plans` has one entry per side the engine AI decides for; a battle with no engine side has an empty list.
+- `as` must be a player the agent holds, or `"debug"`: a player of no side is `play.unknown_player`, one the engine holds `play.not_your_player`.
+
+Measured on the target PC (`docs/evidence/phase4/observe_20k.json`, 2026-12-07): on the 20k fight, 1,500 ticks after first contact, an observation at `regiments` detail returns in 3.5 ms at most in the fair view (51 own regiments, 48 enemies in view, 32 kB) and 4.4 ms in the debug view (every regiment with its path, the plan; 65 kB), against a limit of 50 ms; the `soldiers` detail with its default cap of 2,000 takes 9.4 ms.
+
+### 6.4 What the fair view never contains
+
+The list the test of T4-021 walks. The schema enforces the same list, so an observation that leaks is not a valid observation.
+
+1. A regiment that the player's side neither sees at this tick nor remembers: absent from `regiments`, `enemies`, `marks` and `soldiers`.
+2. A remembered regiment: nothing but the mark's six keys, with the values of the tick it was last seen.
+3. An enemy in view: nothing but the eight keys above. Never `morale`, `morale_state`, `fatigue_state`, `order`, `engaged`, `initial`, `groups`, `formation`, `ranks`, `files`, `fire`, `volleys`, `abilities`, `statuses`.
+4. An own regiment: never `fatigue`, `integrity`, `energy`, `rout_count`, `los_radius`, `seen_by`, `path`; `morale` only as the whole number.
+5. A soldier: never `hp`, `fatigue`, `target`, `ammo`; no soldier of a regiment covered by 1 or 2.
+6. The observation: never `plans`.
+7. `sides[].own` is true only for the sides of the player in `as`.
+
+The totals in `sides` are for every side, hidden regiments included: the HUD shows them to every player.
+
+### 6.5 Events
+
+Each `step` response carries the events of the ticks it stepped, each as `{ tick, event }` with the event externally tagged (`{ "Engaged": { "regiment": 3 } }`). Per-soldier events are many (every death, every man who left the field, every missile that came down), so by default they come as `counts`: per regiment the soldiers who `died`, `fled` and `withdrew`, and `projectiles_hit`. `events: "all"` lists them too; `events: "none"` returns the counts alone. A position inside an event or a rejection is written `[x, y]`, as everywhere in the protocol.
+
+In a fair view an event is known when the table says so, judged with the visibility of the tick it happened in:
+
+| Event | Known to the player when |
+|---|---|
+| `PhaseChanged`, `ControlTransferred`, `Surrendered`, `Ended` | always |
+| `CommandRejected` | the command was this player's |
+| `DeploymentConfirmed`, `ReinforcementsArrived`, `ReinforcementsDropped`, `GeneralDied` | the side is the player's |
+| `PathNotFound`, `FireBlocked`, `AbilityUsed`, `StatusExpired` | the regiment is the player's |
+| `Engaged`, `Charge`, `VolleyFired`, `Rallied`, `Shattered`, `Withdrawing` | the regiment is the player's, or an enemy in view |
+| `MoraleChanged` | the regiment is the player's; or an enemy in view that starts routing (`to: "Routing"`) |
+| `SoldierDied`, `SoldierFled`, `SoldierWithdrew` (per soldier) | the regiment is the player's, or an enemy in view; `killer` is always null |
+| `ProjectileLanded` (per soldier) | it hit a soldier of an own regiment or of an enemy in view |
+
+In the debug view (`as: "debug"`) every event is listed as the sim emitted it.
+
+### 6.6 Commands, stamping and the fair mark
+
+`command`'s `kind` is a `CommandKind` in the scenario file's shape (Modding SDK §4.13; `il_cli describe commands` lists every kind with its fields): `{ "Move": { "regiments": [0], "target": [520, 150], "speed": "Run" } }`, or the bare name of a kind without fields, `"ConfirmDeployment"`.
+
+A command is stamped exactly as the application stamps a player's: for the next tick (the session's tick plus one) with the player's next sequence number, both returned in `queued`. Several commands given before a `step` are applied together at the start of that tick, in player and sequence order (SIM-CMD-001..005). The sim checks a command when its tick is stepped, not when it is queued, so `command` answers `queued` after the protocol's own checks (the line, the player) and the sim's verdict is in the response of the `step` that runs that tick: a command listed in `rejected` (with its `command.*` code and the sim's reason) was refused, and one not listed was accepted. (Owner's decision, 2026-12-07; the sim has no way to judge a command ahead of its tick.)
+
+Every response carries `fair`. It is true from `load` until the session first asks for a debug observation, debug events, or a `restore`, and false from then on; a recording carries the mark it had when written (in the replay header's summary and in the first line of the scenario file). So a playtest can claim to have been played under fog only when its recording says so. (Owner's decision, 2026-12-07: nothing is refused, everything is marked.)
+
+`snapshot` and `restore` let an agent try two orders from one moment: a restore puts back the world, the queued commands, the numbering of commands and the recording as they were at the snapshot, so a session recorded after a restore holds only the branch that was kept. Snapshots are kept by name in the session that took them, sixteen at most; a `load`, or a `restore` of a file, starts without any.
+
+With `path` a snapshot is also written as a battle save, the application's `.ilsv`. It holds the recording so far and, as its script, everything the session would still have fed: the rest of the scenario's script, the commands queued and not yet stepped and, at tick 0, the hand-overs to the engine AI. So it stands on its own: `restore { path }` continues it in any session, one that has loaded nothing included, to the hashes the session that wrote it went on to, and the application loads it as it loads its quick save (the seat it gives the person is the agent's lowest player). A file that is no battle save of this build is `cli.not_a_save`; one written with other content is `cli.content_differs`; one that is not there is `cli.not_found`.
+
+`record` writes the session so far as a replay that `il_cli replay --verify` re-simulates, and as a scenario file whose `commands` are every command the session fed (the tick-1 hand-overs included), which `il_cli run` steps to the same hashes: a playtest becomes a regression test by copying one file. The scenario file's first line is the comment `// il_cli play: <stem>, fair: <mark>, <ticks> ticks, final hash <hash>`, and the replay header's summary ends `il_cli play, fair: <mark>`. A command queued and not yet stepped is in neither file: record after the `step` that runs it.
+
+### 6.7 Errors
+
+| Code | When |
+|---|---|
+| `play.bad_request` | the line is not a JSON object, or is longer than 1 MiB |
+| `play.unknown_request` | `request` is missing or names no request |
+| `play.bad_field` | a field is missing, unknown, of the wrong type or out of range; a `kind` that is no `CommandKind` |
+| `play.no_session` | anything but `load` and `quit` before a `load` |
+| `play.unknown_player` | a player no side of the setup has |
+| `play.not_your_player` | a command or a fair view for a player the engine AI holds: player 255 in every battle, or one handed over with `ai` |
+| `play.unknown_snapshot` | `restore` of a name this session never took |
+| `play.no_result` | `result` before the battle has ended |
+| `play.battle_ended` | `command` after the battle has ended |
+
+A `load` that fails answers with the code of the fault it met, the same code `il_cli run` would exit with (`setup.*`, a content code, `cli.not_found`); a `restore` of a file answers likewise (`cli.not_a_save`, `cli.content_differs`, `cli.not_found`), and a `snapshot` or `record` that cannot write its file `cli.unreadable`. A command the sim refuses is not an error of the request: it is a row of `rejected`.
+
+### 6.8 A worked session
+
+[`schemas/examples/play.session.jsonl`](schemas/examples/play.session.jsonl), validated line by line on every push: an inline setup (hastati and velites for player 0 against the engine's hoplites and archers), a fair observation at tick 0, two commands of which the sim refuses one, a step until the hastati are engaged, a snapshot, a debug observation (the `fair` mark drops), an order to withdraw that ends the battle two ticks later and is taken back by a restore, a recording, and two refused requests. The two observations are also [`observation.fair.json`](schemas/examples/observation.fair.json) and [`observation.debug.json`](schemas/examples/observation.debug.json). The file is the transcript of a real session (since T4-022): `crates/il_cli/tests/play_record.rs::the_worked_session_is_what_the_binary_answers` sends its requests to the binary in batch mode and compares every response with the file's, equal on Windows, where the committed results were recorded, and the same answers with the same members elsewhere (PRD OQ-12).
 
 ## 7. Seeing and measuring (T4-003; built by T4-030..033)
 

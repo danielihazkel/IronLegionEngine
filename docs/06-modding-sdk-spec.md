@@ -293,7 +293,7 @@ Warnings (do not stop loading):
 
 Every diagnostic carries a stable code of the form `area.problem` (Agent Interface Spec §5.1). The text form above does not print it. `il_cli <command> --json` prints it with every diagnostic, beside a fix hint and a `file` that opens from the working directory, and `il_cli explain <code>` prints the paragraph behind it. A code is never renamed and never reused; one that is no longer raised stays in this table, marked retired. The table is compared with `il_cli explain --list` by `crates/il_cli/tests/json_contract.rs`, and `tests/mods/broken/<code>/` holds the smallest mod that raises each code a file can reach (`tests/tests/broken_mods.rs`).
 
-The areas: `schema` (one file's own text and shape), `content` (what the files say together), `merge` (override directives), `mod` (manifests and load order), `locale`, `map` (the map editor's checks), `setup` (a battle the simulation refuses or adjusts), `command` (a Command it rejects), `capture` (a capture that cannot be drawn as asked; `il_app shot`, T4-030), `check` (a check that ran and did not hold) and `cli` (the invocation and the environment).
+The areas: `schema` (one file's own text and shape), `content` (what the files say together), `merge` (override directives), `mod` (manifests and load order), `locale`, `map` (the map editor's checks), `setup` (a battle the simulation refuses or adjusts), `command` (a Command it rejects), `capture` (a capture that cannot be drawn as asked; `il_app shot`, T4-030), `check` (a check that ran and did not hold), `cli` (the invocation and the environment) and `play` (a request of a play session that was not carried out; it is the `error` of that request's response and never an exit code: `il_cli play`, T4-020, Agent Interface Spec §6.7).
 
 <!-- codes:begin -->
 | Code | Problem |
@@ -313,12 +313,14 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `check.warnings_denied` | Warnings, with warnings denied |
 | `cli.bad_argument` | A flag value the command refuses |
 | `cli.capability_missing` | This machine cannot do that |
-| `cli.content_differs` | A replay recorded with other content |
+| `cli.content_differs` | A replay or a save written with other content |
 | `cli.failed` | The command stopped |
 | `cli.not_a_replay` | A file that is not a replay this build reads |
+| `cli.not_a_save` | A file that is not a battle save this build reads |
 | `cli.not_found` | A path that does not exist |
 | `cli.tick_cap_reached` | The battle did not end within the tick cap |
 | `cli.unknown_code` | A diagnostic code that does not exist |
+| `cli.unknown_override` | An override of a field or an item that does not exist |
 | `cli.unreadable` | A file that cannot be read or written |
 | `cli.usage` | A command line that does not parse |
 | `command.ability_bad_target` | A target the ability does not take |
@@ -368,6 +370,15 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `mod.namespaces_ignored` | `namespaces` on a mod that is not the game |
 | `mod.soft_edge_dropped` | A load-order preference that was dropped |
 | `mod.unknown_enabled` | An enabled mod that was not found |
+| `play.bad_field` | A request with a field it cannot take |
+| `play.bad_request` | A line that is not a request |
+| `play.battle_ended` | A command after the battle ended |
+| `play.no_result` | A result asked for before the battle ended |
+| `play.no_session` | A request before any battle is loaded |
+| `play.not_your_player` | A player the engine AI holds |
+| `play.unknown_player` | A player the battle does not have |
+| `play.unknown_request` | A request the protocol does not have |
+| `play.unknown_snapshot` | A snapshot this session never took |
 | `schema.bad_format` | A string of the wrong form |
 | `schema.invalid_value` | A value the schema refuses |
 | `schema.loader_mismatch` | The schema accepted what the loader cannot read |
@@ -676,7 +687,7 @@ An **AI action set** lists the candidate actions of one `scope` (`regiment` or `
 
 ### 4.9 Engine rule tunables — `content/rules/`
 
-Each file is one object of named tunables for one system. The Simulation Spec owns the names and defaults; this SDK only fixes the mechanism: a later mod's `rules/morale.json5` merges over earlier ones field by field. Example:
+Each file is one object of named tunables for one system. The Simulation Spec owns the names and defaults; this SDK only fixes the mechanism: a later mod's `rules/morale.json5` merges over earlier ones field by field. `il_cli describe rules` lists every tunable with the value in force, its unit (the schema's `x-unit`) and the rules that read it (T4-011). Example:
 
 ```json5
 // mymod/content/rules/morale.json5
@@ -940,6 +951,7 @@ mymod-1.2.0.zip
 ## 11. SDK versioning and deprecation policy
 
 - **Schema version.** Every schema under `schemas/` carries `"x-schema-version": N` and the engine's `schema_version` (also written to saves, §8) increments whenever any content or save struct changes shape. Content files do not declare a schema version; the engine's version applies.
+- **Descriptions.** Every property of every schema has a `description` that says what the field is, with its unit, and every tunable of a rules schema states its unit in `x-unit`; `tests/tests/content.rs` fails on one that does not (T4-011, Agent Interface Spec §5.4). `il_cli schema <name>` prints a schema and `il_cli describe` the tables built on them.
 - **Compatibility.** Within one engine MINOR series (e.g. `0.5.x`), content that validated once keeps validating. Fields are only added, never removed or retyped.
 - **Deprecation.** A field to be removed is first marked `"deprecated": "<message>"` in the schema. Using it produces a warning at load naming the file, line, and replacement, for at least two engine MINOR versions. After that it becomes an error. The flagship game's content is kept warning-free so it serves as the reference.
 - **Renames of Content IDs** in the flagship game follow the same rule with a `deprecated` alias item kept for two MINOR versions.

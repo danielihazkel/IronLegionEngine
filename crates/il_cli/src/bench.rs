@@ -527,7 +527,8 @@ impl StageTimer {
     }
 }
 
-// The timer is the one place in il_cli that reads the clock: it observes
+// The timer reads the clock (as does the name of a replay file, in
+// `session`), nowhere near the sim's inputs: it observes
 // stage boundaries from outside the sim and only ever writes reports.
 #[allow(clippy::disallowed_methods)]
 impl StageObserver for StageTimer {

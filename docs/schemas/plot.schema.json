@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/plot.schema.json",
+  "title": "Iron Legion plot sidecar",
+  "description": "What `il_cli plot` writes beside its PNG (Agent Interface Spec §5, REQ-AGT-012): for each frame of the picture the tick, the state hash, and where every regiment stands and which pixels it was given. A world point `[x, y]` in metres falls in the pixel `[origin.x + floor(x / map.size[0] × frame_size[0]), floor((map.size[1] - y) / map.size[1] × frame_size[1])]`: north is up. The picture is drawn with integer arithmetic, so one state gives the same bytes on every platform.",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "scenario", "image", "checksum", "width", "height", "frame_size", "map", "fog", "paths", "frames"],
+  "properties": {
+    "v": { "const": 1, "description": "Version of this shape." },
+    "scenario": { "$ref": "#/$defs/path", "description": "The scenario file that was stepped." },
+    "image": { "$ref": "#/$defs/path", "description": "The PNG this file describes." },
+    "checksum": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "FNV-1a (64 bits) of the PNG file's bytes." },
+    "width": { "type": "integer", "minimum": 1, "description": "The picture's width in pixels: every frame and the gaps between them." },
+    "height": { "type": "integer", "minimum": 1, "description": "The picture's height in pixels." },
+    "frame_size": { "$ref": "#/$defs/pixel", "description": "One frame's `[width, height]` in pixels; the height follows the map's shape." },
+    "map": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "size"],
+      "description": "The battle's map.",
+      "properties": {
+        "id": { "type": "string", "description": "The map's Content ID." },
+        "size": { "$ref": "#/$defs/vec2", "description": "`[width, height]` in metres." }
+      }
+    },
+    "fog": { "type": ["integer", "null"], "minimum": 0, "maximum": 255, "description": "The player whose fog was drawn (`--fog`), or null: everything drawn." },
+    "paths": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "description": "The regiments whose paths were drawn (`--path`)." },
+    "frames": {
+      "type": "array",
+      "minItems": 1,
+      "description": "The frames from left to right; one without `--strip`.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tick", "hash", "phase", "origin", "regiments"],
+        "properties": {
+          "tick": { "type": "integer", "minimum": 0, "description": "Ticks completed at this frame. Earlier than asked for when the battle ended first." },
+          "hash": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "The state hash of that tick, as `il_cli run` prints it." },
+          "phase": { "enum": ["Deployment", "Battle", "Pursuit", "Ended"], "description": "The battle phase at that tick." },
+          "origin": { "$ref": "#/$defs/pixel", "description": "The frame's top-left corner in the picture." },
+          "regiments": {
+            "type": "array",
+            "description": "Every regiment of the battle, ascending by id, whatever the fog.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "side", "pos", "facing", "strength", "drawn", "colour", "corners", "bounds"],
+              "properties": {
+                "id": { "type": "integer", "minimum": 0, "description": "The RegimentId." },
+                "side": { "type": "integer", "minimum": 0, "description": "The side's index in the setup." },
+                "pos": { "$ref": "#/$defs/vec2", "description": "The anchor (the middle of the front rank), as `il_cli inspect` prints it." },
+                "facing": { "type": "number", "description": "Radians, counter-clockwise from +x, as `il_cli inspect` prints it." },
+                "strength": { "type": "integer", "minimum": 0, "description": "Living soldiers." },
+                "drawn": { "enum": ["rect", "dots", "mark", "none"], "description": "rect: the formation's rectangle. dots: a routing regiment, one dot a soldier. mark: under a fog, the last place the viewer saw it. none: no soldier left, or hidden by the fog." },
+                "colour": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 255 }, "minItems": 3, "maxItems": 3, "description": "The side's colour, `[r, g, b]`." },
+                "corners": {
+                  "oneOf": [
+                    { "type": "null" },
+                    { "type": "array", "items": { "$ref": "#/$defs/pixel" }, "minItems": 4, "maxItems": 4 }
+                  ],
+                  "description": "For `rect`: the rectangle's corners in the picture (front left, front right, back right, back left)."
+                },
+                "bounds": {
+                  "oneOf": [
+                    { "type": "null" },
+                    { "type": "array", "items": { "type": "integer" }, "minItems": 4, "maxItems": 4 }
+                  ],
+                  "description": "`[x0, y0, x1, y1]`, both ends in: the pixels the regiment was drawn within; null for `none`. It may reach outside the picture when the regiment stands at the map's edge."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "path": { "type": "string", "minLength": 1, "description": "A path with forward slashes, relative to the working directory when it lies under it." },
+    "vec2": { "type": "array", "prefixItems": [{ "type": "number" }, { "type": "number" }], "minItems": 2, "maxItems": 2, "description": "`[x, y]` in metres." },
+    "pixel": { "type": "array", "prefixItems": [{ "type": "integer" }, { "type": "integer" }], "minItems": 2, "maxItems": 2, "description": "`[x, y]` in pixels, x to the right and y down from the picture's top-left corner." }
+  }
+}

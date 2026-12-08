@@ -10,8 +10,10 @@ use std::io::Write;
 use std::path::PathBuf;
 
 use anyhow::Context;
-use il_core::{PlayerId, Tick};
-use il_sim_battle::{BattlePhase, BattleResult, BattleWorld, Command, CommandKind, Scenario};
+use il_core::PlayerId;
+use il_sim_battle::{BattleResult, BattleWorld, Command, NoopObserver, Scenario, ScriptedCommands};
+
+use crate::session::SessionCore;
 
 use crate::output::{CliError, ExitClass};
 
@@ -133,62 +135,29 @@ pub fn autoresolve(
             "autoresolve: {dropped} scripted command(s) of AI-driven player(s) ignored (--ai none keeps them)"
         );
     }
-    let mut script = il_sim_battle::ScriptedCommands::new(kept);
-    let transfers: Vec<Command> = taken
-        .iter()
-        .enumerate()
-        .map(|(seq, from)| Command {
-            tick: Tick(1),
-            player: PlayerId::ENGINE_AI,
-            seq: seq as u16,
-            kind: CommandKind::TransferControl {
-                from: *from,
-                to: PlayerId::ENGINE_AI,
-            },
-        })
-        .collect();
-
-    let mut fed: Vec<Command> = Vec::new();
-    let mut ai_commands: Vec<Command> = Vec::new();
-    let mut hashes = Vec::new();
-    while world.phase() != BattlePhase::Ended && world.tick().0 < max_ticks {
-        let next = world.tick().next();
-        let mut commands = script.take_for(next);
-        if next == Tick(1) {
-            commands.extend(transfers.iter().cloned());
-        }
-        let out = world.step(&commands);
-        if opts.record_replay.is_some() {
-            fed.extend(commands);
-            ai_commands.extend(out.ai_commands);
-            hashes.push(out.hash);
-        }
+    let stem = opts
+        .scenario
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    // The session core feeds and records the battle (T4-020): the scripted
+    // commands kept, then at tick 1 the hand-overs to the engine.
+    let mut session = SessionCore::new(world, ScriptedCommands::new(kept), taken).with_stem(stem);
+    while !session.ended() && session.world.tick().0 < max_ticks {
+        session.step(&mut NoopObserver);
     }
-    let ended = world.phase() == BattlePhase::Ended;
-    if let Some(path) = &opts.record_replay {
-        let replay = il_save::Replay {
-            setup: scenario.setup.clone(),
-            commands: fed,
-            ai_commands,
-            hashes,
-            checkpoints: Vec::new(),
-            ended_tick: ended.then(|| world.tick().0),
-        };
-        let stem = opts
-            .scenario
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let header = il_save::header_for(
-            world.registries(),
-            il_save::SaveKind::Replay,
-            il_save::REPLAY_VERSION,
-            Some(replay.ticks()),
-            format!("{stem}: autoresolve, {} sides", scenario.setup.sides.len()),
+    let ended = session.ended();
+    if let Some(path) = &opts.record_replay
+        && let Some(replay) = session.replay()
+    {
+        let summary = format!(
+            "{}: autoresolve, {} sides",
+            session.stem(),
+            scenario.setup.sides.len()
         );
-        il_save::write(path, &header, &replay.to_bytes())
-            .with_context(|| format!("writing the replay {}", path.display()))?;
+        crate::session::write_replay_file(path, session.world.registries(), &replay, summary)?;
     }
+    let world = &session.world;
     let result = world.result();
     let text = serde_json::to_string_pretty(&result)?;
     match &opts.report {

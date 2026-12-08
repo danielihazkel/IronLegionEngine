@@ -15,7 +15,7 @@ use il_data::{
     Ability, FormationTemplate, Handle, ProjectileArc, Registries, UnitCategory, UnitType,
 };
 
-use crate::command::FireMode;
+use crate::command::{FireMode, SpeedMode};
 use crate::components::{
     Anchor, Combat, Facing, FatigueC, Fire, FormationState, Fsm, GeneralTag, Health, MeleeState,
     Morale, MoraleState, Order, OrderKind, Path, Pos, PrevFacing, PrevPos, RangedState, Regiment,
@@ -117,6 +117,13 @@ pub struct RegimentRow {
     pub anchor_pos: V2,
     pub anchor_facing: Angle<S>,
     pub order: OrderKind,
+    /// The order's point (`Order.target`): where a `Move` or an
+    /// `AttackMove` goes. Meaningless for the other kinds (T4-021).
+    pub order_target: V2,
+    /// The regiment an attack order chases (`Order.target_regiment`).
+    pub order_target_regiment: Option<RegimentId>,
+    /// The speed mode the regiment moves at (`Order.speed`).
+    pub order_speed: SpeedMode,
     pub morale: S,
     pub morale_state: MoraleState,
     pub soldier_count: u32,
@@ -249,6 +256,9 @@ fn regiment_row(
         anchor_pos: anchor.pos,
         anchor_facing: anchor.facing,
         order: order.kind,
+        order_target: order.target,
+        order_target_regiment: order.target_regiment,
+        order_speed: order.speed,
         morale: morale.m,
         morale_state: morale.state,
         soldier_count: r.soldiers.len() as u32,
