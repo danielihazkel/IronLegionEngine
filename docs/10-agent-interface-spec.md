@@ -53,7 +53,7 @@ Phases 0 to 3 are complete. When this table was written Phase 3 was built except
 | Audio router and zoom mixing (T2-100) | yes | Router unit tests only; the check is a listening walkthrough | No log of what played; no measurement of samples | T4-033 |
 | Maps: `genmap` presets, the GUI editor and its session API (T3-060..064) | yes | Partly: `rome:valley_crossing` was built by an agent through the Rust session API inside a test | The tools are reachable only from Rust or the GUI; `il_editor` links the renderer and the UI | T4-043 (built: `il_cli map`, §8.4) |
 | Art: `genart` (T1-051, T3-031) | flat placeholder sheets for the flagship's units | Regenerate only | No way to describe a new unit's look, import outside art, or check a sheet | T4-004, T4-040, T4-041 |
-| Sound: `gensound` (T2-100) | placeholder samples for the flagship's sound set | Regenerate only | The same gap for sound; music has no generator at all | T4-042, T5-060 |
+| Sound: `gensound` (T2-100) | placeholder samples for the flagship's sound set | Regenerate only | The same gap for sound; music has no generator at all | T4-042 (built: sound recipes, §8.3), T5-060 |
 | Saves and replays (T2-101, T3-070) | yes | `replay --verify` yes; the quick save is a key press | Covered by the play protocol's snapshot | T4-022 |
 | Game-specific Rust (`game/rules`) | an empty crate | Unproven: nothing shows how a second game's crate reaches the binaries (PRD OQ-10) | | T4-001, T4-071 |
 | Lua host (`il_script`) | never built | — | Retired (D-12); SDK §5 and TDD §13 now describe the event and mission traits | done (T4-005) |
@@ -117,7 +117,7 @@ Worked examples for this section and for §5.1 are the files under `docs/schemas
 | `il_cli bands <dir>` | Outcome bands over seeds; a report file with `--report` (§5.1) | built (T2-110) |
 | `il_cli replay <file> --verify` | Re-simulate a recording | built (T2-101) |
 | `il_cli bench` | Per-stage tick cost, baseline comparison, peak memory | built (T1-080, T3-025) |
-| `il_cli genmap`, `genart`, `gensound` | Placeholder map, sheets and samples for the flagship | built; `genart` and `gensound` regenerate the flagship from its recipes once those exist (T4-041, T4-042); `genmap`'s presets stay generators, their maps being test fixtures whose bytes must not move |
+| `il_cli genmap`, `genart`, `gensound` | Placeholder map, sheets and samples for the flagship | built; `gensound` renders the flagship's sound recipes (T4-042) and `genart` regenerates the sheets from their recipes once those exist (T4-041); `genmap`'s presets stay generators, their maps being test fixtures whose bytes must not move |
 | `--json` on every subcommand; `il_cli explain <code>`, `explain --list` | The output contract of §5.1 | built (T4-010) |
 | `il_cli describe <what>`, `il_cli schema <name>` | What the engine has: content kinds, loaded items, rule tunables, Commands, AI inputs, diagnostics; the JSON Schemas (§5.4) | built (T4-011) |
 | `il_cli new game <id>` | Scaffold `games/<id>/`, valid and playable at once | T4-012 |
@@ -125,7 +125,7 @@ Worked examples for this section and for §5.1 are the files under `docs/schemas
 | `il_cli sweep <scenario>` | A scenario over seeds and over combinations of content and rules overrides; outcome statistics per combination (§5.3) | built (T4-023) |
 | `il_cli play` | The play protocol of §6 | built (T4-020..022): `load`, `step`, `command`, `observe`, `snapshot`, `restore`, `result`, `record`, `quit`; `--script` and `--out` run a session from a file |
 | `il_app shot`, `il_app --script`, `--perf-report`, `--audio-log`; `--offscreen` | Captures, the scripted application and its widget tree, the performance report, the sound log (§7) | built: `shot` (T4-030), `--perf-report` and `--offscreen` with it (T4-032), `--audio-log` (T4-033); `--script` and the widget tree T4-031 |
-| `il_cli assets gen / import / pack / lint / sheet` | The asset pipeline of §8: recipes to sheets and samples, outside files brought in, the lints, the contact sheets | `import`, `pack`, `lint`, `sheet` built (T4-040); `gen` T4-041, T4-042 |
+| `il_cli assets gen / import / pack / lint / sheet` | The asset pipeline of §8: recipes to sheets and samples, outside files brought in, the lints, the contact sheets | `import`, `pack`, `lint`, `sheet` built (T4-040); `gen` built for sound recipes (T4-042), for sprite recipes T4-041 |
 | `il_cli map apply / check / plot` | Map scripts (§8.4): a map made from a list of the editor's operations, its diagnostics, its picture | built (T4-043) |
 | `il_cli accept <game dir>` | Is this game complete and working? (§10) | T4-050 |
 | `il_cli guard` | Is the engine still whole? What CI runs (§9) | T4-051 |
@@ -522,7 +522,7 @@ What a game is seen and heard through is made by commands, from sources an agent
 
 | Command | What it does | Built by |
 |---|---|---|
-| `il_cli assets gen <game dir> [--only <name>]…` | Runs the recipes that describe what to draw or synthesise: writes sheets, masks, icons, sprite sets and samples | T4-041 (sprites), T4-042 (sounds) |
+| `il_cli assets gen <game dir> [--only <name>]…` | Runs the recipes that describe what to draw or synthesise: writes sheets, masks, icons, sprite sets and samples. `--only` takes a recipe's file name without `.json5`; a name no recipe has is exit 2 | T4-042 (sounds, built), T4-041 (sprites) |
 | `il_cli assets import <png, folder or wav> --game <dir> (--sprites <set id> --frame WxH --origin X,Y --anims <states> \| --sound <name>)` | Brings frames or a sample from outside into `assets_src/` in the layout of §8.5, converting what it can and refusing the rest | T4-040 (built) |
 | `il_cli assets pack <game dir>` | Packs the `frames` recipes into sheets and sprite sets and copies the imported samples into `assets/` | T4-040 (built) |
 | `il_cli assets lint <game dir> [--deny-warnings]` | Checks every sheet and sample the game's content names: each finding is a diagnostic (§8.6); exit 1 when one is an error | T4-040 (built) |
@@ -593,6 +593,9 @@ Worked example, validated by `tests/tests/content.rs`: `docs/schemas/examples/sp
 - **Variations.** `seed` seeds the noise; each variation after the first draws its own noise and moves each layer inside its `vary` (pitch and level by a percentage, the start by milliseconds), so that three clashes are three blows and not one sample three times. A sound set lists the variations under one event.
 - **Loops.** `loop: true` crossfades the tail into the head over `loop_fade_ms`, so the sample wraps without a click; the sound set's `roar` is one.
 - **What the generator guarantees.** Fixed-point synthesis: a phase accumulator over a committed sine table, an integer noise generator, integer envelopes and filters. The same recipe and seed give the same bytes on every machine.
+- **What a recipe may not say** (each `asset.recipe_invalid`, and the recipe makes no file): a `name` other than its file's; breakpoints whose times do not rise; a tone without `freq_hz`; a frequency or a cutoff outside 20 to 10,000 Hz (the sample rate carries no more); a level over 1000; a `loop_fade_ms` over half the length. An envelope holds sixteen breakpoints at most and a recipe eight layers, so a long pattern (six hoofbeats) is two layers, the second started by its `offset_ms`.
+
+As built (T4-042, `il_assets::synth` and `il_assets::generate`). `il_cli assets gen <game>` renders every sound recipe, writes the samples that changed with a `wrote <path> (<n> bytes)` line each and ends with `<game>: 18 files generated, 0 written, 18 unchanged, 0 errors`; its data lists every file with `changed` and its `source`. The first variation is the recipe as written; a later one draws its own noise and strays inside each layer's `vary`. A loop is rendered `loop_fade_ms` longer than its length and that overrun is crossfaded into its head, so the sample wraps onto itself. The flagship's eighteen samples are made by sixteen recipes under `game/assets_src/sounds/` (`clash` and `death` have two variations each); a test holds the committed samples equal to what the recipes make, on Windows and on Linux, and every one passes the sample lints of §8.6.
 
 Worked examples, validated by `tests/tests/content.rs`: `docs/schemas/examples/sound-recipe.clash.json5` (a burst of bright noise and two falling tones, two variations) and `sound-recipe.roar_loop.json5` (a loop).
 

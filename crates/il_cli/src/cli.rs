@@ -39,7 +39,9 @@ enum Command {
     Genart(GenartArgs),
     /// Regenerate the Phase 1 test map and its heightmap (T1-030).
     Genmap(GenmapArgs),
-    /// Regenerate the placeholder battle sounds and the sound set (T2-100).
+    /// Regenerate a game's battle sounds from its sound recipes (T2-100;
+    /// since T4-042 what `assets gen` does for the recipes under
+    /// `assets_src/sounds/`, every file written).
     Gensound(GensoundArgs),
     /// Load the given mod roots and print every diagnostic; exit 1 on errors.
     Validate(ValidateArgs),
@@ -86,6 +88,9 @@ struct AssetsArgs {
 
 #[derive(Subcommand)]
 enum AssetsWhat {
+    /// Render the recipes that describe what to synthesise: a sound
+    /// recipe into its samples (the drawn sprites arrive with T4-041).
+    Gen(AssetsGenArgs),
     /// Bring frames or a sample made in another tool into the game's
     /// `assets_src/`, in the layout `assets pack` reads.
     Import(AssetsImportArgs),
@@ -157,6 +162,16 @@ struct AssetsImportArgs {
     /// Import over a recipe that is already there.
     #[arg(long)]
     replace: bool,
+}
+
+#[derive(Args)]
+struct AssetsGenArgs {
+    /// The game folder.
+    game: PathBuf,
+    /// Generate this recipe only, by its file name without `.json5` (may
+    /// repeat).
+    #[arg(long, value_name = "NAME")]
+    only: Vec<String>,
 }
 
 #[derive(Args)]
@@ -589,8 +604,8 @@ struct GenartArgs {
 
 #[derive(Args)]
 struct GensoundArgs {
-    /// Mod root; samples go to `<root>/assets/sounds/`, the set to
-    /// `<root>/content/sounds/battle.json5`.
+    /// Mod root; the recipes under `<root>/assets_src/sounds/` are
+    /// rendered to `<root>/assets/sounds/`.
     #[arg(long, default_value = "game")]
     mod_root: PathBuf,
 }
@@ -688,6 +703,7 @@ impl Command {
                 MapWhat::Plot(_) => "map plot",
             },
             Command::Assets(a) => match a.what {
+                AssetsWhat::Gen(_) => "assets gen",
                 AssetsWhat::Import(_) => "assets import",
                 AssetsWhat::Pack(_) => "assets pack",
                 AssetsWhat::Lint(_) => "assets lint",
@@ -747,6 +763,7 @@ impl Command {
             }
             Command::Assets(a) => match &a.what {
                 AssetsWhat::Import(i) => vec![i.source.clone(), i.game.clone()],
+                AssetsWhat::Gen(g) => vec![g.game.clone()],
                 AssetsWhat::Pack(p) => vec![p.game.clone()],
                 AssetsWhat::Lint(l) => with_content(&[], &l.game, &l.mods),
                 AssetsWhat::Sheet(s) => with_content(&[], &s.game, &s.mods),
@@ -1294,6 +1311,10 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
                     what,
                 };
                 crate::assets::import(&opts, out)
+            }
+            AssetsWhat::Gen(g) => {
+                require_dirs([&g.game])?;
+                crate::assets::generate(&g.game, &g.only, out)
             }
             AssetsWhat::Pack(p) => {
                 require_dirs([&p.game])?;

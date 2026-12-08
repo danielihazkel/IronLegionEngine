@@ -19,9 +19,13 @@
 //!   draws the contact sheets (T4-040).
 //! - [`codes`]: the diagnostic codes of the area `asset`.
 //!
-//! The recipe generators (`assets gen`) arrive with T4-041 and T4-042.
+//! - [`synth`], [`generate`]: the sound generator and `assets gen`
+//!   (T4-042): a sound recipe rendered in fixed point.
+//!
+//! The sprite generator arrives with T4-041.
 
 pub mod codes;
+pub mod generate;
 pub mod import;
 pub mod lint;
 pub mod measure;
@@ -31,4 +35,5 @@ pub mod raster;
 pub mod recipe;
 pub mod rgba;
 pub mod sheet;
+pub mod synth;
 pub mod wav;

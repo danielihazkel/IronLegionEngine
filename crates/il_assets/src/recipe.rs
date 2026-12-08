@@ -1,9 +1,8 @@
 //! Recipes as the packer and the lints read them (T4-040, Agent Interface
 //! Spec §8.2, §8.5): what every sprite recipe has (its id, its sheet, its
-//! frame, its states, its waivers) and what a `frames` recipe adds. What
-//! the generators draw from the other kinds arrives with T4-041, and the
-//! sound recipe's layers with T4-042; here a sound recipe is read for its
-//! name and its waivers only.
+//! frame, its states, its waivers) and what a `frames` recipe adds (what
+//! the generators draw from the other kinds arrives with T4-041); and the
+//! sound recipe (§8.3, T4-042), which `synth` renders.
 
 use std::collections::BTreeMap;
 
@@ -15,6 +14,8 @@ use crate::codes;
 
 /// `docs/schemas/sprite-recipe.schema.json`.
 pub const SPRITE_SCHEMA: &str = include_str!("../../../docs/schemas/sprite-recipe.schema.json");
+/// `docs/schemas/sound-recipe.schema.json`.
+pub const SOUND_SCHEMA: &str = include_str!("../../../docs/schemas/sound-recipe.schema.json");
 
 /// The rows of a sheet, counter-clockwise from east (row 0 looks toward +x).
 pub const FACINGS: [&str; 8] = ["e", "ne", "n", "nw", "w", "sw", "s", "se"];
@@ -169,13 +170,99 @@ pub fn parse_sprite(text: &str) -> Result<SpriteRecipe, RecipeError> {
     serde_json::from_value(value).map_err(|e| invalid(e.to_string()))
 }
 
-/// What the lints need of a sound recipe: the stem of the files it makes,
-/// how many, and its waivers.
+/// A value over a layer's time: one number, or breakpoints `[ms, value]`
+/// joined by straight lines; before the first and after the last the
+/// value holds.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct SoundWaivers {
+#[serde(untagged)]
+pub enum Envelope {
+    Constant(u32),
+    Points(Vec<[u32; 2]>),
+}
+
+impl Envelope {
+    /// The breakpoints, a constant being one at time 0.
+    pub fn points(&self) -> Vec<[u32; 2]> {
+        match self {
+            Envelope::Constant(v) => vec![[0, *v]],
+            Envelope::Points(points) => points.clone(),
+        }
+    }
+
+    /// The least and the largest value.
+    pub fn range(&self) -> (u32, u32) {
+        let points = self.points();
+        (
+            points.iter().map(|p| p[1]).min().unwrap_or(0),
+            points.iter().map(|p| p[1]).max().unwrap_or(0),
+        )
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Wave {
+    Sine,
+    Triangle,
+    Saw,
+    Square,
+    Noise,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FilterKind {
+    Lowpass,
+    Highpass,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Filter {
+    pub kind: FilterKind,
+    pub cutoff_hz: Envelope,
+}
+
+/// How far a variation may stray from the recipe.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+pub struct Vary {
+    #[serde(default)]
+    pub pitch_pct: u32,
+    #[serde(default)]
+    pub level_pct: u32,
+    #[serde(default)]
+    pub offset_ms: u32,
+}
+
+/// One layer of a sound: a source, its loudness over time, an optional
+/// filter, and when it starts.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Layer {
+    pub wave: Wave,
+    pub freq_hz: Option<Envelope>,
+    pub level: Envelope,
+    pub filter: Option<Filter>,
+    #[serde(default)]
+    pub offset_ms: u32,
+    #[serde(default)]
+    pub vary: Vary,
+}
+
+/// A sound recipe (`assets_src/sounds/<name>.json5`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct SoundRecipe {
     pub name: String,
     #[serde(default = "one")]
     pub variations: u32,
+    #[serde(default)]
+    pub seed: u32,
+    pub length_ms: u32,
+    #[serde(default, rename = "loop")]
+    pub looped: bool,
+    #[serde(default = "fade")]
+    pub loop_fade_ms: u32,
+    #[serde(default = "peak")]
+    pub peak: u32,
+    pub layers: Vec<Layer>,
     #[serde(default)]
     pub lint_allow: Vec<Allow>,
 }
@@ -184,7 +271,18 @@ fn one() -> u32 {
     1
 }
 
-impl SoundWaivers {
+fn fade() -> u32 {
+    200
+}
+
+fn peak() -> u32 {
+    800
+}
+
+/// The pitches and cutoffs a recipe may ask for, in hertz.
+pub const HZ_RANGE: (u32, u32) = (20, 10_000);
+
+impl SoundRecipe {
     /// The stems of the files the recipe makes: `clash`, or with three
     /// variations `clash_1`, `clash_2`, `clash_3`.
     pub fn stems(&self) -> Vec<String> {
@@ -196,12 +294,72 @@ impl SoundWaivers {
                 .collect()
         }
     }
+
+    /// What the schema cannot say: breakpoints in rising time order, a
+    /// pitch for every tone, pitches and cutoffs inside what can be heard
+    /// and rendered, a crossfade no longer than half the loop.
+    fn check(&self) -> Result<(), String> {
+        let rising = |what: &str, n: usize, e: &Envelope| -> Result<(), String> {
+            let points = e.points();
+            if points.windows(2).any(|w| w[1][0] <= w[0][0]) {
+                return Err(format!(
+                    "layer {n}: the breakpoints of `{what}` must be in rising time order"
+                ));
+            }
+            Ok(())
+        };
+        let hertz = |what: &str, n: usize, e: &Envelope| -> Result<(), String> {
+            let (lo, hi) = e.range();
+            if lo < HZ_RANGE.0 || hi > HZ_RANGE.1 {
+                return Err(format!(
+                    "layer {n}: `{what}` runs from {lo} to {hi} Hz; it must stay inside {} to {}",
+                    HZ_RANGE.0, HZ_RANGE.1
+                ));
+            }
+            Ok(())
+        };
+        for (i, layer) in self.layers.iter().enumerate() {
+            let n = i + 1;
+            rising("level", n, &layer.level)?;
+            if layer.level.range().1 > 1000 {
+                return Err(format!("layer {n}: `level` is per mille, 0 to 1000"));
+            }
+            match (&layer.freq_hz, layer.wave) {
+                (None, Wave::Noise) => {}
+                (None, _) => {
+                    return Err(format!("layer {n}: a tone needs its `freq_hz`"));
+                }
+                (Some(freq), _) => {
+                    rising("freq_hz", n, freq)?;
+                    hertz("freq_hz", n, freq)?;
+                }
+            }
+            if let Some(filter) = &layer.filter {
+                rising("filter.cutoff_hz", n, &filter.cutoff_hz)?;
+                hertz("filter.cutoff_hz", n, &filter.cutoff_hz)?;
+            }
+        }
+        if self.looped && self.loop_fade_ms * 2 > self.length_ms {
+            return Err(format!(
+                "`loop_fade_ms` ({}) is more than half of `length_ms` ({})",
+                self.loop_fade_ms, self.length_ms
+            ));
+        }
+        Ok(())
+    }
 }
 
-/// Reads a sound recipe's name and waivers (the rest is T4-042's).
-pub fn parse_sound_waivers(text: &str) -> Result<SoundWaivers, RecipeError> {
+/// Reads a sound recipe: JSON5, held to the schema and to what the schema
+/// cannot say.
+pub fn parse_sound(text: &str) -> Result<SoundRecipe, RecipeError> {
     let value = parse_json5(text, FileId(0)).map_err(syntax)?.to_json();
-    serde_json::from_value(value).map_err(|e| invalid(e.to_string()))
+    let problems = il_data::schema::validate_free(SOUND_SCHEMA, &value);
+    if !problems.is_empty() {
+        return Err(invalid(problems.join("; ")));
+    }
+    let recipe: SoundRecipe = serde_json::from_value(value).map_err(|e| invalid(e.to_string()))?;
+    recipe.check().map_err(invalid)?;
+    Ok(recipe)
 }
 
 #[cfg(test)]
@@ -259,11 +417,69 @@ mod tests {
     }
 
     #[test]
-    fn a_sound_recipes_files() {
-        let w = parse_sound_waivers(
-            r#"{ name: "clash", variations: 2, length_ms: 300, layers: [], lint_allow: [] }"#,
-        )
+    fn the_worked_sound_recipes_read() {
+        let clash = parse_sound(include_str!(
+            "../../../docs/schemas/examples/sound-recipe.clash.json5"
+        ))
         .unwrap();
-        assert_eq!(w.stems(), ["clash_1", "clash_2"]);
+        assert_eq!(clash.stems(), ["clash_1", "clash_2"]);
+        assert_eq!(
+            (clash.length_ms, clash.peak, clash.looped),
+            (250, 800, false)
+        );
+        assert_eq!(clash.layers.len(), 3);
+        assert_eq!(clash.layers[0].wave, Wave::Noise);
+        assert_eq!(
+            clash.layers[1].freq_hz.as_ref().unwrap().range(),
+            (1700, 1900)
+        );
+        assert_eq!(clash.layers[2].vary.offset_ms, 6);
+        let roar = parse_sound(include_str!(
+            "../../../docs/schemas/examples/sound-recipe.roar_loop.json5"
+        ))
+        .unwrap();
+        assert_eq!(roar.stems(), ["roar_loop"]);
+        assert!(roar.looped);
+        assert_eq!(roar.layers[1].level, Envelope::Constant(250));
+    }
+
+    #[test]
+    fn what_a_sound_recipe_may_not_say() {
+        let with = |layer: &str, more: &str| {
+            parse_sound(&format!(
+                "{{ name: \"x\", length_ms: 300, layers: [{layer}], {more} }}"
+            ))
+        };
+        assert!(with("{ wave: \"noise\", level: 500 }", "").is_ok());
+        for (layer, more, why) in [
+            ("{ wave: \"sine\", level: 500 }", "", "needs its `freq_hz`"),
+            (
+                "{ wave: \"sine\", freq_hz: 12000, level: 500 }",
+                "",
+                "inside 20 to 10000",
+            ),
+            (
+                "{ wave: \"noise\", level: [[0, 0], [50, 900], [50, 0]] }",
+                "",
+                "rising time order",
+            ),
+            ("{ wave: \"noise\", level: 1500 }", "", "per mille"),
+            (
+                "{ wave: \"noise\", level: 500 }",
+                "loop: true, loop_fade_ms: 200",
+                "more than half",
+            ),
+            (
+                "{ wave: \"noise\", level: 500, filter: { kind: \"lowpass\", cutoff_hz: 5 } }",
+                "",
+                "filter.cutoff_hz",
+            ),
+        ] {
+            let e = with(layer, more).unwrap_err();
+            assert_eq!(e.code, codes::RECIPE_INVALID, "{layer}");
+            assert!(e.message.contains(why), "{layer}: {}", e.message);
+        }
+        let e = parse_sound("{ name: \"x\", length_ms: 300, layers: [] }").unwrap_err();
+        assert_eq!(e.code, codes::RECIPE_INVALID, "the schema's minimum");
     }
 }

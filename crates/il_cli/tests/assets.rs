@@ -773,6 +773,72 @@ fn a_units_contact_sheet_has_a_cell_per_state_and_facing() {
 /// Writes the corpus of broken inputs from the flagship's own files. Run
 /// it when a flagship sheet or sample the corpus is cut from changes:
 /// `cargo test -p il_cli --test assets -- --ignored regenerate`.
+/// `assets gen` (T4-042): the flagship's sound recipes in a scratch game
+/// make the committed samples; a second run writes nothing; `--only`
+/// narrows to one recipe and refuses a name no recipe has; a recipe that
+/// does not read makes no file and the others are made all the same.
+#[test]
+fn the_sound_recipes_are_generated() {
+    let game = scratch("gen");
+    copy_tree(
+        &root().join("game/assets_src/sounds"),
+        &game.join("assets_src/sounds"),
+    );
+    let e = envelope(&["assets", "gen", s(&game)], 0);
+    let files = e["data"]["files"].as_array().unwrap();
+    assert_eq!(files.len(), 18);
+    assert!(files.iter().all(|f| f["changed"] == true));
+    for name in ["clash_1", "clash_2", "death_2", "roar_loop", "victory"] {
+        let rel = format!("assets/sounds/{name}.wav");
+        assert!(
+            std::fs::read(game.join(&rel)).unwrap()
+                == std::fs::read(root().join("game").join(&rel)).unwrap(),
+            "{rel}"
+        );
+    }
+    let again = envelope(&["assets", "gen", s(&game)], 0);
+    assert!(
+        again["data"]["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|f| f["changed"] == false)
+    );
+
+    let one = envelope(&["assets", "gen", s(&game), "--only", "death"], 0);
+    let paths: Vec<&str> = one["data"]["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(paths.len(), 2, "{paths:?}");
+    assert!(paths[0].ends_with("assets/sounds/death_1.wav"), "{paths:?}");
+    assert!(paths[1].ends_with("assets/sounds/death_2.wav"), "{paths:?}");
+    let refused = envelope(&["assets", "gen", s(&game), "--only", "trumpet"], 2);
+    assert_eq!(refused["diagnostics"][0]["code"], "cli.bad_argument");
+
+    // A level over full, and a recipe named after another file.
+    let sounds = game.join("assets_src/sounds");
+    let loud = text(&sounds.join("rally.json5")).replace("[20, 1000]", "[20, 2000]");
+    std::fs::write(sounds.join("rally.json5"), loud).unwrap();
+    std::fs::copy(sounds.join("rout.json5"), sounds.join("flight.json5")).unwrap();
+    std::fs::remove_file(game.join("assets/sounds/rally.wav")).unwrap();
+    std::fs::remove_file(game.join("assets/sounds/rout.wav")).unwrap();
+    let broken = envelope(&["assets", "gen", s(&game)], 1);
+    assert!(has(&broken, "error", "asset.recipe_invalid", "rally.json5"));
+    assert!(has(
+        &broken,
+        "error",
+        "asset.recipe_invalid",
+        "flight.json5"
+    ));
+    assert_eq!(broken["diagnostics"].as_array().unwrap().len(), 2);
+    assert!(!game.join("assets/sounds/rally.wav").exists());
+    assert!(!game.join("assets/sounds/flight.wav").exists());
+    assert!(game.join("assets/sounds/rout.wav").is_file());
+}
+
 #[test]
 #[ignore = "writes tests/assets/broken/; run by hand when the flagship's files change"]
 fn regenerate_the_broken_corpus() {

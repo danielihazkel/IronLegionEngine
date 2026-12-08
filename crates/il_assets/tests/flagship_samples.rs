@@ -71,3 +71,50 @@ fn every_flagship_sample_is_inside_the_lint_bounds() {
     }
     assert!(outside.is_empty(), "{}", outside.join("\n"));
 }
+
+/// T4-042's Done-when: the samples are what the recipes make, byte for
+/// byte, on every system (the synthesiser is integer arithmetic only), so
+/// the committed files are the checksum, and every sample the content
+/// names has a recipe.
+#[test]
+fn the_recipes_make_the_committed_samples() {
+    let generated = il_assets::generate::generate(&game(), &[]).expect("the recipes read");
+    assert!(generated.faults.is_empty(), "{:?}", generated.faults);
+    let made: BTreeSet<&str> = generated.made.iter().map(|m| m.path.as_str()).collect();
+    for (path, _) in flagship_samples() {
+        assert!(
+            made.contains(format!("assets/{path}").as_str()),
+            "{path} has no recipe under game/assets_src/sounds/"
+        );
+    }
+    assert_eq!(generated.made.len(), 18);
+    for m in &generated.made {
+        let committed =
+            std::fs::read(game().join(&m.path)).unwrap_or_else(|e| panic!("{}: {e}", m.path));
+        assert!(
+            committed == m.bytes,
+            "{} is not what {} makes: run `il_cli assets gen game`",
+            m.path,
+            m.source
+        );
+    }
+}
+
+/// The spec's two worked sound recipes are the flagship's own.
+#[test]
+fn the_worked_examples_are_the_flagships_recipes() {
+    let text = |p: PathBuf| {
+        std::fs::read_to_string(&p)
+            .unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+            .replace("\r\n", "\n")
+    };
+    for name in ["clash", "roar_loop"] {
+        assert!(
+            text(game().join(format!("assets_src/sounds/{name}.json5")))
+                == text(game().join(format!(
+                    "../docs/schemas/examples/sound-recipe.{name}.json5"
+                ))),
+            "{name}: the example and the recipe differ"
+        );
+    }
+}

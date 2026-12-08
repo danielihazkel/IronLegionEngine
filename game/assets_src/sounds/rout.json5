@@ -1,0 +1,8 @@
+// A regiment breaks: one tone that falls.
+{
+  name: "rout",
+  length_ms: 600,
+  layers: [
+    { wave: "triangle", freq_hz: [[0, 600], [600, 200]], level: [[0, 0], [20, 1000], [380, 370], [600, 0]] },
+  ],
+}

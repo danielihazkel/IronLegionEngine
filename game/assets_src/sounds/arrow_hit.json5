@@ -1,0 +1,11 @@
+// An arrow that strikes: a short thud and a click.
+{
+  name: "arrow_hit",
+  seed: 24,
+  length_ms: 120,
+  layers: [
+    { wave: "sine", freq_hz: [[0, 150], [120, 90]], level: [[0, 0], [2, 650], [44, 240], [86, 90], [120, 0]] },
+    { wave: "noise", level: [[0, 1000], [20, 370], [40, 135], [70, 0]],
+      filter: { kind: "lowpass", cutoff_hz: 1500 } },
+  ],
+}

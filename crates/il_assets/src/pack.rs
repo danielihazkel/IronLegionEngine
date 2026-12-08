@@ -278,7 +278,7 @@ pub fn read_frames(recipe: &SpriteRecipe, dir: &Path, shown: &str) -> Result<She
 
 /// The files with `ext` directly in `dir`, by name; empty when the folder
 /// is not there.
-fn listed(dir: &Path, ext: &str) -> Vec<String> {
+pub(crate) fn listed(dir: &Path, ext: &str) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()

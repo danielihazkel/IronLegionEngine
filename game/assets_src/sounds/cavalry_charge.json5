@@ -1,0 +1,23 @@
+// A cavalry charge: six hoofbeats, each a low thump and a puff of dust.
+{
+  name: "cavalry_charge",
+  seed: 22,
+  length_ms: 800,
+  layers: [
+    // The thumps: a tone that drops from 90 to 45 Hz inside each beat,
+    // three beats to a layer (an envelope holds sixteen breakpoints).
+    { wave: "sine",
+      freq_hz: [[0, 90], [80, 45], [133, 90], [213, 45], [266, 90], [346, 45]],
+      level: [[0, 0], [3, 700], [80, 0], [133, 0], [136, 1000], [213, 0], [266, 0], [269, 900], [346, 0]] },
+    { wave: "sine", offset_ms: 400,
+      freq_hz: [[0, 90], [80, 45], [133, 90], [213, 45], [266, 90], [346, 45]],
+      level: [[0, 0], [3, 800], [80, 0], [133, 0], [136, 700], [213, 0], [266, 0], [269, 600], [346, 0]] },
+    // The dust, on the odd beats and on the even ones.
+    { wave: "noise", filter: { kind: "lowpass", cutoff_hz: 600 },
+      level: [[0, 500], [40, 0], [265, 0], [266, 650], [306, 0], [532, 0], [533, 500], [573, 0]] },
+    { wave: "noise", filter: { kind: "lowpass", cutoff_hz: 600 }, offset_ms: 133,
+      level: [[0, 700], [40, 0], [266, 0], [267, 600], [307, 0], [532, 0], [533, 450], [573, 0]] },
+    // The last thump dies away.
+    { wave: "sine", freq_hz: [[0, 70], [120, 40]], offset_ms: 680, level: [[0, 0], [10, 300], [120, 0]] },
+  ],
+}

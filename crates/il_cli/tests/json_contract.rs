@@ -81,8 +81,21 @@ fn every_subcommand_speaks_the_envelope() {
     let scratch = scratch();
     let replay = scratch.join("contract.ilrp");
     let replay = replay.to_str().unwrap();
+    // `gensound` renders a mod's sound recipes: the scratch mod and the
+    // scratch game of `assets gen` each hold the flagship's clash.
     let mod_root = scratch.join("mod");
+    let gen_game = scratch.join("gen_game");
+    for dir in [&mod_root, &gen_game] {
+        let sounds = dir.join("assets_src/sounds");
+        std::fs::create_dir_all(&sounds).unwrap();
+        std::fs::copy(
+            root().join("game/assets_src/sounds/clash.json5"),
+            sounds.join("clash.json5"),
+        )
+        .unwrap();
+    }
     let mod_root = mod_root.to_str().unwrap();
+    let gen_game = gen_game.to_str().unwrap();
     let band = "tests/scenarios/bands/melee_cavalry_rear_charge.json5";
     // A play session in batch mode: two requests answered, one refused.
     let requests = scratch.join("requests.jsonl");
@@ -286,6 +299,8 @@ fn every_subcommand_speaks_the_envelope() {
             0,
         ),
         (vec!["assets", "pack", assets_game], 0),
+        // A sound recipe rendered: a sample for each of its variations.
+        (vec!["assets", "gen", gen_game, "--only", "clash"], 0),
         // The placeholder discs fail the contrast lint under the gold
         // sides until the recipes replace them (T4-041): exit 1.
         (vec!["assets", "lint", "game"], 1),
@@ -498,6 +513,13 @@ fn every_subcommand_speaks_the_envelope() {
                         let files = d["files"].as_array().unwrap();
                         assert_eq!(files.len(), 2, "the sheet and its sprite set");
                         assert!(files.iter().all(|f| f["changed"] == true));
+                    }
+                    "gen" => {
+                        assert!(codes(&e).is_empty());
+                        let files = d["files"].as_array().unwrap();
+                        assert_eq!(files.len(), 2, "clash_1 and clash_2");
+                        assert!(files.iter().all(|f| f["changed"] == true));
+                        assert!(d["left_to_pack"].as_array().unwrap().is_empty());
                     }
                     "lint" => {
                         assert!(codes(&e).iter().all(|c| c.starts_with("asset.")));

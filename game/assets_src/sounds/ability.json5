@@ -1,0 +1,9 @@
+// An ability is used: a chime, a note and its fifth.
+{
+  name: "ability",
+  length_ms: 400,
+  layers: [
+    { wave: "sine", freq_hz: 880, level: [[0, 0], [5, 1000], [165, 370], [325, 135], [400, 0]] },
+    { wave: "sine", freq_hz: 1320, level: [[0, 0], [5, 500], [165, 185], [325, 70], [400, 0]] },
+  ],
+}

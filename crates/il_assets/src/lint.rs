@@ -748,9 +748,7 @@ impl Lint<'_> {
             let shown = format!("assets_src/sounds/{file}");
             let read = std::fs::read_to_string(dir.join(&file))
                 .map_err(|e| (il_data::codes::UNREADABLE, e.to_string()))
-                .and_then(|text| {
-                    recipe::parse_sound_waivers(&text).map_err(|e| (e.code, e.message))
-                });
+                .and_then(|text| recipe::parse_sound(&text).map_err(|e| (e.code, e.message)));
             match read {
                 Ok(w) => {
                     for stem in w.stems() {

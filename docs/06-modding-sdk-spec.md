@@ -790,7 +790,7 @@ Schema: [`schemas/sound-set.schema.json`](schemas/sound-set.schema.json). Satisf
 | `max_voices` | i | 24 | Concurrent plays over every event |
 | `cull_pad_m` | f | 40 | A placed event this far outside the visible field still plays |
 
-The flagship ships `rome:battle` (`game/content/sounds/battle.json5`) with the eighteen placeholder samples `il_cli gensound` synthesises under `game/assets/sounds/`; every faction names it through `sound_set`. Units override `charge` and `death` for themselves through their `sounds` field (§4.1): `persia:cavalry` points at the hoof and horse samples. Missing files are warnings at battle start, not load errors.
+The flagship ships `rome:battle` (`game/content/sounds/battle.json5`) with eighteen samples under `game/assets/sounds/`, which `il_cli assets gen game` renders from the sound recipes under `game/assets_src/sounds/` (§4.17, T4-042); every faction names it through `sound_set`. Units override `charge` and `death` for themselves through their `sounds` field (§4.1): `persia:cavalry` points at the hoof and horse samples. Missing files are warnings at battle start, not load errors.
 
 ### 4.17 Asset sources and recipes — `assets_src/`
 

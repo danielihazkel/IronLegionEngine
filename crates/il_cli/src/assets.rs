@@ -2,9 +2,11 @@
 //! REQ-AGT-030): what a game is seen and heard through, brought in, packed,
 //! checked and shown, with no window, no GPU and no audio device.
 //!
-//! `import` brings frames or a sample from outside into `assets_src/`;
-//! `pack` lays the frames of the `frames` recipes into sheets with their
-//! sprite sets and copies the samples into `assets/`; `lint` holds every
+//! `gen` renders the recipes that describe what to synthesise (sounds,
+//! T4-042; the drawn sprites arrive with T4-041); `import` brings frames
+//! or a sample from outside into `assets_src/`; `pack` lays the frames of
+//! the `frames` recipes into sheets with their sprite sets and copies the
+//! samples into `assets/`; `lint` holds every
 //! sheet and sample the game's content names to what a person would see or
 //! hear; `sheet` draws contact sheets to look at. The work is
 //! `il_assets`'s; this file reads the command line, writes the files and
@@ -221,6 +223,69 @@ pub fn pack(game: &Path, out: &mut dyn Write) -> anyhow::Result<Outcome> {
         "game": display_path(game),
         "files": files,
         "left_to_gen": left,
+    });
+    Ok(Outcome {
+        class: if found.is_empty() {
+            ExitClass::Ok
+        } else {
+            ExitClass::GameFault
+        },
+        data,
+        diagnostics: found,
+    })
+}
+
+/// `assets gen`: the recipes rendered into the files the engine loads.
+/// With `only`, the recipes with those file names and no other. A file
+/// that would not change is not written. A recipe with a fault makes no
+/// file and the command exits 1; the others are generated all the same.
+pub fn generate(game: &Path, only: &[String], out: &mut dyn Write) -> anyhow::Result<Outcome> {
+    let generated = il_assets::generate::generate(game, only).map_err(bad_argument)?;
+    let written = pack::write_changed(game, &generated.made).map_err(|e| unwritable(game, e))?;
+    for w in written.iter().filter(|w| w.changed) {
+        writeln!(
+            out,
+            "wrote {} ({} bytes)",
+            display_path(&game.join(&w.path)),
+            w.bytes
+        )?;
+    }
+    let found: Vec<DiagnosticOut> = generated
+        .faults
+        .iter()
+        .map(|f| fault_out(Some(game), f))
+        .collect();
+    print(&found, out)?;
+    let changed = written.iter().filter(|w| w.changed).count();
+    writeln!(
+        out,
+        "{}: {} files generated, {changed} written, {} unchanged, {} errors",
+        display_path(game),
+        written.len(),
+        written.len() - changed,
+        found.len()
+    )?;
+    let files: Vec<Value> = written
+        .iter()
+        .zip(&generated.made)
+        .map(|(w, m)| {
+            json!({
+                "path": display_path(&game.join(&w.path)),
+                "bytes": w.bytes,
+                "changed": w.changed,
+                "source": display_path(&game.join(&m.source)),
+            })
+        })
+        .collect();
+    let left: Vec<String> = generated
+        .left_to_pack
+        .iter()
+        .map(|p| display_path(&game.join(p)))
+        .collect();
+    let data = json!({
+        "game": display_path(game),
+        "files": files,
+        "left_to_pack": left,
     });
     Ok(Outcome {
         class: if found.is_empty() {

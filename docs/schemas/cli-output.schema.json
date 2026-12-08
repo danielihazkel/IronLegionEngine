@@ -72,6 +72,7 @@
     { "if": { "properties": { "command": { "const": "map plot" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/map_plot" }] } } } },
     { "if": { "properties": { "command": { "const": "assets import" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_import" }] } } } },
     { "if": { "properties": { "command": { "const": "assets pack" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_pack" }] } } } },
+    { "if": { "properties": { "command": { "const": "assets gen" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_gen" }] } } } },
     { "if": { "properties": { "command": { "const": "assets lint" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_lint" }] } } } },
     { "if": { "properties": { "command": { "const": "assets sheet" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_sheet" }] } } } }
   ],
@@ -684,6 +685,31 @@
           }
         },
         "left_to_gen": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "Recipes of the kinds `il_cli assets gen` draws (every kind but `frames`), which `pack` leaves alone." }
+      }
+    },
+    "assets_gen": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["game", "files", "left_to_pack"],
+      "description": "Result of `il_cli assets gen`: what the recipes under `assets_src/` made. Today the sound recipes (`assets_src/sounds/*.json5`), a sample for each variation; the drawn sprite kinds arrive with T4-041. A recipe with a fault (a diagnostic) makes no file.",
+      "properties": {
+        "game": { "$ref": "#/$defs/path", "description": "The game folder." },
+        "files": {
+          "type": "array",
+          "description": "Every file the recipes make, by path, whether `--only` narrowed them or not.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "bytes", "changed", "source"],
+            "properties": {
+              "path": { "$ref": "#/$defs/path", "description": "The made file: a sample under `assets/sounds/`." },
+              "bytes": { "type": "integer", "minimum": 0, "description": "Its size." },
+              "changed": { "type": "boolean", "description": "True when the file was written; false when it already held these bytes and was left alone." },
+              "source": { "$ref": "#/$defs/path", "description": "The recipe under `assets_src/` it was made from." }
+            }
+          }
+        },
+        "left_to_pack": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "Recipes of the kind `frames`, which `il_cli assets pack` packs and `gen` leaves alone." }
       }
     },
     "assets_lint": {
