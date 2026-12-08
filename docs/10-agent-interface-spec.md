@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Version** | 0.1 |
-| **Status** | Draft. §1 to §5.1 and §12 are decided (T4-001 completed §4 and §5.1 on 2026-12-07); §6 to §11 state the shape and are completed by the spec-first tasks T4-002 to T4-004 before their implementing tasks start. |
+| **Status** | Draft. §1 to §8 and §12 are decided: the spec-first tasks completed §4 and §5.1 (T4-001), §6 (T4-002) and §7 (T4-003) on 2026-12-07 and §8 (T4-004) on 2026-12-08. §9 to §11 state the shape and are completed by their own tasks. |
 | **Upstream** | [PRD](01-prd.md) §1, §3, §4, §4.1 (REQ-VIS-007, 024, 025, 030..033, REQ-AGT-*), §5 (REQ-PLAT-006), §29 (REQ-TEST-007) |
 | **Tasks** | [Task list, Phase 4](09-tasks-phase-3-5.md#phase-4--agent-interface) |
 | **Glossary** | [00-glossary.md](00-glossary.md) |
@@ -117,16 +117,16 @@ Worked examples for this section and for §5.1 are the files under `docs/schemas
 | `il_cli bands <dir>` | Outcome bands over seeds; a report file with `--report` (§5.1) | built (T2-110) |
 | `il_cli replay <file> --verify` | Re-simulate a recording | built (T2-101) |
 | `il_cli bench` | Per-stage tick cost, baseline comparison, peak memory | built (T1-080, T3-025) |
-| `il_cli genmap`, `genart`, `gensound` | Placeholder map, sheets and samples for the flagship | built; become recipes of `map` and `assets` (T4-041..043) and stay as aliases while the flagship's files reproduce byte for byte |
+| `il_cli genmap`, `genart`, `gensound` | Placeholder map, sheets and samples for the flagship | built; `genart` and `gensound` regenerate the flagship from its recipes once those exist (T4-041, T4-042); `genmap`'s presets stay generators, their maps being test fixtures whose bytes must not move |
 | `--json` on every subcommand; `il_cli explain <code>`, `explain --list` | The output contract of §5.1 | built (T4-010) |
 | `il_cli describe <what>`, `il_cli schema <name>` | What the engine has: content kinds, loaded items, rule tunables, Commands, AI inputs, diagnostics; the JSON Schemas (§5.4) | built (T4-011) |
 | `il_cli new game <id>` | Scaffold `games/<id>/`, valid and playable at once | T4-012 |
 | `il_cli inspect <scenario>`, `il_cli plot <scenario>` | State and events at a tick as JSON; a schematic PNG without a GPU (§5.2) | built (T4-013) |
 | `il_cli sweep <scenario>` | A scenario over seeds and over combinations of content and rules overrides; outcome statistics per combination (§5.3) | built (T4-023) |
 | `il_cli play` | The play protocol of §6 | built (T4-020..022): `load`, `step`, `command`, `observe`, `snapshot`, `restore`, `result`, `record`, `quit`; `--script` and `--out` run a session from a file |
-| `il_app shot`, `il_app --script`, `--perf-report`, `--audio-log`; `--offscreen` | Captures, the scripted application and its widget tree, the performance report, the sound log (§7) | T4-030..033 |
-| `il_cli assets import / pack / lint / sheet / gen` | The asset pipeline of §8 | T4-040..042 |
-| `il_cli map apply / check / plot` | Map scripts (§8.4) | T4-043 |
+| `il_app shot`, `il_app --script`, `--perf-report`, `--audio-log`; `--offscreen` | Captures, the scripted application and its widget tree, the performance report, the sound log (§7) | built: `shot` (T4-030), `--perf-report` and `--offscreen` with it (T4-032), `--audio-log` (T4-033); `--script` and the widget tree T4-031 |
+| `il_cli assets gen / import / pack / lint / sheet` | The asset pipeline of §8: recipes to sheets and samples, outside files brought in, the lints, the contact sheets | specified (T4-004); T4-040..042 |
+| `il_cli map apply / check / plot` | Map scripts (§8.4): a map made from a list of the editor's operations, its diagnostics, its picture | specified (T4-004); T4-043 |
 | `il_cli accept <game dir>` | Is this game complete and working? (§10) | T4-050 |
 | `il_cli guard` | Is the engine still whole? What CI runs (§9) | T4-051 |
 
@@ -509,21 +509,184 @@ Records carry the frame index and the tick and no wall-clock value. With no wind
 
 A sample whose file is missing or is not a WAV is one `audio:` warning on standard error, and every play of it is a `no_sample` drop.
 
-**The samples themselves** are measured by `il_assets::measure` (T4-033), in integers from the 16-bit samples, and `il_cli assets lint` reports what is outside the bounds (§8, T4-040): the peak (at least 8,192, a quarter of full scale); clipping (no run of three or more samples at the rail); the loudness, the root mean square over the 20 ms windows that are not silent (1,000 to 16,384 of 32,768); the length (30 ms to 4 s, a loop up to 20 s); for a sound played once, the silence it starts with (at most 20 ms) and ends with (at most 250 ms), silence being 1 % of full scale; the DC offset (at most 328); and for a loop the seam, the jump from its last sample back to its first (at most eight times the mean jump between neighbouring samples, plus 64). The flagship's 18 samples are inside all of them (`crates/il_assets/tests/flagship_samples.rs` prints the table with `--nocapture`).
+**The samples themselves** are measured by `il_assets::measure` (T4-033), in integers from the 16-bit samples, and `il_cli assets lint` reports what is outside the bounds (§8.6, T4-040): the peak (at least 8,192, a quarter of full scale); clipping (no run of three or more samples at the rail); the loudness, the root mean square over the 20 ms windows that are not silent (1,000 to 16,384 of 32,768); the length (30 ms to 4 s, a loop up to 20 s); for a sound played once, the silence it starts with (at most 20 ms) and ends with (at most 250 ms), silence being 1 % of full scale; the DC offset (at most 328); and for a loop the seam, the jump from its last sample back to its first (at most eight times the mean jump between neighbouring samples, plus 64). The flagship's 18 samples are inside all of them (`crates/il_assets/tests/flagship_samples.rs` prints the table with `--nocapture`).
 
 Worked examples: `docs/schemas/examples/audio-log.header.json`, `audio-log.play.json`, `audio-log.drop.json`, `audio-log.drop-unplaced.json` and `audio-log.mix.json`.
 
-## 8. The asset pipeline (T4-004 completes, T4-040..043 build)
+## 8. The asset pipeline (T4-004 specifies, T4-040..043 build)
 
-1. **Sources** live in `assets_src/`: recipes (JSON5) for the procedural generators, and imported files (PNG frames or grids, WAV) from any outside tool.
-2. **`assets gen`** runs the recipes. A soldier recipe describes layers (body, clothing, armour, helmet, shield, weapon, mount or vehicle), a palette, and the states and frames; the generator draws the eight facings. A sound recipe describes a small synthesis graph (oscillators, noise, envelopes, filters, layers). Generation is integer arithmetic and prints the same bytes on every machine.
-3. **`assets import`** and **`assets pack`** turn frames into the sheets and the `sprite-set` / `sound-set` content the engine loads (Modding SDK §4.12, §4.14).
-4. **`assets lint`** checks what a human would see or hear at a glance: sheet sizes and facing counts against the sprite set, a soldier's contrast against every zone colour it can stand on, silhouette size at the three detail tiers, that facings differ from each other and units from each other, sample peaks and lengths. Each failure is a diagnostic code.
-5. **`assets sheet`** writes contact sheets (every state and facing of a unit; every unit of a faction side by side) for the agent to look at.
+What a game is seen and heard through is made by commands, from sources an agent can write: recipes for the procedural generators, frames and samples brought in from any outside tool, and scripts for maps. Nothing in this section needs a window, a GPU or an audio device, and none of it is read by the simulation: sprites, sounds and the files they are made from are outside the content hash, so remaking them moves no replay and no hash log (a map is content, and its script makes exactly the file the editor's Save would).
+
+**Integers only.** The generators and the packer compute in integer arithmetic (fixed point where a fraction is needed) and a recipe holds integers only: pixels, centimetres, milliseconds, hertz, per cent and per mille. The bytes they write are therefore the same on Windows and on Linux, on every machine, and a test holds one committed checksum per generated file on both CI runners. The code is the crate `il_assets` (SAD §5.2: no GPU, window, UI or audio crate, the workspace's ban on float arithmetic kept). Map scripts are the one exception, stated in §8.4.
+
+| Command | What it does | Built by |
+|---|---|---|
+| `il_cli assets gen <game dir> [--only <name>]…` | Runs the recipes that describe what to draw or synthesise: writes sheets, masks, icons, sprite sets and samples | T4-041 (sprites), T4-042 (sounds) |
+| `il_cli assets import <file or folder>… --game <dir> (--sprites <set id> \| --sound <name>)` | Brings frames or a sample from outside into `assets_src/` in the layout of §8.5, converting what it can and refusing the rest | T4-040 |
+| `il_cli assets pack <game dir>` | Packs the `frames` recipes into sheets and sprite sets and copies the imported samples into `assets/` | T4-040 |
+| `il_cli assets lint <game dir>` | Checks every sheet and sample the game's content names: each finding is a diagnostic (§8.6); exit 1 when one is an error | T4-040 |
+| `il_cli assets sheet <game dir> (--unit <id> \| --faction <id>) --out <dir>` | Writes contact sheets as PNG with a sidecar (§8.7), for the agent to look at | T4-040 |
+| `il_cli map apply <script> --out <mod dir>`, `map check <map id or script>`, `map plot <map id or script> --out <png>` | Makes a map from a script, prints the editor's diagnostics for a map, draws a map and its nav grid (§8.4) | T4-043 |
+
+Every command takes `--json` and answers with the one envelope of §5.1; `gen`, `pack` and `map apply` print one `wrote <path> (<n> bytes)` line per file. `--content-root` and `--mod` mean what they mean elsewhere (the registries a lint or a map needs: zone colours, faction colours, units).
+
+### 8.1 Sources and what is made from them
+
+```
+<game>/
+  assets_src/                       sources: written by a person or an agent, or brought in
+    sprites/
+      hastati.json5                 a sprite recipe (§8.2): what to draw, or which frames to pack
+      velites/                      the frames of the recipe velites.json5 when its kind is `frames` (§8.5)
+    sounds/
+      clash.json5                   a sound recipe (§8.3)
+      horn.wav                      a sample from outside, already in the engine's format (§8.5)
+  maps_src/
+    valley_crossing.json5           a map script (§8.4)
+  assets/                           made: what the engine loads
+    sprites/hastati.png             the sheet; hastati.mask.png its team mask; icons/hastati.png the card icon
+    sounds/clash_1.wav, clash_2.wav
+    maps/valley_crossing.hgt
+  content/
+    sprites/hastati.json5           made: the sprite set (Modding SDK §4.12), named after the recipe file
+    maps/valley_crossing.json5      made: the map (Modding SDK §4.7)
+    sounds/battle.json5             written, not made: the sound set (Modding SDK §4.14)
+```
+
+- A made file is never edited by hand: change its source and run the command again. Each made text file starts with a comment that names its source. The made files are committed with their sources, so a game runs from a fresh checkout without running the pipeline, and a test holds the two together (the committed sheet is what the recipe makes).
+- **The sprite set is made; the sound set is written.** A sprite set is geometry that follows from the sheet (frame size, columns, which columns are which state), so the packer writes it. A sound set is tuning that follows from nothing (which event plays which samples, how often, how loud; the roar's reference; the zoom curve), so it stays content that its author writes, and `assets lint` holds it and the files together: a sample a sound set or a unit names that is not under `assets/` is `asset.sample_missing`, and a file under `assets/sounds/` that nothing names is `asset.sample_unused`.
+- `assets gen` and `assets pack` write only under `assets/` and `content/sprites/`; `assets import` writes only under `assets_src/`; `map apply` writes only `content/maps/<item>.json5` and `assets/maps/<item>.hgt`. A file that would not change is not rewritten.
+
+### 8.2 Sprite recipes
+
+`assets_src/sprites/<name>.json5`, `docs/schemas/sprite-recipe.schema.json`. One recipe makes one sprite set: `content/sprites/<name>.json5`, the sheet at `atlas` (default `sprites/<name>.png`), its team mask beside it (`<name>.mask.png`) when any layer takes the side's colour, and, when `icon` is given, a card icon at `sprites/icons/<name>.png` with its own mask.
+
+**The sheet.** Rows are the eight facings in the engine's order, counter-clockwise from east: `e`, `ne`, `n`, `nw`, `w`, `sw`, `s`, `se` (row 0 looks east, toward +x; a `blocks` or `emblem` sheet has one row). Columns are frames, the states one after another in the order `idle`, `walk`, `attack`, `die`, then any other by name. A sheet is drawn at 30 pixels a metre (`il_render::SHEET_PIXELS_PER_METRE`), so a 170 cm figure is 51 pixels tall; `origin` is the pixel of a frame that sits on the soldier's ground position.
+
+**Colours and the side.** A recipe's `palette` names real colours (`#rrggbb`); a layer's colour is a palette name or a hex value. The reserved name `team` is the side's colour: the generator draws that layer in a pale neutral (so that the renderer's tint shows true) and marks its pixels in the mask sheet, white where the side's colour applies in full. The renderer multiplies the side's colour into the masked pixels only (T4-044); a sprite set with no mask is tinted whole, as every set was before. Give `team` to something large that shows at every zoom, the tunic or the shield's face: it is how a player tells the sides apart.
+
+**The outline.** Every drawn figure gets a dark line around it (`outline`, default `#1a1410`), which keeps a soldier legible on ground of his own colour; it is what the contrast lint leans on.
+
+**Kinds.**
+
+- **`figure`**, a soldier on foot (`figure`): the body (`skin`, `hair`), `clothing` (`tunic`, `legs`), `armour` (`linen`, `mail`, `scale` or `plate`, with optional `greaves`), a `helmet` by shape (`cap`, `conical`, `crested`, `plumed`, `hood`), a `shield` by shape (`round`, `oval`, `scutum`, `crescent`, `kite`) with optional rim and boss, a `weapon` by kind and length (`sword`, `spear`, `pike`, `javelin`, `axe`, `club`, `bow`, `sling`, `lance`), a `cloak`; `height_cm` and `build`. Every layer but the body may be left out.
+- **`mounted`**, a rider on a mount: `mount` (`horse`: coat, mane, trappings) and `rider`, a figure drawn seated. Default frame 96 x 96.
+- **`vehicle`**: `vehicle` (`chariot`: body, trim, wheels), its `team` (a count of mounts abreast) and its `crew` (one to three figures, the driver first). Default frame 128 x 96.
+- **`blocks`**, the one frame the renderer stretches over a regiment at the far tier (TDD §10.1): an outline, a flat body and a lighter band along the edge that is mapped to the regiment's front. A game has one, in the sprite set whose item is `sprites_blocks`.
+- **`emblem`**, a flat device for a faction: a field (`disc`, `shield`, `banner`, `square`) with up to three charges (`disc`, `ring`, `star`, `cross`, `chevron`, `bars`, `crescent`, `wreath`, `sun`, `tower`). Written as a one-frame sheet; nothing in the battle reads it, the campaign's screens will (Phase 5).
+- **`frames`**: frames made in any outside tool, packed as they are (§8.5).
+
+**States.** `anims` names the states and gives each its frame count and rate. The generator draws four: `idle` (standing, the weapon at rest), `walk` (the legs alternate and the body bobs), `attack` (by the weapon's kind: a swing, a thrust, a throw, a draw and loose) and `die` (the figure falls; its last frame lies on the ground). The engine plays `idle` and `walk` always, `attack` for a soldier who is fighting when the set has it, and shows the last frame of `die` for the fallen (T4-044); a set without `attack` or `die` plays `idle` and dims the fallen, as before.
+
+**What the generator guarantees.** The same recipe gives the same bytes on every machine: shapes are rasterised with integer coverage at four sub-samples a pixel a side, colours are mixed in integers, and the PNG is written with one fixed filter and compression setting. A layer that would leave the frame is cut at its edge and reported (`asset.frame_overflow`).
+
+Worked example, validated by `tests/tests/content.rs`: `docs/schemas/examples/sprite-recipe.hastati.json5`, the flagship's hastati (a mail shirt, a plumed bronze helmet, a tall shield and a tunic in the side's colour, a short sword; four states; a 48-pixel card icon).
+
+### 8.3 Sound recipes
+
+`assets_src/sounds/<name>.json5`, `docs/schemas/sound-recipe.schema.json`. One recipe makes one sample, `assets/sounds/<name>.wav`, or with `variations: n` the samples `<name>_1.wav` to `<name>_n.wav`, in the format the engine loads: 16-bit PCM, one channel, 22,050 Hz.
+
+- **Layers** are summed: each is a `wave` (`sine`, `triangle`, `saw`, `square` at `freq_hz`, or `noise`), a `level` over time, an optional one-pole `filter` (`lowpass` or `highpass` with a `cutoff_hz`), and an `offset_ms` at which it starts.
+- **Envelopes.** `freq_hz`, `level` and `cutoff_hz` are each one integer, or breakpoints `[[ms, value], …]` joined by straight lines. Levels are per mille (0 silent, 1000 full). A sound that is played once should end at level 0, or it stops with a click.
+- **The peak.** The summed layers are scaled so that the largest sample is `peak` per mille of full scale (default 800), which keeps every sample of a game at one loudness before the sound set's gains.
+- **Variations.** `seed` seeds the noise; each variation after the first draws its own noise and moves each layer inside its `vary` (pitch and level by a percentage, the start by milliseconds), so that three clashes are three blows and not one sample three times. A sound set lists the variations under one event.
+- **Loops.** `loop: true` crossfades the tail into the head over `loop_fade_ms`, so the sample wraps without a click; the sound set's `roar` is one.
+- **What the generator guarantees.** Fixed-point synthesis: a phase accumulator over a committed sine table, an integer noise generator, integer envelopes and filters. The same recipe and seed give the same bytes on every machine.
+
+Worked examples, validated by `tests/tests/content.rs`: `docs/schemas/examples/sound-recipe.clash.json5` (a burst of bright noise and two falling tones, two variations) and `sound-recipe.roar_loop.json5` (a loop).
 
 ### 8.4 Map scripts
 
-A map script is a JSON5 list of the editor's operations (new map, height dabs, zone paint, river, road, polygon, deployment zone, edges, metadata). `il_cli map apply` runs it through the same session code the GUI editor calls and writes the map exactly as the editor's Save does; `map check` prints the editor's diagnostics; `map plot` draws the map and its nav grid without a GPU. To make this possible the document, brush, raster, vector, tools and diagnostics modules of `il_editor` move into a crate with no renderer or UI dependency that both `il_editor` and `il_cli` use (T4-043; the SAD §5.2 rule and `dep_rules.rs` row come with it).
+`maps_src/<name>.json5`, `docs/schemas/map-script.schema.json`. A map script is a battle map as the list of editor operations that make it: `map` (a new blank map, or a map of the loaded content to edit), optional `header` lines for the top of the map file, and `ops`, applied in order. `il_cli map apply <script> --out <mod dir>` runs the operations through the same session code the GUI editor's tools call, one undo step each, and saves exactly as the editor's Save does: `content/maps/<item>.json5` and `assets/maps/<item>.hgt` (Modding SDK §6.1). A map made by a script and the same map made by hand in the editor with the same strokes are the same bytes.
+
+| Operation | The editor's tool | Fields |
+|---|---|---|
+| `height` | Height brush | `mode` (`raise`, `lower`, `smooth`, `flatten`), `radius`, `strength`, `from`, `to`, `steps`, `dt`, `falloff` |
+| `zone_paint` | Zone brush | `zone`, `radius`, `from`, `to`, `steps`, `dt` |
+| `river` | River | `width`, `points` |
+| `road` | Road | `zone`, `width`, `points` |
+| `polygon` | Polygon (zones; a bridge or a ford over a river) | `zone`, `points` |
+| `deployment` | Deployment | `side`, `points` |
+| `edge` | The reinforcement edge switches | `side`, `edge`, `on` |
+| `structure` | Structure (inert until Phase 6) | `kind`, `side`, `points` or `at` |
+| `siege_point` | Siege point (inert until Phase 6) | `kind`, `at`, `facing` |
+| `meta` | The metadata panel | any of `id`, `name_key`, `size`, `tags`, `weather`, `base_zone` |
+| `move_vertex`, `insert_vertex`, `delete_vertex`, `delete` | Select | `feature` (`kind` and `index`), `vertex`, `at` |
+| `hill`, `ridge`, `noise` | none: scripts only | a hill or hollow at a point; a ridge or valley along a line; seeded rolling ground |
+
+- Coordinates are metres, x east and y north, from the south-west corner. A point outside the map is moved to its edge, as a click there is.
+- A brush stroke is `steps` equal steps from `from` to `to`, with a dab at each end and at every step between; `dt` is the time each dab counts for (a raise of `strength` 7 with `dt` 0.1 lifts the centre by 0.7 m a dab). This is what a person's drag does, written down.
+- `edge` says what should hold (`on: true` or `false`) and changes nothing when it already does; every other operation does what its tool does.
+- `hill`, `ridge` and `noise` have no tool in the editor. They are the three things an agent wants that a brush makes laborious, and they live in the same core, so the editor can grow tools for them. `noise` is seeded value noise computed in integers.
+- **`il_cli map check <map id or script>`** prints the editor's diagnostics (`map.*`, Modding SDK §3.6) for a map of the content or for the map a script makes, without saving: a missing deployment zone, a zone that cuts a side off, a corridor too narrow. An error is exit 1, as the editor's Save is blocked by it.
+- **`il_cli map plot <map id or script> --out <png>`** draws the map on the CPU, the terrain as `il_cli plot` draws it (§5.2), the deployment polygons, the reinforcement edges, and the nav preview: cells no soldier can enter, cells that cost more than open ground, and corridors narrower than 12 m. A sidecar says where each feature is in the picture.
+- **Bytes and systems.** The editor's core is float code, as the editor always was (the brushes are weights and distances). It uses addition, subtraction, multiplication, division, the square root and exact rounding and nothing else, which IEEE 754 fixes on every machine, so a script makes the same bytes on Windows and on Linux; a test holds the flagship's script to its committed map on both CI runners. (The one inexact call in the core, an arc tangent for a siege point's facing taken from a second click, is never reached by a script, which gives the facing.)
+
+**The editor's core without a GPU (T4-043).** Today the document, the brushes and the tools live in `il_editor`, which depends on the renderer and the UI. They move into a new crate `il_mapedit` that depends on `il_core`, `il_data` and `il_sim_battle` only: the document and its history, the brush, raster and vector modules, the tools' edits, the diagnostics and the nav preview. `il_editor` keeps the camera, the panels, the picking and the drawing, and calls the core; `il_cli` calls the same core for `map apply`, `check` and `plot`. `dep_rules.rs` gains a row for `il_mapedit` and one that holds `il_cli` free of `wgpu`, `winit` and `egui` (TDD §16, SAD §5.2).
+
+Worked example, validated by `tests/tests/content.rs`: `docs/schemas/examples/map-script.valley_crossing.json5` is the walkthrough of docs/08 §4i, operation for operation: a new 1200 x 900 map; the ridge in two raising strokes, two low rises, a smoothing pass and a flattened valley floor; forest and marsh painted; the river; the bridge and the ford as polygons; the road; the two deployment zones; the tags. T4-043 commits the same script as `game/maps_src/valley_crossing.json5`, and a test holds the two equal and the map it makes equal to `rome:valley_crossing`.
+
+### 8.5 Bringing files in: import and pack
+
+**Frames.** A `frames` recipe packs frames that were drawn elsewhere. They lie in `assets_src/sprites/<name>/` in one of two layouts:
+
+- `files`: one PNG per frame, `<state>_<facing>_<n>.png`, the facing one of `e`, `ne`, `n`, `nw`, `w`, `sw`, `s`, `se` and `n` counted from 0 (`walk_sw_2.png`). A team mask for a frame is the same name with `.mask.png`.
+- `grid`: one `grid.png` laid out as the sheet is, and an optional `grid.mask.png`.
+
+Every frame is exactly `frame` pixels; the recipe's `anims` says which states there are and how many frames each has, and a file that is missing or extra is `asset.anim_missing`. PNGs are read as 8-bit RGBA with straight alpha (a palette, grey or 16-bit file is converted; RGB gets full alpha). A mask is read as grey: white takes the side's colour in full.
+
+`il_cli assets import <png or folder> --game <dir> --sprites <set id> --frame WxH --origin X,Y --anims idle:1,walk:4@8` copies frames or a grid into that layout and writes the recipe; from then on the recipe is the source. `assets pack` lays the frames out (§8.2, "The sheet") and writes the sheet, the mask when any frame has one, and the sprite set.
+
+**Samples.** A sample from outside is a WAV file under `assets_src/sounds/`. `il_cli assets import <wav> --game <dir> --sound <name>` converts what it can to the engine's format and copies it there: channels are averaged into one, 8, 24 and 32-bit integer PCM become 16-bit, and 44,100 Hz is halved by averaging pairs. Any other rate, a float or a compressed format is refused (`asset.sample_format`): convert it in the tool that made it. `assets pack` copies the samples of `assets_src/sounds/` into `assets/sounds/` under the same names.
+
+### 8.6 Lints
+
+`il_cli assets lint <game dir>` checks every sheet and sample the game's content names, and reports each finding as a diagnostic of the area `asset`, with the file and what was measured. The numbers below are what a person would see or hear at a glance, turned into thresholds.
+
+**Structural lints** are errors and cannot be waived: the engine would draw or play the wrong thing.
+
+| Code | What is wrong |
+|---|---|
+| `asset.sheet_size` | The sheet (or its mask, or its icon's mask) is not `columns x frame_w` by `facings x frame_h` pixels |
+| `asset.facing_count` | A set a unit uses does not have 8 facings |
+| `asset.anim_missing` | `idle` or `walk` is absent, an animation's columns run past `columns`, or a `frames` recipe's files do not match its `anims` |
+| `asset.frame_empty` | A frame of a named animation has no opaque pixel |
+| `asset.sample_format` | A sample is not 16-bit PCM, one channel, 22,050 Hz, or is not a WAV at all |
+| `asset.sample_missing` | A sound set or a unit names a sample that is not under `assets/` |
+
+**Perceptual lints** are errors too, and each may be waived in the source's `lint_allow: [{ code, reason }]` with a written reason; a waived lint is reported as a note with that reason, so the choice stays visible.
+
+| Code | What is wrong | Threshold |
+|---|---|---|
+| `asset.low_contrast` | A soldier is hard to see on a ground he can stand on | For each side colour the unit's faction can take (its primary and its secondary) and each zone colour of the game (and the water's): fewer than half of the idle frame's opaque pixels, tinted, differ from the ground by a colour distance of 100. The distance of two colours is the sum of the differences of their red, green and blue |
+| `asset.silhouette_small` | A soldier is too small to make out at a zoom the game draws him at | The idle frame's opaque box, scaled from 30 pixels a metre to the zoom: under 16 pixels tall or 6 wide at zoom 24 (the near tier's edge), or under 6 tall or 2 wide at zoom 8 (the reduced tier's edge); for the block sheet, under half of the frame opaque |
+| `asset.facings_alike` | Two facings look the same, so a turning soldier does not seem to turn | Two rows of the idle column differ in fewer than 5 % of the frame's pixels (a pixel differs when one is opaque and the other is not, or their colours are 48 apart) |
+| `asset.units_alike` | Two units of one faction look the same | The south-east idle frames of two units of one faction's roster differ in fewer than 12 % of the pixels either covers |
+| `asset.frame_overflow` | A figure is cut by the edge of its frame | An opaque pixel on the frame's outermost row or column |
+| `asset.sample_clipped` | The wave was flattened against the rail | A run of three or more samples at full scale |
+| `asset.sample_quiet` | The sample is lost beside the others | A peak under 8,192 (a quarter of full scale) |
+| `asset.sample_loudness` | Much quieter or much louder than the others at the same peak | The root mean square over the 20 ms windows that are not silent, outside 1,000 to 16,384 of 32,768 |
+| `asset.sample_length` | Too short to hear, or holds a voice too long | Under 30 ms; over 4 s for a sound played once, over 20 s for a loop |
+| `asset.sample_silence` | The sound comes late, or holds a voice for nothing | A sound played once that starts with more than 20 ms of silence or ends with more than 250 ms (silence is 1 % of full scale) |
+| `asset.sample_dc` | The wave does not rest on zero, which thumps at its start and end | A mean over 328 in magnitude (1 % of full scale) |
+| `asset.loop_click` | A loop clicks each time it wraps | The jump from the last sample to the first is over eight times the mean jump between neighbouring samples, plus 64 |
+
+| Code | Severity | What it says |
+|---|---|---|
+| `asset.waiver_refused` | error | `lint_allow` names a structural lint, or a code that is not a lint |
+| `asset.waiver_unused` | warning | `lint_allow` names a lint that did not fail: remove it |
+| `asset.sample_unused` | warning | A file under `assets/sounds/` that no sound set and no unit names |
+
+The sample bounds are the constants of `il_assets::measure::BOUNDS` (T4-033), and the flagship's samples are inside them. The sprite thresholds are set against the flagship's units and a corpus of broken inputs when the lints are built (T4-040: a sheet with seven facings, a soldier the colour of the grass, two identical units, a clipped sample, a loop that clicks, each yielding its code); a number that moves then is corrected here in the same commit. `asset.*` codes join the table of Modding SDK §3.6 with the commit that ships them.
+
+### 8.7 Contact sheets
+
+`il_cli assets sheet` writes pictures for the agent to look at, since a lint says that something is wrong and a picture says what.
+
+- **`--unit <id>`**: `<out>/<item>.png`, the unit's sprite set with one cell per state and facing: a row per facing (labelled `e` to `se`), a column per state, each cell showing that state's frames side by side at twice their size, tinted with the unit's faction's colour, over the game's open ground colour (`--ground <zone id>` for another). 
+- **`--faction <id>`**: `<out>/<item>_roster.png`, every unit of the faction side by side, the south-east idle frame at twice its size, one row per ground colour of the game (every zone colour and the water's), so that what the contrast lint measures is there to be seen.
+- Each PNG has a sidecar `<name>.json` that lists every cell: the unit, the state, the facing, the frames, the ground, and the cell's rectangle in the picture. A test reads the sidecar; an agent reads it to know what it is looking at.
+- The sheets of the flagship's units are committed under `docs/evidence/phase4/sheets/` when the recipes land (T4-041).
 
 ## 9. The guard (T4-051)
 

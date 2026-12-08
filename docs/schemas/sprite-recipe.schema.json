@@ -1,0 +1,368 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/sprite-recipe.schema.json",
+  "title": "Iron Legion sprite recipe (assets_src/sprites/*.json5)",
+  "description": "How one sprite set is made (Agent Interface Spec §8.2, Modding SDK §4.17, REQ-AGT-030, 031): drawn by the generator from a description (a soldier on foot, a rider on a mount, a vehicle with its team and crew, the block of the far tier, an emblem), or packed from frames made in any outside tool. `il_cli assets gen` and `il_cli assets pack` turn it into the sheet under `assets/sprites/` and the sprite set under `content/sprites/` (Modding SDK §4.12). Every number is an integer (pixels, centimetres, frames) and the generator computes in integers only, so the bytes written are the same on every machine.",
+  "x-schema-version": 1,
+  "$defs": {
+    "contentId": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+:[a-z0-9_]+$"
+    },
+    "colour": {
+      "type": "string",
+      "pattern": "^(#[0-9a-f]{6}|[a-z][a-z0-9_]*)$",
+      "description": "A colour: `#rrggbb`, or a name from the recipe's `palette`. The name `team` is the side's colour: it is drawn in a pale neutral and marked in the mask sheet, and the renderer tints it per side."
+    },
+    "allow": {
+      "type": "array",
+      "description": "Perceptual lints this recipe is allowed to fail, each with the reason (Agent Interface Spec §8.6). A waived lint is reported as a note with its reason. A structural lint cannot be waived (`asset.waiver_refused`), and a waiver that nothing needed is a warning (`asset.waiver_unused`).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "reason"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^asset\\.[a-z0-9_]+$",
+            "description": "The diagnostic code of the lint that is waived, e.g. `asset.low_contrast`."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "description": "Why the failure is accepted, in a sentence a reviewer can judge."
+          }
+        }
+      }
+    },
+    "figure": {
+      "type": "object",
+      "description": "A person, drawn from layers: the body, clothing, armour, a helmet, a shield, a weapon and a cloak. Every layer but the body may be left out.",
+      "additionalProperties": false,
+      "required": ["body"],
+      "properties": {
+        "height_cm": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 250,
+          "default": 170,
+          "description": "Standing height in centimetres. A sheet is drawn at 30 pixels a metre, so 170 is a figure 51 pixels tall."
+        },
+        "build": {
+          "enum": ["slim", "medium", "heavy"],
+          "default": "medium",
+          "description": "How broad the figure is: the width of the shoulders, the chest and the limbs."
+        },
+        "body": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["skin"],
+          "description": "The body itself: what shows where nothing covers it (the face, the arms, bare legs).",
+          "properties": {
+            "skin": { "$ref": "#/$defs/colour", "description": "Skin colour." },
+            "hair": { "$ref": "#/$defs/colour", "description": "Hair colour, seen from behind and under an open helmet. Left out: no hair is drawn." }
+          }
+        },
+        "clothing": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tunic"],
+          "description": "What is worn under the armour.",
+          "properties": {
+            "tunic": { "$ref": "#/$defs/colour", "description": "Colour of the tunic over the torso and the upper legs. `team` here is the plainest way to tell two sides apart." },
+            "legs": { "$ref": "#/$defs/colour", "description": "Colour of trousers or leg wraps. Left out: the legs are bare skin." }
+          }
+        },
+        "armour": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "colour"],
+          "description": "Body armour over the tunic.",
+          "properties": {
+            "kind": {
+              "enum": ["linen", "mail", "scale", "plate"],
+              "description": "linen: a stiff corselet with a skirt of flaps. mail: a shirt drawn with a fine speckle. scale: rows of scales. plate: a solid cuirass with a highlight."
+            },
+            "colour": { "$ref": "#/$defs/colour", "description": "Colour of the armour." },
+            "greaves": { "$ref": "#/$defs/colour", "description": "Colour of shin guards. Left out: none." }
+          }
+        },
+        "helmet": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["shape", "colour"],
+          "description": "Headgear. Left out: a bare head.",
+          "properties": {
+            "shape": {
+              "enum": ["cap", "conical", "crested", "plumed", "hood"],
+              "description": "cap: a low round helmet. conical: a tall pointed one. crested: a round helmet with a crest from front to back. plumed: a round helmet with an upright plume. hood: cloth over the head and neck."
+            },
+            "colour": { "$ref": "#/$defs/colour", "description": "Colour of the helmet or hood." },
+            "crest": { "$ref": "#/$defs/colour", "description": "Colour of the crest or plume, for the shapes that have one. Default: the helmet's colour." }
+          }
+        },
+        "shield": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["shape", "colour"],
+          "description": "A shield on the left arm. Left out: none.",
+          "properties": {
+            "shape": {
+              "enum": ["round", "oval", "scutum", "crescent", "kite"],
+              "description": "round: a disc about 90 cm across. oval: taller than wide. scutum: a tall curved rectangle that covers shoulder to knee. crescent: a light shield with a bite out of the top. kite: wide at the top, pointed at the foot."
+            },
+            "colour": { "$ref": "#/$defs/colour", "description": "Colour of the shield's face. `team` shows the side at any zoom." },
+            "rim": { "$ref": "#/$defs/colour", "description": "Colour of the rim. Left out: no rim." },
+            "boss": { "$ref": "#/$defs/colour", "description": "Colour of the boss at the centre. Left out: no boss." }
+          }
+        },
+        "weapon": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "colour"],
+          "description": "What the right hand holds. Left out: empty hands.",
+          "properties": {
+            "kind": {
+              "enum": ["sword", "spear", "pike", "javelin", "axe", "club", "bow", "sling", "lance"],
+              "description": "The weapon, which also decides the attack: a sword, an axe and a club swing; a spear, a pike and a lance thrust; a javelin is thrown; a bow is drawn and loosed; a sling is whirled."
+            },
+            "length_cm": {
+              "type": "integer",
+              "minimum": 20,
+              "maximum": 700,
+              "description": "Length in centimetres. Default by kind: sword 70, spear 220, pike 500, javelin 140, axe 80, club 70, bow 120, sling 60, lance 300. A weapon longer than the frame is cut at its edge (`asset.frame_overflow`)."
+            },
+            "colour": { "$ref": "#/$defs/colour", "description": "Colour of the blade, the head or the bow's stave." },
+            "shaft": { "$ref": "#/$defs/colour", "description": "Colour of the shaft or the grip. Default: a dark wood." }
+          }
+        },
+        "cloak": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["colour"],
+          "description": "A cloak from the shoulders, seen mostly from behind. Left out: none.",
+          "properties": {
+            "colour": { "$ref": "#/$defs/colour", "description": "Colour of the cloak." }
+          }
+        }
+      }
+    },
+    "mount": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "coat"],
+      "description": "An animal that is ridden or that draws a vehicle.",
+      "properties": {
+        "kind": {
+          "enum": ["horse"],
+          "description": "The animal. A horse stands about 150 cm at the shoulder and is 240 cm long."
+        },
+        "coat": { "$ref": "#/$defs/colour", "description": "Colour of the coat." },
+        "mane": { "$ref": "#/$defs/colour", "description": "Colour of the mane and the tail. Default: a shade darker than the coat." },
+        "trappings": { "$ref": "#/$defs/colour", "description": "Colour of the saddle cloth or the harness. `team` shows the side. Left out: none." }
+      }
+    },
+    "anim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["frames", "fps"],
+      "description": "One state of the sprite: how many frames it has and how fast they play.",
+      "properties": {
+        "frames": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "description": "Frames of the state. In the sheet they are columns, the states one after another in the order idle, walk, attack, die and then any other by name."
+        },
+        "fps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60,
+          "description": "Frames per second the state plays at."
+        }
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "kind", "anims"],
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/contentId",
+      "description": "Content id of the sprite set this recipe makes. The sprite set file takes the recipe file's name: `assets_src/sprites/hastati.json5` writes `content/sprites/hastati.json5`."
+    },
+    "atlas": {
+      "type": "string",
+      "pattern": "^(?!\\.\\.)(?!/)[^\\\\]*\\.png$",
+      "description": "Where the sheet is written, as a PNG path under the mod's `assets` folder. Default `sprites/<recipe file name>.png`. The team mask goes beside it as `<same name>.mask.png`."
+    },
+    "kind": {
+      "enum": ["figure", "mounted", "vehicle", "blocks", "emblem", "frames"],
+      "description": "What is made. figure: a soldier on foot (`figure`). mounted: a rider on a mount (`mount`, `rider`). vehicle: a vehicle with its team and crew (`vehicle`). blocks: the one frame the renderer stretches over a regiment at the far tier (`blocks`). emblem: a flat device for a faction (`emblem`). frames: frames made outside the engine (`frames`)."
+    },
+    "comment": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[^\\n\\r]*$" },
+      "description": "Lines written as `//` comments at the top of the sprite set file. Default: one line that names this recipe."
+    },
+    "frame": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "integer", "minimum": 8, "maximum": 1024 },
+      "description": "Width and height of one frame in pixels. Default by kind: figure 64 x 64, mounted 96 x 96, vehicle 128 x 96, blocks 64 x 64, emblem 64 x 64. Required for `frames`."
+    },
+    "origin": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "integer", "minimum": 0, "maximum": 1023 },
+      "description": "The pixel of a frame that sits on the soldier's ground position. Default by kind: figure [32, 52], mounted [48, 78], vehicle [64, 78], blocks and emblem [0, 0]. Required for `frames`."
+    },
+    "palette": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_]*$", "not": { "const": "team" } },
+      "additionalProperties": { "type": "string", "pattern": "^#[0-9a-f]{6}$" },
+      "description": "Named colours the layers refer to. `team` is reserved for the side's colour and cannot be defined here."
+    },
+    "outline": {
+      "description": "The dark line drawn around every figure, which keeps it legible on ground of its own colour. A colour, or `false` for none. Default `#1a1410`.",
+      "oneOf": [{ "const": false }, { "$ref": "#/$defs/colour" }]
+    },
+    "figure": {
+      "$ref": "#/$defs/figure",
+      "description": "The soldier of a `figure` recipe."
+    },
+    "mount": {
+      "$ref": "#/$defs/mount",
+      "description": "The mount of a `mounted` recipe."
+    },
+    "rider": {
+      "$ref": "#/$defs/figure",
+      "description": "The rider of a `mounted` recipe, drawn seated."
+    },
+    "vehicle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "body", "team", "crew"],
+      "description": "The vehicle of a `vehicle` recipe.",
+      "properties": {
+        "kind": {
+          "enum": ["chariot"],
+          "description": "The vehicle. A chariot is a two-wheeled car with a pole, drawn by its team abreast."
+        },
+        "body": { "$ref": "#/$defs/colour", "description": "Colour of the car." },
+        "trim": { "$ref": "#/$defs/colour", "description": "Colour of the car's rail and panel. `team` shows the side. Default: the body's colour." },
+        "wheels": { "$ref": "#/$defs/colour", "description": "Colour of the wheels. Default: a dark wood." },
+        "team": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["count", "mount"],
+          "description": "The animals that draw the vehicle.",
+          "properties": {
+            "count": { "type": "integer", "minimum": 1, "maximum": 4, "description": "How many, abreast." },
+            "mount": { "$ref": "#/$defs/mount", "description": "What one of them looks like." }
+          }
+        },
+        "crew": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": { "$ref": "#/$defs/figure" },
+          "description": "The people in the car, the driver first; each is drawn standing, from the waist up above the car's rail."
+        }
+      }
+    },
+    "blocks": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The block of a `blocks` recipe: one frame, an outline, a flat body and a lighter band along the edge the renderer maps to the regiment's front. The renderer tints it with the side's colour.",
+      "properties": {
+        "body": { "type": "string", "pattern": "^#[0-9a-f]{6}$", "default": "#c8c8c8", "description": "Colour of the body before the tint." },
+        "band": { "type": "string", "pattern": "^#[0-9a-f]{6}$", "default": "#f0f0f0", "description": "Colour of the front band before the tint." },
+        "edge": { "type": "string", "pattern": "^#[0-9a-f]{6}$", "default": "#1c1c1c", "description": "Colour of the outline." }
+      }
+    },
+    "emblem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["field", "charges"],
+      "description": "The device of an `emblem` recipe: a field with up to three charges on it, flat colours, no shading.",
+      "properties": {
+        "field": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["shape", "colour"],
+          "description": "The ground the charges sit on.",
+          "properties": {
+            "shape": { "enum": ["disc", "shield", "banner", "square"], "description": "Outline of the field." },
+            "colour": { "$ref": "#/$defs/colour", "description": "Colour of the field. `team` takes the faction's colour." },
+            "rim": { "$ref": "#/$defs/colour", "description": "Colour of a rim around the field. Left out: none." }
+          }
+        },
+        "charges": {
+          "type": "array",
+          "maxItems": 3,
+          "description": "What is drawn on the field, the first at the bottom.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["device", "colour"],
+            "properties": {
+              "device": {
+                "enum": ["disc", "ring", "star", "cross", "chevron", "bars", "crescent", "wreath", "sun", "tower"],
+                "description": "The shape drawn."
+              },
+              "colour": { "$ref": "#/$defs/colour", "description": "Colour of the device." },
+              "size_pct": { "type": "integer", "minimum": 10, "maximum": 100, "default": 60, "description": "Size of the device as a percentage of the field's width." }
+            }
+          }
+        }
+      }
+    },
+    "frames": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["layout"],
+      "description": "How the frames of a `frames` recipe are laid out in the folder beside the recipe that has its name (`assets_src/sprites/velites/` for `velites.json5`).",
+      "properties": {
+        "layout": {
+          "enum": ["files", "grid"],
+          "description": "files: one PNG per frame, named `<state>_<facing>_<n>.png` with the facing one of `e`, `ne`, `n`, `nw`, `w`, `sw`, `s`, `se` and `n` counted from 0 (`walk_sw_2.png`); a team mask beside any of them as `<same name>.mask.png`. grid: one `grid.png` laid out as the sheet is (a row per facing in the order above, a column per frame, the states in `anims`' order), with an optional `grid.mask.png`."
+        },
+        "facings": {
+          "type": "integer",
+          "enum": [1, 8],
+          "default": 8,
+          "description": "Rows of the sheet: 8 for anything that turns, 1 for a block or an emblem."
+        }
+      }
+    },
+    "anims": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[a-z0-9_]+$" },
+      "additionalProperties": { "$ref": "#/$defs/anim" },
+      "description": "The states of the sprite. The generator draws `idle`, `walk`, `attack` and `die` and no other; a `frames` recipe may name any. The engine plays `idle` and `walk` always, `attack` for a soldier who is fighting when the set has it, and shows the last frame of `die` for the fallen."
+    },
+    "icon": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Also write a flat icon of the unit for the unit card: the idle figure facing south-east, scaled into a square, with its own team mask. Left out: no icon, and the card shows the unit's name alone.",
+      "properties": {
+        "size": { "type": "integer", "minimum": 16, "maximum": 128, "default": 48, "description": "Side of the square icon in pixels." }
+      }
+    },
+    "lint_allow": {
+      "$ref": "#/$defs/allow",
+      "description": "Perceptual lints this recipe is allowed to fail, each with a written reason."
+    }
+  },
+  "allOf": [
+    { "if": { "properties": { "kind": { "const": "figure" } } }, "then": { "required": ["figure"] } },
+    { "if": { "properties": { "kind": { "const": "mounted" } } }, "then": { "required": ["mount", "rider"] } },
+    { "if": { "properties": { "kind": { "const": "vehicle" } } }, "then": { "required": ["vehicle"] } },
+    { "if": { "properties": { "kind": { "const": "emblem" } } }, "then": { "required": ["emblem"] } },
+    { "if": { "properties": { "kind": { "const": "frames" } } }, "then": { "required": ["frames", "frame", "origin"] } }
+  ]
+}

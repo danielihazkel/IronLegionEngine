@@ -1,0 +1,358 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/map-script.schema.json",
+  "title": "Iron Legion map script (maps_src/*.json5)",
+  "description": "A battle map as the list of editor operations that make it (Agent Interface Spec §8.4, Modding SDK §6.3, REQ-AGT-032). `il_cli map apply` runs the operations in order through the code the map editor's tools call and saves the map as the editor's Save does: `content/maps/<item>.json5` and its heightmap. Coordinates are metres, x east and y north, from the map's south-west corner. One operation is one undo step of the editor.",
+  "x-schema-version": 1,
+  "$defs": {
+    "contentId": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+:[a-z0-9_]+$"
+    },
+    "point": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "number" },
+      "description": "A place on the map, `[x, y]` in metres. A point outside the map is moved to its edge, as a click there is."
+    },
+    "points": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/point" },
+      "description": "Places on the map in the order they would be clicked."
+    },
+    "feature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "index"],
+      "description": "One vector feature of the map, as the select tool picks it.",
+      "properties": {
+        "kind": {
+          "enum": ["zone", "river", "deployment", "structure", "siege_point"],
+          "description": "Which list of the map the feature is in: `zones`, `rivers`, `deployment`, `structures` or `siege_points`."
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Its place in that list, from 0, as the map file lists it at this point of the script."
+        }
+      }
+    },
+    "falloff": {
+      "enum": ["linear", "smooth", "constant"],
+      "description": "How an effect fades from the centre to the radius. linear: a cone. smooth: a rounded dome that meets the ground without an edge. constant: full strength up to the radius."
+    },
+    "op_height": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "mode", "radius", "strength", "from"],
+      "description": "A stroke of the height brush.",
+      "properties": {
+        "op": { "const": "height", "description": "The height brush." },
+        "mode": {
+          "enum": ["raise", "lower", "smooth", "flatten"],
+          "description": "raise and lower move the ground by `strength` metres a second at the centre. smooth pulls each sample toward the mean of its neighbours. flatten pulls the ground toward the height under the stroke's first point."
+        },
+        "falloff": { "$ref": "#/$defs/falloff", "description": "The brush's falloff. Default: the editor's, `smooth`." },
+        "radius": { "type": "number", "minimum": 2, "maximum": 400, "description": "Brush radius in metres." },
+        "strength": { "type": "number", "exclusiveMinimum": 0, "maximum": 50, "description": "Metres a second at the centre (raise, lower), or how fast the ground approaches its target, per second (smooth, flatten)." },
+        "from": { "$ref": "#/$defs/point", "description": "Where the stroke starts." },
+        "to": { "$ref": "#/$defs/point", "description": "Where the stroke ends. Left out: the brush stays on `from`." },
+        "steps": { "type": "integer", "minimum": 1, "maximum": 2000, "default": 1, "description": "The stroke is this many equal steps from `from` to `to`, with a dab of the brush at each end and at every step between (`steps` + 1 dabs)." },
+        "dt": { "type": "number", "exclusiveMinimum": 0, "maximum": 5, "default": 0.1, "description": "Seconds each dab counts for: a dab changes the ground by `strength` x `dt` at its centre. The default is a single click's." }
+      }
+    },
+    "op_zone_paint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "zone", "radius", "from"],
+      "description": "A stroke of the zone brush: the cells under it become the zone.",
+      "properties": {
+        "op": { "const": "zone_paint", "description": "The zone brush." },
+        "zone": { "$ref": "#/$defs/contentId", "description": "The zone type painted (`rome:forest`). The map's `base_zone` paints the ground back." },
+        "radius": { "type": "number", "minimum": 2, "maximum": 400, "description": "Brush radius in metres." },
+        "from": { "$ref": "#/$defs/point", "description": "Where the stroke starts." },
+        "to": { "$ref": "#/$defs/point", "description": "Where the stroke ends. Left out: the brush stays on `from`." },
+        "steps": { "type": "integer", "minimum": 1, "maximum": 2000, "default": 1, "description": "Equal steps from `from` to `to`, a dab at each end and at every step between. Keep a step shorter than the radius, or the stroke is a row of discs." },
+        "dt": { "type": "number", "exclusiveMinimum": 0, "maximum": 5, "default": 0.1, "description": "Seconds each dab counts for; the zone brush paints whole cells, so this changes nothing but is taken as the editor takes it." }
+      }
+    },
+    "op_river": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "width", "points"],
+      "description": "A river: impassable water along a line, except under a crossing zone (a bridge or a ford polygon).",
+      "properties": {
+        "op": { "const": "river", "description": "The river tool." },
+        "width": { "type": "number", "exclusiveMinimum": 0, "maximum": 200, "description": "Width in metres." },
+        "points": { "$ref": "#/$defs/points", "minItems": 2, "description": "The river's course." }
+      }
+    },
+    "op_road": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "zone", "width", "points"],
+      "description": "A road: a line widened into a zone polygon, placed under any crossing so that a road drawn over a bridge keeps the bridge on top.",
+      "properties": {
+        "op": { "const": "road", "description": "The road tool." },
+        "zone": { "$ref": "#/$defs/contentId", "description": "The road's zone type (`rome:road`)." },
+        "width": { "type": "number", "exclusiveMinimum": 0, "maximum": 100, "description": "Width in metres." },
+        "points": { "$ref": "#/$defs/points", "minItems": 2, "description": "The road's centre line." }
+      }
+    },
+    "op_polygon": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "zone", "points"],
+      "description": "A zone polygon. A crossing zone over a river (a bridge, a ford) is drawn with this.",
+      "properties": {
+        "op": { "const": "polygon", "description": "The polygon tool." },
+        "zone": { "$ref": "#/$defs/contentId", "description": "The polygon's zone type." },
+        "points": { "$ref": "#/$defs/points", "minItems": 3, "description": "The corners in order; the polygon closes itself." }
+      }
+    },
+    "op_deployment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "side", "points"],
+      "description": "The deployment zone of a side, replacing the one it had. A map needs one for side 0 and one for side 1 to be saved.",
+      "properties": {
+        "op": { "const": "deployment", "description": "The deployment tool." },
+        "side": { "type": "integer", "minimum": 0, "maximum": 7, "description": "The side." },
+        "points": { "$ref": "#/$defs/points", "minItems": 3, "description": "The corners in order." }
+      }
+    },
+    "op_edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "side", "edge", "on"],
+      "description": "Whether a side's reinforcements may arrive from a map edge. A new map starts with side 0 on the south edge and side 1 on the north.",
+      "properties": {
+        "op": { "const": "edge", "description": "The reinforcement edge switch." },
+        "side": { "type": "integer", "minimum": 0, "maximum": 7, "description": "The side." },
+        "edge": { "enum": ["north", "south", "east", "west"], "description": "The map edge." },
+        "on": { "type": "boolean", "description": "True: the side has this edge. False: it does not. Saying what already holds changes nothing." }
+      }
+    },
+    "op_structure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "kind", "side"],
+      "description": "A wall, a gate or a tower. Recorded in the map and inert until sieges exist (Phase 6).",
+      "properties": {
+        "op": { "const": "structure", "description": "The structure tool." },
+        "kind": { "enum": ["wall", "gate", "tower"], "description": "A wall is a line (`points`); a gate and a tower are a place (`at`)." },
+        "side": { "type": "integer", "minimum": 0, "maximum": 7, "description": "The side that holds it." },
+        "points": { "$ref": "#/$defs/points", "minItems": 2, "description": "A wall's line." },
+        "at": { "$ref": "#/$defs/point", "description": "A gate's or a tower's place." }
+      }
+    },
+    "op_siege_point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "kind", "at", "facing"],
+      "description": "Where a ladder, a ram or a siege tower may be brought to a wall. Recorded in the map and inert until sieges exist (Phase 6).",
+      "properties": {
+        "op": { "const": "siege_point", "description": "The siege point tool." },
+        "kind": { "enum": ["ladder", "ram", "tower"], "description": "What is brought there." },
+        "at": { "$ref": "#/$defs/point", "description": "The place." },
+        "facing": { "type": "integer", "minimum": 0, "maximum": 359, "description": "The direction it faces, in whole degrees counter-clockwise from east (the editor takes it from a second click)." }
+      }
+    },
+    "op_meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op"],
+      "minProperties": 2,
+      "description": "The metadata panel: every field given replaces the map's, the others stay.",
+      "properties": {
+        "op": { "const": "meta", "description": "The metadata panel." },
+        "id": { "$ref": "#/$defs/contentId", "description": "The map's content id." },
+        "name_key": { "type": "string", "description": "Locale key of the map's name." },
+        "size": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "number", "minimum": 1, "maximum": 8192 },
+          "description": "Width and height in metres. The heights and the painted cells that still fit are kept, and the edge is repeated past them."
+        },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+          "description": "The map's `campaign_terrain_tags` (`river`, `hills`), which the campaign matches a province's terrain against."
+        },
+        "weather": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+          "description": "The weathers a battle here may have."
+        },
+        "base_zone": { "$ref": "#/$defs/contentId", "description": "The zone type of the ground where nothing else is." }
+      }
+    },
+    "op_move_vertex": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "feature", "vertex", "at"],
+      "description": "Moves one corner of a feature (the select tool's drag).",
+      "properties": {
+        "op": { "const": "move_vertex", "description": "The select tool's drag." },
+        "feature": { "$ref": "#/$defs/feature", "description": "The feature." },
+        "vertex": { "type": "integer", "minimum": 0, "description": "The corner, from 0." },
+        "at": { "$ref": "#/$defs/point", "description": "Where it goes." }
+      }
+    },
+    "op_insert_vertex": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "feature", "vertex", "at"],
+      "description": "Adds a corner to a feature before corner `vertex` (the select tool's click on an edge).",
+      "properties": {
+        "op": { "const": "insert_vertex", "description": "The select tool's click on an edge." },
+        "feature": { "$ref": "#/$defs/feature", "description": "The feature." },
+        "vertex": { "type": "integer", "minimum": 0, "description": "The corner the new one comes before, from 0; the number of corners to add it at the end." },
+        "at": { "$ref": "#/$defs/point", "description": "Where the new corner is." }
+      }
+    },
+    "op_delete_vertex": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "feature", "vertex"],
+      "description": "Removes one corner of a feature; a feature left with too few corners is removed whole, as in the editor.",
+      "properties": {
+        "op": { "const": "delete_vertex", "description": "The select tool's delete of a corner." },
+        "feature": { "$ref": "#/$defs/feature", "description": "The feature." },
+        "vertex": { "type": "integer", "minimum": 0, "description": "The corner, from 0." }
+      }
+    },
+    "op_delete": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "feature"],
+      "description": "Removes a feature (the select tool's Delete). The features after it in its list move up by one.",
+      "properties": {
+        "op": { "const": "delete", "description": "The select tool's Delete." },
+        "feature": { "$ref": "#/$defs/feature", "description": "The feature." }
+      }
+    },
+    "op_hill": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "at", "radius", "height"],
+      "description": "A round hill or hollow, in one step: quicker to write than strokes of the brush, and exact. Not an editor tool; scripts only.",
+      "properties": {
+        "op": { "const": "hill", "description": "A hill." },
+        "at": { "$ref": "#/$defs/point", "description": "The summit." },
+        "radius": { "type": "number", "minimum": 2, "maximum": 4000, "description": "Distance in metres at which the hill meets the ground." },
+        "height": { "type": "number", "minimum": -200, "maximum": 200, "description": "Metres added at the summit; negative digs a hollow." },
+        "falloff": { "$ref": "#/$defs/falloff", "description": "The hill's profile. Default `smooth`." }
+      }
+    },
+    "op_ridge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "points", "radius", "height"],
+      "description": "A ridge or a valley along a line, in one step. Not an editor tool; scripts only.",
+      "properties": {
+        "op": { "const": "ridge", "description": "A ridge." },
+        "points": { "$ref": "#/$defs/points", "minItems": 2, "description": "The crest line." },
+        "radius": { "type": "number", "minimum": 2, "maximum": 4000, "description": "Distance from the crest in metres at which the ridge meets the ground." },
+        "height": { "type": "number", "minimum": -200, "maximum": 200, "description": "Metres added along the crest; negative cuts a valley." },
+        "falloff": { "$ref": "#/$defs/falloff", "description": "The ridge's cross-section. Default `smooth`." }
+      }
+    },
+    "op_noise": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "seed", "amplitude", "scale"],
+      "description": "Rolling ground over the whole map or a rectangle of it: seeded value noise, the same heights for the same seed on every machine. Not an editor tool; scripts only.",
+      "properties": {
+        "op": { "const": "noise", "description": "Rolling ground." },
+        "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295, "description": "Seed of the noise." },
+        "amplitude": { "type": "number", "exclusiveMinimum": 0, "maximum": 100, "description": "The ground moves by up to this many metres up or down." },
+        "scale": { "type": "number", "minimum": 8, "maximum": 4000, "description": "Size of the largest swells in metres, crest to crest." },
+        "octaves": { "type": "integer", "minimum": 1, "maximum": 5, "default": 3, "description": "Layers of detail: each is half the size and half the height of the one before." },
+        "area": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/point" },
+          "description": "Two opposite corners of the rectangle the noise is laid on. Left out: the whole map."
+        }
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["map", "ops"],
+  "properties": {
+    "map": {
+      "description": "The map the operations start from: a new blank one, or one of the loaded content.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["new"],
+          "properties": {
+            "new": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "size"],
+              "description": "A blank map, as the editor's New map form makes it: flat, all `base_zone`, with a deployment band and a reinforcement edge per side, side 0 in the south and side 1 in the north.",
+              "properties": {
+                "id": { "$ref": "#/$defs/contentId", "description": "The map's content id; its namespace should be the mod it is saved into." },
+                "size": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": { "type": "number", "minimum": 1, "maximum": 8192 },
+                  "description": "Width and height in metres."
+                },
+                "height_cell": { "type": "number", "minimum": 1, "maximum": 64, "default": 4, "description": "Metres between two height samples." },
+                "base_zone": { "$ref": "#/$defs/contentId", "description": "The zone type of the ground. Default: the first zone type of the game that is plain ground." }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["open"],
+          "properties": {
+            "open": { "$ref": "#/$defs/contentId", "description": "A map of the game or of a mod given to the command, opened as the editor opens it: the script edits it." }
+          }
+        }
+      ]
+    },
+    "header": {
+      "type": "array",
+      "maxItems": 16,
+      "items": { "type": "string", "pattern": "^[^\\n\\r]*$" },
+      "description": "Lines written as `//` comments at the top of the map file: say what the map is and that this script makes it. Left out: a new map gets one line naming the script, an opened map keeps its own."
+    },
+    "ops": {
+      "type": "array",
+      "description": "The operations, applied in order.",
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/op_height" },
+          { "$ref": "#/$defs/op_zone_paint" },
+          { "$ref": "#/$defs/op_river" },
+          { "$ref": "#/$defs/op_road" },
+          { "$ref": "#/$defs/op_polygon" },
+          { "$ref": "#/$defs/op_deployment" },
+          { "$ref": "#/$defs/op_edge" },
+          { "$ref": "#/$defs/op_structure" },
+          { "$ref": "#/$defs/op_siege_point" },
+          { "$ref": "#/$defs/op_meta" },
+          { "$ref": "#/$defs/op_move_vertex" },
+          { "$ref": "#/$defs/op_insert_vertex" },
+          { "$ref": "#/$defs/op_delete_vertex" },
+          { "$ref": "#/$defs/op_delete" },
+          { "$ref": "#/$defs/op_hill" },
+          { "$ref": "#/$defs/op_ridge" },
+          { "$ref": "#/$defs/op_noise" }
+        ]
+      }
+    }
+  }
+}

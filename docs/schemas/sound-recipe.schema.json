@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/sound-recipe.schema.json",
+  "title": "Iron Legion sound recipe (assets_src/sounds/*.json5)",
+  "description": "How one battle sound is made (Agent Interface Spec §8.3, Modding SDK §4.17, REQ-AGT-031): layers of tones and noise, each with an envelope and an optional filter, summed and brought to a peak. `il_cli assets gen` renders it to `assets/sounds/<name>.wav` in the format the engine loads (16-bit PCM, one channel, 22,050 Hz); a sound set names the files (Modding SDK §4.14). Every number is an integer (milliseconds, hertz, per mille) and the synthesis is fixed-point, so the bytes written are the same on every machine.",
+  "x-schema-version": 1,
+  "$defs": {
+    "envelope": {
+      "description": "A value over the layer's time: one integer for a constant, or breakpoints `[[ms, value], ...]` in rising time order, joined by straight lines; before the first and after the last the value holds.",
+      "oneOf": [
+        { "type": "integer", "minimum": 0 },
+        {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": { "type": "integer", "minimum": 0 }
+          }
+        }
+      ]
+    },
+    "allow": {
+      "type": "array",
+      "description": "Perceptual lints this recipe is allowed to fail, each with the reason (Agent Interface Spec §8.6). A waived lint is reported as a note with its reason. A structural lint cannot be waived (`asset.waiver_refused`), and a waiver that nothing needed is a warning (`asset.waiver_unused`).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "reason"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^asset\\.[a-z0-9_]+$",
+            "description": "The diagnostic code of the lint that is waived, e.g. `asset.sample_silence`."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "description": "Why the failure is accepted, in a sentence a reviewer can judge."
+          }
+        }
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "length_ms", "layers"],
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$",
+      "description": "The file's stem: `clash` writes `assets/sounds/clash.wav`, or with `variations: 3` the files `clash_1.wav`, `clash_2.wav` and `clash_3.wav`."
+    },
+    "variations": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8,
+      "default": 1,
+      "description": "How many samples to render from this recipe. Each takes its own noise and its own draw of every layer's `vary`, so three clashes sound like three blows. A sound set lists them all under one event and the engine plays them in turn."
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "default": 0,
+      "description": "Seed of the recipe's noise and variation. The same recipe with the same seed renders the same bytes; another seed is another take."
+    },
+    "length_ms": {
+      "type": "integer",
+      "minimum": 20,
+      "maximum": 20000,
+      "description": "Length of the sample in milliseconds. A sound played once holds a voice for this long (the lint's bound is 4 s; a loop may be 20 s)."
+    },
+    "loop": {
+      "type": "boolean",
+      "default": false,
+      "description": "True for a sample that plays end to start for as long as it is needed (a sound set's `roar`). Its tail is crossfaded into its head so that the wrap does not click, and the lints treat its ends as part of the sound."
+    },
+    "loop_fade_ms": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 2000,
+      "default": 200,
+      "description": "Length of a loop's crossfade in milliseconds; at most half of `length_ms`."
+    },
+    "peak": {
+      "type": "integer",
+      "minimum": 250,
+      "maximum": 990,
+      "default": 800,
+      "description": "The peak the summed layers are scaled to, in per mille of full scale. The lints ask for at least 250 and a sample that does not touch the rail."
+    },
+    "layers": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "description": "The layers, summed sample by sample before the peak is set.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["wave", "level"],
+        "properties": {
+          "wave": {
+            "enum": ["sine", "triangle", "saw", "square", "noise"],
+            "description": "The source. sine, triangle, saw and square are tones at `freq_hz`; noise is white noise from the recipe's seed, shaped by the `filter`."
+          },
+          "freq_hz": {
+            "$ref": "#/$defs/envelope",
+            "description": "Pitch of a tone in hertz over the layer's time, 20 to 10,000: a falling line is a falling tone. Required for every wave but noise."
+          },
+          "level": {
+            "$ref": "#/$defs/envelope",
+            "description": "Loudness of the layer over its time, in per mille (0 silent, 1000 full): the attack, the body and the decay of the sound. End a sound that is played once at 0, or it stops with a click."
+          },
+          "filter": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "cutoff_hz"],
+            "description": "A one-pole filter over the layer.",
+            "properties": {
+              "kind": {
+                "enum": ["lowpass", "highpass"],
+                "description": "lowpass keeps what is below the cutoff (a thud, a rumble); highpass keeps what is above it (a hiss, a ring)."
+              },
+              "cutoff_hz": {
+                "$ref": "#/$defs/envelope",
+                "description": "The cutoff in hertz over the layer's time, 20 to 10,000."
+              }
+            }
+          },
+          "offset_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 20000,
+            "default": 0,
+            "description": "When the layer starts, in milliseconds from the start of the sample; its envelopes count from here."
+          },
+          "vary": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "How far a variation may stray from the recipe, drawn from the seed once per variation and layer. The first variation is the recipe as written.",
+            "properties": {
+              "pitch_pct": { "type": "integer", "minimum": 0, "maximum": 50, "default": 0, "description": "The pitch (or a filter's cutoff, for noise) moves by up to this many per cent either way." },
+              "level_pct": { "type": "integer", "minimum": 0, "maximum": 50, "default": 0, "description": "The level moves by up to this many per cent either way." },
+              "offset_ms": { "type": "integer", "minimum": 0, "maximum": 200, "default": 0, "description": "The layer starts up to this many milliseconds later." }
+            }
+          }
+        }
+      }
+    },
+    "lint_allow": {
+      "$ref": "#/$defs/allow",
+      "description": "Perceptual lints this recipe is allowed to fail, each with a written reason."
+    }
+  }
+}

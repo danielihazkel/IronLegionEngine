@@ -1,0 +1,40 @@
+// rome:valley_crossing as a map script (Agent Interface Spec §8.4, T4-004):
+// the docs/08 §4i walkthrough, one operation per step. `il_cli map apply`
+// makes game/content/maps/valley_crossing.json5 and its heightmap from it.
+{
+  map: { new: { id: "rome:valley_crossing", size: [1200, 900], height_cell: 4, base_zone: "rome:open" } },
+  header: [
+    "Made by `il_cli map apply game/maps_src/valley_crossing.json5` (T3-064, T4-043);",
+    "change the script and apply it again rather than editing this file.",
+    "1200 x 900 m: a forested ridge in the north-west, a west-east river with",
+    "an 8 m bridge under a south-north road and a 30 m ford, a marsh.",
+  ],
+  ops: [
+    // Height: the ridge in two passes, two low rises, a smoothing pass, the valley floor.
+    { op: "height", mode: "raise", radius: 120, strength: 7, from: [60, 600], to: [480, 640], steps: 40, dt: 0.1 },
+    { op: "height", mode: "raise", radius: 120, strength: 7, from: [120, 610], to: [400, 630], steps: 30, dt: 0.1 },
+    { op: "height", mode: "raise", radius: 150, strength: 4, from: [220, 230], to: [260, 250], steps: 20, dt: 0.1 },
+    { op: "height", mode: "raise", radius: 150, strength: 4, from: [880, 640], to: [940, 660], steps: 20, dt: 0.1 },
+    { op: "height", mode: "smooth", radius: 140, strength: 1, from: [60, 620], to: [480, 640], steps: 30, dt: 0.1 },
+    { op: "height", mode: "flatten", radius: 60, strength: 4, from: [0, 440], to: [1200, 440], steps: 120, dt: 0.2 },
+
+    // Zones painted: forest on the ridge's crest, a marsh in the south-east.
+    { op: "zone_paint", zone: "rome:forest", radius: 40, from: [80, 605], to: [460, 640], steps: 40, dt: 0.05 },
+    { op: "zone_paint", zone: "rome:marsh", radius: 35, from: [980, 260], to: [1060, 280], steps: 8, dt: 0.05 },
+
+    // The river, west to east with two bends.
+    { op: "river", width: 12, points: [[0, 430], [300, 470], [600, 450], [900, 420], [1200, 450]] },
+    // The bridge where the road will cross, the ford in the east.
+    { op: "polygon", zone: "rome:bridge", points: [[596, 432], [604, 432], [604, 468], [596, 468]] },
+    { op: "polygon", zone: "rome:ford", points: [[935, 400], [965, 400], [965, 450], [935, 450]] },
+    // The road, south edge to north edge over the bridge.
+    { op: "road", zone: "rome:road", width: 8, points: [[600, 0], [600, 900]] },
+
+    // Deployment: side 0 along the south edge, side 1 along the north. The
+    // new map's reinforcement edges (side 0 south, side 1 north) stay.
+    { op: "deployment", side: 0, points: [[60, 30], [1140, 30], [1140, 180], [60, 180]] },
+    { op: "deployment", side: 1, points: [[60, 720], [1140, 720], [1140, 870], [60, 870]] },
+
+    { op: "meta", tags: ["river", "hills", "forest"] },
+  ],
+}

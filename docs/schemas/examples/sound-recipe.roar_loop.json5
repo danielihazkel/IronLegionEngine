@@ -1,0 +1,17 @@
+// A looping sound recipe (Agent Interface Spec §8.3, T4-004): the far roar
+// of a battle, which a sound set names as its `roar`.
+{
+  name: "roar_loop",
+  seed: 3,
+  length_ms: 1900,
+  loop: true,
+  loop_fade_ms: 300,
+  peak: 800,
+  layers: [
+    // The mass of voices: low noise that swells and ebbs.
+    { wave: "noise", level: [[0, 700], [600, 1000], [1300, 650], [1900, 700]],
+      filter: { kind: "lowpass", cutoff_hz: [[0, 500], [900, 800], [1900, 500]] } },
+    // Metal under it, thin and high.
+    { wave: "noise", level: 250, filter: { kind: "highpass", cutoff_hz: 3000 } },
+  ],
+}
