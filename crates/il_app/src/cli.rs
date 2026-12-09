@@ -457,8 +457,12 @@ fn run_script(
     // No hot reload under a script: the watcher answers when the system gets
     // to it, and a run must not depend on that (nor on another program
     // touching the content meanwhile).
-    drop(hot_reload);
-    let mut app = App::new(state, launch, regs, Default::default());
+    #[cfg(feature = "dev")]
+    let hot_reload = {
+        drop(hot_reload);
+        None
+    };
+    let mut app = App::new(state, launch, regs, hot_reload);
     // The developer panels hold measurements, which no two runs share; a
     // script opens them with the `toggle_profiler` action if it wants them.
     app.show_profiler = false;

@@ -1145,7 +1145,10 @@ fn capture_ui(
         audio_log: None,
     };
     let state = AppState::Battle(Box::new(BattleHandle::new(session, false)));
-    let mut app = App::new(state, launch, stage.regs.clone(), Default::default());
+    // Nothing watches the files under a capture.
+    #[cfg_attr(not(feature = "dev"), allow(clippy::let_unit_value))]
+    let no_reload = crate::HotReloadHandle::default();
+    let mut app = App::new(state, launch, stage.regs.clone(), no_reload);
     app.show_profiler = false;
     app.script = Some(Box::new(ScriptRun::new(
         file,

@@ -19,6 +19,18 @@ use il_render::{
 const WIDTH: u32 = 300;
 const HEIGHT: u32 = 200;
 
+/// One test of this file at a time. Each makes a device of its own on the
+/// software adapter, and on 2026-12-09 the hosted Linux runner's lavapipe
+/// ended this binary with a segmentation fault while several did so at
+/// once (commit a4be637, which changed nothing these tests run). Not traced
+/// further; one process, one device at a time, is how the application and
+/// every other test use the adapter.
+fn alone() -> std::sync::MutexGuard<'static, ()> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    ONE.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn software() -> Renderer {
     Renderer::offscreen(WIDTH, HEIGHT, AdapterRequest::new(AdapterChoice::Software))
         .expect("a software adapter: WARP on Windows, lavapipe (mesa-vulkan-drivers) on Linux")
@@ -126,6 +138,7 @@ fn one_quad(tint: [u8; 4], flags: u32) -> SpriteInstance {
 /// mask is tinted whole, as every sheet was before.
 #[test]
 fn a_masked_pixel_takes_the_side_colour_and_an_unmasked_one_does_not() {
+    let _alone = alone();
     let mut renderer = software();
     let (set, sheet, mask) = two_tone_sheet();
     let masked = renderer
@@ -172,6 +185,7 @@ fn a_masked_pixel_takes_the_side_colour_and_an_unmasked_one_does_not() {
 /// A mask of another size than its sheet is refused when it is uploaded.
 #[test]
 fn a_mask_must_be_the_size_of_its_sheet() {
+    let _alone = alone();
     let mut renderer = software();
     let (set, sheet, mut mask) = two_tone_sheet();
     mask.width = 8;
@@ -189,6 +203,7 @@ fn a_mask_must_be_the_size_of_its_sheet() {
 /// A corpse is dimmed by its flag, in the masked pixels and in the others.
 #[test]
 fn a_corpse_is_dimmer_than_the_living() {
+    let _alone = alone();
     let mut renderer = software();
     let (set, sheet, mask) = two_tone_sheet();
     let atlas = renderer
@@ -215,6 +230,7 @@ fn a_corpse_is_dimmer_than_the_living() {
 
 #[test]
 fn an_empty_frame_reads_back_as_the_clear_colour() {
+    let _alone = alone();
     let mut renderer = software();
     assert!(renderer.is_offscreen());
     assert_eq!(renderer.size(), (WIDTH, HEIGHT));
@@ -245,6 +261,7 @@ fn an_empty_frame_reads_back_as_the_clear_colour() {
 
 #[test]
 fn two_tinted_quads_read_back_in_their_side_colours() {
+    let _alone = alone();
     two_quads(software());
 }
 
@@ -253,6 +270,7 @@ fn two_tinted_quads_read_back_in_their_side_colours() {
 /// runners have none and pass here without drawing.
 #[test]
 fn the_hardware_adapter_draws_the_same_colours_when_there_is_one() {
+    let _alone = alone();
     match Renderer::offscreen(WIDTH, HEIGHT, AdapterRequest::new(AdapterChoice::Gpu)) {
         Ok(renderer) => {
             assert_eq!(renderer.adapter().kind, AdapterKind::Gpu);
@@ -315,6 +333,7 @@ fn two_quads(mut renderer: Renderer) {
 
 #[test]
 fn a_resized_target_draws_at_its_new_size() {
+    let _alone = alone();
     let mut renderer = software();
     let (set, sheet) = white_sheet();
     let atlas = renderer
@@ -349,6 +368,7 @@ fn a_resized_target_draws_at_its_new_size() {
 
 #[test]
 fn a_hidden_adapter_is_no_adapter() {
+    let _alone = alone();
     let none = |choice, hide| {
         matches!(
             Renderer::offscreen(64, 64, AdapterRequest { choice, hide }),
