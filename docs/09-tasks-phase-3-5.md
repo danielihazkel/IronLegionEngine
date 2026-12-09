@@ -474,6 +474,7 @@ flowchart LR
 - [ ] **T4-061 The Claude Code kit** · S · Refs REQ-AGT-050, D-10 · Depends T4-060
   `.claude/skills/` in the repository: `new-game` (brief to scaffold to first accepted state), `playtest` (a play session and its report), `make-assets` (recipes, lint, sheets), `engine-change` (the guarded path). Each is under a page and points into the guide; none states a fact the guide does not.
   **Done when** the same command-existence test covers the skills, and the proof run (T4-071) starts from them.
+  Built 2026-12-09; the box waits for the proof run, which is the second half of its criterion. The four skills are under `.claude/skills/`, each a `SKILL.md` under a page that points into the guide; `crates/il_cli/tests/guide.rs` and `crates/il_app/tests/guide.rs` parse their command lines with the guide's own, and `each_skill_is_a_short_pointer_into_the_guide` (`tests/tests/docs_rules.rs`) holds the rest: the kit is those four, under 350 words each, citing sections that exist, showing no line the guide does not. With them: `.claude/unattended.settings.json`, the permission list of a run nobody watches (Agent Interface Spec §11), and `il_tests`' `session_export`, which reduces a session's transcript to the export T4-071 commits. *Mine:* "under a page" is asserted as 350 words; the unattended list is a file of its own and not `.claude/settings.json`, which every session loads.
 
 ### CONTENT — the proof
 

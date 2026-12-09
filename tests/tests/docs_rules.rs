@@ -12,6 +12,9 @@
 //!   and the root `CLAUDE.md` send an agent, cites sections of docs/08 that
 //!   exist, and names packages and tests that exist in the commands its
 //!   tests do not run (`crates/il_cli/tests/guide.rs` runs the others).
+//! - The Claude Code kit (T4-061): each skill under `.claude/skills/` is
+//!   under a page, points into the guide at sections that exist, and shows
+//!   no command line the guide does not show.
 
 use std::path::PathBuf;
 
@@ -716,4 +719,137 @@ fn the_guide_cites_sections_of_how_to_run_that_exist() {
         "docs/{GUIDE} cites sections docs/08 does not have: {missing:?}"
     );
     assert!(cited.len() >= 20, "only {} citations", cited.len());
+}
+
+/// The four recurring jobs the kit has a skill for (Agent Interface Spec
+/// §11), and the limit that keeps each under a page.
+const SKILLS: [&str; 4] = ["new-game", "playtest", "make-assets", "engine-change"];
+const SKILL_WORDS: usize = 350;
+
+/// The document a `§` on this line belongs to: the last one named before
+/// it, the guide when none is.
+fn cited_document(before: &str) -> &'static str {
+    let mut best = (0, GUIDE);
+    for (name, file) in [
+        ("guide", GUIDE),
+        ("docs/08", "08-how-to-run.md"),
+        ("docs/10", "10-agent-interface-spec.md"),
+        ("docs/04-tdd.md", "04-tdd.md"),
+        ("docs/03-simulation-spec.md", "03-simulation-spec.md"),
+    ] {
+        if let Some(at) = before.rfind(name)
+            && at >= best.0
+        {
+            best = (at, file);
+        }
+    }
+    best.1
+}
+
+#[test]
+fn each_skill_is_a_short_pointer_into_the_guide() {
+    let root = docs_dir().join("..");
+    let guide = read(&docs_dir().join(GUIDE));
+    let guide_lines: Vec<String> = il_cli::guide::command_lines(&guide)
+        .expect("the guide scans")
+        .into_iter()
+        .map(|l| l.text)
+        .collect();
+    // The kit is these four and nothing else.
+    let mut there: Vec<String> = std::fs::read_dir(root.join(".claude/skills"))
+        .expect(".claude/skills exists")
+        .map(|e| {
+            e.expect("readable entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    there.sort();
+    let mut wanted: Vec<String> = SKILLS.iter().map(|s| (*s).to_string()).collect();
+    wanted.sort();
+    assert_eq!(there, wanted, ".claude/skills/");
+
+    let mut faults = Vec::new();
+    for name in SKILLS {
+        let rel = format!(".claude/skills/{name}/SKILL.md");
+        let text = read(&root.join(&rel));
+        let mut fault = |what: String| faults.push(format!("{rel}: {what}"));
+        // The front matter Claude Code reads: a name and a description.
+        let mut parts = text.splitn(3, "---");
+        let (before, front, body) = (
+            parts.next().unwrap_or_default(),
+            parts.next().unwrap_or_default(),
+            parts.next().unwrap_or_default(),
+        );
+        if !before.trim().is_empty() || body.is_empty() {
+            fault("no front matter between two `---` lines".to_string());
+            continue;
+        }
+        let field = |key: &str| {
+            front
+                .lines()
+                .find_map(|l| l.strip_prefix(key))
+                .map(str::trim)
+                .unwrap_or_default()
+        };
+        if field("name:") != name {
+            fault(format!("its name is `{}`", field("name:")));
+        }
+        let description = field("description:");
+        if description.len() < 40 || description.len() > 1024 {
+            fault(format!(
+                "its description is {} characters; it says when to use the skill, in at most 1,024",
+                description.len()
+            ));
+        }
+        let words = il_cli::guide::words(body);
+        if words >= SKILL_WORDS {
+            fault(format!(
+                "{words} words; a skill is under a page ({SKILL_WORDS})"
+            ));
+        }
+        if !body.contains("docs/11-agent-guide.md") {
+            fault("does not point at docs/11-agent-guide.md".to_string());
+        }
+        // Every section it cites exists in the document it names.
+        for (i, line) in body.lines().enumerate() {
+            for (at, _) in line.match_indices('§') {
+                let number: String = line[at + '§'.len_utf8()..]
+                    .chars()
+                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '.')
+                    .collect();
+                let number = number.trim_end_matches('.').to_string();
+                let file = cited_document(&line[..at]);
+                let cited = read(&docs_dir().join(file));
+                let has = cited.lines().filter(|l| l.starts_with('#')).any(|l| {
+                    let title = l.trim_start_matches('#').trim_start();
+                    title
+                        .strip_prefix(number.as_str())
+                        .is_some_and(|rest| rest.starts_with('.') || rest.starts_with(' '))
+                });
+                if !has {
+                    fault(format!("line {}: docs/{file} has no §{number}", i + 1));
+                }
+            }
+        }
+        // It shows no command the guide does not show.
+        match il_cli::guide::command_lines(body) {
+            Ok(lines) => {
+                if lines.is_empty() {
+                    fault("shows no command line".to_string());
+                }
+                for line in lines {
+                    if !guide_lines.contains(&line.text) {
+                        fault(format!(
+                            "`{}` is no line of the guide: a skill states nothing the guide does not",
+                            line.text
+                        ));
+                    }
+                }
+            }
+            Err(e) => fault(e),
+        }
+    }
+    assert!(faults.is_empty(), "the kit:\n  {}", faults.join("\n  "));
 }

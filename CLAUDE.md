@@ -48,6 +48,7 @@ cargo test --release -p il_cli --test timing -- --ignored --nocapture   # the ag
 - `crates/il_assets` the asset pipeline on the CPU, integer arithmetic only: WAV and PNG in and out, the integer rasteriser, import, pack, the lints (codes `asset.*`), the contact sheets, and the generators (`synth`: sound recipes under `assets_src/sounds/` to samples, fixed point; `figure` on `paint`: sprite recipes under `assets_src/sprites/` to sheets, team masks, card icons and sprite sets)
 - `game/` the flagship game as a mod (`mod.json5`, `content/`); `game/rules` game-specific Rust behind engine traits
 - `games/<id>/` agent-made games, the same shape as `game/`, scaffolded by `il_cli new game <id>` from `templates/game/` and the flagship's rules (the proof game is `games/canaan/`)
+- `.claude/skills/` the Claude Code kit: four short pointers into the agent guide (`new-game`, `playtest`, `make-assets`, `engine-change`); `.claude/unattended.settings.json` what a headless run may do without asking (passed with `--settings`, loaded by no ordinary session)
 - `tests/` integration tests package (`il_tests`): tests in `tests/tests/`, scenarios in `tests/scenarios/`, the broken games `il_cli accept` must refuse in `tests/games/`, the application scripts in `tests/app_scripts/` (run by `crates/il_app/tests/script.rs` and `walkthroughs.rs`)
 - `benches/` benchmark package (`il_benches`)
 
