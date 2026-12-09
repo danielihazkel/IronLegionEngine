@@ -34,15 +34,19 @@ use il_sim_battle::{BattleFrame, BattleWorld, ScriptedCommands};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::app::{App, Flow, Launch};
 use crate::audio_log::{AudioTap, LogWriter, TapSetup};
 use crate::cli::require_dirs;
 use crate::gfx::{self, AdapterArg};
 use crate::replay_io;
 use crate::scene::{self, SceneInputs};
+use crate::script::ScriptRun;
 use crate::session::BattleSession;
+use crate::sim_thread::BattleHandle;
+use crate::state::AppState;
 
 const SHOTS_SCHEMA: &str = include_str!("../../../docs/schemas/shots.schema.json");
-const CAPTURE_SCHEMA: &str = include_str!("../../../docs/schemas/capture.schema.json");
+pub(crate) const CAPTURE_SCHEMA: &str = include_str!("../../../docs/schemas/capture.schema.json");
 
 /// Metres kept free around what a fit frames, when the request names none.
 const DEFAULT_MARGIN_M: f32 = 60.0;
@@ -80,7 +84,9 @@ pub(crate) struct ShotArgs {
     /// anchors, spatial, morale, flow, los, ai.
     #[arg(long = "overlay")]
     overlays: Vec<String>,
-    /// The battle UI over the world. Not drawn yet (T4-031): refused.
+    /// The battle's panels over the world, as the local player (player 0)
+    /// has them: the application's own frame of the battle paused at the
+    /// tick (T4-031).
     #[arg(long)]
     ui: bool,
     /// The image size, `WIDTHxHEIGHT` (default 1280x800).
@@ -153,7 +159,7 @@ impl Source {
 /// files (exit code 1, with the file), one in the flags is the invocation's
 /// (exit code 2).
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Origin {
+pub(crate) enum Origin {
     Flags,
     List(PathBuf),
 }
@@ -171,7 +177,7 @@ impl Origin {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum FitKind {
+pub(crate) enum FitKind {
     Map,
     Armies,
     Army,
@@ -179,7 +185,7 @@ enum FitKind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
-struct Point {
+pub(crate) struct Point {
     x: f32,
     y: f32,
 }
@@ -187,7 +193,7 @@ struct Point {
 /// `shots.schema.json`'s `camera`.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(untagged)]
-enum CameraRequest {
+pub(crate) enum CameraRequest {
     Fit {
         fit: FitKind,
         #[serde(default)]
@@ -258,6 +264,8 @@ struct Shot {
     camera: CameraRequest,
     observer: Option<u8>,
     overlays: Vec<String>,
+    /// The battle's panels are drawn over the world.
+    ui: bool,
     size: (u32, u32),
     origin: Origin,
 }
@@ -270,7 +278,7 @@ struct ShotPlan {
 }
 
 /// The overlay names of `shots.schema.json` as renderer flags.
-fn overlay_flags(names: &[String]) -> DebugFlags {
+pub(crate) fn overlay_flags(names: &[String]) -> DebugFlags {
     let mut flags = DebugFlags::default();
     for name in names {
         match name.as_str() {
@@ -302,7 +310,7 @@ fn sub_schema(def: &str) -> String {
 }
 
 /// The schema's complaints about `value` as one message, or nothing.
-fn refused_by(schema: &str, value: &Value) -> Option<String> {
+pub(crate) fn refused_by(schema: &str, value: &Value) -> Option<String> {
     let problems = il_data::schema::validate_free(schema, value);
     (!problems.is_empty()).then(|| problems.join("; "))
 }
@@ -351,18 +359,6 @@ fn entry_to_shot(
     default_size: (u32, u32),
     origin: &Origin,
 ) -> anyhow::Result<Shot> {
-    if entry.ui {
-        // Owner's decision of 2026-12-07: the UI joins captures with T4-031.
-        return Err(CliError::new(
-            ExitClass::Stopped,
-            codes::CAPTURE_UI_UNSUPPORTED,
-            format!(
-                "shot {:?} asks for the battle UI, which captures do not draw yet",
-                entry.name
-            ),
-        )
-        .into());
-    }
     let ai = match entry.ai {
         None => AiPlayers::None,
         Some(AiEntry::Word(word)) if word == "all" => AiPlayers::All,
@@ -388,6 +384,7 @@ fn entry_to_shot(
         camera,
         observer: entry.observer,
         overlays: entry.overlays,
+        ui: entry.ui,
         size: entry.size.map_or(default_size, |[w, h]| (w, h)),
         origin: origin.clone(),
     })
@@ -594,7 +591,7 @@ pub fn world_counts(
 }
 
 /// Places the camera a request describes on the battle as it stands.
-fn place_camera(
+pub(crate) fn place_camera(
     request: &CameraRequest,
     frame: &BattleFrame,
     screen: Vec2,
@@ -781,13 +778,114 @@ fn battle_heard(
 
 /// A number as the sidecar prints it: three decimals are finer than a pixel
 /// at any zoom, and an `f32` widened to `f64` would print its noise.
-fn rounded(x: f32) -> f64 {
+pub(crate) fn rounded(x: f32) -> f64 {
     (f64::from(x) * 1000.0).round() / 1000.0
+}
+
+/// What a capture's sidecar says of the battle in it.
+pub(crate) struct BattleBlock {
+    /// The sidecar's `battle`.
+    pub value: Value,
+    /// Soldiers drawn as sprites, corpses apart.
+    pub soldiers: u32,
+    pub blocks: u32,
+    pub world: WorldCounts,
+}
+
+/// What [`battle_block`] is told of the frame that was drawn.
+pub(crate) struct Drawn<'a> {
+    pub frame: &'a BattleFrame,
+    pub snapshot: &'a RenderSnapshot,
+    pub camera: Camera,
+    pub screen: Vec2,
+    pub observer: Option<u8>,
+    pub side_colours: &'a il_render::SideColours,
+    pub overlays: &'a [String],
+    /// The camera as it was asked for.
+    pub request: &'a Value,
+    pub line_segments: usize,
+    pub state_hash: u64,
+}
+
+/// The `battle` block of a sidecar (`capture.schema.json`): the tick, the
+/// camera and its bounds, what was drawn and what the simulation says
+/// there was to draw. `il_app shot` and a script's `shot` write the same.
+pub(crate) fn battle_block(d: &Drawn<'_>) -> BattleBlock {
+    let snapshot = d.snapshot;
+    let world = world_counts(d.frame, &d.camera, d.screen, d.observer);
+    let corpses = snapshot.counts.corpses;
+    let soldiers = snapshot.counts.visible_soldiers - corpses;
+    let blocks = snapshot.counts.blocks;
+    let sides = d.frame.sides().len().max(
+        snapshot
+            .regiments
+            .iter()
+            .map(|r| usize::from(r.side) + 1)
+            .max()
+            .unwrap_or(0),
+    );
+    let mut by_side = vec![(0u32, 0u32); sides];
+    for r in &snapshot.regiments {
+        let entry = &mut by_side[usize::from(r.side)];
+        entry.0 += r.drawn_soldiers;
+        entry.1 += u32::from(r.drawn_block);
+    }
+    let camera = d.camera;
+    let (min, max) = camera.visible_bounds(d.screen, 0.0);
+    let value = json!({
+        "tick": d.frame.tick().0,
+        "state_hash": hash_text(d.state_hash),
+        "camera": {
+            "center": { "x": rounded(camera.center.x), "y": rounded(camera.center.y) },
+            "zoom": rounded(camera.zoom),
+            "rotation": camera.rotation,
+        },
+        "bounds": {
+            "min": { "x": rounded(min.x), "y": rounded(min.y) },
+            "max": { "x": rounded(max.x), "y": rounded(max.y) },
+        },
+        "request": d.request,
+        "tier": snapshot.tier.label(),
+        "observer": d.observer,
+        "side_colours": (0..d.frame.sides().len())
+            .map(|s| {
+                let [r, g, b, _] = d.side_colours.of(s as u8);
+                format!("#{r:02x}{g:02x}{b:02x}")
+            })
+            .collect::<Vec<_>>(),
+        "overlays": d.overlays,
+        "drawn": {
+            "soldiers": soldiers,
+            "blocks": blocks,
+            "corpses": corpses,
+            "projectiles": snapshot.projectiles.len(),
+            "ghosts": snapshot.ghosts.len(),
+            "regiments": snapshot.regiments.iter().filter(|r| r.drawn_soldiers > 0 || r.drawn_block).count(),
+            "lines": d.line_segments,
+            "by_side": by_side.iter().map(|(s, b)| json!({ "soldiers": s, "blocks": b })).collect::<Vec<_>>(),
+        },
+        "world": {
+            "soldiers": world.soldiers,
+            "regiments": world.regiments,
+            "in_view_soldiers": world.in_view,
+            "in_view_in_formation": world.in_view_in_formation,
+        },
+    });
+    BattleBlock {
+        value,
+        soldiers,
+        blocks,
+        world,
+    }
 }
 
 /// What draws: the renderer with the game's sheets, and the frame buffers.
 struct Stage {
     regs: Arc<Registries>,
+    /// Where the content is, for the application a UI capture starts.
+    content_root: PathBuf,
+    mods: Vec<PathBuf>,
+    adapter: AdapterArg,
     threads: usize,
     renderer: Renderer,
     atlases: Vec<AtlasId>,
@@ -812,6 +910,9 @@ struct Captured {
 fn capture(shot: &Shot, stage: &mut Stage) -> anyhow::Result<Captured> {
     let (session, seed, sound_records) =
         battle_heard(shot, &stage.regs, stage.threads, stage.sound.as_ref())?;
+    if shot.ui {
+        return capture_ui(shot, stage, session, seed, sound_records);
+    }
     let flags = overlay_flags(&shot.overlays);
     let frame = BattleFrame::capture(&session.world, scene::frame_detail(flags));
     let screen = Vec2::new(shot.size.0 as f32, shot.size.1 as f32);
@@ -867,26 +968,20 @@ fn capture(shot: &Shot, stage: &mut Stage) -> anyhow::Result<Captured> {
         .context("reading the frame back")?;
     let covered = coverage(&image, ClearColour::FIELD);
 
+    let block = battle_block(&Drawn {
+        frame: &frame,
+        snapshot: &stage.snapshot,
+        camera,
+        screen,
+        observer: shot.observer,
+        side_colours: &side_colours,
+        overlays: &shot.overlays,
+        request: &shot.request,
+        line_segments: stage.lines.segment_count(),
+        state_hash: session.world.hash().0,
+    });
     let snapshot = &stage.snapshot;
-    let world = world_counts(&frame, &camera, screen, shot.observer);
-    let corpses = snapshot.counts.corpses;
-    let soldiers = snapshot.counts.visible_soldiers - corpses;
-    let blocks = snapshot.counts.blocks;
-    let sides = frame.sides().len().max(
-        snapshot
-            .regiments
-            .iter()
-            .map(|r| usize::from(r.side) + 1)
-            .max()
-            .unwrap_or(0),
-    );
-    let mut by_side = vec![(0u32, 0u32); sides];
-    for r in &snapshot.regiments {
-        let entry = &mut by_side[usize::from(r.side)];
-        entry.0 += r.drawn_soldiers;
-        entry.1 += u32::from(r.drawn_block);
-    }
-    let (min, max) = camera.visible_bounds(screen, 0.0);
+    let (soldiers, blocks, world) = (block.soldiers, block.blocks, block.world);
     let image_path = stage.out.join(format!("{}.png", shot.name));
     let sidecar_path = stage.out.join(format!("{}.json", shot.name));
     let adapter = stage.renderer.adapter();
@@ -907,45 +1002,7 @@ fn capture(shot: &Shot, stage: &mut Stage) -> anyhow::Result<Captured> {
             "seed": seed,
             "content_hash": hash_text(stage.regs.content_registry_hash),
         },
-        "battle": {
-            "tick": frame.tick().0,
-            "state_hash": hash_text(session.world.hash().0),
-            "camera": {
-                "center": { "x": rounded(camera.center.x), "y": rounded(camera.center.y) },
-                "zoom": rounded(camera.zoom),
-                "rotation": camera.rotation,
-            },
-            "bounds": {
-                "min": { "x": rounded(min.x), "y": rounded(min.y) },
-                "max": { "x": rounded(max.x), "y": rounded(max.y) },
-            },
-            "request": shot.request,
-            "tier": snapshot.tier.label(),
-            "observer": shot.observer,
-            "side_colours": (0..frame.sides().len())
-                .map(|s| {
-                    let [r, g, b, _] = side_colours.of(s as u8);
-                    format!("#{r:02x}{g:02x}{b:02x}")
-                })
-                .collect::<Vec<_>>(),
-            "overlays": shot.overlays,
-            "drawn": {
-                "soldiers": soldiers,
-                "blocks": blocks,
-                "corpses": corpses,
-                "projectiles": snapshot.projectiles.len(),
-                "ghosts": snapshot.ghosts.len(),
-                "regiments": snapshot.regiments.iter().filter(|r| r.drawn_soldiers > 0 || r.drawn_block).count(),
-                "lines": stage.lines.segment_count(),
-                "by_side": by_side.iter().map(|(s, b)| json!({ "soldiers": s, "blocks": b })).collect::<Vec<_>>(),
-            },
-            "world": {
-                "soldiers": world.soldiers,
-                "regiments": world.regiments,
-                "in_view_soldiers": world.in_view,
-                "in_view_in_formation": world.in_view_in_formation,
-            },
-        },
+        "battle": block.value,
     });
     if let Some(problems) = refused_by(CAPTURE_SCHEMA, &sidecar) {
         anyhow::bail!(
@@ -1011,6 +1068,191 @@ fn capture(shot: &Shot, stage: &mut Stage) -> anyhow::Result<Captured> {
     })
 }
 
+/// A capture with the battle's panels over the world (T4-031, Agent
+/// Interface Spec §7.1): the application itself, without a window, around
+/// the battle as it stands at the shot's tick, paused there, and one step
+/// of a script, the shot. The panels are the local player's, so the fog is
+/// that player's too.
+fn capture_ui(
+    shot: &Shot,
+    stage: &Stage,
+    mut session: BattleSession,
+    seed: u64,
+    sound_records: Option<u64>,
+) -> anyhow::Result<Captured> {
+    let unsupported = |why: String| -> anyhow::Error {
+        CliError::new(
+            ExitClass::Stopped,
+            codes::CAPTURE_UI_UNSUPPORTED,
+            format!("shot {:?} asks for the battle UI {why}", shot.name),
+        )
+        .into()
+    };
+    let side = session.observer_side();
+    match (shot.observer, side) {
+        (Some(asked), Some(own)) if asked != own => {
+            return Err(unsupported(format!(
+                "as side {asked} sees it, and the panels are the local player's, who commands side {own}"
+            )));
+        }
+        (Some(asked), None) => {
+            return Err(unsupported(format!(
+                "as side {asked} sees it, and the local player commands no side of this battle"
+            )));
+        }
+        _ => {}
+    }
+    // The camera is placed here first, so that a request that cannot be
+    // met is refused as every capture's is.
+    let frame = BattleFrame::capture(&session.world, scene::frame_detail(DebugFlags::default()));
+    let screen = Vec2::new(shot.size.0 as f32, shot.size.1 as f32);
+    place_camera(&shot.camera, &frame, screen, &shot.origin)?;
+    drop(frame);
+
+    session.set_paused(true);
+    let file = crate::script::from_value(json!({
+        "script_version": 1,
+        "name": shot.name,
+        "size": [shot.size.0, shot.size.1],
+        "steps": [{
+            "op": "shot",
+            "name": shot.name,
+            "camera": shot.request,
+            "overlays": shot.overlays,
+            "ui": true,
+        }],
+    }))?;
+    // Whatever the application would keep for itself goes into a folder
+    // that is removed again.
+    let own = stage.out.join(format!(".{}.app", shot.name));
+    let launch = Launch {
+        content_root: stage.content_root.clone(),
+        mods: stage.mods.clone(),
+        scenarios_dir: stage.content_root.join("scenarios"),
+        threads: stage.threads.max(1),
+        bench_sprites: false,
+        ai: Vec::new(),
+        replays_dir: own.join("replays"),
+        saves_dir: own.join("saves"),
+        settings: crate::settings::Settings::default(),
+        settings_path: own.join("settings.json5"),
+        mute: true,
+        single_thread_render: true,
+        single_thread_sim: true,
+        window_size: Some(shot.size),
+        perf: None,
+        json: false,
+        audio_log: None,
+    };
+    let state = AppState::Battle(Box::new(BattleHandle::new(session, false)));
+    let mut app = App::new(state, launch, stage.regs.clone(), Default::default());
+    app.show_profiler = false;
+    app.script = Some(Box::new(ScriptRun::new(
+        file,
+        shot.source.path(),
+        &stage.out,
+    )));
+    let renderer = gfx::open_offscreen(shot.size, stage.adapter)?;
+    app.open_offscreen(shot.size, renderer)?;
+    while app.frame() == Flow::Continue {}
+    let mut run = app.script.take().expect("the script rode the whole run");
+    run.close(&mut app);
+    drop(app);
+    let _ = std::fs::remove_dir_all(&own);
+    let (outcome, _) = run.outcome();
+    if let Some(found) = outcome.diagnostics.first() {
+        anyhow::bail!("shot {:?} with the UI: {}", shot.name, found.message);
+    }
+
+    // The sidecar the step wrote, made this command's own: where the
+    // picture came from is the scenario or the replay, not a script.
+    let image_path = stage.out.join(format!("{}.png", shot.name));
+    let sidecar_path = stage.out.join(format!("{}.json", shot.name));
+    let text = std::fs::read_to_string(&sidecar_path)
+        .with_context(|| format!("reading {}", sidecar_path.display()))?;
+    let mut sidecar: Value = serde_json::from_str(&text)?;
+    sidecar["kind"] = json!("battle");
+    sidecar["frame"] = json!(0);
+    sidecar["source"] = json!({
+        "from": match shot.source { Source::Scenario(_) => "scenario", Source::Replay(_) => "replay" },
+        "path": display_path(shot.source.path()),
+        "seed": seed,
+        "content_hash": hash_text(stage.regs.content_registry_hash),
+    });
+    if let Some(problems) = refused_by(CAPTURE_SCHEMA, &sidecar) {
+        anyhow::bail!(
+            "the sidecar of {:?} does not match capture.schema.json: {problems}",
+            shot.name
+        );
+    }
+    let mut text = serde_json::to_string_pretty(&sidecar)?;
+    text.push('\n');
+    std::fs::write(&sidecar_path, text)
+        .with_context(|| format!("writing {}", sidecar_path.display()))?;
+
+    // The structural checks of §7.1, from what the sidecar says was drawn,
+    // and one of this capture's own: the panels are there.
+    let mut failed = Vec::new();
+    let mut fail = |code: Code, message: String| {
+        failed.push(DiagnosticOut::error(code, message).file(&sidecar_path));
+    };
+    let number = |pointer: &str| {
+        sidecar
+            .pointer(pointer)
+            .and_then(Value::as_u64)
+            .unwrap_or(0)
+    };
+    if sidecar["coverage"].as_f64().unwrap_or(0.0) <= 0.0 {
+        fail(
+            codes::CAPTURE_BLANK,
+            format!("shot {:?}: every pixel is the clear colour", shot.name),
+        );
+    }
+    let tier = sidecar["battle"]["tier"].as_str().unwrap_or_default();
+    let aggregated = tier == DetailTier::Aggregation.label() && stage.block_set.is_some();
+    let in_view = number("/battle/world/in_view_soldiers");
+    let in_formation = number("/battle/world/in_view_in_formation");
+    let soldiers = number("/battle/drawn/soldiers");
+    let expected = if aggregated {
+        in_view - in_formation
+    } else {
+        in_view
+    };
+    if soldiers != expected {
+        fail(
+            codes::CAPTURE_COUNTS,
+            format!(
+                "shot {:?}: {soldiers} soldiers drawn as sprites at the {tier} tier, but the battle has {expected} to draw inside the camera's bounds",
+                shot.name
+            ),
+        );
+    }
+    if aggregated && in_formation > 0 && number("/battle/drawn/blocks") == 0 {
+        fail(
+            codes::CAPTURE_NO_BLOCKS,
+            format!(
+                "shot {:?}: {in_formation} soldiers stand in formation inside the camera's bounds and no block was drawn",
+                shot.name
+            ),
+        );
+    }
+    if number("/widgets") == 0 {
+        fail(
+            codes::CAPTURE_BLANK,
+            format!(
+                "shot {:?}: the UI was asked for and no widget was drawn",
+                shot.name
+            ),
+        );
+    }
+    Ok(Captured {
+        sidecar,
+        image: image_path,
+        failed,
+        sound_records,
+    })
+}
+
 /// Runs the command: plans, loads the game, opens the renderer, draws
 /// every shot. Text goes to `out`, one line a shot.
 pub(crate) fn run(args: &ShotArgs, out: &mut dyn Write) -> anyhow::Result<Outcome> {
@@ -1031,6 +1273,9 @@ pub(crate) fn run(args: &ShotArgs, out: &mut dyn Write) -> anyhow::Result<Outcom
     let mut stage = Stage {
         block_set: il_render::block_set_index(&regs),
         regs,
+        content_root: plan.content_root.clone(),
+        mods: args.mods.clone(),
+        adapter: args.adapter,
         threads: args.threads,
         renderer,
         atlases,
@@ -1252,11 +1497,6 @@ mod tests {
             "--only",
         );
         stopped(
-            &["s.json5", "--tick", "1", "--out", "o", "--ui"],
-            "capture.ui_unsupported",
-            "battle UI",
-        );
-        stopped(
             &["s.json5", "--tick", "1", "--out", "o", "--size", "10x10"],
             "cli.bad_argument",
             "--size",
@@ -1399,17 +1639,15 @@ mod tests {
                 "{code} names the list"
             );
         }
-        // The UI in a list is refused like `--ui`: nothing draws it yet.
+        // The UI in a list is planned like `--ui` (T4-031): a shot the
+        // application itself draws.
         std::fs::write(
             &list,
             r#"{ shots: [ { name: "a", scenario: "x", tick: 1, camera: { fit: "map" }, ui: true } ] }"#,
         )
         .unwrap();
-        let (class, code, _) = refused(&line);
-        assert_eq!(
-            (class, code.as_str()),
-            (ExitClass::Stopped, "capture.ui_unsupported")
-        );
+        let planned = super::plan(&args(&line)).expect("a list with a UI shot is planned");
+        assert!(planned.shots[0].ui);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -1450,6 +1688,7 @@ mod tests {
                 rotation: None,
             },
             observer: None,
+            ui: false,
             overlays: Vec::new(),
             size: gfx::DEFAULT_SIZE,
             origin: Origin::Flags,
@@ -1625,6 +1864,7 @@ mod tests {
                 rotation: None,
             },
             observer: None,
+            ui: false,
             overlays: Vec::new(),
             size: gfx::DEFAULT_SIZE,
             origin: Origin::List(PathBuf::from("game/shots.json5")),

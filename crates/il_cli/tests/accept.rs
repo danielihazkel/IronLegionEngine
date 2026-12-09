@@ -5,11 +5,12 @@
 //! and what is wrong with the invocation, the manifest or the content is
 //! said as such.
 //!
-//! No test here draws a capture: `il_cli` has no renderer, and the
-//! application these tests could start is not built by `cargo test -p
-//! il_cli`. Every run leaves `captures` out, which its report says
-//! (`partial`); `crates/il_app/tests/accept.rs` runs the same games with
-//! the captures drawn.
+//! No test here draws a capture or plays an application script: `il_cli`
+//! has no renderer, and the application these tests could start is not
+//! built by `cargo test -p il_cli`. Every run leaves `captures` and
+//! `app_scripts` out, which its report says (`partial`);
+//! `crates/il_app/tests/accept.rs` runs the same games with the captures
+//! drawn and the scripts played.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -65,9 +66,19 @@ fn envelope(args: &[&str], exit: i32) -> Value {
     value
 }
 
-/// `accept <game>` with the captures left out, the report under `out`.
+/// `accept <game>` with the captures and the application scripts left
+/// out, the report under `out`.
 fn accept(game: &str, out: &str, more: &[&str], exit: i32) -> Value {
-    let mut line = vec!["accept", game, "--skip", "captures", "--out", out];
+    let mut line = vec![
+        "accept",
+        game,
+        "--skip",
+        "captures",
+        "--skip",
+        "app_scripts",
+        "--out",
+        out,
+    ];
     line.extend_from_slice(more);
     let e = envelope(&line, exit);
     if !e["data"].is_null() {
@@ -150,7 +161,7 @@ fn the_flagship_passes_the_quick_checks() {
     assert_eq!(d["quick"], true);
     assert_eq!(d["partial"], true, "the captures were left out");
     assert_eq!(rows_with(&e, "fail"), Vec::<&str>::new());
-    assert_eq!(rows_with(&e, "skipped"), vec!["captures"]);
+    assert_eq!(rows_with(&e, "skipped"), vec!["captures", "app_scripts"]);
     assert!(codes(&e).is_empty());
     // The corpus is the flagship's scenarios and its band files, each run
     // for the quick 200 ticks, and each reconciled.
@@ -187,7 +198,7 @@ fn a_scaffold_passes_and_a_second_run_writes_the_same_report() {
     let e = accept(&game, &out, &["--quick"], 0);
     assert_eq!(e["data"]["id"], "broken");
     assert_eq!(rows_with(&e, "fail"), Vec::<&str>::new());
-    assert_eq!(rows_with(&e, "skipped"), vec!["captures"]);
+    assert_eq!(rows_with(&e, "skipped"), vec!["captures", "app_scripts"]);
     let has = &row(&e, "minimums")["counts"];
     assert_eq!(has["has_factions"], 2);
     assert_eq!(has["has_units"], 6);
@@ -243,7 +254,11 @@ fn each_broken_game_fails_on_exactly_its_check() {
         let e = accept(&game, &format!("{dir}/report"), more, 1);
         assert_eq!(e["data"]["passed"], false, "{name}");
         assert_eq!(rows_with(&e, "fail"), vec![check], "{name}");
-        assert_eq!(rows_with(&e, "skipped"), vec!["captures"], "{name}");
+        assert_eq!(
+            rows_with(&e, "skipped"),
+            vec!["captures", "app_scripts"],
+            "{name}"
+        );
         assert!(codes(&e).contains(&code), "{name}: {:?}", codes(&e));
         let failed = row(&e, check);
         assert!(
@@ -290,7 +305,7 @@ fn a_brief_holds_the_games_manifest_to_its_minimums() {
     assert_eq!(row(&e, "brief")["counts"]["unmet"], 3);
     // Without a brief there is no such row.
     let e = accept(&game, &out, &["--quick"], 0);
-    assert_eq!(e["data"]["checks"].as_array().unwrap().len(), 9);
+    assert_eq!(e["data"]["checks"].as_array().unwrap().len(), 10);
     assert!(e["data"]["brief"].is_null());
 }
 
@@ -320,6 +335,7 @@ fn content_that_does_not_load_fails_validate_alone() {
             "result",
             "strings",
             "captures",
+            "app_scripts",
             "minimums"
         ]
     );

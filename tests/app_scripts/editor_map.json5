@@ -1,0 +1,56 @@
+// A map made in the editor without a hand on it (docs/08 §2b and §4i,
+// T3-060..063): a new map from the picker's form, a hill raised with the
+// height brush, a wood painted with the zone brush, one stroke undone and
+// redone, and a save into the mod folder the application was started with.
+//
+//   il_app --mod <a mod folder> --script tests/app_scripts/editor_map.json5 //       --out <dir> --offscreen
+//
+// The map is saved into the last `--mod` folder (the editor's target folder
+// starts there), as `content/maps/hill_and_wood.json5` and
+// `assets/maps/hill_and_wood.hgt`. That mod owns the namespace
+// `script_maps`: new content takes its mod's namespace. The test
+// (`crates/il_app/tests/script.rs`) makes such a folder; by hand it is a
+// folder with one file, `mod.json5`:
+//
+//   { id: "script_maps", name_key: "script_maps.mod.name", version: "0.1.0",
+//     engine_version: "*", namespaces: ["script_maps"],
+//     dependencies: [{ id: "rome", version: ">=0.1.0" }] }
+{
+  script_version: 1,
+  name: "editor_map",
+  steps: [
+    { op: "open", screen: "editor" },
+    { op: "set", widget: { id: "editor.picker.new.id" }, value: "script_maps:hill_and_wood" },
+    { op: "set", widget: { id: "editor.picker.new.width" }, value: 400 },
+    { op: "set", widget: { id: "editor.picker.new.height" }, value: 300 },
+    { op: "click", widget: { key: "il.editor.create" } },
+    { op: "wait", state: "editor" },
+    { op: "assert", widget: { id: "editor.top.map" }, text: "script_maps:hill_and_wood *" },
+    { op: "assert", widget: { key: "il.editor.undo" }, enabled: false },
+
+    // A hill: the height brush, wider and stronger, dragged over the middle.
+    { op: "click", widget: { key: "il.editor.tool_height" } },
+    { op: "set", widget: { id: "editor.tools.radius" }, value: 60 },
+    { op: "set", widget: { id: "editor.tools.strength" }, value: 8 },
+    { op: "drag", from: { x: 160, y: 150 }, to: { x: 240, y: 150 }, frames: 10 },
+    { op: "assert", widget: { id: "editor.tools.history" }, text: "1 undo steps" },
+
+    // A wood: the zone brush paints forest in the north-west.
+    { op: "click", widget: { key: "il.editor.tool_zone" } },
+    { op: "set", widget: { id: "editor.tools.zone" }, value: "rome:forest" },
+    { op: "drag", from: { x: 60, y: 60 }, to: { x: 120, y: 80 }, frames: 8 },
+    { op: "assert", widget: { id: "editor.tools.history" }, text: "2 undo steps" },
+
+    // Undo takes the wood away, Redo brings it back.
+    { op: "click", widget: { key: "il.editor.undo" } },
+    { op: "assert", widget: { id: "editor.tools.history" }, text: "1 undo steps" },
+    { op: "click", widget: { key: "il.editor.redo" } },
+    { op: "assert", widget: { id: "editor.tools.history" }, text: "2 undo steps" },
+    { op: "tree", name: "edited" },
+    { op: "shot", name: "edited" },
+
+    // Saved: the mark of unsaved changes goes.
+    { op: "click", widget: { key: "il.editor.save" } },
+    { op: "assert", widget: { id: "editor.top.map" }, text: "script_maps:hill_and_wood" },
+  ],
+}

@@ -60,6 +60,14 @@ fn is_manifest(path: &Path) -> bool {
     path.file_name().is_some_and(|n| n == "mod.json5")
 }
 
+/// Whether a watcher's event says a file may have changed. A file that was
+/// only opened or read has not: Linux reports those too, and a second
+/// program reading the content (a test beside the app, an editor's preview)
+/// is no reason to reload.
+fn changes_files(kind: &notify::EventKind) -> bool {
+    !kind.is_access()
+}
+
 impl HotReload {
     /// Watches every mod of `set`; `current` is what the app loaded from it.
     pub fn new(set: ModSet, current: Arc<Registries>) -> notify::Result<Self> {
@@ -104,6 +112,9 @@ impl HotReload {
         let mut saw_event = false;
         while let Ok(res) = self.rx.try_recv() {
             let Ok(event) = res else { continue };
+            if !changes_files(&event.kind) {
+                continue;
+            }
             for path in event.paths {
                 if is_manifest(&path) {
                     self.events.push(ReloadEvent::ManifestIgnored(path));
@@ -179,4 +190,22 @@ fn structural_diff(prev: &Registries, next: &Registries) -> (IdList, IdList) {
     diff!(ai_action_sets, KindTag::AiActionSet);
     diff!(ai_profiles, KindTag::AiProfile);
     (added, removed)
+}
+
+#[cfg(test)]
+mod tests {
+    use notify::EventKind;
+    use notify::event::{AccessKind, CreateKind, ModifyKind, RemoveKind};
+
+    use super::changes_files;
+
+    #[test]
+    fn a_file_that_was_only_read_is_no_change() {
+        assert!(!changes_files(&EventKind::Access(AccessKind::Read)));
+        assert!(!changes_files(&EventKind::Access(AccessKind::Any)));
+        assert!(changes_files(&EventKind::Create(CreateKind::File)));
+        assert!(changes_files(&EventKind::Modify(ModifyKind::Any)));
+        assert!(changes_files(&EventKind::Remove(RemoveKind::File)));
+        assert!(changes_files(&EventKind::Any));
+    }
 }

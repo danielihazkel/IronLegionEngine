@@ -45,7 +45,7 @@
         "camera": { "$ref": "#/$defs/camera", "description": "Where the camera looks for this shot." },
         "observer": { "type": ["integer", "null"], "minimum": 0, "default": null, "description": "Draw under this side's fog of war; null draws everything." },
         "overlays": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/overlay" }, "default": [], "description": "Debug overlays to draw on top." },
-        "ui": { "type": "boolean", "default": false, "description": "Draw the battle UI over the world as the observer's player would see it." },
+        "ui": { "type": "boolean", "default": false, "description": "Draw the battle's panels over the world: the application's own frame of the battle paused at the tick. The panels and the fog are the local player's (player 0), so `observer` is left out or names that player's side." },
         "size": { "$ref": "#/$defs/size", "description": "Overrides the list's size for this shot." }
       }
     },

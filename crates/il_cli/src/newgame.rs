@@ -59,6 +59,7 @@ pub const TEMPLATES: &[(&str, &str)] = &[
     template!("mod.json5"),
     template!("accept.json5"),
     template!("shots.json5"),
+    template!("app_scripts/first_battle.json5"),
     template!("BRIEF.md"),
     template!("BUILD_REPORT.md"),
     template!("CLAUDE.md"),

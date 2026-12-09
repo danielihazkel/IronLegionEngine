@@ -77,7 +77,8 @@
     { "if": { "properties": { "command": { "const": "assets sheet" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_sheet" }] } } } },
     { "if": { "properties": { "command": { "const": "new game" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/new_game" }] } } } },
     { "if": { "properties": { "command": { "const": "accept" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/accept" }] } } } },
-    { "if": { "properties": { "command": { "const": "guard" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/guard" }] } } } }
+    { "if": { "properties": { "command": { "const": "guard" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/guard" }] } } } },
+    { "if": { "properties": { "command": { "const": "script" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/script" }] } } } }
   ],
   "$defs": {
     "code": {
@@ -238,6 +239,43 @@
             }
           ]
         }
+      }
+    },
+    "script": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["script", "name", "steps", "steps_run", "failed", "captures", "trees", "skipped_shots", "state", "screen", "tick", "state_hash", "frames"],
+      "description": "Result of `il_app --script` (Agent Interface Spec §7.2): how far the application script got, what it wrote, and where the application stood when the run ended.",
+      "properties": {
+        "script": { "$ref": "#/$defs/path", "description": "The script file that was run." },
+        "name": { "type": "string", "description": "The script's `name`, or its file stem when it has none." },
+        "steps": { "type": "integer", "minimum": 0, "description": "Steps in the script." },
+        "steps_run": { "type": "integer", "minimum": 0, "description": "Steps done before the run ended: all of them, or the index of the step that failed." },
+        "failed": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["index", "op", "code", "message"],
+              "properties": {
+                "index": { "type": "integer", "minimum": 0, "description": "The step's index in `steps`, from 0." },
+                "op": { "type": "string", "description": "The step's `op`." },
+                "code": { "$ref": "#/$defs/code", "description": "Why it failed: a code of the area `app`, or the capture's own." },
+                "message": { "type": "string", "description": "What was found, in words." }
+              }
+            }
+          ],
+          "description": "The step that failed and ended the run; null when every step was done."
+        },
+        "captures": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "The images the `shot` steps wrote, in order; each has its sidecar beside it (capture.schema.json)." },
+        "trees": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "The widget trees the `tree` steps wrote, in order (widget-tree.schema.json)." },
+        "skipped_shots": { "type": "array", "items": { "type": "string" }, "description": "Names of `shot` steps that wrote nothing because the run had a window: a window's frame is not read back." },
+        "state": { "enum": ["main_menu", "battle", "editor"], "description": "The application's state when the run ended." },
+        "screen": { "type": "string", "description": "The screen inside that state, as a widget tree names it." },
+        "tick": { "type": ["integer", "null"], "minimum": 0, "description": "The battle's tick when the run ended; null outside a battle." },
+        "state_hash": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hash" }], "description": "The battle's state hash at that tick; null outside a battle. Without a window the same script ends on the same hash every time." },
+        "frames": { "type": "integer", "minimum": 0, "description": "Frames the application made." }
       }
     },
     "new_game": {

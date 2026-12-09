@@ -44,7 +44,7 @@ The window title is the quick telemetry line: tick, soldiers drawn, sim millisec
 
 ### 2a. Settings
 
-The settings screen (main menu → Settings, or the pause menu's Settings during a battle; T2-091) has three tabs. **Video**: the UI scale (multiplied by the window height over 1080, so 1440p text is a third larger by itself), vertical sync, borderless fullscreen, the simulation thread count for the next battle, and the two level-of-detail thresholds (T3-031) in camera pixels per metre: from the first value up (24 by default) every soldier is drawn and animated; between the two, soldiers are drawn without animation and only every fourth corpse; below the second (8 by default) each regiment is one block tinted by its side and shaded by how full it is, routing soldiers still stream out as sprites, and projectiles and corpses are not drawn. The default zoom is 12, so a battle opens in the middle tier; zoom in twice for the animation. Apply keeps the first value above the second. **Audio**: the three volumes, applied at once (T2-100): master, effects (the battle sounds) and music (nothing plays on it before Phase 5). **Bindings**: every action with its keys; click a key and press the new key or mouse button (`+` adds a second chord, `−` removes one, Reset restores the mod's default); a chord bound to two actions is shown in red with the other action's name. Apply takes effect at once; Save writes `settings.json5` (the path is shown). The file holds only the bindings you changed, on top of the mods' bindings, plus the video and audio values and the replay and save folders.
+The settings screen (main menu → Settings, or the pause menu's Settings during a battle; T2-091) has three tabs. (Run without hands: `tests/app_scripts/rebind.json5` changes a key, saves and reads it back, §5m.) **Video**: the UI scale (multiplied by the window height over 1080, so 1440p text is a third larger by itself), vertical sync, borderless fullscreen, the simulation thread count for the next battle, and the two level-of-detail thresholds (T3-031) in camera pixels per metre: from the first value up (24 by default) every soldier is drawn and animated; between the two, soldiers are drawn without animation and only every fourth corpse; below the second (8 by default) each regiment is one block tinted by its side and shaded by how full it is, routing soldiers still stream out as sprites, and projectiles and corpses are not drawn. The default zoom is 12, so a battle opens in the middle tier; zoom in twice for the animation. Apply keeps the first value above the second. **Audio**: the three volumes, applied at once (T2-100): master, effects (the battle sounds) and music (nothing plays on it before Phase 5). **Bindings**: every action with its keys; click a key and press the new key or mouse button (`+` adds a second chord, `−` removes one, Reset restores the mod's default); a chord bound to two actions is shown in red with the other action's name. Apply takes effect at once; Save writes `settings.json5` (the path is shown). The file holds only the bindings you changed, on top of the mods' bindings, plus the video and audio values and the replay and save folders.
 
 ### 2b. The map editor (T3-060)
 
@@ -105,7 +105,7 @@ Developer keys (`dev` feature, on by default):
 
 ## 4. The M4 check: drag ten regiments into a line
 
-This is the in-window checkpoint that has not been signed off yet.
+This was the in-window checkpoint for a person. Since T4-031 `tests/app_scripts/drag_formation.json5` does it without a window (§5m), and its test reads the `GroupFormation` command and where the ten regiments stand in the end; the steps below are for watching it yourself.
 
 1. Start `move_reform_2000.json5` as in §2 and press `Space` immediately to pause, before the scripted move at one second fires. Zoom out with the wheel until all ten regiments are in view.
 2. Press `Ctrl+A` to select all ten. The selection card at the bottom lists them with their unit, soldier count, formation and order.
@@ -157,7 +157,7 @@ The Persian cavalry (yours, player 1) charge on their own from the file; the hop
 cargo run --release -p il_app -- tests/scenarios/bands/melee_hoplites_vs_hastati.json5 --ai 1
 ```
 
-Put the keyboard aside. Expect, in order:
+Put the keyboard aside. Expect, in order (`tests/app_scripts/mouse_only_battle.json5` does items 2, 3, 7 and 8 without a hand, from the custom battle form to the result screen, and `show_keys.json5` the `--show-keys` check, §5m):
 
 1. The three hastati cards down the left edge show full strength bars and green morale dots; the casualties line at the top shows both sides alive with nothing lost; the minimap bottom right shows the field, your blocks red, the hoplites' blocks blue where you can see them, the terrain dark outside your regiments' sight, and the white viewport rectangle.
 2. Click a card: it gets a yellow outline, the regiment's soldiers get the selection ring, and the command card appears at the bottom with the regiment's row and the buttons. Shift-click a second card adds it. Double-click a card: the camera jumps to that regiment.
@@ -274,7 +274,7 @@ Criterion micro-benches:
 cargo bench -p il_benches --benches
 ```
 
-### 5a. Captures (`il_app shot`, T4-030)
+### 5a. Captures (`il_app shot`, T4-030; `--ui`, T4-031)
 
 A picture of a battle at a tick, drawn with no window, and a sidecar JSON beside it that says what was drawn (Agent Interface Spec §7.1). It runs on Windows and on Linux, on a GPU or on the software adapter (WARP ships with Windows; on Linux `sudo apt install mesa-vulkan-drivers` gives lavapipe).
 
@@ -502,6 +502,24 @@ Two steps speak about what changed. `docs_rule` fails when a source file of a si
 
 The goldens are one set for every system. The simulation's `sin`, `cos` and `atan2` are the engine's own (T4-053), so a battle hashes alike on Windows and on Linux, and the first line the guard prints names the fingerprint of those three functions: `1076cd804de2fc58` on every machine. A machine that prints another gets the warning `guard.golden_other_maths` beside whatever the comparison finds: its arithmetic differs, not the tree. Agent Interface Spec §9 has every step's exact rule.
 
+### 5m. The application without a hand on it (`il_app --script`, T4-031)
+
+```
+cargo run -q -p il_app -- tests/scenarios/move_reform_2000.json5 --script tests/app_scripts/drag_formation.json5 --out target/app_script/drag_formation --offscreen --adapter software
+cargo run -q -p il_app -- --script tests/app_scripts/mouse_only_battle.json5 --offscreen --adapter software --json    # --out defaults to target/app_script/<the script's stem>
+cargo run -q -p il_app -- --script tests/app_scripts/rebind.json5 --offscreen --adapter software
+cargo run -q -p il_app -- --show-keys --script tests/app_scripts/show_keys.json5 --offscreen --adapter software
+cargo run -q -p il_app -- --content-root games/<id> --script games/<id>/app_scripts/first_battle.json5 --offscreen
+cargo run -q -p il_app -- --script tests/app_scripts/mouse_only_battle.json5      # in a window (Windows): watch it; its shots are skipped
+cargo run -q -p il_app -- shot tests/scenarios/ai_skirmish_300.json5 --tick 900 --ui --out target/shots --adapter software   # one tick of a battle with its panels
+```
+
+A script (`docs/schemas/app-script.schema.json`, Agent Interface Spec §7.2) is a list of steps: `open` a menu screen, `click` a widget or a point of the ground, `drag` on the ground, `set` a widget's value, `key` a bound action, `wait` for ticks, an event, a phase, a state or a widget, `shot` the frame, write its widget `tree`, `assert`, `quit`. The run prints a line a step (`step 4 click: ok`) and stops at the first that fails with exit code 1, its index and why (`step 12 (drag): the ground point (200, 280) is outside the camera's view, which shows x 232 to 568, y 90 to 510`); `il_cli explain app.point_out_of_view` says more. Widgets are named by id (`menu.custom_battle`, `cards.0`, `settings.binding.pause.key.0`) or by the locale key of what they show (`il.menu.custom_battle`): put a `tree` step where you are and read `<name>.tree.json` for the ids the screen has, with each widget's text, value, rectangle and whether it is enabled.
+
+Without a window (`--offscreen`) frames last a sixtieth of a second by count, not by the clock, the battle steps inside the frame, and the same script gives the same trees, tick and state hash every time; only the frames a `shot` captures are drawn, so a long battle takes seconds. The settings are the defaults unless `--settings` names a file, and what the run saves (a settings file, replays, a quick save) goes under `--out`.
+
+The five scripts under `tests/app_scripts/` are the checks of this document that needed hands: `drag_formation` is §4, `mouse_only_battle` is §4f, `rebind` is §2a, `editor_map` is §2b and §4i (it takes `--mod <a mod folder>` to save into; the script's head says what the folder holds), `show_keys` is the last line of §4f. `cargo test -p il_app --test script` runs them all twice and reads what they wrote. A game's own scripts are in its `app_scripts/` and start at the main menu; `il_cli accept` plays each (§5k, the row `app_scripts`).
+
 ## 6. Mods
 
 A mod is a folder with a `mod.json5` and a `content/` tree (Modding SDK, `docs/06-modding-sdk-spec.md`). `tests/mods/speed_override/` is the smallest example: it changes one number of the hastati; `tests/mods/velites_wedge_only/` (T3-040) leaves the velites only the wedge so a mixed cohort's groups share no formation and the setup warning shows.
@@ -515,7 +533,7 @@ With the mod loaded the hastati walk at the overridden speed; the validate outpu
 
 ## 7. Hot reload
 
-In `dev` builds the app watches every loaded mod folder. Edit a number in `game/content/units/hastati.json5` or `game/content/rules/movement.json5` while a battle runs and save: the new value applies at the next tick and the terminal you launched from prints `hot reload: Swapped { .. }`. A file that fails validation keeps the old values and prints the diagnostics there. New content ids (a new unit) need a restart; manifests are read only at startup.
+In `dev` builds the app watches every loaded mod folder. Edit a number in `game/content/units/hastati.json5` or `game/content/rules/movement.json5` while a battle runs and save: the new value applies at the next tick and the terminal you launched from prints `hot reload: Swapped { .. }`. A file that fails validation keeps the old values and prints the diagnostics there. New content ids (a new unit) need a restart; manifests are read only at startup. A file that another program only opened or read is no change (Linux reports those to a watcher too), and a run driven by a script (§5m) does not hot reload at all, so that it is the same run every time.
 
 ## 8. Tests and checks
 

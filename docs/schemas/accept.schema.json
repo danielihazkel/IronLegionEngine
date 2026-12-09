@@ -37,6 +37,11 @@
       "default": "shots.json5",
       "description": "The capture list (shots.schema.json)."
     },
+    "app_scripts": {
+      "$ref": "#/$defs/path",
+      "default": "app_scripts",
+      "description": "The folder of application scripts (app-script.schema.json): every .json5 file directly in it is played by the application with no window, from the main menu. The default folder may be absent; a folder written here must exist."
+    },
     "minimums": {
       "type": "object",
       "additionalProperties": false,

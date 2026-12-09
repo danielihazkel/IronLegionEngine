@@ -54,7 +54,11 @@ fn engine_keys_in(dirs: &[&str]) -> BTreeSet<String> {
 fn every_engine_key_used_by_the_ui_exists_in_the_flagship_locale() {
     let regs =
         il_data::load_roots(&[workspace_root().join("game")]).unwrap_or_else(|d| panic!("{d}"));
-    let keys = engine_keys_in(&["crates/il_ui/src", "crates/il_app/src"]);
+    let keys = engine_keys_in(&[
+        "crates/il_ui/src",
+        "crates/il_editor/src",
+        "crates/il_app/src",
+    ]);
     assert!(
         keys.len() >= 20,
         "expected the UI to reference engine keys, found {keys:?}"
@@ -94,45 +98,118 @@ fn every_key_the_flagship_names_has_a_string() {
     );
     // The engine's keys are the flagship's `il` block, which holds every
     // key the UI's sources use (the test above).
-    let ui = engine_keys_in(&["crates/il_ui/src", "crates/il_app/src"]);
+    let ui = engine_keys_in(&[
+        "crates/il_ui/src",
+        "crates/il_editor/src",
+        "crates/il_app/src",
+    ]);
     let known = il_cli::checks::engine_keys();
     let unknown: Vec<&String> = ui.iter().filter(|k| !known.contains(*k)).collect();
     assert!(unknown.is_empty(), "{unknown:?}");
 }
 
-#[test]
-fn panels_have_no_bare_english_labels() {
-    // egui calls with a string literal are the only way a label could bypass
-    // the locale; ids and format specs are allowed. Every il_ui module is
-    // checked (the panels grew past panels.rs in T2-090).
-    let root = workspace_root();
-    let mut files = Vec::new();
-    rust_files(&root.join("crates/il_ui/src"), &mut files);
-    for file in files {
-        let src = std::fs::read_to_string(&file).unwrap();
-        for call in [
-            "ui.label(\"",
-            "ui.heading(\"",
-            "ui.button(\"",
-            "ui.small_button(\"",
-            "ui.strong(\"",
-            "ui.weak(\"",
-            "ui.selectable_label(false, \"",
-            "Button::new(\"",
-            "Window::new(\"",
-            ".selected_text(\"",
-        ] {
-            for (i, _) in src.match_indices(call) {
-                let rest = &src[i + call.len()..];
-                let literal = &rest[..rest.find('"').unwrap()];
-                // Symbols such as "+" and "-" are not words; egui ids start
-                // with `il_`.
-                assert!(
-                    !literal.bytes().any(|b| b.is_ascii_alphabetic()) || literal.starts_with("il_"),
-                    "bare label in {}: {call}{literal}\"",
-                    file.display()
-                );
+/// A string literal's text, read from just past its opening quote.
+fn literal(rest: &str) -> &str {
+    &rest[..rest.find('"').unwrap_or(rest.len())]
+}
+
+/// The literal labels in a source text that are words: the text given to a
+/// wrapper beside no key (`None, "…"`), a window's title beside its key
+/// (`Some(("il.…", "…"))`), and the calls the panels made before the
+/// wrappers. Symbols such as "+" and "×" are not words.
+fn bare_labels(src: &str) -> Vec<String> {
+    let src = src.split("#[cfg(test)]").next().unwrap_or(src);
+    // A `\u{…}` escape is a symbol, whatever letters spell it.
+    let wordy = |text: &str| {
+        let mut rest = text;
+        let mut plain = String::new();
+        while let Some(i) = rest.find("\\u{") {
+            plain.push_str(&rest[..i]);
+            rest = rest[i..].split_once('}').map_or("", |(_, after)| after);
+        }
+        plain.push_str(rest);
+        plain.bytes().any(|b| b.is_ascii_alphabetic())
+    };
+    let mut found = Vec::new();
+    // A wrapper's text is the argument after its key.
+    for (i, _) in src.match_indices("None,") {
+        let rest = src[i + "None,".len()..].trim_start();
+        if let Some(rest) = rest.strip_prefix('"')
+            && wordy(literal(rest))
+        {
+            found.push(format!("None, \"{}\"", literal(rest)));
+        }
+    }
+    for (i, _) in src.match_indices("Some((\"") {
+        let rest = &src[i + "Some((\"".len()..];
+        let after = rest[literal(rest).len()..].trim_start_matches('"');
+        if let Some(title) = after.trim_start_matches(',').trim_start().strip_prefix('"')
+            && wordy(literal(title))
+        {
+            found.push(format!("a title \"{}\"", literal(title)));
+        }
+    }
+    for call in [
+        "ui.label(\"",
+        "ui.heading(\"",
+        "ui.button(\"",
+        "ui.small_button(\"",
+        "ui.strong(\"",
+        "ui.weak(\"",
+        "ui.selectable_label(false, \"",
+        "Button::new(\"",
+        "Window::new(\"",
+        ".selected_text(\"",
+    ] {
+        for (i, _) in src.match_indices(call) {
+            let text = literal(&src[i + call.len()..]);
+            // egui ids start with `il_`.
+            if wordy(text) && !text.starts_with("il_") {
+                found.push(format!("{call}{text}\""));
             }
         }
     }
+    found
+}
+
+#[test]
+fn panels_have_no_bare_english_labels() {
+    // A string literal given as a widget's text is the only way a label
+    // could bypass the locale. Every source that draws a panel is checked:
+    // `il_ui` (the panels grew past panels.rs in T2-090), and since T4-031
+    // the editor's panels and the application's own.
+    let root = workspace_root();
+    let mut files = Vec::new();
+    for dir in [
+        "crates/il_ui/src",
+        "crates/il_editor/src",
+        "crates/il_app/src",
+    ] {
+        rust_files(&root.join(dir), &mut files);
+    }
+    for file in files {
+        let src = std::fs::read_to_string(&file).unwrap();
+        let bare = bare_labels(&src);
+        assert!(
+            bare.is_empty(),
+            "bare labels in {}: {bare:?}",
+            file.display()
+        );
+    }
+    // The scan finds what it is for.
+    assert_eq!(
+        bare_labels(
+            "widgets::label(ui, \"tools\", None, \"Tools\");\n\
+             widgets::small_button(ui, \"faster\", None, \"+\");\n\
+             widgets::label(ui, \"times\", None, \"\\u{d7}\");\n\
+             widgets::button(ui, \"go\", Some(key), text);\n\
+             widgets::window(ctx, \"menu\", Some((\"il.menu.title\", \"Menu\")), style, add);\n\
+             widgets::label(\n    ui,\n    \"x\",\n    None,\n    \"Mod folder:\",\n);\n"
+        ),
+        [
+            "None, \"Tools\"",
+            "None, \"Mod folder:\"",
+            "a title \"Menu\""
+        ]
+    );
 }

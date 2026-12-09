@@ -6,6 +6,8 @@
 
 use il_data::Locale;
 
+use crate::widgets::{self, ButtonStyle};
+
 pub struct PauseModel<'a> {
     /// A spectator or an ended battle cannot surrender.
     pub can_surrender: bool,
@@ -26,33 +28,45 @@ pub enum PauseAction {
 pub fn pause_menu(ctx: &egui::Context, model: &PauseModel<'_>) -> Option<PauseAction> {
     let l = model.locale;
     let mut action = None;
-    egui::Window::new(l.get("il.pause.title"))
-        .id(egui::Id::new("il_pause_menu"))
-        .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-        .collapsible(false)
-        .resizable(false)
-        .default_width(240.0)
-        .show(ctx, |ui| {
+    widgets::window(
+        ctx,
+        "pause",
+        Some(("il.pause.title", l.get("il.pause.title"))),
+        |w| {
+            w.anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+                .collapsible(false)
+                .resizable(false)
+                .default_width(240.0)
+        },
+        |ui| {
             ui.vertical_centered_justified(|ui| {
-                if ui.button(l.get("il.pause.resume")).clicked() {
+                if widgets::button_key(ui, l, "resume", "il.pause.resume").clicked() {
                     action = Some(PauseAction::Resume);
                 }
-                if ui
-                    .add_enabled(
-                        model.can_surrender,
-                        egui::Button::new(l.get("il.pause.surrender")),
-                    )
-                    .clicked()
+                if widgets::button_styled(
+                    ui,
+                    "surrender",
+                    Some("il.pause.surrender"),
+                    l.get("il.pause.surrender"),
+                    ButtonStyle {
+                        enabled: model.can_surrender,
+                        ..ButtonStyle::default()
+                    },
+                )
+                .clicked()
                 {
                     action = Some(PauseAction::Surrender);
                 }
-                if model.has_settings && ui.button(l.get("il.pause.settings")).clicked() {
+                if model.has_settings
+                    && widgets::button_key(ui, l, "settings", "il.pause.settings").clicked()
+                {
                     action = Some(PauseAction::Settings);
                 }
-                if ui.button(l.get("il.pause.quit")).clicked() {
+                if widgets::button_key(ui, l, "quit", "il.pause.quit").clicked() {
                     action = Some(PauseAction::Quit);
                 }
             });
-        });
+        },
+    );
     action
 }

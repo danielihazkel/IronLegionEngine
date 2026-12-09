@@ -889,7 +889,7 @@ fn step_accept_quick(opts: &GuardOptions) -> Done {
     // The adapter every machine has: WARP on Windows, lavapipe on Linux.
     accept.adapter = Some("software".to_string());
     if opts.profile == Profile::Headless {
-        accept.skip = vec!["captures".to_string()];
+        accept.skip = vec!["captures".to_string(), "app_scripts".to_string()];
     } else {
         // The application the captures need, built as the tests build it.
         match run_cargo(&opts.root, &strings(&["build", "-p", "il_app"])) {

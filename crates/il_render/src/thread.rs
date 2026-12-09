@@ -444,6 +444,9 @@ pub struct DirectHost {
     samples: Samples,
     last_present: Option<Instant>,
     spare: Option<FrameJob>,
+    /// A frame handed over by [`RenderHost::hold`] and not drawn: the next
+    /// frame takes over its one-time changes.
+    held: Option<FrameJob>,
 }
 
 /// Where the frames go: the render thread, or the renderer inline on the
@@ -470,9 +473,36 @@ impl RenderHost {
                 samples: Samples::default(),
                 last_present: None,
                 spare: None,
+                held: None,
             })))
         } else {
             Ok(Self::Thread(RenderThread::spawn(renderer)?))
+        }
+    }
+
+    /// A host with no window (T4-031): the frames are drawn inline into
+    /// the texture of an offscreen `renderer`, read with
+    /// [`read_back`](Self::read_back).
+    pub fn offscreen(renderer: Renderer) -> Self {
+        Self::Direct(Box::new(DirectHost {
+            renderer,
+            stats: RenderStats::default(),
+            samples: Samples::default(),
+            last_present: None,
+            spare: None,
+            held: None,
+        }))
+    }
+
+    /// The last frame of an offscreen host, finished and copied out.
+    /// `RenderError::NotOffscreen` for a window's host.
+    pub fn read_back(&self) -> Result<crate::Rgba8Image, RenderError> {
+        match self {
+            Self::Direct(d) => {
+                d.renderer.finish()?;
+                d.renderer.read_back()
+            }
+            Self::Thread(_) => Err(RenderError::NotOffscreen),
         }
     }
 
@@ -486,6 +516,9 @@ impl RenderHost {
             Self::Direct(d) => {
                 if d.stats.error.is_some() {
                     return;
+                }
+                if let Some(mut older) = d.held.take() {
+                    job.inherit(&mut older);
                 }
                 let tag = job.tag;
                 let start = Instant::now();
@@ -509,6 +542,23 @@ impl RenderHost {
                 }
                 job.clear();
                 d.spare = Some(job);
+            }
+            Self::Thread(t) => t.submit(job),
+        }
+    }
+
+    /// Takes a frame nobody will look at (T4-031): the direct host does not
+    /// draw it, and the next frame submitted takes over its one-time changes
+    /// (texture updates, a resize, the terrain, the sheets) as it does from a
+    /// frame the render thread dropped. A scripted run without a window
+    /// draws only the frames it captures. The render thread draws it.
+    pub fn hold(&mut self, mut job: FrameJob) {
+        match self {
+            Self::Direct(d) => {
+                if let Some(mut older) = d.held.take() {
+                    job.inherit(&mut older);
+                }
+                d.held = Some(job);
             }
             Self::Thread(t) => t.submit(job),
         }

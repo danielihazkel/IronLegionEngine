@@ -464,7 +464,15 @@ fn every_subcommand_that_reads_a_game_reads_a_scaffold() {
         // Held to its own manifest (T4-050); `il_app`'s tests draw the
         // captures this run leaves out.
         vec![
-            "accept", game, "--quick", "--skip", "captures", "--out", &accepted,
+            "accept",
+            game,
+            "--quick",
+            "--skip",
+            "captures",
+            "--skip",
+            "app_scripts",
+            "--out",
+            &accepted,
         ],
     ];
     for row in &rows {

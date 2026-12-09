@@ -36,7 +36,7 @@ use crate::output::{
 
 /// The checks in the order they run. `brief` runs only with
 /// `--brief-manifest`.
-pub const CHECKS: [&str; 10] = [
+pub const CHECKS: [&str; 11] = [
     "validate",
     "assets",
     "scenarios",
@@ -45,6 +45,7 @@ pub const CHECKS: [&str; 10] = [
     "result",
     "strings",
     "captures",
+    "app_scripts",
     "minimums",
     "brief",
 ];
@@ -68,8 +69,9 @@ pub struct AcceptOptions {
     pub quick: bool,
     /// A brief's manifest of minimums the game's own must reach.
     pub brief_manifest: Option<PathBuf>,
-    /// Where there is no graphics adapter the capture row is `skipped`
-    /// with a note instead of failing the command with exit code 3.
+    /// Where there is no graphics adapter the rows that draw (`captures`,
+    /// `app_scripts`) are `skipped` with a note instead of failing the
+    /// command with exit code 3.
     pub allow_no_adapter: bool,
     /// Run only these checks; the report is marked partial.
     pub only: Vec<String>,
@@ -77,8 +79,8 @@ pub struct AcceptOptions {
     pub skip: Vec<String>,
     /// The report folder instead of `target/accept/<game id>`.
     pub out: Option<PathBuf>,
-    /// The `il_app` to draw the captures with, instead of the one beside
-    /// this program (built when it is not there).
+    /// The `il_app` to draw the captures and play the scripts with, instead
+    /// of the one beside this program (built when it is not there).
     pub app: Option<PathBuf>,
     /// `il_app shot`'s `--adapter`: `auto`, `gpu` or `software`.
     pub adapter: Option<String>,
@@ -122,6 +124,8 @@ pub struct Manifest {
     pub band_seeds: u32,
     /// `None` is the default `shots.json5`.
     pub shots: Option<String>,
+    /// `None` is the default `app_scripts`, which may be absent.
+    pub app_scripts: Option<String>,
     #[serde(default)]
     pub minimums: Minimums,
 }
@@ -349,6 +353,10 @@ struct Files {
     missing: Vec<DiagnosticOut>,
     /// The same for the capture list.
     shots_missing: Option<DiagnosticOut>,
+    /// The application scripts, in name order.
+    app_scripts: Vec<PathBuf>,
+    /// The scripts' folder when the manifest names one that does not exist.
+    app_scripts_missing: Option<DiagnosticOut>,
 }
 
 fn files(game: &Path, manifest: &Manifest, manifest_path: &Path) -> Files {
@@ -369,6 +377,8 @@ fn files(game: &Path, manifest: &Manifest, manifest_path: &Path) -> Files {
         shots: None,
         missing: Vec::new(),
         shots_missing: None,
+        app_scripts: Vec::new(),
+        app_scripts_missing: None,
     };
     let default_scenarios = vec!["scenarios".to_string()];
     for rel in manifest.scenarios.as_ref().unwrap_or(&default_scenarios) {
@@ -398,6 +408,22 @@ fn files(game: &Path, manifest: &Manifest, manifest_path: &Path) -> Files {
         found.shots = Some(path);
     } else if manifest.shots.is_some() {
         found.shots_missing = Some(not_there("shots", rel));
+    }
+    let rel = manifest.app_scripts.as_deref().unwrap_or("app_scripts");
+    let path = game.join(rel);
+    if path.is_dir() {
+        // The folder's own files: a script is not looked for deeper.
+        found.app_scripts = std::fs::read_dir(&path)
+            .map(|all| {
+                all.flatten()
+                    .map(|e| e.path())
+                    .filter(|p| p.is_file() && p.extension().is_some_and(|e| e == "json5"))
+                    .collect()
+            })
+            .unwrap_or_default();
+        found.app_scripts.sort();
+    } else if manifest.app_scripts.is_some() {
+        found.app_scripts_missing = Some(not_there("app_scripts", rel));
     }
     found
 }
@@ -1135,6 +1161,156 @@ fn check_captures(run: &Run<'_>) -> Done {
     done
 }
 
+/// The game played through its own UI: every script of `app_scripts/` run
+/// by the application with no window, from the main menu, on the fixed
+/// clock (Agent Interface Spec §7.2). A script passes when every step does.
+fn check_app_scripts(run: &Run<'_>) -> Done {
+    if run.regs.is_none() {
+        return Done::skipped(NEEDS_CONTENT);
+    }
+    if let Some(missing) = &run.files.app_scripts_missing {
+        let mut done = Done::new(true, "the scripts' folder does not exist");
+        done.diagnostics = vec![missing.clone()];
+        return done;
+    }
+    let scripts = &run.files.app_scripts;
+    if scripts.is_empty() {
+        return Done::new(
+            false,
+            "no application script (app_scripts/): nothing to play",
+        )
+        .count("scripts", 0);
+    }
+    let app = match find_app(run.opts) {
+        Ok(app) => app,
+        Err(e) => return Done::stopped(&e, &scripts[0]),
+    };
+    let out_dir = run.out_dir.join("app_scripts");
+    // What an earlier run left must not stand in for this one's.
+    let _ = std::fs::remove_dir_all(&out_dir);
+    let asked = if run.opts.quick {
+        &scripts[..1]
+    } else {
+        &scripts[..]
+    };
+    let mut passed = 0;
+    let mut steps = 0;
+    let mut no_adapter = false;
+    let mut diagnostics = Vec::new();
+    let mut detail = Vec::new();
+    for script in asked {
+        let stem = script
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let mut command = Command::new(&app);
+        command
+            .arg("--content-root")
+            .arg(run.game())
+            .arg("--script")
+            .arg(script)
+            .arg("--out")
+            .arg(out_dir.join(&stem))
+            .arg("--offscreen")
+            .arg("--json");
+        for m in run.mods() {
+            command.arg("--mod").arg(m);
+        }
+        if let Some(adapter) = &run.opts.adapter {
+            command.arg("--adapter").arg(adapter);
+        }
+        for (name, value) in &run.opts.app_env {
+            command.env(name, value);
+        }
+        let output = match command.stdin(Stdio::null()).stderr(Stdio::null()).output() {
+            Ok(output) => output,
+            Err(e) => {
+                let e = anyhow::Error::from(e).context(format!("starting {}", app.display()));
+                return Done::stopped(&e, &app);
+            }
+        };
+        let code = output.status.code().unwrap_or(2);
+        let envelope: Value = serde_json::from_slice(&output.stdout).unwrap_or(Value::Null);
+        if code == i32::from(ExitClass::CapabilityMissing.code()) {
+            no_adapter = true;
+            diagnostics.extend(
+                envelope
+                    .get("diagnostics")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .map(diagnostic_from),
+            );
+            break;
+        }
+        steps += envelope
+            .pointer("/data/steps_run")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        if envelope.is_null() {
+            diagnostics.push(
+                DiagnosticOut::error(
+                    codes::FAILED,
+                    format!(
+                        "{} --script {} exited {code} and printed no envelope",
+                        display_path(&app),
+                        display_path(script)
+                    ),
+                )
+                .file(script),
+            );
+        } else {
+            let found: Vec<DiagnosticOut> = envelope["diagnostics"]
+                .as_array()
+                .map(|all| all.iter().map(diagnostic_from).collect())
+                .unwrap_or_default();
+            if code == 0 && errors(&found) == 0 {
+                passed += 1;
+            }
+            diagnostics.extend(found);
+        }
+        detail.push(json!({
+            "script": display_path(script),
+            "exit_code": code,
+            "envelope": envelope,
+        }));
+    }
+    let mut done = if no_adapter {
+        if run.opts.allow_no_adapter {
+            Done::skipped("no graphics adapter on this machine (--allow-no-adapter)")
+        } else {
+            let mut done = Done::new(true, "no graphics adapter on this machine");
+            done.no_adapter = true;
+            done.diagnostics = diagnostics;
+            done
+        }
+    } else {
+        let mut done = Done::new(
+            passed < asked.len(),
+            format!(
+                "{passed} of {} passed, {} run",
+                count_of(asked.len(), "script"),
+                count_of(steps as usize, "step")
+            ),
+        );
+        done.diagnostics = diagnostics;
+        done
+    };
+    done = done
+        .count("scripts", scripts.len())
+        .count("asked", asked.len())
+        .count("passed", passed)
+        .count("steps", steps as usize);
+    if run.opts.quick && done.status != "skipped" && scripts.len() > 1 {
+        done.note = Some(format!("quick: the first script of {} only", scripts.len()));
+    }
+    done.detail = json!({ "app": display_path(&app), "scripts": detail });
+    if out_dir.is_dir() {
+        done.evidence = Some(out_dir);
+    }
+    done
+}
+
 /// The effect kinds of an ability, nested ones included.
 fn effect_kinds(value: &Value, out: &mut BTreeSet<String>) {
     let Some(effects) = value.get("effects").and_then(Value::as_array) else {
@@ -1478,7 +1654,8 @@ pub fn accept(opts: &AcceptOptions, out: &mut dyn Write) -> anyhow::Result<Outco
     )?;
 
     let mut rows: Vec<Row> = Vec::new();
-    let mut no_adapter = false;
+    // The rows that failed for want of an adapter (`captures`, `app_scripts`).
+    let mut no_adapter = 0;
     for id in CHECKS {
         if id == "brief" && opts.brief_manifest.is_none() {
             continue;
@@ -1505,11 +1682,12 @@ pub fn accept(opts: &AcceptOptions, out: &mut dyn Write) -> anyhow::Result<Outco
                 "result" => check_result(&run),
                 "strings" => check_strings(&run),
                 "captures" => check_captures(&run),
+                "app_scripts" => check_app_scripts(&run),
                 "minimums" => check_minimums(&run),
                 _ => check_brief(&run, opts.brief_manifest.as_deref().expect("checked above")),
             }
         };
-        no_adapter |= done.no_adapter;
+        no_adapter += usize::from(done.no_adapter);
         // A failed row always says why: the envelope of a failed command
         // carries an error.
         if done.status == "fail" && errors(&done.diagnostics) == 0 {
@@ -1557,7 +1735,7 @@ pub fn accept(opts: &AcceptOptions, out: &mut dyn Write) -> anyhow::Result<Outco
     let passed = failed.is_empty();
     let class = if passed {
         ExitClass::Ok
-    } else if no_adapter && failed.len() == 1 {
+    } else if no_adapter > 0 && failed.len() == no_adapter {
         ExitClass::CapabilityMissing
     } else {
         ExitClass::GameFault

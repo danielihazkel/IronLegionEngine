@@ -6,12 +6,13 @@
 //! Clicking selects, Shift-click adds, a double click centres the camera.
 //! During the deployment the same strip is the tray (decision 6).
 
-use egui::{Color32, Sense, Stroke, StrokeKind};
+use egui::{Color32, RichText, Stroke, StrokeKind};
 use il_core::RegimentId;
 use il_data::Locale;
 use il_sim_battle::components::MoraleState;
 
 use crate::icons::CardIcon;
+use crate::widgets;
 
 /// Card width in points.
 pub const CARD_WIDTH: f32 = 180.0;
@@ -90,12 +91,16 @@ pub fn card_strip(ctx: &egui::Context, model: &CardStripModel<'_>) -> Vec<CardAc
     let l = model.locale;
     let max_height = ctx.content_rect().height() * STRIP_HEIGHT_FRACTION;
     let shift = ctx.input(|i| i.modifiers.shift);
-    egui::Window::new("il_cards")
-        .anchor(egui::Align2::LEFT_TOP, egui::vec2(8.0, 48.0))
-        .title_bar(false)
-        .resizable(false)
-        .default_width(CARD_WIDTH)
-        .show(ctx, |ui| {
+    widgets::window(
+        ctx,
+        "cards",
+        None,
+        |w| {
+            w.anchor(egui::Align2::LEFT_TOP, egui::vec2(8.0, 48.0))
+                .resizable(false)
+                .default_width(CARD_WIDTH)
+        },
+        |ui| {
             ui.set_width(CARD_WIDTH);
             egui::ScrollArea::vertical()
                 .max_height(max_height)
@@ -106,30 +111,42 @@ pub fn card_strip(ctx: &egui::Context, model: &CardStripModel<'_>) -> Vec<CardAc
                         }
                     }
                 });
-        });
+        },
+    );
     actions
 }
 
+/// One card: `cards.<regiment id>`, a button that holds its lines.
 fn one_card(ui: &mut egui::Ui, card: &RegimentCard, l: &Locale, shift: bool) -> Option<CardAction> {
     let frame = egui::Frame::group(ui.style()).inner_margin(4.0);
-    let inner = frame.show(ui, |ui| {
+    let id = card.id.0.to_string();
+    let response = widgets::card(ui, &id, Some(&card.unit), frame, |ui| {
         ui.set_width(CARD_WIDTH - 16.0);
         ui.horizontal(|ui| {
             match card.icon {
                 Some(icon) => {
                     let texture = egui::load::SizedTexture::new(icon.texture, icon.size);
-                    ui.add(
-                        egui::Image::from_texture(texture)
-                            .fit_to_exact_size(egui::vec2(CARD_ICON_SIZE, CARD_ICON_SIZE)),
-                    );
+                    widgets::image(ui, "icon", texture, |image| {
+                        image.fit_to_exact_size(egui::vec2(CARD_ICON_SIZE, CARD_ICON_SIZE))
+                    });
                 }
                 None => {
-                    ui.colored_label(rgba(card.tint), "\u{25a0}");
+                    widgets::label(
+                        ui,
+                        "tint",
+                        None,
+                        RichText::new("\u{25a0}").color(rgba(card.tint)),
+                    );
                 }
             }
-            ui.strong(&card.unit);
+            widgets::label(ui, "unit", None, RichText::new(&card.unit).strong());
             if let Some(g) = card.group {
-                ui.weak(l.fmt("il.cards.group", &[("n", &g)]));
+                widgets::label(
+                    ui,
+                    "group",
+                    Some("il.cards.group"),
+                    RichText::new(l.fmt("il.cards.group", &[("n", &g)])).weak(),
+                );
             }
         });
         let fraction = if card.initial > 0 {
@@ -137,26 +154,43 @@ fn one_card(ui: &mut egui::Ui, card: &RegimentCard, l: &Locale, shift: bool) -> 
         } else {
             0.0
         };
-        ui.add(
-            egui::ProgressBar::new(fraction.clamp(0.0, 1.0))
-                .text(l.fmt(
-                    "il.cards.strength",
-                    &[("soldiers", &card.soldiers), ("initial", &card.initial)],
-                ))
-                .desired_height(12.0),
+        widgets::bar(
+            ui,
+            "strength",
+            Some("il.cards.strength"),
+            fraction.clamp(0.0, 1.0),
+            l.fmt(
+                "il.cards.strength",
+                &[("soldiers", &card.soldiers), ("initial", &card.initial)],
+            ),
+            |bar| bar.desired_height(12.0),
         );
         ui.horizontal(|ui| {
-            ui.colored_label(morale_colour(card.morale_state), "\u{25cf}");
-            ui.label(&card.fatigue);
+            widgets::label(
+                ui,
+                "morale",
+                None,
+                RichText::new("\u{25cf}").color(morale_colour(card.morale_state)),
+            );
+            widgets::label(ui, "fatigue", None, &card.fatigue);
             if let Some(v) = card.volleys {
-                ui.label(l.fmt("il.cards.volleys", &[("count", &v)]));
+                widgets::label(
+                    ui,
+                    "volleys",
+                    Some("il.cards.volleys"),
+                    l.fmt("il.cards.volleys", &[("count", &v)]),
+                );
             }
             if card.engaged {
-                ui.colored_label(Color32::from_rgb(255, 120, 80), l.get("il.cards.engaged"));
+                widgets::label(
+                    ui,
+                    "engaged",
+                    Some("il.cards.engaged"),
+                    RichText::new(l.get("il.cards.engaged")).color(Color32::from_rgb(255, 120, 80)),
+                );
             }
         });
     });
-    let response = inner.response.interact(Sense::click());
     if card.selected {
         ui.painter().rect_stroke(
             response.rect,

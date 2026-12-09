@@ -1,0 +1,72 @@
+// A battle built, fought and ended with the mouse alone (docs/08 §4f,
+// T2-090, T2-091): the custom battle form filled by clicks, the deployment
+// confirmed by its button, a card to select, the command card's button to
+// arm an attack-move, a click on the ground to give it, the HUD's Menu and
+// Surrender to end the battle, the result screen and back to the menu.
+// Not one `key` step.
+//
+//   il_app --script tests/app_scripts/mouse_only_battle.json5 --out <dir> --offscreen
+{
+  script_version: 1,
+  name: "mouse_only_battle",
+  steps: [
+    // The custom battle: the form's defaults (the test field, us against
+    // the Engine AI), and a second regiment added to each side.
+    { op: "click", widget: { key: "il.menu.custom_battle" } },
+    { op: "assert", widget: { id: "custom.map" }, value: "rome:test_field" },
+    { op: "assert", widget: { id: "custom.side.0.controller.you" }, value: true },
+    { op: "assert", widget: { id: "custom.side.1.controller.engine" }, value: true },
+    { op: "click", widget: { id: "custom.side.0.add_row" } },
+    { op: "assert", widget: { id: "custom.side.0.row.1.group.0.unit" }, exists: true },
+    { op: "click", widget: { id: "custom.side.1.add_row" } },
+    { op: "assert", widget: { id: "custom.side.1.row.1.group.0.unit" }, exists: true },
+    { op: "tree", name: "form" },
+    { op: "click", widget: { key: "il.custom.start" } },
+    { op: "wait", state: "battle" },
+
+    // Deployment: our two regiments stand in their zone; Confirm starts it.
+    { op: "assert", phase: "Deployment" },
+    { op: "assert", widget: { id: "cards.1" }, exists: true },
+    { op: "click", widget: { key: "il.battle.confirm" } },
+    { op: "wait", phase: "Battle", timeout_ticks: 200 },
+
+    // Nothing is selected: the command card is not drawn. A card selects
+    // its regiment, a shift-click adds the other.
+    { op: "assert", widget: { id: "command" }, exists: false },
+    { op: "click", widget: { id: "cards.0" } },
+    { op: "assert", widget: { id: "command.selection.0.order" }, text: "idle" },
+    { op: "assert", widget: { id: "command.selection.1.order" }, exists: false },
+    { op: "click", widget: { id: "cards.1" }, modifiers: ["shift"] },
+    { op: "assert", widget: { id: "command.selection.1.order" }, text: "idle" },
+    { op: "tree", name: "selected" },
+
+    // Attack-move is armed by its button and given by a click on the ground
+    // before the bridge.
+    { op: "click", widget: { key: "il.command.attack_move" } },
+    { op: "assert", widget: { key: "il.command.attack_move_armed" }, exists: true },
+    { op: "click", ground: { x: 400, y: 230 } },
+    { op: "assert", widget: { key: "il.command.attack_move" }, exists: true },
+    { op: "assert", widget: { id: "command.selection.0.order" }, text: "attack-moving" },
+    { op: "assert", widget: { id: "command.selection.1.order" }, text: "attack-moving" },
+    { op: "wait", event: "Engaged" },
+    { op: "assert", phase: "Battle" },
+    { op: "shot", name: "engaged", camera: { fit: "armies", margin_m: 30 } },
+
+    // The pause menu stops the clock; Surrender ends the battle against us.
+    { op: "click", widget: { key: "il.battle.menu" } },
+    { op: "assert", widget: { key: "il.pause.surrender" }, exists: true, enabled: true },
+    { op: "shot", name: "pause_menu" },
+    { op: "click", widget: { key: "il.pause.surrender" } },
+    // The victors pursue for a while before the battle is over.
+    { op: "wait", phase: "Ended" },
+    { op: "assert", winner: 1 },
+    { op: "assert", widget: { key: "il.result.rematch" }, exists: true, enabled: true },
+    { op: "tree", name: "result" },
+    { op: "shot", name: "result" },
+
+    // Back to the menu.
+    { op: "click", widget: { key: "il.result.back" } },
+    { op: "wait", state: "main_menu" },
+    { op: "assert", widget: { id: "menu.custom_battle" }, exists: true },
+  ],
+}

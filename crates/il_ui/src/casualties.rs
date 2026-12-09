@@ -4,8 +4,10 @@
 //! them apart). The app tallies the sim's death, flight and withdrawal
 //! events (plan I8), so no sim pass happens per frame.
 
-use egui::Color32;
+use egui::{Color32, RichText};
 use il_data::Locale;
+
+use crate::widgets;
 
 /// One side's running totals.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,27 +26,39 @@ pub fn casualties_line(ctx: &egui::Context, tallies: &[SideTally], locale: &Loca
     if tallies.is_empty() {
         return;
     }
-    egui::Window::new("il_casualties")
-        .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 8.0))
-        .title_bar(false)
-        .resizable(false)
-        .show(ctx, |ui| {
+    widgets::window(
+        ctx,
+        "casualties",
+        None,
+        |w| {
+            w.anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 8.0))
+                .resizable(false)
+        },
+        |ui| {
             egui::Grid::new("il_casualties_grid").show(ui, |ui| {
-                for t in tallies {
-                    ui.colored_label(
-                        Color32::from_rgba_unmultiplied(t.tint[0], t.tint[1], t.tint[2], t.tint[3]),
-                        &t.name,
-                    );
-                    ui.label(locale.fmt(
-                        "il.casualties.line",
-                        &[
-                            ("alive", &t.alive),
-                            ("killed", &t.killed),
-                            ("fled", &t.fled),
-                        ],
-                    ));
+                for (i, t) in tallies.iter().enumerate() {
+                    widgets::group(ui, format!("side.{i}"), |ui| {
+                        let tint = Color32::from_rgba_unmultiplied(
+                            t.tint[0], t.tint[1], t.tint[2], t.tint[3],
+                        );
+                        widgets::label(ui, "name", None, RichText::new(&t.name).color(tint));
+                        widgets::label(
+                            ui,
+                            "line",
+                            Some("il.casualties.line"),
+                            locale.fmt(
+                                "il.casualties.line",
+                                &[
+                                    ("alive", &t.alive),
+                                    ("killed", &t.killed),
+                                    ("fled", &t.fled),
+                                ],
+                            ),
+                        );
+                    });
                     ui.end_row();
                 }
             });
-        });
+        },
+    );
 }

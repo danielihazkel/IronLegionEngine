@@ -23,6 +23,7 @@ pub mod perf;
 mod profiler;
 mod replay_io;
 pub mod scene;
+pub mod script;
 mod session;
 mod settings;
 pub mod shot;

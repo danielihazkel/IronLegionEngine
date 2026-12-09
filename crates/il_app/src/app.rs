@@ -201,6 +201,25 @@ pub struct App {
     /// The replay file the last write produced (shown on the result window).
     pub(crate) last_replay: Option<PathBuf>,
     pub(crate) started: Instant,
+    /// The frame loop's clock (T4-031).
+    pub(crate) clock: AppClock,
+    /// Set by whatever ends the application; the frame returns it.
+    pub(crate) exit: bool,
+    /// The script that drives the application, if one does (T4-031).
+    pub(crate) script: Option<Box<crate::script::ScriptRun>>,
+    /// One frame without the panels painted: a script's shot with
+    /// `ui: false`.
+    pub(crate) hide_ui: bool,
+    /// The frame being made is one nobody looks at (a scripted run with no
+    /// window, between its captures): the renderer keeps its one-time
+    /// changes and draws nothing.
+    pub(crate) hold_frame: bool,
+    /// The overlays a script's shot asked for, over the developer's own.
+    pub(crate) shot_overlays: Option<DebugFlags>,
+    /// The kinds of the battle's events since the script last looked.
+    pub(crate) script_events: Vec<&'static str>,
+    /// Line segments of the last frame drawn (a capture's sidecar).
+    pub(crate) last_line_segments: usize,
     pub(crate) last_frame: Option<Instant>,
     pub(crate) frames: u32,
     /// Wall time the sim spent stepping since the last title refresh.
@@ -266,6 +285,66 @@ pub fn open_editor(
         (None, None) => bail!("nothing to open"),
     };
     Ok(EditorSession::open(doc, regs, mod_roots, target)?)
+}
+
+/// What a frame asks of the loop that runs it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Flow {
+    Continue,
+    /// The application is done: the player left, a measured run or a
+    /// script ended.
+    Exit,
+}
+
+/// Where the frame loop's time comes from (T4-031).
+#[derive(Clone, Copy, Debug)]
+pub enum AppClock {
+    /// The machine's clock: a window.
+    Wall,
+    /// Frames of one fixed length counted from `start`: the application
+    /// without a window. A frame takes [`AppClock::FRAME`] of the
+    /// application's time however long the machine needed for it, so two
+    /// runs given the same input step the same ticks in the same frames.
+    Fixed { start: Instant, frames: u32 },
+}
+
+impl AppClock {
+    /// The length of a fixed frame: a sixtieth of a second, three frames
+    /// to a tick at speed 1.
+    pub const FRAME: Duration = Duration::from_nanos(16_666_667);
+
+    pub fn fixed() -> Self {
+        Self::Fixed {
+            start: Instant::now(),
+            frames: 0,
+        }
+    }
+
+    pub fn is_fixed(&self) -> bool {
+        matches!(self, Self::Fixed { .. })
+    }
+
+    /// The time it is: the machine's, or the current frame's.
+    pub fn now(&self) -> Instant {
+        match self {
+            Self::Wall => Instant::now(),
+            Self::Fixed { start, frames } => *start + Self::FRAME * *frames,
+        }
+    }
+
+    /// On the fixed clock, how long the run has lasted by its frames.
+    pub fn fixed_elapsed(&self) -> Option<Duration> {
+        match self {
+            Self::Wall => None,
+            Self::Fixed { frames, .. } => Some(Self::FRAME * *frames),
+        }
+    }
+
+    fn end_frame(&mut self) {
+        if let Self::Fixed { frames, .. } = self {
+            *frames += 1;
+        }
+    }
 }
 
 fn speed_mode(run: bool) -> SpeedMode {
@@ -337,6 +416,14 @@ impl App {
             replay_written: false,
             last_replay: None,
             started: Instant::now(),
+            clock: AppClock::Wall,
+            exit: false,
+            script: None,
+            hide_ui: false,
+            hold_frame: false,
+            shot_overlays: None,
+            script_events: Vec::new(),
+            last_line_segments: 0,
             last_frame: None,
             frames: 0,
             step_seconds: 0.0,
@@ -419,7 +506,24 @@ impl App {
         let Some(replay) = replay else {
             return;
         };
-        match crate::replay_io::write_replay(&self.launch.replays_dir, &stem, &self.regs, &replay) {
+        // On the fixed clock the file is named after the run's own time,
+        // counted from 1970: the same script names the same file.
+        let written = match self.clock.fixed_elapsed() {
+            Some(elapsed) => {
+                let path = il_cli::session::replay_path(
+                    &self.launch.replays_dir,
+                    &stem,
+                    std::time::UNIX_EPOCH + elapsed,
+                );
+                let summary = il_cli::session::summary(&stem, &replay.setup);
+                il_cli::session::write_replay_file(&path, &self.regs, &replay, summary)
+                    .map(|()| path)
+            }
+            None => {
+                crate::replay_io::write_replay(&self.launch.replays_dir, &stem, &self.regs, &replay)
+            }
+        };
+        match written {
             Ok(path) => {
                 eprintln!("replay written to {}", path.display());
                 self.last_replay = Some(path);
@@ -500,7 +604,53 @@ impl App {
         }
     }
 
-    fn screen(&self) -> Vec2 {
+    /// Opens the application with no window (T4-031): frames of `size`
+    /// pixels drawn into a texture, a UI that takes injected input, the
+    /// fixed clock. What [`resumed`](ApplicationHandler::resumed) does for
+    /// a window, without one.
+    pub fn open_offscreen(
+        &mut self,
+        size: (u32, u32),
+        renderer: il_render::Renderer,
+    ) -> anyhow::Result<()> {
+        self.surface_size = (size.0.max(1), size.1.max(1));
+        self.renderer = Some(RenderHost::offscreen(renderer));
+        self.load_atlases()?;
+        self.load_terrain();
+        self.ui = Some(UiContext::headless(self.surface_size, 1.0));
+        self.clock = AppClock::fixed();
+        self.started = self.clock.now();
+        Ok(())
+    }
+
+    /// The last frame as an image; an offscreen application only.
+    pub fn read_frame(&self) -> Result<il_render::Rgba8Image, il_render::RenderError> {
+        match self.renderer.as_ref() {
+            Some(host) => host.read_back(),
+            None => Err(il_render::RenderError::NotOffscreen),
+        }
+    }
+
+    /// The camera of what is on screen: the battle's, the editor's, none
+    /// in a menu.
+    pub(crate) fn view_camera(&mut self) -> Option<Camera> {
+        match &self.state {
+            AppState::Battle(_) => Some(*self.camera_mut()),
+            AppState::Editor(session) => Some(session.view.camera),
+            AppState::MainMenu(_) => None,
+        }
+    }
+
+    /// Points the camera of what is on screen.
+    pub(crate) fn set_view_camera(&mut self, camera: Camera) {
+        match &mut self.state {
+            AppState::Battle(_) => self.camera = Some(camera),
+            AppState::Editor(session) => session.view.camera = camera,
+            AppState::MainMenu(_) => {}
+        }
+    }
+
+    pub(crate) fn screen(&self) -> Vec2 {
         let (w, h) = self.surface_size;
         Vec2::new(w.max(1) as f32, h.max(1) as f32)
     }
@@ -1009,9 +1159,13 @@ impl App {
     fn advance_battle(&mut self, dt: f64) {
         let reloaded = self.poll_hot_reload();
         let detail = frame_detail(self.debug);
+        let clock = self.clock;
         let Some(session) = self.state.session_mut() else {
             return;
         };
+        if clock.is_fixed() {
+            session.set_frame_time(clock.now());
+        }
         if let Some(regs) = reloaded {
             session.replace_registries(regs);
             // A sprite set's index or icon may have changed with the content.
@@ -1019,11 +1173,15 @@ impl App {
         }
         session.set_detail(detail);
         let mut ticks = 0;
-        if session.update(Instant::now()) {
+        if session.update(clock.now()) {
             let f = session.frame();
             ticks = f.ticks;
             self.step_seconds += f.step_seconds;
             self.audio.collect(&f.events);
+            if self.script.is_some() {
+                self.script_events
+                    .extend(f.events.iter().map(il_cli::play::event_name));
+            }
             if let Some(run) = self.perf.as_mut() {
                 run.tick_samples(&f.tick_samples);
             }
@@ -1112,7 +1270,7 @@ impl App {
     /// frame (the battle was held paused until now), puts the camera at the
     /// zoom of the step the shown tick belongs to and marks the frame with
     /// it. False once the run is over and the window is closing.
-    fn perf_frame(&mut self, event_loop: &ActiveEventLoop) -> bool {
+    fn perf_frame(&mut self) -> bool {
         let now = Instant::now();
         let camera_zoom = self.camera_mut().zoom;
         let Some((tick, ended)) = self
@@ -1160,13 +1318,13 @@ impl App {
                 self.perf_tag = 0;
                 self.perf_after += 1;
                 if self.perf_after > PERF_DRAIN_FRAMES {
-                    self.finish_perf(event_loop, None);
+                    self.finish_perf(None);
                     return false;
                 }
                 true
             }
             Err(e) => {
-                self.finish_perf(event_loop, Some(e));
+                self.finish_perf(Some(e));
                 false
             }
         }
@@ -1175,7 +1333,7 @@ impl App {
     /// Ends the measured run: the report is written (or the error kept)
     /// and the window closes; `il_app::cli` turns the result into the
     /// command's exit code.
-    fn finish_perf(&mut self, event_loop: &ActiveEventLoop, error: Option<anyhow::Error>) {
+    fn finish_perf(&mut self, error: Option<anyhow::Error>) {
         let run = self.perf.take();
         let result = match (error, run, self.renderer.as_ref()) {
             (Some(e), _, _) => Err(e),
@@ -1194,7 +1352,7 @@ impl App {
             _ => Err(anyhow!("the measured run ended without a renderer")),
         };
         self.perf_result = Some(result);
-        event_loop.exit();
+        self.exit = true;
     }
 
     /// Builds the render snapshot, the line scene and the sprite scene for
@@ -1210,7 +1368,7 @@ impl App {
             regs: &self.regs,
             camera,
             screen,
-            alpha: session.alpha(Instant::now()),
+            alpha: session.alpha(self.clock.now()),
             time,
             selected: &self.selection.regiments,
             corpses: session.corpses(),
@@ -1223,10 +1381,10 @@ impl App {
             atlases: &self.atlases,
             side_colours: session.side_colours(),
             // The overlays are developer tooling in the window.
-            debug: if DEV {
-                self.debug
-            } else {
-                DebugFlags::default()
+            debug: match self.shot_overlays {
+                Some(flags) => flags,
+                None if DEV => self.debug,
+                None => DebugFlags::default(),
             },
             // The flow overlay shows the selected regiment's side (else 0).
             flow_side: self
@@ -1267,6 +1425,7 @@ impl App {
             (None, AppState::Editor(session)) => job.camera = Some(session.view.camera),
             (None, AppState::MainMenu(_)) => {}
         }
+        self.last_line_segments = self.lines.segment_count();
         std::mem::swap(&mut job.lines, &mut self.lines);
         job.ui = ui;
         job.clear = ClearColour::FIELD;
@@ -1276,7 +1435,11 @@ impl App {
         job.clear_terrain = std::mem::take(&mut self.pending_clear_terrain);
         job.atlases.append(&mut self.pending_atlases);
         job.tag = self.perf_tag;
-        host.submit(job);
+        if std::mem::take(&mut self.hold_frame) {
+            host.hold(job);
+        } else {
+            host.submit(job);
+        }
         self.last_submit = Some(Instant::now());
         if let Some(run) = self.perf.as_mut() {
             host.take_samples(&mut self.frame_samples);
@@ -1290,20 +1453,45 @@ impl App {
         }
     }
 
-    fn frame(&mut self, event_loop: &ActiveEventLoop) {
+    /// One frame: the input since the last, the battle's or the editor's
+    /// step, the panels, the picture. A script that drives the application
+    /// (T4-031) acts before the frame and looks at it after.
+    pub fn frame(&mut self) -> Flow {
+        if let Some(mut script) = self.script.take() {
+            script.before_frame(self);
+            self.script = Some(script);
+        }
+        self.frame_inner();
+        if let Some(mut script) = self.script.take() {
+            script.after_frame(self);
+            self.script = Some(script);
+        }
+        self.clock.end_frame();
+        if self.exit {
+            Flow::Exit
+        } else {
+            Flow::Continue
+        }
+    }
+
+    fn frame_inner(&mut self) {
         // T3-030 pacing: the previous job must have been picked up, or one
         // display period must have passed (then it is replaced and counted).
         if let (Some(host), Some(t)) = (self.renderer.as_ref(), self.last_submit) {
             host.wait_taken(t + self.frame_period);
         }
-        let now = Instant::now();
+        let now = self.clock.now();
         let dt = self
             .last_frame
             .map_or(0.0, |t| now.duration_since(t).as_secs_f64());
         self.last_frame = Some(now);
-        self.input.begin_frame(self.started.elapsed().as_secs_f64());
+        let since_start = now.saturating_duration_since(self.started);
+        self.input.begin_frame(since_start.as_secs_f64());
+        if let Some(ui) = self.ui.as_mut() {
+            ui.set_time(since_start.as_secs_f64());
+        }
         let screen = self.screen();
-        let time = self.started.elapsed().as_secs_f32();
+        let time = since_start.as_secs_f32();
         // The profiler's build row starts after the sim step (T3-030).
         let mut build_start = now;
 
@@ -1313,7 +1501,7 @@ impl App {
             }
             if bench.done() {
                 let pass = bench.report();
-                event_loop.exit();
+                self.exit = true;
                 if !pass {
                     std::process::exit(2);
                 }
@@ -1333,7 +1521,7 @@ impl App {
                 self.apply_order_input();
             }
             self.advance_battle(dt);
-            if measuring && !self.perf_frame(event_loop) {
+            if measuring && !self.perf_frame() {
                 return;
             }
             build_start = Instant::now();
@@ -1352,17 +1540,17 @@ impl App {
         let drag_preview = self.drag_preview();
         let mut ui_out = None;
         // REQ-UI-006 (decision 7): text scales with the window height.
-        if let (Some(ui), Some(window)) = (self.ui.as_ref(), self.window.as_ref()) {
-            let logical_height = (screen.y / window.scale_factor() as f32).max(1.0);
+        if let Some(ui) = self.ui.as_ref() {
+            let native = ui.native_scale(self.window.as_deref());
+            let logical_height = (screen.y / native).max(1.0);
             let zoom = battle_ui::zoom_factor(logical_height, self.ui_scale_user);
             if (zoom - self.zoom_applied).abs() > 1e-3 {
                 ui.ctx().set_zoom_factor(zoom);
                 self.zoom_applied = zoom;
             }
         }
-        if let (Some(ui), Some(window), None) =
-            (self.ui.as_mut(), self.window.as_ref(), &self.bench)
-        {
+        if let (Some(ui), None) = (self.ui.as_mut(), &self.bench) {
+            let window = self.window.as_deref();
             match &self.state {
                 AppState::Battle(session) => {
                     let mut stats = session.frame().stats.clone();
@@ -1501,7 +1689,7 @@ impl App {
                         casualties_line(ctx, &tallies, locale);
                         card_clicks = card_strip(ctx, &card_model);
                         command_click = command_card(ctx, &command);
-                        minimap_click = minimap.show(ctx, &minimap_input, locale);
+                        minimap_click = minimap.show(ctx, &minimap_input);
                         hud_click = battle_hud(ctx, &hud);
                         if pause_open {
                             pause_click = pause_menu(ctx, &pause);
@@ -1559,10 +1747,11 @@ impl App {
         // egui context is taken out for the call).
         if self.state.is_editor()
             && self.bench.is_none()
-            && let (Some(mut ui), Some(window)) = (self.ui.take(), self.window.clone())
+            && let Some(mut ui) = self.ui.take()
         {
+            let window = self.window.clone();
             let mut effects = Vec::new();
-            let out = ui.run(&window, |ctx| {
+            let out = ui.run(window.as_deref(), |ctx| {
                 if let AppState::Editor(session) = &mut self.state {
                     effects = session.ui(ctx);
                 }
@@ -1577,18 +1766,21 @@ impl App {
             if self.capturing_chord() {
                 self.capture_chord();
             }
-            if let (Some(mut ui), Some(window)) = (self.ui.take(), self.window.clone()) {
-                let (out, exit) = self.menu_frame(&mut ui, &window);
+            if let Some(mut ui) = self.ui.take() {
+                let window = self.window.clone();
+                let (out, exit) = self.menu_frame(&mut ui, window.as_deref());
                 ui_out = Some(out);
                 self.ui = Some(ui);
                 if exit {
-                    event_loop.exit();
+                    self.exit = true;
                 }
             }
         }
+        // A shot without the panels still applies the UI's textures.
+        let hide_ui = std::mem::take(&mut self.hide_ui);
         let ui_frame = ui_out.map(|o| UiFrame {
             textures_delta: o.textures_delta,
-            primitives: o.primitives,
+            primitives: if hide_ui { Vec::new() } else { o.primitives },
             pixels_per_point: o.pixels_per_point,
         });
         let build_ms = build_start.elapsed().as_secs_f32() * 1000.0;
@@ -1922,7 +2114,12 @@ impl ApplicationHandler for App {
                 self.surface_size = (size.width.max(1), size.height.max(1));
                 self.pending_resize = Some(self.surface_size);
             }
-            WindowEvent::RedrawRequested => self.frame(event_loop),
+            WindowEvent::RedrawRequested => {
+                let flow = self.frame();
+                if flow == Flow::Exit {
+                    event_loop.exit();
+                }
+            }
             _ => {}
         }
     }

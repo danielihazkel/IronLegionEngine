@@ -12,7 +12,8 @@ from the repository's root.
 - `assets/`, `content/maps/`, `content/sprites/` what the tools make from them: never edit these by hand
 - `locale/en.json5` every string a player reads
 - `scenarios/` battles; `scenarios/bands/` the outcome bands
-- `shots.json5` the capture list; `accept.json5` what acceptance holds the game to
+- `shots.json5` the capture list; `app_scripts/` the game played through its own UI with no window;
+  `accept.json5` what acceptance holds the game to
 - `BRIEF.md` the brief; `BUILD_REPORT.md` what was built and what got in the way
 
 ## The loop
@@ -26,6 +27,7 @@ cargo run -q -p il_cli -- run games/{{id}}/scenarios/first_battle.json5 --conten
 cargo run -q -p il_cli -- plot games/{{id}}/scenarios/first_battle.json5 --content-root games/{{id}} --at-tick 1200 --out target/plot/{{id}}.png
 cargo run -q -p il_cli -- bands games/{{id}}/scenarios/bands --content-root games/{{id}} --jobs 8
 cargo run -q -p il_app -- shot --list games/{{id}}/shots.json5 --out target/shots/{{id}}
+cargo run -q -p il_app -- --content-root games/{{id}} --script games/{{id}}/app_scripts/first_battle.json5 --out target/app_script/{{id}} --offscreen
 cargo run -q -p il_cli -- accept games/{{id}}
 ```
 

@@ -125,7 +125,7 @@ fn a_freshly_scaffolded_game_is_accepted_in_full() {
     assert_eq!(report["passed"], true);
     assert_eq!(report["quick"], false);
     assert_eq!(report["partial"], false);
-    assert_eq!(rows_with(report, "pass"), il_cli::accept::CHECKS[..9]);
+    assert_eq!(rows_with(report, "pass"), il_cli::accept::CHECKS[..10]);
     assert_eq!(row(report, "bands")["counts"]["seeds"], 50);
     assert_eq!(row(report, "bands")["counts"]["held"], 1);
     let captures = row(report, "captures");
@@ -140,6 +140,30 @@ fn a_freshly_scaffolded_game_is_accepted_in_full() {
         serde_json::from_str(&std::fs::read_to_string(out.join("captures.json")).unwrap()).unwrap();
     assert_eq!(detail["exit_code"], 0);
     assert_eq!(detail["envelope"]["data"]["adapter"]["kind"], "software");
+    // The scaffold's one application script was played to its last step
+    // (T4-031): the battle begun from the menu, drawn at first contact with
+    // its panels, its widget tree written, the result screen reached.
+    let scripts = row(report, "app_scripts");
+    assert_eq!(scripts["counts"]["scripts"], 1);
+    assert_eq!(scripts["counts"]["passed"], 1);
+    assert!(scripts["counts"]["steps"].as_u64() >= Some(10));
+    let played = out.join("app_scripts/first_battle");
+    for name in [
+        "first_contact.png",
+        "first_contact.json",
+        "first_contact.tree.json",
+        "result.png",
+    ] {
+        assert!(played.join(name).is_file(), "{name}");
+    }
+    let detail: Value =
+        serde_json::from_str(&std::fs::read_to_string(out.join("app_scripts.json")).unwrap())
+            .unwrap();
+    assert_eq!(detail["scripts"][0]["exit_code"], 0);
+    assert_eq!(
+        detail["scripts"][0]["envelope"]["data"]["state"],
+        "main_menu"
+    );
     assert!(text.trim_end().ends_with(": accepted"), "{text}");
     let summary = std::fs::read_to_string(out.join("report.md")).unwrap();
     assert!(summary.contains("**Accepted.** Every check that ran passed."));
@@ -158,7 +182,7 @@ fn the_flagship_passes_the_quick_checks_with_a_capture_drawn() {
     let report = &outcome.data;
     assert_eq!(report["id"], "rome");
     assert_eq!(report["partial"], false);
-    assert_eq!(rows_with(report, "pass"), il_cli::accept::CHECKS[..9]);
+    assert_eq!(rows_with(report, "pass"), il_cli::accept::CHECKS[..10]);
     let captures = row(report, "captures");
     assert_eq!(captures["counts"]["asked"], 1);
     assert_eq!(captures["counts"]["drawn"], 1);
@@ -169,6 +193,9 @@ fn the_flagship_passes_the_quick_checks_with_a_capture_drawn() {
             .unwrap()
             .contains("the first capture")
     );
+    // The flagship keeps its scripts with the engine's tests
+    // (`tests/app_scripts/`): its own folder holds none.
+    assert_eq!(row(report, "app_scripts")["counts"]["scripts"], 0);
     assert!(text.contains("the quick checks pass"), "{text}");
 }
 
@@ -227,13 +254,20 @@ fn without_an_adapter_the_captures_are_exit_code_3_or_a_skipped_row() {
     let hidden = |game: &Path| {
         let mut opts = options(game, &out);
         opts.quick = true;
-        opts.only = vec!["captures".to_string(), "minimums".to_string()];
+        opts.only = vec![
+            "captures".to_string(),
+            "app_scripts".to_string(),
+            "minimums".to_string(),
+        ];
         opts.app_env = vec![("IL_HIDE_ADAPTERS".to_string(), "all".to_string())];
         opts
     };
     let (outcome, text) = run(&hidden(&game));
     assert_eq!(outcome.class, ExitClass::CapabilityMissing, "{text}");
-    assert_eq!(rows_with(&outcome.data, "fail"), vec!["captures"]);
+    assert_eq!(
+        rows_with(&outcome.data, "fail"),
+        vec!["captures", "app_scripts"]
+    );
     assert_eq!(outcome.diagnostics[0].code, "cli.capability_missing");
     assert!(!out.join("shots").exists(), "nothing is drawn");
 
@@ -251,6 +285,15 @@ fn without_an_adapter_the_captures_are_exit_code_3_or_a_skipped_row() {
             .contains("no graphics adapter"),
         "{captures}"
     );
+    let scripts = row(&outcome.data, "app_scripts");
+    assert_eq!(scripts["status"], "skipped");
+    assert!(
+        scripts["note"]
+            .as_str()
+            .unwrap()
+            .contains("no graphics adapter"),
+        "{scripts}"
+    );
     // No picture to point at: the evidence is what the application said.
     assert!(
         captures["evidence"]
@@ -266,6 +309,6 @@ fn without_an_adapter_the_captures_are_exit_code_3_or_a_skipped_row() {
     assert_eq!(outcome.class, ExitClass::GameFault, "{text}");
     assert_eq!(
         rows_with(&outcome.data, "fail"),
-        vec!["captures", "minimums"]
+        vec!["captures", "app_scripts", "minimums"]
     );
 }

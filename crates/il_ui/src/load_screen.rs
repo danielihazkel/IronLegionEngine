@@ -4,7 +4,10 @@
 
 use std::path::PathBuf;
 
+use egui::RichText;
 use il_data::Locale;
+
+use crate::widgets;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SaveEntry {
@@ -33,42 +36,54 @@ pub fn load_screen(
 ) -> Option<LoadAction> {
     let l = locale;
     let mut action = None;
-    egui::Window::new("il_load")
-        .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 24.0))
-        .title_bar(false)
-        .resizable(true)
-        .default_width(640.0)
-        .show(ctx, |ui| {
-            ui.heading(l.get("il.load.title"));
+    widgets::window(
+        ctx,
+        "load",
+        None,
+        |w| {
+            w.anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 24.0))
+                .resizable(true)
+                .default_width(640.0)
+        },
+        |ui| {
+            widgets::heading_key(ui, l, "title", "il.load.title");
             if entries.is_empty() {
-                ui.label(l.get("il.load.none"));
+                widgets::label_key(ui, l, "none", "il.load.none");
             }
             egui::Grid::new("il_load").striped(true).show(ui, |ui| {
-                for e in entries {
-                    ui.monospace(&e.name);
-                    ui.label(&e.created);
-                    ui.label(match e.tick {
-                        Some(t) => crate::panels::clock(il_core::Tick(t)),
-                        None => String::new(),
-                    });
-                    ui.label(&e.summary);
-                    match &e.problem {
-                        None => {
-                            if ui.button(l.get("il.load.load")).clicked() {
-                                action = Some(LoadAction::Load(e.path.clone()));
+                for (i, e) in entries.iter().enumerate() {
+                    widgets::group(ui, format!("save.{i}"), |ui| {
+                        widgets::label(ui, "name", None, RichText::new(&e.name).monospace());
+                        widgets::label(ui, "created", None, &e.created);
+                        widgets::label(
+                            ui,
+                            "tick",
+                            None,
+                            match e.tick {
+                                Some(t) => crate::panels::clock(il_core::Tick(t)),
+                                None => String::new(),
+                            },
+                        );
+                        widgets::label(ui, "summary", None, &e.summary);
+                        match &e.problem {
+                            None => {
+                                if widgets::button_key(ui, l, "load", "il.load.load").clicked() {
+                                    action = Some(LoadAction::Load(e.path.clone()));
+                                }
+                            }
+                            Some(p) => {
+                                widgets::label(ui, "problem", None, RichText::new(p).weak());
                             }
                         }
-                        Some(p) => {
-                            ui.weak(p);
-                        }
-                    }
+                    });
                     ui.end_row();
                 }
             });
             ui.add_space(8.0);
-            if ui.button(l.get("il.menu.back")).clicked() {
+            if widgets::button_key(ui, l, "back", "il.menu.back").clicked() {
                 action = Some(LoadAction::Back);
             }
-        });
+        },
+    );
     action
 }

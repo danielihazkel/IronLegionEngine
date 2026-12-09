@@ -22,7 +22,7 @@
     "summary": { "$ref": "#/$defs/path", "description": "The Markdown summary written beside it." },
     "checks": {
       "type": "array",
-      "description": "One row per check, in the order run: validate, assets, scenarios, determinism, bands, result, strings, captures, minimums, and brief when a brief's manifest was given. Every check runs whatever the others found.",
+      "description": "One row per check, in the order run: validate, assets, scenarios, determinism, bands, result, strings, captures, app_scripts, minimums, and brief when a brief's manifest was given. Every check runs whatever the others found.",
       "items": { "$ref": "#/$defs/check" }
     }
   },
@@ -44,8 +44,8 @@
       "required": ["id", "status", "summary", "counts", "evidence", "note", "diagnostics"],
       "properties": {
         "id": {
-          "enum": ["validate", "assets", "scenarios", "determinism", "bands", "result", "strings", "captures", "minimums", "brief"],
-          "description": "The check. validate: the content loads with warnings denied. assets: the asset lints, warnings denied. scenarios: every scenario and band file the manifest names matches the scenario schema and sets up a battle with the game's content. determinism: each of those files run twice on one thread, once on eight and once through a snapshot restored on the way, to equal hashes after every tick. bands: the outcome bands over the manifest's seeds. result: every battle's result reconciles with its setup. strings: every locale key the content names and every key of the engine's UI has a string. captures: the capture list drawn, each capture passing its structural checks. minimums: the game holds at least what its manifest asks for. brief: the manifest asks for at least what the brief does."
+          "enum": ["validate", "assets", "scenarios", "determinism", "bands", "result", "strings", "captures", "app_scripts", "minimums", "brief"],
+          "description": "The check. validate: the content loads with warnings denied. assets: the asset lints, warnings denied. scenarios: every scenario and band file the manifest names matches the scenario schema and sets up a battle with the game's content. determinism: each of those files run twice on one thread, once on eight and once through a snapshot restored on the way, to equal hashes after every tick. bands: the outcome bands over the manifest's seeds. result: every battle's result reconciles with its setup. strings: every locale key the content names and every key of the engine's UI has a string. captures: the capture list drawn, each capture passing its structural checks. app_scripts: every application script of the game played by the application with no window, each to its last step. minimums: the game holds at least what its manifest asks for. brief: the manifest asks for at least what the brief does."
         },
         "status": {
           "enum": ["pass", "fail", "skipped"],
@@ -59,7 +59,7 @@
         },
         "evidence": {
           "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }],
-          "description": "Where the check's detail is: `<check>.json` beside the report (per-file hashes, the band report, the missing keys), and for `captures` the folder of images and sidecars (its `captures.json`, which holds what the application answered, when nothing was drawn). Null for a check that was left out or skipped before it began."
+          "description": "Where the check's detail is: `<check>.json` beside the report (per-file hashes, the band report, the missing keys), for `captures` the folder of images and sidecars (its `captures.json`, which holds what the application answered, when nothing was drawn), and for `app_scripts` the folder with a folder a script of what it wrote (its `app_scripts.json` when nothing was played). Null for a check that was left out or skipped before it began."
         },
         "note": {
           "type": ["string", "null"],

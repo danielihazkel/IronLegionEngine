@@ -97,10 +97,33 @@ il_data::codes! {
         "The command could not go on, for a reason none of the other codes names. The message carries the cause chain.",
         "Read the message; it names what the command was doing and why that failed.";
 
+    // ------------------------------------------------------------------- app
+    APP_SCRIPT_INVALID = "app.script_invalid", "An application script that its schema refuses",
+        "The file given to `il_app --script` is not a script: a field `app-script.schema.json` does not know, a step without what its `op` needs, an action no binding names, or two `shot` or two `tree` steps that write one name. Nothing ran.",
+        "Print the schema with `il_cli schema app-script` and correct the step the message names.";
+    APP_STEP_FAILED = "app.step_failed", "A step of an application script that could not be done",
+        "The step could not be performed as a player would perform it: the widget is covered by another panel, a press did not land where it was aimed, a widget was given a value of the wrong type or did not take it, an action has no key, or a file could not be written. The message says which.",
+        "Read the message, write the widget tree of the frame with a `tree` step before the failing one, and change the step.";
+    APP_WIDGET_MISSING = "app.widget_missing", "A widget that is not in the frame",
+        "A step names a widget by id or by locale key and the frame has none such, or its panel clips it out of sight and no scrolling brings it back. The message names the application's state and screen.",
+        "Put a `tree` step before the failing one and read the ids the screen has; add a `wait` for the widget if the screen opens later.";
+    APP_WIDGET_DISABLED = "app.widget_disabled", "A widget that takes no input",
+        "A `click` or a `set` names a widget that is drawn disabled, so a player's click would do nothing either.",
+        "Do first what enables it (a selection, a changed field), or assert `enabled: false` if that is the point of the step.";
+    APP_TIMEOUT = "app.timeout", "A wait that gave up",
+        "A `wait` ran past its limit (`timeout_ticks` for a tick, an event or a phase, `timeout_frames` for a state or a widget), or the battle stood still or ended while the script waited. The message names the tick and the phase.",
+        "Check that the battle runs (a deployment is confirmed, nothing paused it) and that what is waited for can happen; raise the limit if the battle is only slow.";
+    APP_POINT_OUT_OF_VIEW = "app.point_out_of_view", "A ground point the camera does not show",
+        "A `click` or a `drag` names a point in world metres that the current camera draws outside the frame. The message gives the bounds the camera shows.",
+        "Use a point inside the bounds, or move the camera first with a `key` step.";
+    APP_ASSERT_FAILED = "app.assert_failed", "An assertion of an application script that does not hold",
+        "An `assert` step named conditions and at least one did not hold in the frame; the message lists each with what was found instead.",
+        "The script or the game is wrong: read what was found, and correct the one that is.";
+
     // --------------------------------------------------------------- capture
     CAPTURE_UI_UNSUPPORTED = "capture.ui_unsupported", "A capture that asks for the battle UI",
-        "A shot with `ui: true`, or `--ui`, asks for the battle's panels over the world. This build draws the world only; the UI joins captures with the scripted application (T4-031). Nothing was drawn.",
-        "Remove `ui: true` (or `--ui`) for now, or capture the screen through an application script once those exist.";
+        "A shot with `ui: true`, or `--ui`, asks for the battle's panels over the world, and they cannot be drawn as asked: the panels are the local player's (player 0), so a shot whose `observer` is another side, or any side when that player commands none, has no UI to show. Nothing was drawn.",
+        "Leave `observer` out of a shot with the UI (the fog is then the local player's), or drop the UI and keep the observer. Any other screen is a `shot` step of an application script (`il_app --script`).";
     CAPTURE_BAD_CAMERA = "capture.bad_camera", "A camera that frames nothing",
         "A fit names something the battle does not have at that tick: a side with no living regiment, a regiment id that does not exist or is gone, or no regiment at all.",
         "Use a side and a regiment id that are in the scenario and alive at that tick, or `{fit: \"map\"}`.";
@@ -203,9 +226,9 @@ mod tests {
     use super::*;
 
     /// The areas of Agent Interface Spec §5.1 that have shipped codes.
-    const AREAS: [&str; 14] = [
+    const AREAS: [&str; 15] = [
         "schema", "content", "merge", "mod", "locale", "map", "setup", "command", "asset", "check",
-        "cli", "capture", "play", "guard",
+        "cli", "capture", "play", "guard", "app",
     ];
 
     #[test]
@@ -238,7 +261,7 @@ mod tests {
         }
         for info in ALL {
             assert!(
-                ["check", "cli", "capture", "play", "guard"].contains(&info.code.area()),
+                ["app", "check", "cli", "capture", "play", "guard"].contains(&info.code.area()),
                 "{}",
                 info.code
             );

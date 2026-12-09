@@ -456,6 +456,9 @@ pub struct BattleHandle {
     side_colours: SideColours,
     /// Inline: something changed that the next update must capture.
     dirty: bool,
+    /// The frame's time when the application's clock is not the machine's
+    /// (T4-031): an inline request is then handled at it.
+    frame_time: Option<Instant>,
 }
 
 impl BattleHandle {
@@ -507,6 +510,7 @@ impl BattleHandle {
             stem,
             side_colours,
             dirty: false,
+            frame_time: None,
         }
     }
 
@@ -518,6 +522,16 @@ impl BattleHandle {
 
     pub fn is_threaded(&self) -> bool {
         matches!(self.host, SimHost::Thread(_))
+    }
+
+    /// Tells the handle the frame's time on a fixed clock (T4-031). The
+    /// first frame was stamped with the machine's time when the handle was
+    /// made, so the next update captures one on the frame's clock.
+    pub fn set_frame_time(&mut self, now: Instant) {
+        if self.frame_time.is_none() {
+            self.dirty = true;
+        }
+        self.frame_time = Some(now);
     }
 
     /// Takes the newest frame (inline: steps and captures first). Returns
@@ -558,7 +572,7 @@ impl BattleHandle {
     fn send(&mut self, request: SimRequest) {
         match &mut self.host {
             SimHost::Inline(driver) => {
-                driver.handle(request, Instant::now());
+                driver.handle(request, self.frame_time.unwrap_or_else(Instant::now));
                 self.dirty = true;
             }
             SimHost::Thread(t) => t.send(request),

@@ -84,7 +84,7 @@
     {
       "counts": {
         "content_keys": 30,
-        "engine_keys": 268,
+        "engine_keys": 274,
         "missing": 0,
         "scenario_keys": 2
       },
@@ -93,7 +93,7 @@
       "id": "strings",
       "note": null,
       "status": "pass",
-      "summary": "30 keys named by the content, 2 by the scenarios, 268 of the engine's UI: 0 missing"
+      "summary": "30 keys named by the content, 2 by the scenarios, 274 of the engine's UI: 0 missing"
     },
     {
       "counts": {
@@ -107,6 +107,20 @@
       "note": null,
       "status": "pass",
       "summary": "2 of 2 captures drawn on the software adapter, 0 checks failed"
+    },
+    {
+      "counts": {
+        "asked": 1,
+        "passed": 1,
+        "scripts": 1,
+        "steps": 12
+      },
+      "diagnostics": [],
+      "evidence": "target/accept/demo/app_scripts",
+      "id": "app_scripts",
+      "note": null,
+      "status": "pass",
+      "summary": "1 of 1 script passed, 12 steps run"
     },
     {
       "counts": {

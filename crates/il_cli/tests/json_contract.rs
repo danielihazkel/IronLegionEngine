@@ -336,7 +336,15 @@ fn every_subcommand_speaks_the_envelope() {
         // to `il_app`'s tests, which have the application to draw them.
         (
             vec![
-                "accept", new_game, "--quick", "--skip", "captures", "--out", accepted,
+                "accept",
+                new_game,
+                "--quick",
+                "--skip",
+                "captures",
+                "--skip",
+                "app_scripts",
+                "--out",
+                accepted,
             ],
             0,
         ),
@@ -586,9 +594,9 @@ fn every_subcommand_speaks_the_envelope() {
                 assert!(problems.is_empty(), "{problems:?}");
                 let rows = d["checks"].as_array().unwrap();
                 let ids: Vec<&str> = rows.iter().map(|r| r["id"].as_str().unwrap()).collect();
-                assert_eq!(ids, il_cli::accept::CHECKS[..9]);
+                assert_eq!(ids, il_cli::accept::CHECKS[..10]);
                 for row in rows {
-                    let want = if row["id"] == "captures" {
+                    let want = if row["id"] == "captures" || row["id"] == "app_scripts" {
                         "skipped"
                     } else {
                         "pass"

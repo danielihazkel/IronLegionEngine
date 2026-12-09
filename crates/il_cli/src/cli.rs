@@ -129,14 +129,15 @@ struct AcceptArgs {
     /// The game folder: `mod.json5`, `accept.json5` and the content.
     game: PathBuf,
     /// The run between edits: every scenario for 200 ticks, one seed a
-    /// band file with no assertion evaluated, the first capture only.
+    /// band file with no assertion evaluated, the first capture and the
+    /// first application script only.
     #[arg(long)]
     quick: bool,
     /// A brief's manifest: the game's own minimums must reach its.
     #[arg(long, value_name = "FILE")]
     brief_manifest: Option<PathBuf>,
-    /// Where the machine has no graphics adapter, record the capture
-    /// check as skipped instead of exiting 3.
+    /// Where the machine has no graphics adapter, record the checks that
+    /// draw (captures, app_scripts) as skipped instead of exiting 3.
     #[arg(long)]
     allow_no_adapter: bool,
     /// Run only this check (may repeat); the report is marked partial.

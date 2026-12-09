@@ -4,6 +4,7 @@
   name: "custom_battle",
   size: [1280, 800],
   steps: [
+    { op: "tree", name: "main_menu" },
     { op: "open", screen: "custom_battle" },
     { op: "assert", widget: { key: "il.custom.start" }, exists: true, enabled: true },
     { op: "shot", name: "custom_battle_form" },
@@ -13,12 +14,11 @@
     { op: "wait", state: "battle" },
     { op: "assert", phase: "Deployment" },
 
-    // Deploy as placed, then order the whole army forward.
+    // Deploy as placed, then draw the army up in a line before the bridge.
     { op: "key", action: "confirm_deployment" },
     { op: "wait", phase: "Battle", timeout_ticks: 200 },
     { op: "key", action: "select_all" },
-    { op: "click", ground: { x: 256, y: 300 }, button: "right" },
-    { op: "drag", from: { x: 200, y: 280 }, to: { x: 312, y: 280 }, button: "right", frames: 8 },
+    { op: "drag", from: { x: 340, y: 200 }, to: { x: 460, y: 200 }, button: "right", frames: 8 },
     { op: "wait", event: "Engaged" },
     { op: "shot", name: "first_contact", camera: { fit: "armies", margin_m: 40 }, overlays: ["morale"], ui: false },
 
