@@ -1,0 +1,21 @@
+// docs/08 §4c, the rout check (T2-042), without a window:
+//   il_app tests/scenarios/bands/melee_cavalry_rear_charge.json5 --script tests/app_scripts/rout_check.json5 --offscreen
+// The scenario scripts a hastati line fighting velites and Persian cavalry
+// charging it from behind. The hastati are the player's, so their card
+// carries their strength; the casualties panel counts who fled.
+{
+  script_version: 1,
+  name: "rout_check",
+  steps: [
+    { op: "tree", name: "start" },
+    { op: "wait", event: "Charge", timeout_ticks: 2000 },
+    { op: "tree", name: "charged" },
+    { op: "wait", event: "SoldierFled", timeout_ticks: 2000 },
+    { op: "wait", ticks: 60 },
+    { op: "shot", name: "rout", camera: { fit: "armies", margin_m: 20 }, overlays: ["morale"] },
+    { op: "tree", name: "rout" },
+    { op: "wait", phase: "Ended" },
+    { op: "assert", winner: 1 },
+    { op: "tree", name: "result" },
+  ],
+}

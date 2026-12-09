@@ -1,0 +1,99 @@
+{
+  "adapter": {
+    "backend": "vulkan",
+    "kind": "gpu",
+    "name": "NVIDIA GeForce GTX 1080 Ti"
+  },
+  "asserts": [],
+  "engine_version": "0.1.0",
+  "from_tick": 2900,
+  "machine": {
+    "cpu": "Intel(R) Core(TM) i9-7900X CPU @ 3.30GHz",
+    "logical_cores": 20,
+    "os": "Windows 11 Pro (26300)"
+  },
+  "offscreen": true,
+  "regiments": 162,
+  "render_thread": false,
+  "report_version": 1,
+  "scenario": "tests/scenarios/large/cap_32768.json5",
+  "seed": 32768,
+  "sim_thread": true,
+  "size": [
+    1920,
+    1080
+  ],
+  "soldiers": 32768,
+  "sweep": [
+    {
+      "build_ms": {
+        "max": 3.028,
+        "mean": 0.736,
+        "p95": 1.745
+      },
+      "drawn": {
+        "blocks": 0,
+        "soldiers": 1869
+      },
+      "fps": {
+        "low": 377.4,
+        "mean": 690.57,
+        "min": 133.88
+      },
+      "frame_ms": {
+        "max": 7.469,
+        "mean": 1.448,
+        "p95": 2.65
+      },
+      "frames": 2681,
+      "render_ms": {
+        "max": 6.805,
+        "mean": 0.711,
+        "p95": 1.278
+      },
+      "skipped": 0,
+      "ticks": 50,
+      "tier": "reduced",
+      "zoom": 8.0
+    },
+    {
+      "build_ms": {
+        "max": 2.993,
+        "mean": 1.102,
+        "p95": 2.692
+      },
+      "drawn": {
+        "blocks": 153,
+        "soldiers": 0
+      },
+      "fps": {
+        "low": 282.01,
+        "mean": 579.4,
+        "min": 255.43
+      },
+      "frame_ms": {
+        "max": 3.915,
+        "mean": 1.726,
+        "p95": 3.546
+      },
+      "frames": 2121,
+      "render_ms": {
+        "max": 1.444,
+        "mean": 0.623,
+        "p95": 0.86
+      },
+      "skipped": 0,
+      "ticks": 50,
+      "tier": "aggregation",
+      "zoom": 2.0
+    }
+  ],
+  "threads": 8,
+  "tick_ms": {
+    "max": 99.366,
+    "mean": 71.581,
+    "p95": 90.511
+  },
+  "ticks": 100,
+  "vsync": false
+}

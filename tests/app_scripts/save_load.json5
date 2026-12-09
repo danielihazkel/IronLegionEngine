@@ -1,0 +1,28 @@
+// docs/08 §4g steps 1 and 2, save, load and the replay (T2-101), without a
+// window:
+//   il_app tests/scenarios/bands/melee_hoplites_vs_hastati.json5 --ai 1 --script tests/app_scripts/save_load.json5 --offscreen
+// A quick save, the fight carried on, a quick load: the battle is back at
+// the saved moment with the same clock, cards and casualties, and goes on.
+// The battle left behind and the battle fought to its end each leave a
+// replay under <out>/replays/, which the test verifies with `il_cli replay`.
+{
+  script_version: 1,
+  name: "save_load",
+  steps: [
+    { op: "wait", event: "SoldierDied", timeout_ticks: 3000 },
+    { op: "wait", ticks: 100 },
+    { op: "key", action: "quick_save" },
+    { op: "wait", frames: 3 },
+    { op: "tree", name: "saved" },
+    { op: "wait", ticks: 400 },
+    { op: "tree", name: "later" },
+    { op: "key", action: "quick_load" },
+    { op: "wait", frames: 6 },
+    { op: "tree", name: "loaded" },
+    { op: "wait", ticks: 400 },
+    { op: "tree", name: "later_again" },
+    { op: "wait", phase: "Ended" },
+    { op: "assert", winner: 0 },
+    { op: "tree", name: "result" },
+  ],
+}

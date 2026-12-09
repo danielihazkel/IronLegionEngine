@@ -594,6 +594,28 @@ impl<'w> BattleView<'w> {
             .unwrap_or(0)
     }
 
+    /// Every javelin, arrow or stone the regiment still carries: the sum
+    /// over its soldiers. A soldier with nobody in reach keeps his when the
+    /// others throw, so `ammo` (the most any one carries) stays high long
+    /// after most have none; a regiment's card divides this by its living
+    /// shooters instead.
+    pub fn ammo_total(&self, id: RegimentId) -> u32 {
+        let ids = self.world.resource::<Ids>();
+        let Some(entity) = ids.regiment_entity(id) else {
+            return 0;
+        };
+        let Some(regiment) = self.world.get::<Regiment>(entity) else {
+            return 0;
+        };
+        regiment
+            .soldiers
+            .iter()
+            .filter_map(|sid| ids.soldier_entity(*sid))
+            .filter_map(|e| self.world.get::<RangedState>(e))
+            .map(|r| u32::from(r.ammo))
+            .sum()
+    }
+
     /// Every projectile in flight, ascending id (T2-030).
     pub fn projectiles(&self) -> impl Iterator<Item = ProjectileRow> + 'w {
         self.world

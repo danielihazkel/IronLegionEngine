@@ -1,0 +1,35 @@
+// docs/08 §4b, the volley check (T2-031), without a window:
+//   il_app tests/scenarios/bands/volley_velites_vs_hastati.json5 --script tests/app_scripts/volley_check.json5 --offscreen
+// Nobody moves; the velites throw at will. The capture a few ticks after the
+// first volley has the javelins in the air (its sidecar counts them); then
+// the regiment is told to hold fire by the key (`F`), and for ten seconds
+// nobody falls; told to fire again by the command card's button, it throws
+// until it has nothing left or the hastati break. The test reads the trees.
+{
+  script_version: 1,
+  name: "volley_check",
+  steps: [
+    { op: "click", widget: { id: "cards.0" } },
+    { op: "tree", name: "start" },
+    { op: "wait", event: "VolleyFired", timeout_ticks: 400 },
+    { op: "wait", ticks: 8 },
+    { op: "shot", name: "in_the_air", camera: { fit: "armies", margin_m: 15 } },
+    { op: "wait", event: "ProjectileLanded", timeout_ticks: 200 },
+    { op: "wait", ticks: 20 },
+    // Hold fire: the button names what a press would do next.
+    { op: "assert", widget: { id: "command.fire" }, text: "Hold fire" },
+    { op: "key", action: "toggle_fire" },
+    { op: "wait", ticks: 60 },
+    { op: "assert", widget: { id: "command.fire" }, text: "Fire at will" },
+    { op: "tree", name: "held" },
+    { op: "wait", ticks: 200 },
+    { op: "tree", name: "still_held" },
+    { op: "click", widget: { id: "command.fire" } },
+    { op: "wait", event: "VolleyFired", timeout_ticks: 200 },
+    // Eight volleys at one every four seconds, and time to spare.
+    { op: "wait", until_tick: 1400 },
+    { op: "tree", name: "spent" },
+    { op: "wait", ticks: 200 },
+    { op: "tree", name: "after" },
+  ],
+}

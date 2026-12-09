@@ -1154,11 +1154,25 @@ impl App {
         }
     }
 
+    /// The overlays of the frame being made: a capture's own while one is
+    /// posed, else the ones switched on by hand, which are developer
+    /// tooling in the window.
+    fn overlays(&self) -> DebugFlags {
+        match self.shot_overlays {
+            Some(flags) => flags,
+            None if DEV => self.debug,
+            None => DebugFlags::default(),
+        }
+    }
+
     /// Takes the battle's newest frame (hot reload and the overlays' needs
     /// sent first; with `--single-thread-sim` this steps the sim).
     fn advance_battle(&mut self, dt: f64) {
         let reloaded = self.poll_hot_reload();
-        let detail = frame_detail(self.debug);
+        // A capture's overlays need their share of the frame as the
+        // window's do (the slots, the paths): found by T4-052, whose check
+        // of docs/08 §4 item 5 read a `paths` capture with no path on it.
+        let detail = frame_detail(self.overlays());
         let clock = self.clock;
         let Some(session) = self.state.session_mut() else {
             return;
@@ -1380,12 +1394,7 @@ impl App {
             block_set: self.block_set,
             atlases: &self.atlases,
             side_colours: session.side_colours(),
-            // The overlays are developer tooling in the window.
-            debug: match self.shot_overlays {
-                Some(flags) => flags,
-                None if DEV => self.debug,
-                None => DebugFlags::default(),
-            },
+            debug: self.overlays(),
             // The flow overlay shows the selected regiment's side (else 0).
             flow_side: self
                 .selection

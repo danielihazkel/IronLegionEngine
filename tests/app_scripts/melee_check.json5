@@ -1,0 +1,27 @@
+// docs/08 §4a, the melee check (T2-022), without a window:
+//   il_app tests/scenarios/bands/melee_hastati_vs_velites.json5 --script tests/app_scripts/melee_check.json5 --offscreen
+// The scenario scripts the hastati's attack-move. The trees carry what the
+// panels say at each moment (the casualties lines, the phase); the captures
+// are the line locked with the velites and the rout. The test
+// (crates/il_app/tests/walkthroughs.rs) reads them.
+{
+  script_version: 1,
+  name: "melee_check",
+  steps: [
+    { op: "assert", phase: "Battle" },
+    { op: "tree", name: "start" },
+    { op: "wait", event: "Engaged", timeout_ticks: 2000 },
+    { op: "wait", event: "SoldierDied", timeout_ticks: 2000 },
+    { op: "wait", ticks: 200 },
+    // The two regiments locked together, the dead on the ground.
+    { op: "shot", name: "locked", camera: { fit: "armies", margin_m: 20 } },
+    { op: "tree", name: "locked" },
+    // The losing regiment breaks before it is wiped out.
+    { op: "wait", event: "SoldierFled", timeout_ticks: 6000 },
+    { op: "tree", name: "broken" },
+    { op: "shot", name: "broken", camera: { fit: "armies", margin_m: 20 }, overlays: ["morale"] },
+    { op: "wait", phase: "Ended" },
+    { op: "assert", winner: 0 },
+    { op: "tree", name: "result" },
+  ],
+}

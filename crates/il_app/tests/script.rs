@@ -201,6 +201,24 @@ fn drag_formation_passes_and_repeats() {
         assert_eq!(order["text"], "idle", "regiment {regiment}");
     }
 
+    // docs/08 §4 item 5: the paths and the slots are drawn when asked for.
+    let lines = |shot: &str| {
+        json(&out.join(format!("{shot}.json")))["battle"]["drawn"]["lines"]
+            .as_u64()
+            .expect("the lines drawn")
+    };
+    assert!(
+        lines("moving") > lines("moving_plain"),
+        "the paths overlay draws the paths: {} lines against {}",
+        lines("moving"),
+        lines("moving_plain")
+    );
+    assert!(
+        lines("in_line") > lines("moving_plain") + 1000,
+        "the slots overlay draws a mark a slot: {} lines",
+        lines("in_line")
+    );
+
     // The quick save the script's last step made.
     let regs =
         Arc::new(il_data::load_roots(&[root().join("game")]).unwrap_or_else(|d| panic!("{d}")));

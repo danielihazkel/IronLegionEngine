@@ -39,6 +39,9 @@
 
     // On their way, with the paths they take (F7)...
     { op: "wait", ticks: 200 },
+    // Item 5: the same frame without and with the paths (F7), and in the
+    // end the slots (F6). The test counts the lines each one drew.
+    { op: "shot", name: "moving_plain" },
     { op: "shot", name: "moving", overlays: ["paths"] },
 
     // ...and in their places, with the slots (F6).

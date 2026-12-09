@@ -206,3 +206,367 @@ fn every_section_the_traceability_matrix_cites_exists() {
         "the Agent interface row cites {agent_row_cites} sections; it should name where the area is written"
     );
 }
+
+/// The active task list.
+const TASKS: &str = "09-tasks-phase-3-5.md";
+
+/// Words that make a done-criterion wait for a person (REQ-TEST-007,
+/// T4-052), compared in lower case.
+const HUMAN_GATES: &[&str] = &[
+    "the owner",
+    "by eye",
+    "by ear",
+    "docs/08 check",
+    "listening",
+];
+
+/// A done-criterion with what it quotes of its own history taken out: a
+/// parenthesis that says what the criterion was rewritten from, a clause in
+/// italics (`*read as:* …`) up to the next comma or full stop.
+fn without_history(text: &str) -> String {
+    let mut out = String::new();
+    let mut depth = 0usize;
+    let mut skipping = false;
+    for (i, c) in text.char_indices() {
+        if depth == 0 && c == '(' {
+            let rest = &text[i..];
+            let end = rest.find(')').unwrap_or(rest.len());
+            let inside = rest[..end].to_lowercase();
+            if ["rewritten", "it asked", "was:", "formerly"]
+                .iter()
+                .any(|w| inside.contains(w))
+            {
+                skipping = true;
+            }
+        }
+        if c == '(' {
+            depth += 1;
+        }
+        if !skipping {
+            out.push(c);
+        }
+        if c == ')' {
+            depth = depth.saturating_sub(1);
+            if depth == 0 {
+                skipping = false;
+            }
+        }
+    }
+    out
+}
+
+/// T4-052, REQ-TEST-007: no open box of the active task list is closed by a
+/// person's look. An unticked task's **Done when**, and an unticked exit
+/// criterion, names no human gate outside a note of its own history.
+#[test]
+fn no_open_task_waits_for_a_person() {
+    let text = read(&docs_dir().join(TASKS));
+    let mut found = Vec::new();
+    let mut open_tasks = 0;
+    let mut open_task: Option<String> = None;
+    for line in text.lines() {
+        let gated = |what: &str| {
+            let plain = without_history(what).to_lowercase();
+            HUMAN_GATES
+                .iter()
+                .filter(|g| plain.contains(*g))
+                .copied()
+                .collect::<Vec<_>>()
+        };
+        if let Some(rest) = line.strip_prefix("- [") {
+            let open = rest.starts_with(' ');
+            let title = rest.get(3..).unwrap_or("");
+            match title.strip_prefix("**T") {
+                // A task: `- [ ] **T4-052 Title** · …`; its criterion is on
+                // a line of its own below.
+                Some(id) => {
+                    let id = id.split(' ').next().unwrap_or("");
+                    open_task = open.then(|| format!("T{id}"));
+                    open_tasks += usize::from(open);
+                }
+                // An exit criterion: the line is the criterion.
+                None => {
+                    open_task = None;
+                    if open {
+                        for gate in gated(title) {
+                            found.push(format!("exit criterion `{title}` says \"{gate}\""));
+                        }
+                    }
+                }
+            }
+        } else if line.starts_with('#') {
+            open_task = None;
+        } else if let (Some(task), Some(i)) = (&open_task, line.find("**Done when**")) {
+            for gate in gated(&line[i..]) {
+                found.push(format!("{task}'s Done when says \"{gate}\""));
+            }
+        }
+    }
+    assert!(
+        open_tasks > 10,
+        "found only {open_tasks} open tasks: the list's shape changed and this test reads nothing"
+    );
+    assert!(
+        found.is_empty(),
+        "a done-criterion is a command an agent can run and read (REQ-TEST-007):\n  {}",
+        found.join("\n  ")
+    );
+}
+
+#[test]
+fn a_criterions_history_is_not_its_gate() {
+    let rewritten =
+        "**Done when** (rewritten 2026-12-07; it asked for the owner's re-run) the report holds.";
+    assert!(!without_history(rewritten).contains("owner"));
+    let plain = "**Done when** the owner plays it (twice) and likes it.";
+    assert!(without_history(plain).contains("the owner"));
+    assert!(without_history(plain).contains("(twice)"));
+}
+
+/// The strings between backticks.
+fn code_spans(text: &str) -> Vec<&str> {
+    text.split('`').skip(1).step_by(2).collect()
+}
+
+/// Whether some Rust file under `dir` defines the function `name`.
+fn defines(dir: &std::path::Path, name: &str) -> bool {
+    let needle = format!("fn {name}(");
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    entries.flatten().any(|e| {
+        let path = e.path();
+        if path.is_dir() {
+            path.file_name().is_some_and(|n| n != "target") && defines(&path, name)
+        } else {
+            path.extension().is_some_and(|x| x == "rs") && read(&path).contains(&needle)
+        }
+    })
+}
+
+/// What is wrong with a `cargo …` command of the checks table, if anything:
+/// its package, its test file and its test function must exist.
+fn command_fault(root: &std::path::Path, command: &str) -> Option<String> {
+    let words: Vec<&str> = command.split_whitespace().collect();
+    let after = |flag: &str| {
+        words
+            .iter()
+            .position(|w| *w == flag)
+            .and_then(|i| words.get(i + 1))
+            .copied()
+    };
+    let package = after("-p")?;
+    let dir = if package == "il_tests" {
+        root.join("tests")
+    } else {
+        root.join("crates").join(package)
+    };
+    if !dir.join("Cargo.toml").is_file() {
+        return Some(format!("no package `{package}`"));
+    }
+    if words.get(1) != Some(&"test") {
+        // `cargo run -p il_cli -- …`: the package is what can be checked.
+        return None;
+    }
+    // The words that are neither a flag nor a flag's value, before `--`.
+    let mut names = Vec::new();
+    let mut i = 2;
+    while i < words.len() && words[i] != "--" {
+        match words[i] {
+            "-p" | "--test" | "--features" => i += 1,
+            w if w.starts_with('-') => {}
+            w => names.push(w),
+        }
+        i += 1;
+    }
+    let file = match after("--test") {
+        Some(test) => {
+            let file = dir.join("tests").join(format!("{test}.rs"));
+            if !file.is_file() {
+                return Some(format!("`{package}` has no test file `{test}.rs`"));
+            }
+            Some(file)
+        }
+        None => None,
+    };
+    for name in names {
+        let there = match &file {
+            Some(file) => read(file).contains(&format!("fn {name}(")),
+            None => defines(&dir, name),
+        };
+        if !there {
+            return Some(format!("no test `{name}` where the command looks"));
+        }
+    }
+    None
+}
+
+/// T4-052: every numbered check of docs/08's walkthroughs has a row in the
+/// table of §1a, and every row's command names a package, a test file and a
+/// test that exist, and only files that exist.
+#[test]
+fn every_check_names_its_command() {
+    let root = docs_dir().join("..");
+    let text = read(&docs_dir().join("08-how-to-run.md"));
+    let two = text
+        .find("## Part two")
+        .expect("docs/08 has its second part");
+    let (one, two) = text.split_at(two);
+
+    // The checks: a walkthrough's numbered items, or the walkthrough itself
+    // when it has none. `## 2.` and `## 3.` say how to run the application
+    // and what its keys are; their subsections and all of §4 are checks.
+    let mut checks: Vec<String> = Vec::new();
+    let mut section: Option<(String, u32)> = None;
+    let mut close = |section: &mut Option<(String, u32)>| {
+        if let Some((id, items)) = section.take() {
+            if items == 0 {
+                checks.push(format!("§{id}"));
+            } else {
+                checks.extend((1..=items).map(|k| format!("§{id}.{k}")));
+            }
+        }
+    };
+    let mut untwinned = Vec::new();
+    let mut lines = two.lines().peekable();
+    while let Some(line) = lines.next() {
+        if line.starts_with('#') {
+            close(&mut section);
+            let id: String = line
+                .trim_start_matches('#')
+                .trim_start()
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric())
+                .collect();
+            let is_check = line.starts_with("### ") || id == "4";
+            if is_check && !id.is_empty() {
+                // The line under the heading names the command.
+                let named = lines
+                    .clone()
+                    .find(|l| !l.trim().is_empty())
+                    .is_some_and(|l| {
+                        l.starts_with("*Optional. The command that holds this check: `")
+                    });
+                if !named {
+                    untwinned.push(format!("§{id}"));
+                }
+                section = Some((id, 0));
+            }
+        } else if let Some((_, items)) = &mut section {
+            let digits = line.chars().take_while(char::is_ascii_digit).count();
+            if digits > 0 && line[digits..].starts_with(". ") {
+                *items = (*items).max(line[..digits].parse().unwrap_or(0));
+            }
+        }
+    }
+    close(&mut section);
+    assert!(
+        checks.len() >= 30,
+        "found only {} checks: the document's shape changed and this test reads nothing",
+        checks.len()
+    );
+    assert!(
+        untwinned.is_empty(),
+        "a walkthrough names its command under its heading: {untwinned:?}"
+    );
+
+    // The table: `| §4f.3 | what | the command | what it reads |`.
+    let table = one
+        .find("## 1a.")
+        .map(|i| &one[i..])
+        .expect("docs/08 has §1a");
+    let rows: Vec<Vec<&str>> = table
+        .lines()
+        .skip(1)
+        .take_while(|l| !l.starts_with("## "))
+        .filter(|l| l.starts_with("| §"))
+        .map(|l| {
+            l.trim()
+                .trim_matches('|')
+                .split(" | ")
+                .map(str::trim)
+                .collect()
+        })
+        .collect();
+    let mut faults = Vec::new();
+    for row in &rows {
+        assert_eq!(row.len(), 4, "a row with other columns: {row:?}");
+        let (id, command) = (row[0], row[2]);
+        let commands: Vec<&str> = code_spans(command)
+            .into_iter()
+            .filter(|c| c.starts_with("cargo "))
+            .collect();
+        if commands.is_empty() {
+            faults.push(format!("{id} names no command"));
+        }
+        for c in commands {
+            if let Some(fault) = command_fault(&root, c) {
+                faults.push(format!("{id}: `{c}`: {fault}"));
+            }
+        }
+        for span in code_spans(command).into_iter().chain(code_spans(row[3])) {
+            let is_path = ["tests/", "game/", "docs/", "crates/", ".github/"]
+                .iter()
+                .any(|p| span.starts_with(p));
+            if is_path && !span.contains(['<', '*', ' ']) && !root.join(span).exists() {
+                faults.push(format!("{id} names `{span}`, which is not there"));
+            }
+        }
+    }
+    let listed: Vec<&str> = rows.iter().map(|r| r[0]).collect();
+    for check in &checks {
+        if !listed.contains(&check.as_str()) {
+            faults.push(format!("{check} has no row in §1a"));
+        }
+    }
+    for id in &listed {
+        if !checks.iter().any(|c| c == id) {
+            faults.push(format!(
+                "§1a has a row {id} for a check that part two does not have"
+            ));
+        }
+    }
+
+    // And no application script is left out of the document.
+    for entry in std::fs::read_dir(root.join("tests/app_scripts"))
+        .expect("tests/app_scripts")
+        .flatten()
+    {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let stem = name.trim_end_matches(".json5");
+        if !text.contains(&name) && !text.contains(&format!("`{stem}`")) {
+            faults.push(format!("docs/08 does not name tests/app_scripts/{name}"));
+        }
+    }
+    assert!(
+        faults.is_empty(),
+        "docs/08 §1a, every check and its command:\n  {}",
+        faults.join("\n  ")
+    );
+}
+
+#[test]
+fn a_command_that_names_nothing_is_a_fault() {
+    let root = docs_dir().join("..");
+    let ok = "cargo test -p il_tests --test docs_rules every_check_names_its_command";
+    assert_eq!(command_fault(&root, ok), None);
+    assert_eq!(
+        command_fault(&root, "cargo test -p il_ui --test pick"),
+        None
+    );
+    assert_eq!(
+        command_fault(
+            &root,
+            "cargo run --release -p il_cli -- replay x.ilrp --verify"
+        ),
+        None
+    );
+    for wrong in [
+        "cargo test -p il_nothing --test x",
+        "cargo test -p il_tests --test no_such_file",
+        "cargo test -p il_tests --test docs_rules no_such_test",
+        "cargo test -p il_mapedit no_such_test_anywhere",
+    ] {
+        assert!(command_fault(&root, wrong).is_some(), "{wrong}");
+    }
+}

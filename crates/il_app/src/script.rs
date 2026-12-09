@@ -40,6 +40,10 @@ use crate::state::{AppState, MenuScreen, Transition};
 const SCRIPT_SCHEMA: &str = include_str!("../../../docs/schemas/app-script.schema.json");
 const TREE_SCHEMA: &str = include_str!("../../../docs/schemas/widget-tree.schema.json");
 
+/// Frames a double click rests before its first press (two thirds of a
+/// second): see `click_plan`.
+const DOUBLE_CLICK_REST_FRAMES: usize = 40;
+
 /// Frames the application draws before the first step: the first screen
 /// laid out and held still.
 const WARM_FRAMES: u32 = 3;
@@ -797,6 +801,13 @@ impl ScriptRun {
             pressed: false,
         };
         let mut plan = VecDeque::from([vec![Injected::Mods(mods), Injected::Move(at)]]);
+        if double {
+            // The UI library counts a third click within 0.6 s of the first
+            // as a triple, wherever the first one landed: a double click
+            // right after another step's click would be read as one. A hand
+            // is never that quick; neither is the script.
+            plan.extend(std::iter::repeat_n(Vec::new(), DOUBLE_CLICK_REST_FRAMES));
+        }
         for _ in 0..if double { 2 } else { 1 } {
             plan.push_back(vec![down]);
             plan.push_back(vec![up]);

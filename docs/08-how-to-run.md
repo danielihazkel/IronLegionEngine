@@ -2,7 +2,11 @@
 
 Everything here works on the code as it stands (Phases 0 to 3 complete; Phase 4, the agent interface, under way): one rendered battlefield, regiments you can select and move, melee, ranged fire, morale, the engine AI, the map editor. Commands are run from the repository root in PowerShell or Git Bash.
 
-> **For an agent (PRD v0.3, 2026-12-07).** §5 (the headless tools) and §8 (tests and checks) are yours today; §2 to §4 are walkthroughs for a person at a window, and since REQ-TEST-007 they are optional spot checks that gate no task. Phase 4 gives each of them a command twin (an application script, a capture, a performance report, a sound log; T4-052) and adds the tools the [Agent Interface Spec](10-agent-interface-spec.md) §5 lists as planned. The spec's §3 says what an agent can and cannot do with the engine as it stands.
+> **Two parts (T4-052, 2026-12-09).** Part one is what an agent runs: the build (§1), the table of every check with the command that proves it (§1a), the tools (§5), mods and hot reload (§6, §7), the tests (§8) and where things are (§9). Part two is for a person at a window: how to run the application (§2), its controls (§3) and the walkthroughs (§4 to §4i), kept whole; since REQ-TEST-007 they are optional spot checks that gate no task. The section numbers are the ones the document had before it was split, so that every reference to them elsewhere still holds; they are therefore not in order. The [Agent Interface Spec](10-agent-interface-spec.md) §3 says what an agent can and cannot do with the engine as it stands.
+
+## Part one: commands an agent runs
+
+Nothing here needs a window, a person's eyes or a person's hands. Where a command draws, it draws into a file (§5a, §5m), on the software adapter where the machine has no GPU.
 
 ## 1. Build
 
@@ -13,227 +17,52 @@ cargo build --release -p il_app    # release: what the performance numbers were 
 
 The first release build takes a few minutes. Debug builds already optimise dependencies, so they are fine for looking around; use release when you want the profiler numbers to mean something.
 
-## 2. Run the app
+## 1a. Every check and the command that proves it
 
-```
-cargo run --release -p il_app -- tests/scenarios/move_reform_2000.json5 --threads 8
-```
+Part two's walkthroughs are numbered checks a person once made at a window. Each has its command here (T4-052, REQ-TEST-007): an application script played without a window (§5m), a capture, a sound log, a map script, a test. The commands run in CI on every push unless the row says nightly; the frame rates, which need the target machine's GPU, are the reports of §5b committed under `docs/evidence/phase3/`. A check's number is its section and, where the walkthrough is a numbered list, its item: §4f.3 is item 3 of §4f. `cargo test -p il_tests --test docs_rules every_check_names_its_command` fails when a walkthrough gains an item without a row, or a row names a test, a script or a file that is not there.
 
-- The positional argument is a scenario file. Without it the main menu opens (T2-091): **Custom battle** builds a battle in the menu (map, weather, seed, time limit, two to four sides with a faction, a controller, a general and roster rows; Start opens it in Deployment; Save writes it as a scenario file so it appears in the list), **Scenario file** lists every `*.json5` under `tests/scenarios/` (change the folder with `--scenarios-dir`; with `--content-root games/<id>` it is that game's own `scenarios/`, T4-012), **Load battle** lists the saves under `saves/`, **Map editor** opens the map editor (§2b), **Settings** opens the settings screen (§2a).
-- `--settings <file>` points at a settings file; without it the app reads `%APPDATA%\IronLegion\settings.json5` (Windows), `$XDG_CONFIG_HOME/IronLegion/settings.json5` or `~/.config/IronLegion/settings.json5` elsewhere, and `./settings.json5` when none of those variables is set. A missing file means the defaults.
-- `--threads 8` runs the sim on eight workers; the default is one thread.
-- `--mod <folder>` loads an extra mod after the game, repeatable (see §6).
-- `--ai <player>` hands that player's sides to the engine AI at tick 1, repeatable (T2-081): `--ai 1` turns any two-player scenario into a fight against the AI. The engine's sides deploy and confirm by themselves; the AI's commands join the command count in the title.
-- `--show-keys` shows localisation keys instead of text, to spot a label that bypasses the locale.
-- `--content-root <folder>` points at a different game root (default `game`).
-- `--replay <file.ilrp>` watches a recorded battle instead of playing one (T2-101): no orders are taken, the camera, pause and speed still work, and the title shows `replay 120/600`, then `replay OK` or `replay MISMATCH at tick N`.
-- `--replays-dir <folder>` (default `replays`) is where every battle's replay lands, `--saves-dir <folder>` (default `saves`) where the quick save lives (§4g).
-- `--mute` starts with the master volume at 0 (T2-100); the settings file is untouched. Without an audio device the terminal prints `audio disabled: …` once and everything else works.
-- `--single-thread-render` keeps the renderer on the main thread (T3-030). By default the GPU work runs on a render thread: the main thread builds the frame and hands it over, then waits until it was picked up, at most one display period; if the GPU falls behind, the newest frame replaces the waiting one (the profiler counts it as dropped). The flag exists for debugging and for a machine whose surface must stay on the main thread; nothing but the profiler's render row changes.
-- `--single-thread-sim` steps the battle on the main thread (T3-032). By default the sim runs on a thread of its own and the main thread draws the newest tick it published, moving the soldiers smoothly between ticks, so a slow tick (the 20k fight's 41 ms) no longer slows the frame rate. With the flag the sim steps inside the frame as before Phase 3's T3-032; use it for debugging or to compare. Hashes, replays and saves are the same either way: a replay the threaded application writes verifies with `il_cli replay <file> --verify` and ends on the hash `il_cli run` prints for that tick (checked at T3-032's close on 595 ticks of the 10k fight). The 20k fight's frame rates with the sim thread are in `docs/evidence/phase3/lod_20k_threaded.json` (§5b).
+| Check | What a person looked for | The command | What it reads |
+|---|---|---|---|
+| §2a | The settings screen's three tabs; a binding changed, saved and still there when the screen is opened again | `cargo test -p il_app --test script rebind_passes_and_repeats`; `cargo test -p il_app --test script show_keys_shows_only_keys` opens each tab | `tests/app_scripts/rebind.json5`: the settings file under `--out`, the tree `rebound` |
+| §2b | The editor opens a map or makes a new one; brushes, undo and redo, Save into a mod folder, the editor menu | `cargo test -p il_app --test script editor_map_passes_and_repeats`; `cargo test -p il_tests --test editor` | `tests/app_scripts/editor_map.json5`: the two files saved, the game loaded with the mod's map |
+| §4.1 | Paused before the scripted move; zoomed out until the ten regiments are in view | `cargo test -p il_app --test script drag_formation_passes_and_repeats` | `tests/app_scripts/drag_formation.json5`: `hud.pause` reads Resume, the tree `selected` |
+| §4.2 | Select all: the selection card lists the ten with unit, count, formation and order | `cargo test -p il_app --test script drag_formation_passes_and_repeats` | the script's assertions on `command.selection.0` to `.9` |
+| §4.3 | Unpaused; a right-drag of about 300 m on open ground | `cargo test -p il_app --test script drag_formation_passes_and_repeats` | the script's `drag` step and the command count on `hud.commands` |
+| §4.4 | Every regiment goes to its own place along the line, side by side; one `GroupFormation` command | `cargo test -p il_app --test script drag_formation_passes_and_repeats` | the quick save: the command, and the ten regiments' places through the debug observation |
+| §4.5 | The slots (`F6`) and the paths (`F7`) are drawn | `cargo test -p il_app --test script drag_formation_passes_and_repeats` | the captures `moving_plain`, `moving` (paths) and `in_line` (slots): the lines each drew |
+| §4a | The line advances, the regiments lock together, the fallen stay on the ground, the weaker side thins out first and breaks before it is wiped out | `cargo test -p il_app --test walkthroughs the_melee_check` | `tests/app_scripts/melee_check.json5`: the casualties lines at four moments, the capture `locked` |
+| §4b | Volleys in the air, a few fall each time; hold fire stops it and fire at will resumes it; the javelins run out | `cargo test -p il_app --test walkthroughs the_volley_check` | `tests/app_scripts/volley_check.json5`: the capture's projectile count, the card's volleys, the casualties while held |
+| §4c | Charged from behind the hastati break, run for their edge and are cut down as they go | `cargo test -p il_app --test walkthroughs the_rout_check`; the rally in `cargo test -p il_sim_battle --test rout a_routing_regiment_rallies_when_safe` | `tests/app_scripts/rout_check.json5`: who fled and who was killed, at the charge, in the rout and at the end |
+| §4d | An enemy out of sight is not drawn; one that was seen leaves a mark for twenty seconds; it is drawn again when seen again; a hidden regiment cannot be picked | `cargo test -p il_app --test walkthroughs the_hill_check`; `cargo test -p il_ui --test pick a_hidden_enemy_is_not_pickable` | `tests/app_scripts/hill_check.json5`: what each of five captures drew of the other side, and the marks |
+| §4e | The engine's hoplites meet the cavalry in a square, by an order of the engine's own; the AI's plan against the other files | `cargo test -p il_app --test walkthroughs the_ai_check`; `cargo test --release -p il_tests --test scenarios -- --ignored` (the AI bands, nightly) | `tests/app_scripts/ai_check.json5`: the formation in the quick save, the engine's command in it |
+| §4f.1 | Before a blow: a full card, nothing lost on the casualties line, the minimap with what the player's side sees | `cargo test -p il_app --test walkthroughs the_battle_panels_check`; `cargo test -p il_ui --test minimap` | `tests/app_scripts/battle_panels.json5`: the tree `start` |
+| §4f.2 | A click on a card selects and opens the command card, a shift-click adds, a double click takes the camera to the regiment | `cargo test -p il_app --test script mouse_only_battle_passes_and_repeats`; `cargo test -p il_app --test walkthroughs the_battle_panels_check` | `tests/app_scripts/mouse_only_battle.json5`: the tree `selected`; `battle_panels.json5`: the camera of `at_the_regiment` |
+| §4f.3 | Attack-move by its button and a click on the ground; a right click on an enemy in sight attacks that regiment | `cargo test -p il_app --test script mouse_only_battle_passes_and_repeats`; `cargo test -p il_app --test walkthroughs the_battle_panels_check` | the `AttackMove` and the `AttackRegiment` in the two replays |
+| §4f.4 | A right click on the minimap moves the selection there, a left click the camera | `cargo test -p il_app --test walkthroughs the_battle_panels_check` | the `Move` in the replay; the camera of the capture `at_the_middle` |
+| §4f.5 | The command card's buttons: hold fire, run or walk, a formation, an ability | `cargo test -p il_app --test walkthroughs the_battle_panels_check`; hold fire in `cargo test -p il_app --test walkthroughs the_volley_check` | the tree `ordered`; the `SetFormation`, `SetSpeedMode` and `UseAbility` in the replay |
+| §4f.6 | As soldiers fall the card and the casualties line count them | `cargo test -p il_app --test walkthroughs the_battle_panels_check` | the tree `fighting` |
+| §4f.7 | Menu stops the clock, Resume goes on, Surrender ends the battle against you; the result screen and its two buttons | `cargo test -p il_app --test script mouse_only_battle_passes_and_repeats` | the captures `pause_menu` and `result`, the tree `result`, the `Surrender` in the replay |
+| §4f.8 | A custom battle built in the menu by clicks, deployed, confirmed and fought; no English word under `--show-keys` | `cargo test -p il_app --test script mouse_only_battle_passes_and_repeats`; `cargo test -p il_app --test script show_keys_shows_only_keys`; `cargo test -p il_ui --test custom_battle` | the tree `form`; the 23 trees of `tests/app_scripts/show_keys.json5` |
+| §4g.1 | A quick save, then a quick load: the saved moment again, the same clock, cards and casualties, and the battle goes on as before | `cargo test -p il_app --test walkthroughs the_save_load_and_replay_check` | `tests/app_scripts/save_load.json5`: the trees `saved`, `loaded`, `later`, `later_again` |
+| §4g.2 | The battle left by the load and the battle fought to its end each leave a replay | `cargo test -p il_app --test walkthroughs the_save_load_and_replay_check` | the two files under `<out>/replays/` |
+| §4g.3 | Each replay verifies headless; the application plays one back to the recording's own end and takes no order on the way | `cargo test -p il_app --test walkthroughs the_save_load_and_replay_check` | `il_cli`'s verification of both; `tests/app_scripts/replay_playback.json5`: the final tick and state hash, the tree `ordered` |
+| §4g.4 | The 20,000-soldier fight recorded, verified on eight threads and compared with a fresh run | `cargo run --release -p il_cli -- replay target/perf_20k.ilrp --verify --threads 8` after the `autoresolve` of §4g (the nightly's two steps); the application's playback is §4g.3's | `.github/workflows/nightly.yml`: the verified tick count and the final hash against `il_cli run` |
+| §4h | Every charge a shout; nothing from outside the listener's range; only the roar at the strategic zoom, following the engaged count; the rate limits | `cargo test -p il_app --test audio_log` | the sound log of the AI skirmish heard from a ladder of cameras (§5g) |
+| §4i.1 | New map by the form: id, size, height cell, ground | `cargo test -p il_app --test script editor_map_passes_and_repeats` | `tests/app_scripts/editor_map.json5`: `editor.top.map` names the map |
+| §4i.2 | The height brush raises a ridge, smooths and flattens | `cargo test -p il_app --test script editor_map_passes_and_repeats`; `cargo test -p il_mapedit flatten_converges_and_smooth_evens_out` | the saved `.hgt`; the brush's own test |
+| §4i.3 | The zone brush paints forest and marsh | `cargo test -p il_app --test script editor_map_passes_and_repeats` | the zone in the saved map file |
+| §4i.4 | A river across the valley | `cargo test -p il_tests --test map_script` | `game/maps_src/valley_crossing.json5`, one operation a step through the calls the tool panel makes |
+| §4i.5 | A bridge polygon and a ford across the river | `cargo test -p il_tests --test map_script` | the same script; the committed map files equal what it makes |
+| §4i.6 | A road over the bridge | `cargo test -p il_tests --test map_script` | the same script |
+| §4i.7 | A deployment zone and a reinforcement edge a side | `cargo test -p il_tests --test map_script` | the same script |
+| §4i.8 | The map's terrain tags and weather | `cargo test -p il_tests --test map_script` | the same script |
+| §4i.9 | The nav preview shows the bridge open and narrow | `cargo test -p il_tests --test editor` | the map opens clean and is crossed at its crossings |
+| §4i.10 | No error listed; Save writes the map file and the height file into the target folder | `cargo test -p il_app --test script editor_map_passes_and_repeats` | the two files under the mod folder |
+| §4i.11 | `validate` is clean with the mod, the custom battle lists the map and a battle on it is fought to a result | `cargo test -p il_app --test script editor_map_passes_and_repeats`; `cargo test -p il_tests --test editor` | the game loaded with the mod; `a_battle_on_valley_crossing_ends_with_a_winner` |
 
-A regiment with a `position` in the file starts deployed there; a side whose every regiment has one skips the deployment phase, and when every side does the battle opens in the Battle phase (that is every file under `tests/scenarios/` except `phases_all_four.json5`). Leave the positions out and the battle opens in Deployment: the regiments stand in a battle line at their zone centre, right-click or right-drag moves the selection inside the zone (a red `OutsideDeploymentZone` in the event panel otherwise), the command card's "Deploy the army as…" picker re-lays the whole army in a group formation, `Enter` or the Confirm button next to the phase label starts the battle. A battle ends in a result window (winner, duration, per side survivors, killed, fled, the general's fate, loot) with a button back to the menu; the sim stops stepping then (T2-070).
+The application scripts are under `tests/app_scripts/`; `crates/il_app/tests/script.rs` and `crates/il_app/tests/walkthroughs.rs` run them and read what they leave. A script holds a walkthrough's "expect" as a relation (somebody fell, the weaker side lost more, the regiment that fled is gone), not as a number, so a blessed change to a battle's results (§5l) moves the numbers and leaves the checks standing.
 
-The battle screen (T2-090): a column of regiment cards down the left edge, one per regiment of yours (the unit's icon in your side's colour when its sprite set has one, else a square of that colour, T4-044; the unit, strength bar, a morale dot coloured like the `F10` overlay, fatigue, volleys left for ranged units, an "engaged" mark, the control group); the casualties line at the top (alive, killed, fled per side); the command card at the bottom for the selection (the regiment rows, then Halt, Attack-move, Withdraw, the fire and run toggles, the unit's formations, its abilities and the group-formation picker); the minimap bottom right (terrain, fog outside your regiments' sight, regiment blocks, the camera's viewport); the clock, speed and phase top right. Everything a key does, a button does too, so a battle can be fought with the mouse alone (§4f). Text scales with the window height (1440p rows give 1.33 × the 1080p size).
-
-`move_reform_2000.json5` starts with ten regiments north of the river and a scripted command stream: at one second everyone runs south over the bridge and the ford, later some change formation, wheel, form a battle line and march back. `idle_1000.json5` is a thousand soldiers standing still. The band files under `tests/scenarios/bands/` are small fights (§4a, §4b).
-
-The scenario file format is in the Modding SDK §4.13.
-
-The window title is the quick telemetry line: tick, soldiers drawn, sim milliseconds per tick, speed, selection size, commands recorded, zoom, rotation.
-
-### 2a. Settings
-
-The settings screen (main menu → Settings, or the pause menu's Settings during a battle; T2-091) has three tabs. (Run without hands: `tests/app_scripts/rebind.json5` changes a key, saves and reads it back, §5m.) **Video**: the UI scale (multiplied by the window height over 1080, so 1440p text is a third larger by itself), vertical sync, borderless fullscreen, the simulation thread count for the next battle, and the two level-of-detail thresholds (T3-031) in camera pixels per metre: from the first value up (24 by default) every soldier is drawn and animated; between the two, soldiers are drawn without animation and only every fourth corpse; below the second (8 by default) each regiment is one block tinted by its side and shaded by how full it is, routing soldiers still stream out as sprites, and projectiles and corpses are not drawn. The default zoom is 12, so a battle opens in the middle tier; zoom in twice for the animation. Apply keeps the first value above the second. **Audio**: the three volumes, applied at once (T2-100): master, effects (the battle sounds) and music (nothing plays on it before Phase 5). **Bindings**: every action with its keys; click a key and press the new key or mouse button (`+` adds a second chord, `−` removes one, Reset restores the mod's default); a chord bound to two actions is shown in red with the other action's name. Apply takes effect at once; Save writes `settings.json5` (the path is shown). The file holds only the bindings you changed, on top of the mods' bindings, plus the video and audio values and the replay and save folders.
-
-### 2b. The map editor (T3-060)
-
-Main menu → **Map editor** lists every map the loaded mods define; click one to open it, or fill the **New map** form (id, width, height, metres per height sample, base zone; 800 × 600 at 4 m by default, the id defaulting to `<namespace>:new_map` from the last `--mod` folder) and press Create. The editor shows the map's terrain with its zones, rivers, deployment polygons and reinforcement edges drawn as outlines; the camera keys are the battle's (§3).
-
-The top bar shows the map's id (marked when there are unsaved changes), Undo and Redo, the **target folder** and Save, and the Menu button. The target folder is the mod folder Save writes into: it starts as the last `--mod` folder (empty when there is none), the buttons beside it fill in each loaded mod's folder and `tests/mods/editor_out`, and the field takes any path (relative paths are from where the app was started). Save writes `content/maps/<item>.json5` and `assets/maps/<item>.hgt` into that folder exactly as `il_cli genmap` does and prints both paths; a folder without `mod.json5` is refused, and nothing is written into `game/` unless you pick it. A save into a loaded mod is picked up by hot reload (§7). `Escape` opens the editor menu (Resume, Save, Quit); Quit with unsaved changes asks once, the second Quit goes back to the main menu. **Height brush** (T3-061): pick Raise, Lower, Smooth or Flatten (to the height where the stroke began), the falloff, the radius and the strength in the tool panel; left-click for one dab or left-drag to paint, `]` / `[` grow and shrink the brush; the white ring on the ground is the brush. **Zone brush**: pick a zone type and a radius and paint; the paint shows at once and becomes zone polygons when you Save (each patch one polygon following the 2 m cells, later paint over earlier). A stroke is one Undo step. **River**, **Road**, **Zone polygon**, **Deployment**, **Structure** (T3-062): left-click adds a point, right-click or Finish commits, `Escape` or Cancel drops it. A river takes the width set in the panel; a road becomes a road polygon of that width and slides under any bridge or ford; a zone polygon takes the type picked in the panel (pick `rome:bridge` or `rome:ford` and draw it across a river for a crossing; 8 m is the narrowest bridge the 4 m nav grid keeps open); Deployment redraws the chosen side's zone and toggles its reinforcement edges; a structure is a wall polyline or a gate or tower point. **Siege point**: click the point, then the way it faces. **Select**: click a corner to select its feature, drag it to move, right-click it to delete, click an edge to add a corner; Delete in the panel removes the feature. The **Map** fields (id, name key, size, terrain tags, weather, ground) change on Apply, one Undo step. **Checks** (T3-063, top right): `F5` or its checkbox shows the nav preview over the map: impassable cells crossed out in red, costly ground outlined in orange, and a pink ring in every cell of a corridor narrower than 12 m (a line regiment turns to a column there); it rebuilds a few frames after you stop editing. Below it every problem with the map, errors first, as `severity · field · message`; click one to centre on that feature. Save stays disabled while an error stands; warnings (an edge its side's zone does not reach, an id outside the target mod's namespaces, a river with no crossing) do not stop it.
-
-## 3. Controls
-
-Every key comes from `game/content/input/bindings.json5`; a mod may rebind any of them, and the settings screen (§2a) rebinds them for you alone.
-
-| Action | Keys |
-|---|---|
-| Pan | `W A S D`, arrow keys, mouse at the window edge, middle-drag |
-| Zoom | mouse wheel (around the cursor), `=` / `-` |
-| Rotate a quarter turn | `Q` / `E` |
-| Select a regiment | left-click a soldier |
-| Add to the selection | `Shift` + left-click |
-| Box select | left-drag (`Shift` adds) |
-| Select every regiment of that type on screen | double left-click |
-| Select all | `Ctrl+A` |
-| Save / recall control group | `Ctrl+0`..`Ctrl+9` / `0`..`9` |
-| Move the selection | right-click on the ground |
-| Attack a regiment | right-click on an enemy soldier you can see (T2-090) |
-| Attack-move | `T` (or the command card's button) arms the cursor, then left-click the ground; `Escape` or a right-click cancels (T2-090) |
-| Withdraw the selection | `Shift+H` (T2-090) |
-| Drag a formation line | right-drag: the line's width is the drag, the regiments face away from where they stand; hold `Alt` to face the other way |
-| Halt | `H` |
-| Run toggle for new orders | `R` (the HUD shows `running` or `walking`) |
-| Fire toggle for the selected ranged regiments | `F` (hold fire / fire at will; regiments start at fire at will) |
-| Formation templates of the selected unit type | `F1`..`F4` in the order the unit lists them (hastati: line, column, loose, square) |
-| Confirm the deployment (Deployment phase) | `Enter`, or the Confirm button beside the phase label |
-| Select a regiment from its card | left-click the card, `Shift` adds, double-click centres the camera on it (T2-090) |
-| Minimap | left-click or drag moves the camera there, right-click orders the selection there (T2-090) |
-| Abilities of the selected regiments | `Z`, `X`, `C` for the first three slots (the unit's abilities, then its general's; T2-050): hastati testudo, hoplites shield wall, Persian cavalry war cry on the nearest enemy regiment within 60 m |
-| Pause | `Space`, or the HUD button |
-| Speed | `Ctrl+=` / `Ctrl+-` or the numpad `+` / `-`, or the HUD buttons |
-| Pause menu: resume, surrender, quit to the menu | `Escape`, or the HUD's Menu button (T2-090; the battle pauses while it is open) |
-| Quick save / quick load | `Ctrl+S` writes `saves/quick.ilsv`, `Ctrl+L` continues from it (T2-101; the event panel confirms the write) |
-| Map editor (§2b) | `Ctrl+S` saves into the target folder, `Ctrl+Z` undo, `Ctrl+Y` or `Ctrl+Shift+Z` redo, `Escape` the editor menu, `F5` the nav preview (T3-063, in every build); left-click or left-drag paints or places and right-click finishes or deletes (`editor_paint`, `editor_alt`), `]` / `[` grow and shrink the brush (T3-061) |
-
-Only your own regiments (player 0 in the scenarios) can be selected. A single selected regiment that is right-dragged gets its rank count from the drag width; two or more get a battle line. The selection card at the bottom lists each selected regiment's soldiers, formation, order, morale (value and state), fatigue state (fresh, active, tired, exhausted; T2-040), the ability slots with their cooldowns and the active status effects with their remaining seconds (T2-050). A refused ability (on cooldown, engaged, out of range) shows in the event panel.
-
-Developer keys (`dev` feature, on by default):
-
-| Key | Overlay |
-|---|---|
-| `F12` | profiler window and the event panel. The second line of the profiler (T3-030) is the two threads: `main: build X ms` is the main thread's frame build from the end of the sim step to the hand-over (the sim ticks themselves are the tick figures on the first line), then the render side (`render thread`, or `render on the main thread` with `--single-thread-render`) with its frame time, the presented FPS and the dropped jobs. The third line (T3-032) says where the sim steps (`sim thread`, or `sim on the main thread` with `--single-thread-sim`) and how old the tick on screen is (under one tick period, 50 ms, when the sim keeps up; it grows when a tick runs long). The counts line ends with the level-of-detail tier in use (`detailed`, `reduced`, `aggregation`; T3-031) and the number of regiment blocks drawn |
-| `F5` | nav grid (impassable cells) |
-| `F6` | formation slots |
-| `F7` | regiment paths |
-| `F8` | regiment anchors |
-| `F9` | spatial grid cells |
-| `F10` | morale: a ring per regiment coloured by state (green steady, yellow unsettled, orange shaken, red-orange broken, red routing, grey shattered), one extra ring per fatigue state above fresh, and a morale bar (T2-041) |
-| `F11` | escape flow field of the selected regiment's side (side 0 with nothing selected): one arrow per nav cell toward that side's escape edge (T2-042) |
-| `Ctrl+F5` | line of sight (T2-060): a ring at each regiment's `los_radius` for the selected regiment's side and a red X on every enemy anchor that side cannot see |
-| `Ctrl+F6` | the engine AI's plans (T2-081): each AI side's battle line with a facing tick, a faint link from every regiment to its planned slot, an orange line to its charge or commit target; the title shows the stance per AI side (`no plan` until the army AI of T2-082 decides) |
-
-## 4. The M4 check: drag ten regiments into a line
-
-This was the in-window checkpoint for a person. Since T4-031 `tests/app_scripts/drag_formation.json5` does it without a window (§5m), and its test reads the `GroupFormation` command and where the ten regiments stand in the end; the steps below are for watching it yourself.
-
-1. Start `move_reform_2000.json5` as in §2 and press `Space` immediately to pause, before the scripted move at one second fires. Zoom out with the wheel until all ten regiments are in view.
-2. Press `Ctrl+A` to select all ten. The selection card at the bottom lists them with their unit, soldier count, formation and order.
-3. Unpause with `Space`. Right-drag a line about 300 m long on open ground south of the river (the bridge is the tan road crossing in the middle). Release.
-4. Expected: every regiment turns and moves to its own place along the line, side by side, facing away from where the selection stood. Holding `Alt` while dragging flips the facing. The event panel (`F12`) shows the `GroupFormation` command; the title shows the command count going up.
-5. Press `F6` to see the slots snap into place as they arrive, and `F7` for the paths they took.
-
-Things that would be wrong: regiments overlapping, a regiment facing the opposite way from its neighbours, anyone stuck in the river or the forest polygon to the south-west.
-
-### 4a. The melee check (Phase 2, T2-022)
-
-```
-cargo run --release -p il_app -- tests/scenarios/bands/melee_hastati_vs_velites.json5
-```
-
-The hastati line attack-moves into the velites on its own (the file scripts it). Expect: the line advances, the two regiments lock together with a ragged front, soldiers fall and stay on the ground as darkened sprites for thirty seconds, and the weaker side thins out first. Since T2-041/042 the losing regiment breaks before it is wiped out: its soldiers turn and run for their own map edge (side 0 south, side 1 north on the test map) and vanish when they reach it.
-
-### 4b. The volley check (Phase 2, T2-031)
-
-```
-cargo run --release -p il_app -- tests/scenarios/bands/volley_velites_vs_hastati.json5
-```
-
-Nobody moves: the velites throw at will from 35 m. Expect: every four seconds a volley of pale javelins arcs from the loose line into the hastati, a few of them fall each time and stay as corpses, and after eight volleys the velites are out of javelins and stop. Select the velites and press `F` to make them hold fire, `F` again to resume. Under the arrows the hastati's morale drains (`F10`); if they break they run north.
-
-### 4c. The rout check (Phase 2, T2-042)
-
-```
-cargo run --release -p il_app -- tests/scenarios/bands/melee_cavalry_rear_charge.json5
-```
-
-The file scripts a hastati line fighting velites and, forty seconds in, Persian cavalry charging the hastati from behind. Expect: the charge shock and the rear attacks turn the hastati's `F10` ring red within a few seconds, the line dissolves and the soldiers run south for their edge, the cavalry chase them at the gallop and cut some down, and any hastati that get clear of the enemy by fifty metres with their morale back above thirty stop, turn to face the enemy and reform. `F11` draws the escape field the routers follow. Each side's general rides inside its first regiment (or the one named by `general.bodyguard` in the file, T2-043); `F10` also draws the general's aura circle.
-
-### 4d. The hill check (Phase 2, T2-060)
-
-The window shows your side's fog of war: enemy regiments you cannot see are not drawn, and one you saw earlier leaves a grey diamond with a facing tick at its last known anchor for twenty seconds (`visibility.memory_ticks`). Run any scenario and march a regiment behind the south-east hill of `rome:test_field` (around x 600, y 460) or into the forest in the south-west: the enemy vanishes as the crest or the trees come between you, and reappears within half a second of cresting the hill or closing to 25 m of the trees. `Ctrl+F5` draws your regiments' sight rings and marks the enemies you cannot see; an attack or fire order on a hidden regiment is refused (`NotVisible` in the event panel), and archers at will do not shoot what they cannot see.
-
-### 4e. The AI check (Phase 2, T2-081)
-
-```
-cargo run --release -p il_app -- tests/scenarios/bands/melee_hoplites_vs_cavalry.json5 --ai 0
-```
-
-The Persian cavalry (yours, player 1) charge on their own from the file; the hoplites are the engine's now. Expect: as the wedge closes to about 40 m the hoplites switch from phalanx to square (`F6` shows the slots re-lay), take the charge, and the AI hoplites throw nothing they do not have. With `melee_hoplites_vs_hastati.json5 --ai 1` the hastati are the engine's: they raise the testudo when the hoplites are still out of reach only if javelins fly, engage the phalanx once it is within about 25 m, and their general's regiment (the first one) hangs back. `Ctrl+F6` draws the plan: the AI's battle line with its facing tick, each regiment's link to its slot, the cavalry's flank slot beyond your line and, once the lines are within 60 m, the orange charge line to your rear-most regiment (T2-082); against a static line the AI's archers stand off and shoot at the enemy's infantry while the army rests 100 m out until its legs are fresh, its velites step out in front, then the whole line marches together at one wing of the enemy line with the cavalry beside it, runs only the last stretch, and never chases the routers (T3-010); the title shows the stance (`attack` against an even enemy, `defend` when outmatched, `retreat` when beaten). A refused AI command would show in the event panel and never should. `cargo run -p il_cli -- autoresolve tests/scenarios/ai_skirmish_300.json5` fights the same kind of battle headless, AI against AI, and prints the result.
-
-### 4f. The mouse-only battle (Phase 2, T2-090)
-
-```
-cargo run --release -p il_app -- tests/scenarios/bands/melee_hoplites_vs_hastati.json5 --ai 1
-```
-
-Put the keyboard aside. Expect, in order (`tests/app_scripts/mouse_only_battle.json5` does items 2, 3, 7 and 8 without a hand, from the custom battle form to the result screen, and `show_keys.json5` the `--show-keys` check, §5m):
-
-1. The three hastati cards down the left edge show full strength bars and green morale dots; the casualties line at the top shows both sides alive with nothing lost; the minimap bottom right shows the field, your blocks red, the hoplites' blocks blue where you can see them, the terrain dark outside your regiments' sight, and the white viewport rectangle.
-2. Click a card: it gets a yellow outline, the regiment's soldiers get the selection ring, and the command card appears at the bottom with the regiment's row and the buttons. Shift-click a second card adds it. Double-click a card: the camera jumps to that regiment.
-3. Click Attack-move: the button turns red and the cursor becomes a crosshair; left-click the ground ahead of the hoplites and the regiments attack-move there (`AttackMove` in the event panel). Right-click on a hoplite you can see: the selection attacks that regiment (`AttackRegiment`); the enemy's card is not needed.
-4. Right-click on the minimap: the selection moves there. Left-click the minimap: the camera goes there.
-5. Click Hold fire on a velites regiment if the file had one (this one has none: the fire button is absent for units without missiles), Run/Walk to toggle the run flag, a formation button (`F1: Line` …) to reform, the ability button (`1: Testudo (ready)`) to raise the testudo.
-6. As soldiers fall the strength bars shrink, the morale dots turn yellow, orange, red, the casualties line counts the dead and the fled, and an engaged regiment shows "engaged" in orange.
-7. Click Menu (top right) or press nothing at all: the pause menu opens and the clock stops. Resume continues. Open it again and click Surrender: the battle ends against you and the result screen appears (T2-091): the winner, the duration, per side the general's fate, the loot and a row per regiment with its initial strength, survivors, killed, fled, experience and ammo, the replay's path, and two buttons. Rematch starts the same battle with the next seed; Back to the menu returns.
-8. From the menu, without a scenario file (`cargo run --release -p il_app`): Custom battle, pick the map and two factions, set one side to You and one to Engine AI, add a regiment row or two (`+ unit` under a row adds a second unit group to that regiment, T3-041: a cohort of hastati and velites shows on its card as "Hastati 100 · Velites 40" and on the result screen as one row with a sub-row per group), Start. The battle opens in Deployment with your regiments in a line at your zone; pick a deployment preset or place them, Confirm, fight. Back in the builder, Save writes the setup under `tests/scenarios/<name>.json5` (the list under Scenario file shows it at once, and `il_cli autoresolve` runs it headless).
-
-Things that would be wrong: a button that does nothing visible, a click on a card that also orders a move, an attack-move that goes off on the first click of the button, a minimap block for a hoplite regiment you cannot see, a builder that lets you Start with two sides marked You, and a `--show-keys` run (`cargo run -p il_app -- <scenario> --show-keys`, or the menu with `--show-keys`) that shows any English word instead of an `il.*` key.
-
-### 4g. Save, load and replay (Phase 2, T2-101)
-
-```
-cargo run --release -p il_app -- tests/scenarios/bands/melee_hoplites_vs_hastati.json5 --ai 1
-```
-
-1. A minute in, press `Ctrl+S`: the event panel (`F12`) prints `Quick save written to saves\quick.ilsv`. Fight on for a while, then press `Ctrl+L`: the battle jumps back to the saved moment with the same clock, cards and casualties, and continues; the replay of the battle you left is written to `replays/` first (the terminal prints its path).
-2. Let the battle end (or Surrender from the pause menu): the result window names the replay file it wrote, `replays/melee_hoplites_vs_hastati-<date>-<time>.ilrp`.
-3. Verify it headless and watch it:
-
-```
-cargo run --release -p il_cli -- replay replays/<file>.ilrp --verify --threads 8
-cargo run --release -p il_app -- --replay replays/<file>.ilrp
-```
-
-Expect `verified N ticks` from the first, and the same battle unfolding on its own in the second with `replay N/N` counting up in the title and `replay OK` at the end; a `MISMATCH` would mean the simulation no longer reproduces its own recording, which is a determinism bug. The replay of a battle you quick-loaded verifies from tick 0 too: the save carries the commands and hashes up to the save point.
-
-Things that would be wrong: a quick load that changes the clock, the casualties line or any soldier's place compared with the moment of the save; a replay that verifies headless but shows `MISMATCH` in the app (or the reverse); an order accepted during a playback.
-
-4. The replay at scale (T3-070, the Phase 3 exit criterion): record the 20k fight headless to its end, verify it on eight threads and watch it in the app.
-
-```
-cargo run --release -p il_cli -- autoresolve tests/scenarios/large/perf_20k.json5 --ai none --threads 8 --record-replay target/perf_20k.ilrp
-cargo run --release -p il_cli -- replay target/perf_20k.ilrp --verify --threads 8
-cargo run --release -p il_app -- --replay target/perf_20k.ilrp --threads 8
-```
-
-Expect `verified 6000 ticks` (or the tick the battle ended on) and a `final hash` line from the verifier, and `replay OK` in the app's title at the end of the playback (about five minutes at speed 1; the speed keys work in a playback). The nightly runs the first two commands every night and compares the final hash with a fresh `il_cli run` of the same file to the same tick (§8); the app playback is the check owed to your eyes.
-
-### 4h. The audio check (Phase 2, T2-100)
-
-```
-cargo run --release -p il_app -- tests/scenarios/ai_skirmish_300.json5 --threads 8
-```
-
-Two AI armies fight on their own. Expect: at the default zoom, as the lines close, a shout for each charge, clashes when they meet, whooshes for the volleys and thuds for the arrows, short cries for the dead, a falling tone when a regiment routs and a rising one when it rallies, a gong if a general dies, a drum at each phase change and a fanfare at the end. Zoom in (mouse wheel) and the individual sounds get louder and pan toward where they happen; zoom all the way out and they fade until only a low roar is left, whose loudness follows how many soldiers are fighting. The settings screen's Audio tab (from the pause menu) changes the volumes while the battle runs; `--mute` starts silent; `cargo run -p il_cli -- gensound` regenerates the placeholder samples under `game/assets/sounds/`.
-
-Things that would be wrong: a charge still audible at the strategic zoom (only the roar belongs there), the roar playing with nobody engaged, a sound for a fight off the edge of the screen, a machine-gun of clashes (the intervals cap them), or an `audio:` warning naming a missing sample.
-
-The command that checks all of this without ears (T4-033): `cargo test -p il_app --test audio_log` reads the sound log of this battle heard from a ladder of cameras and holds each of the five; §5g shows how to write and read such a log yourself. Listening is left as a spot check of how the samples sound, which no log says.
-
-### 4i. Make a map in the editor (Phase 3, T3-063; the walkthrough for T3-064)
-
-```
-cargo run --release -p il_app -- --mod path/to/mymod --threads 8
-```
-
-`path/to/mymod` is a mod folder with a `mod.json5` that declares its namespace (copy `tests/mods/sdk_example/mymod/`; a mod's namespace is its `id`, so a map named `mymod:river_valley` saves there without a warning); to put the map in the game itself, use `game` as the target folder at the end instead.
-
-1. Main menu → **Map editor** → **New map**: id `mymod:river_valley`, size 1200 × 900, height cell 4, ground `rome:open` → Create. The map opens framed, with a deployment band per side along the south and north edges.
-2. **Height brush**, Raise, radius about 120 m, strength 4: drag a ridge across the north-west; Smooth over it once; Flatten (click on the valley floor first) where the river will run.
-3. **Zone brush**, `rome:forest`, radius about 40 m: paint the ridge's top. `rome:marsh` on a low corner if you like.
-4. **River**, width 12: click from the west edge across the valley to the east edge, right-click to finish.
-5. **Zone polygon**, `rome:bridge`: four corners 8 m wide across the river where the road will cross, the long side running across the water (at least the river's width plus a few metres). `rome:ford`: a wider box elsewhere on the river (30 m is the test field's).
-6. **Road**, `rome:road`, width 8: click from the south edge over the bridge to the north edge, right-click. It slides under the bridge by itself.
-7. **Deployment**: side 0, draw the south zone (four corners); side 1, the north zone; toggle each side's reinforcement edge (side 0 South, side 1 North) if they are not on already.
-8. **Map** fields: terrain tags `river` (add `hills` or `forest` if they fit), weather as you like → Apply.
-9. `F5`: the bridge shows as an open corridor with pink rings (narrower than 12 m); paint `rome:rock` on it to see it close, then Undo.
-10. Checks must list no errors. Target folder: your mod folder (or `game`), **Save**. The top bar names the two files written (`content/maps/river_valley.json5`, `assets/maps/river_valley.hgt`).
-11. `cargo run -p il_cli -- validate game/ path/to/mymod` reports no errors. Restart the app with the same `--mod`, **Custom battle** → the map picker lists `mymod:river_valley`; start a battle on it and fight it to a result.
-
-The game ships one map made this way, `rome:valley_crossing` (**Valley Crossing** in the custom battle picker, T3-064). Since T4-043 the steps above are written down as a map script, `game/maps_src/valley_crossing.json5`, one operation per step (§5h), and `cargo run -q -p il_cli -- map apply game/maps_src/valley_crossing.json5 --out game` makes the committed files from it through the same session calls the tool panel makes; the push-time test `cargo test -p il_tests --test map_script` fails if they drift from the script. The check that the map loads and is fought on needs no window (T3-064's Done when): `cargo test -p il_tests --test editor` (the map opens clean and is crossed at its crossings; a battle on it ends with a winner), `cargo run -p il_cli -- validate game/ --deny-warnings`, and `cargo test -p il_app --test shot`, whose `valley_bridge` capture (§5a; `docs/evidence/phase3/valley_bridge.png` is the picture) must hold both armies and the bridge. To look at it by hand: Main menu → **Map editor** → pick `rome:valley_crossing` (Checks lists nothing; `F5` shows the bridge corridor), then **Custom battle** → map Valley Crossing → start, deploy, and fight to the result screen.
-
-Things that would be wrong: Save enabled with an error listed, a painted forest whose edge moved after Save, a bridge that a regiment walks around instead of crossing (narrower than 8 m, or not covering the river's width), or a road drawn over a bridge hiding the bridge's colour.
+What a command cannot say is left to a person, and gates nothing: how the samples sound, whether the sprites please, whether a battle reads well at a glance. Those are the spot checks of part two.
 
 ## 5. Headless tools (`il_cli`)
 
@@ -518,7 +347,7 @@ A script (`docs/schemas/app-script.schema.json`, Agent Interface Spec §7.2) is 
 
 Without a window (`--offscreen`) frames last a sixtieth of a second by count, not by the clock, the battle steps inside the frame, and the same script gives the same trees, tick and state hash every time; only the frames a `shot` captures are drawn, so a long battle takes seconds. The settings are the defaults unless `--settings` names a file, and what the run saves (a settings file, replays, a quick save) goes under `--out`.
 
-The five scripts under `tests/app_scripts/` are the checks of this document that needed hands: `drag_formation` is §4, `mouse_only_battle` is §4f, `rebind` is §2a, `editor_map` is §2b and §4i (it takes `--mod <a mod folder>` to save into; the script's head says what the folder holds), `show_keys` is the last line of §4f. `cargo test -p il_app --test script` runs them all twice and reads what they wrote. A game's own scripts are in its `app_scripts/` and start at the main menu; `il_cli accept` plays each (§5k, the row `app_scripts`).
+The scripts under `tests/app_scripts/` are the checks of this document (§1a has the table). Five needed hands: `drag_formation` is §4, `mouse_only_battle` is §4f, `rebind` is §2a, `editor_map` is §2b and §4i (it takes `--mod <a mod folder>` to save into; the script's head says what the folder holds), `show_keys` is the last line of §4f; `cargo test -p il_app --test script` runs them all twice and reads what they wrote. Eight needed eyes (T4-052): `melee_check` (§4a), `volley_check` (§4b), `rout_check` (§4c), `hill_check` (§4d), `ai_check` (§4e), `battle_panels` (the rest of §4f), `save_load` and `replay_playback` (§4g); each names in its head the scenario it is run with, and `cargo test -p il_app --test walkthroughs` runs them and reads their trees, captures, saves and replays. A double click rests two thirds of a second before its first press: the UI library counts a third click within 0.6 s of the first as a triple, wherever the first landed. A game's own scripts are in its `app_scripts/` and start at the main menu; `il_cli accept` plays each (§5k, the row `app_scripts`).
 
 ## 6. Mods
 
@@ -562,9 +391,259 @@ CI (`.github/workflows/ci.yml`) runs `il_cli guard` and nothing else (T4-051, §
 - `docs/07-tasks-phase-0-2.md`: the task list and exit checklists.
 - `docs/evidence/phase1/`: the target machine spec and the profiler screenshot.
 - `docs/evidence/phase2/`: the machine delta, the 10k fight's stage table before and after T2-111, the band table at the close-out and the owner's 10k profiler screenshot.
-- `docs/evidence/phase3/`: the performance reports of the three tiers made by `il_app --perf-report` (T4-032: `perf_2k.json`, `perf_10k.json`, `lod_20k_threaded.json`), the machine notes and bench deltas, the 20k fight's stage table, the 32k memory figure, the mixed-regiment band, and the owner's screenshots: `profiler_20k.png` (the 20k fight), `profiler_10k_threaded.png` (the 10k fight with the render thread, T3-030), `lod_20k.md` (the 20k fight's frame rate at every zoom tier, T3-031).
+- `docs/evidence/phase3/`: the performance reports of the three tiers made by `il_app --perf-report` (T4-032: `perf_2k.json`, `perf_10k.json`, `lod_20k_threaded.json`), the machine notes and bench deltas, the 20k fight's stage table, the 32k memory figure and the report of the cap battle's 3,000 ticks in the application (`cap_32768_app.json`, T3-025's command twin), the mixed-regiment band, and the owner's screenshots: `profiler_20k.png` (the 20k fight), `profiler_10k_threaded.png` (the 10k fight with the render thread, T3-030), `lod_20k.md` (the 20k fight's frame rate at every zoom tier, T3-031).
 - `benches/baseline.json`: stage timings on the target machine.
 - `replays/` and `saves/` under the working directory (ignored by git): every battle's replay and the quick save (T2-101).
 - `settings.json5` in the user's config directory (§2): the UI scale, video and audio values, the rebound keys (T2-091).
 - `game/`: the flagship game as a mod; `game/content/rules/*.json5` hold every engine tunable.
 - `games/<id>/`: any other game, made by `il_cli new game <id>` (§5j); `templates/game/` holds what a new game starts from.
+
+## Part two: optional spot checks for a person
+
+How to run the application, its keys, and the walkthroughs a person can watch. None of them gates a task: each walkthrough names, under its heading, the command of §1a that holds the same check. They are kept whole because they say what the game should look like, which is also what the commands were written from.
+
+## 2. Run the app
+
+```
+cargo run --release -p il_app -- tests/scenarios/move_reform_2000.json5 --threads 8
+```
+
+- The positional argument is a scenario file. Without it the main menu opens (T2-091): **Custom battle** builds a battle in the menu (map, weather, seed, time limit, two to four sides with a faction, a controller, a general and roster rows; Start opens it in Deployment; Save writes it as a scenario file so it appears in the list), **Scenario file** lists every `*.json5` under `tests/scenarios/` (change the folder with `--scenarios-dir`; with `--content-root games/<id>` it is that game's own `scenarios/`, T4-012), **Load battle** lists the saves under `saves/`, **Map editor** opens the map editor (§2b), **Settings** opens the settings screen (§2a).
+- `--settings <file>` points at a settings file; without it the app reads `%APPDATA%\IronLegion\settings.json5` (Windows), `$XDG_CONFIG_HOME/IronLegion/settings.json5` or `~/.config/IronLegion/settings.json5` elsewhere, and `./settings.json5` when none of those variables is set. A missing file means the defaults.
+- `--threads 8` runs the sim on eight workers; the default is one thread.
+- `--mod <folder>` loads an extra mod after the game, repeatable (see §6).
+- `--ai <player>` hands that player's sides to the engine AI at tick 1, repeatable (T2-081): `--ai 1` turns any two-player scenario into a fight against the AI. The engine's sides deploy and confirm by themselves; the AI's commands join the command count in the title.
+- `--show-keys` shows localisation keys instead of text, to spot a label that bypasses the locale.
+- `--content-root <folder>` points at a different game root (default `game`).
+- `--replay <file.ilrp>` watches a recorded battle instead of playing one (T2-101): no orders are taken, the camera, pause and speed still work, and the title shows `replay 120/600`, then `replay OK` or `replay MISMATCH at tick N`.
+- `--replays-dir <folder>` (default `replays`) is where every battle's replay lands, `--saves-dir <folder>` (default `saves`) where the quick save lives (§4g).
+- `--mute` starts with the master volume at 0 (T2-100); the settings file is untouched. Without an audio device the terminal prints `audio disabled: …` once and everything else works.
+- `--single-thread-render` keeps the renderer on the main thread (T3-030). By default the GPU work runs on a render thread: the main thread builds the frame and hands it over, then waits until it was picked up, at most one display period; if the GPU falls behind, the newest frame replaces the waiting one (the profiler counts it as dropped). The flag exists for debugging and for a machine whose surface must stay on the main thread; nothing but the profiler's render row changes.
+- `--single-thread-sim` steps the battle on the main thread (T3-032). By default the sim runs on a thread of its own and the main thread draws the newest tick it published, moving the soldiers smoothly between ticks, so a slow tick (the 20k fight's 41 ms) no longer slows the frame rate. With the flag the sim steps inside the frame as before Phase 3's T3-032; use it for debugging or to compare. Hashes, replays and saves are the same either way: a replay the threaded application writes verifies with `il_cli replay <file> --verify` and ends on the hash `il_cli run` prints for that tick (checked at T3-032's close on 595 ticks of the 10k fight). The 20k fight's frame rates with the sim thread are in `docs/evidence/phase3/lod_20k_threaded.json` (§5b).
+
+A regiment with a `position` in the file starts deployed there; a side whose every regiment has one skips the deployment phase, and when every side does the battle opens in the Battle phase (that is every file under `tests/scenarios/` except `phases_all_four.json5`). Leave the positions out and the battle opens in Deployment: the regiments stand in a battle line at their zone centre, right-click or right-drag moves the selection inside the zone (a red `OutsideDeploymentZone` in the event panel otherwise), the command card's "Deploy the army as…" picker re-lays the whole army in a group formation, `Enter` or the Confirm button next to the phase label starts the battle. A battle ends in a result window (winner, duration, per side survivors, killed, fled, the general's fate, loot) with a button back to the menu; the sim stops stepping then (T2-070).
+
+The battle screen (T2-090): a column of regiment cards down the left edge, one per regiment of yours (the unit's icon in your side's colour when its sprite set has one, else a square of that colour, T4-044; the unit, strength bar, a morale dot coloured like the `F10` overlay, fatigue, volleys left for ranged units, an "engaged" mark, the control group); the casualties line at the top (alive, killed, fled per side); the command card at the bottom for the selection (the regiment rows, then Halt, Attack-move, Withdraw, the fire and run toggles, the unit's formations, its abilities and the group-formation picker); the minimap bottom right (terrain, fog outside your regiments' sight, regiment blocks, the camera's viewport); the clock, speed and phase top right. Everything a key does, a button does too, so a battle can be fought with the mouse alone (§4f). Text scales with the window height (1440p rows give 1.33 × the 1080p size).
+
+`move_reform_2000.json5` starts with ten regiments north of the river and a scripted command stream: at one second everyone runs south over the bridge and the ford, later some change formation, wheel, form a battle line and march back. `idle_1000.json5` is a thousand soldiers standing still. The band files under `tests/scenarios/bands/` are small fights (§4a, §4b).
+
+The scenario file format is in the Modding SDK §4.13.
+
+The window title is the quick telemetry line: tick, soldiers drawn, sim milliseconds per tick, speed, selection size, commands recorded, zoom, rotation.
+
+### 2a. Settings
+
+*Optional. The command that holds this check: `cargo test -p il_app --test script rebind_passes_and_repeats` (§1a has every item's).*
+
+The settings screen (main menu → Settings, or the pause menu's Settings during a battle; T2-091) has three tabs. (Run without hands: `tests/app_scripts/rebind.json5` changes a key, saves and reads it back, §5m.) **Video**: the UI scale (multiplied by the window height over 1080, so 1440p text is a third larger by itself), vertical sync, borderless fullscreen, the simulation thread count for the next battle, and the two level-of-detail thresholds (T3-031) in camera pixels per metre: from the first value up (24 by default) every soldier is drawn and animated; between the two, soldiers are drawn without animation and only every fourth corpse; below the second (8 by default) each regiment is one block tinted by its side and shaded by how full it is, routing soldiers still stream out as sprites, and projectiles and corpses are not drawn. The default zoom is 12, so a battle opens in the middle tier; zoom in twice for the animation. Apply keeps the first value above the second. **Audio**: the three volumes, applied at once (T2-100): master, effects (the battle sounds) and music (nothing plays on it before Phase 5). **Bindings**: every action with its keys; click a key and press the new key or mouse button (`+` adds a second chord, `−` removes one, Reset restores the mod's default); a chord bound to two actions is shown in red with the other action's name. Apply takes effect at once; Save writes `settings.json5` (the path is shown). The file holds only the bindings you changed, on top of the mods' bindings, plus the video and audio values and the replay and save folders.
+
+### 2b. The map editor (T3-060)
+
+*Optional. The command that holds this check: `cargo test -p il_app --test script editor_map_passes_and_repeats` (§1a has every item's).*
+
+Main menu → **Map editor** lists every map the loaded mods define; click one to open it, or fill the **New map** form (id, width, height, metres per height sample, base zone; 800 × 600 at 4 m by default, the id defaulting to `<namespace>:new_map` from the last `--mod` folder) and press Create. The editor shows the map's terrain with its zones, rivers, deployment polygons and reinforcement edges drawn as outlines; the camera keys are the battle's (§3).
+
+The top bar shows the map's id (marked when there are unsaved changes), Undo and Redo, the **target folder** and Save, and the Menu button. The target folder is the mod folder Save writes into: it starts as the last `--mod` folder (empty when there is none), the buttons beside it fill in each loaded mod's folder and `tests/mods/editor_out`, and the field takes any path (relative paths are from where the app was started). Save writes `content/maps/<item>.json5` and `assets/maps/<item>.hgt` into that folder exactly as `il_cli genmap` does and prints both paths; a folder without `mod.json5` is refused, and nothing is written into `game/` unless you pick it. A save into a loaded mod is picked up by hot reload (§7). `Escape` opens the editor menu (Resume, Save, Quit); Quit with unsaved changes asks once, the second Quit goes back to the main menu. **Height brush** (T3-061): pick Raise, Lower, Smooth or Flatten (to the height where the stroke began), the falloff, the radius and the strength in the tool panel; left-click for one dab or left-drag to paint, `]` / `[` grow and shrink the brush; the white ring on the ground is the brush. **Zone brush**: pick a zone type and a radius and paint; the paint shows at once and becomes zone polygons when you Save (each patch one polygon following the 2 m cells, later paint over earlier). A stroke is one Undo step. **River**, **Road**, **Zone polygon**, **Deployment**, **Structure** (T3-062): left-click adds a point, right-click or Finish commits, `Escape` or Cancel drops it. A river takes the width set in the panel; a road becomes a road polygon of that width and slides under any bridge or ford; a zone polygon takes the type picked in the panel (pick `rome:bridge` or `rome:ford` and draw it across a river for a crossing; 8 m is the narrowest bridge the 4 m nav grid keeps open); Deployment redraws the chosen side's zone and toggles its reinforcement edges; a structure is a wall polyline or a gate or tower point. **Siege point**: click the point, then the way it faces. **Select**: click a corner to select its feature, drag it to move, right-click it to delete, click an edge to add a corner; Delete in the panel removes the feature. The **Map** fields (id, name key, size, terrain tags, weather, ground) change on Apply, one Undo step. **Checks** (T3-063, top right): `F5` or its checkbox shows the nav preview over the map: impassable cells crossed out in red, costly ground outlined in orange, and a pink ring in every cell of a corridor narrower than 12 m (a line regiment turns to a column there); it rebuilds a few frames after you stop editing. Below it every problem with the map, errors first, as `severity · field · message`; click one to centre on that feature. Save stays disabled while an error stands; warnings (an edge its side's zone does not reach, an id outside the target mod's namespaces, a river with no crossing) do not stop it.
+
+## 3. Controls
+
+Every key comes from `game/content/input/bindings.json5`; a mod may rebind any of them, and the settings screen (§2a) rebinds them for you alone.
+
+| Action | Keys |
+|---|---|
+| Pan | `W A S D`, arrow keys, mouse at the window edge, middle-drag |
+| Zoom | mouse wheel (around the cursor), `=` / `-` |
+| Rotate a quarter turn | `Q` / `E` |
+| Select a regiment | left-click a soldier |
+| Add to the selection | `Shift` + left-click |
+| Box select | left-drag (`Shift` adds) |
+| Select every regiment of that type on screen | double left-click |
+| Select all | `Ctrl+A` |
+| Save / recall control group | `Ctrl+0`..`Ctrl+9` / `0`..`9` |
+| Move the selection | right-click on the ground |
+| Attack a regiment | right-click on an enemy soldier you can see (T2-090) |
+| Attack-move | `T` (or the command card's button) arms the cursor, then left-click the ground; `Escape` or a right-click cancels (T2-090) |
+| Withdraw the selection | `Shift+H` (T2-090) |
+| Drag a formation line | right-drag: the line's width is the drag, the regiments face away from where they stand; hold `Alt` to face the other way |
+| Halt | `H` |
+| Run toggle for new orders | `R` (the HUD shows `running` or `walking`) |
+| Fire toggle for the selected ranged regiments | `F` (hold fire / fire at will; regiments start at fire at will) |
+| Formation templates of the selected unit type | `F1`..`F4` in the order the unit lists them (hastati: line, column, loose, square) |
+| Confirm the deployment (Deployment phase) | `Enter`, or the Confirm button beside the phase label |
+| Select a regiment from its card | left-click the card, `Shift` adds, double-click centres the camera on it (T2-090) |
+| Minimap | left-click or drag moves the camera there, right-click orders the selection there (T2-090) |
+| Abilities of the selected regiments | `Z`, `X`, `C` for the first three slots (the unit's abilities, then its general's; T2-050): hastati testudo, hoplites shield wall, Persian cavalry war cry on the nearest enemy regiment within 60 m |
+| Pause | `Space`, or the HUD button |
+| Speed | `Ctrl+=` / `Ctrl+-` or the numpad `+` / `-`, or the HUD buttons |
+| Pause menu: resume, surrender, quit to the menu | `Escape`, or the HUD's Menu button (T2-090; the battle pauses while it is open) |
+| Quick save / quick load | `Ctrl+S` writes `saves/quick.ilsv`, `Ctrl+L` continues from it (T2-101; the event panel confirms the write) |
+| Map editor (§2b) | `Ctrl+S` saves into the target folder, `Ctrl+Z` undo, `Ctrl+Y` or `Ctrl+Shift+Z` redo, `Escape` the editor menu, `F5` the nav preview (T3-063, in every build); left-click or left-drag paints or places and right-click finishes or deletes (`editor_paint`, `editor_alt`), `]` / `[` grow and shrink the brush (T3-061) |
+
+Only your own regiments (player 0 in the scenarios) can be selected. A single selected regiment that is right-dragged gets its rank count from the drag width; two or more get a battle line. The selection card at the bottom lists each selected regiment's soldiers, formation, order, morale (value and state), fatigue state (fresh, active, tired, exhausted; T2-040), the ability slots with their cooldowns and the active status effects with their remaining seconds (T2-050). A refused ability (on cooldown, engaged, out of range) shows in the event panel.
+
+Developer keys (`dev` feature, on by default):
+
+| Key | Overlay |
+|---|---|
+| `F12` | profiler window and the event panel. The second line of the profiler (T3-030) is the two threads: `main: build X ms` is the main thread's frame build from the end of the sim step to the hand-over (the sim ticks themselves are the tick figures on the first line), then the render side (`render thread`, or `render on the main thread` with `--single-thread-render`) with its frame time, the presented FPS and the dropped jobs. The third line (T3-032) says where the sim steps (`sim thread`, or `sim on the main thread` with `--single-thread-sim`) and how old the tick on screen is (under one tick period, 50 ms, when the sim keeps up; it grows when a tick runs long). The counts line ends with the level-of-detail tier in use (`detailed`, `reduced`, `aggregation`; T3-031) and the number of regiment blocks drawn |
+| `F5` | nav grid (impassable cells) |
+| `F6` | formation slots |
+| `F7` | regiment paths |
+| `F8` | regiment anchors |
+| `F9` | spatial grid cells |
+| `F10` | morale: a ring per regiment coloured by state (green steady, yellow unsettled, orange shaken, red-orange broken, red routing, grey shattered), one extra ring per fatigue state above fresh, and a morale bar (T2-041) |
+| `F11` | escape flow field of the selected regiment's side (side 0 with nothing selected): one arrow per nav cell toward that side's escape edge (T2-042) |
+| `Ctrl+F5` | line of sight (T2-060): a ring at each regiment's `los_radius` for the selected regiment's side and a red X on every enemy anchor that side cannot see |
+| `Ctrl+F6` | the engine AI's plans (T2-081): each AI side's battle line with a facing tick, a faint link from every regiment to its planned slot, an orange line to its charge or commit target; the title shows the stance per AI side (`no plan` until the army AI of T2-082 decides) |
+
+## 4. The M4 check: drag ten regiments into a line
+
+*Optional. The command that holds this check: `cargo test -p il_app --test script drag_formation_passes_and_repeats` (§1a has every item's).*
+
+This was the in-window checkpoint for a person. Since T4-031 `tests/app_scripts/drag_formation.json5` does it without a window (§5m), and its test reads the `GroupFormation` command and where the ten regiments stand in the end; the steps below are for watching it yourself.
+
+1. Start `move_reform_2000.json5` as in §2 and press `Space` immediately to pause, before the scripted move at one second fires. Zoom out with the wheel until all ten regiments are in view.
+2. Press `Ctrl+A` to select all ten. The selection card at the bottom lists them with their unit, soldier count, formation and order.
+3. Unpause with `Space`. Right-drag a line about 300 m long on open ground south of the river (the bridge is the tan road crossing in the middle). Release.
+4. Expected: every regiment turns and moves to its own place along the line, side by side, facing away from where the selection stood. Holding `Alt` while dragging flips the facing. The event panel (`F12`) shows the `GroupFormation` command; the title shows the command count going up.
+5. Press `F6` to see the slots snap into place as they arrive, and `F7` for the paths they took.
+
+Things that would be wrong: regiments overlapping, a regiment facing the opposite way from its neighbours, anyone stuck in the river or the forest polygon to the south-west.
+
+### 4a. The melee check (Phase 2, T2-022)
+
+*Optional. The command that holds this check: `cargo test -p il_app --test walkthroughs the_melee_check` (§1a has every item's).*
+
+```
+cargo run --release -p il_app -- tests/scenarios/bands/melee_hastati_vs_velites.json5
+```
+
+The hastati line attack-moves into the velites on its own (the file scripts it). Expect: the line advances, the two regiments lock together with a ragged front, soldiers fall and stay on the ground as darkened sprites for thirty seconds, and the weaker side thins out first. Since T2-041/042 the losing regiment breaks before it is wiped out: its soldiers turn and run for their own map edge (side 0 south, side 1 north on the test map) and vanish when they reach it.
+
+### 4b. The volley check (Phase 2, T2-031)
+
+*Optional. The command that holds this check: `cargo test -p il_app --test walkthroughs the_volley_check` (§1a has every item's).*
+
+```
+cargo run --release -p il_app -- tests/scenarios/bands/volley_velites_vs_hastati.json5
+```
+
+Nobody moves: the velites throw at will from 35 m. Expect: every four seconds a volley of pale javelins arcs from the loose line into the hastati, a few of them fall each time and stay as corpses, and after eight volleys the velites are out of javelins and stop. Select the velites and press `F` to make them hold fire, `F` again to resume; their card counts the volleys they have left (the mean a living man still carries, rounded up). Under the arrows the hastati's morale drains (`F10`); if they break they run north.
+
+### 4c. The rout check (Phase 2, T2-042)
+
+*Optional. The command that holds this check: `cargo test -p il_app --test walkthroughs the_rout_check` (§1a has every item's).*
+
+```
+cargo run --release -p il_app -- tests/scenarios/bands/melee_cavalry_rear_charge.json5
+```
+
+The file scripts a hastati line fighting velites and, forty seconds in, Persian cavalry charging the hastati from behind. Expect: the charge shock and the rear attacks turn the hastati's `F10` ring red within a few seconds, the line dissolves and the soldiers run south for their edge, the cavalry chase them at the gallop and cut some down, and any hastati that get clear of the enemy by fifty metres with their morale back above thirty stop, turn to face the enemy and reform. `F11` draws the escape field the routers follow. Each side's general rides inside its first regiment (or the one named by `general.bodyguard` in the file, T2-043); `F10` also draws the general's aura circle.
+
+### 4d. The hill check (Phase 2, T2-060)
+
+*Optional. The command that holds this check: `cargo test -p il_app --test walkthroughs the_hill_check` (§1a has every item's).*
+
+The window shows your side's fog of war: enemy regiments you cannot see are not drawn, and one you saw earlier leaves a grey diamond with a facing tick at its last known anchor for twenty seconds (`visibility.memory_ticks`). Run any scenario and march a regiment behind the south-east hill of `rome:test_field` (around x 600, y 460) or into the forest in the south-west: the enemy vanishes as the crest or the trees come between you, and reappears within half a second of cresting the hill or closing to 25 m of the trees. `Ctrl+F5` draws your regiments' sight rings and marks the enemies you cannot see; an attack or fire order on a hidden regiment is refused (`NotVisible` in the event panel), and archers at will do not shoot what they cannot see.
+
+### 4e. The AI check (Phase 2, T2-081)
+
+*Optional. The command that holds this check: `cargo test -p il_app --test walkthroughs the_ai_check` (§1a has every item's).*
+
+```
+cargo run --release -p il_app -- tests/scenarios/bands/melee_hoplites_vs_cavalry.json5 --ai 0
+```
+
+The Persian cavalry (yours, player 1) charge on their own from the file; the hoplites are the engine's now. Expect: as the wedge closes to about 40 m the hoplites switch from phalanx to square (`F6` shows the slots re-lay), take the charge, and the AI hoplites throw nothing they do not have. With `melee_hoplites_vs_hastati.json5 --ai 1` the hastati are the engine's: they raise the testudo when the hoplites are still out of reach only if javelins fly, engage the phalanx once it is within about 25 m, and their general's regiment (the first one) hangs back. `Ctrl+F6` draws the plan: the AI's battle line with its facing tick, each regiment's link to its slot, the cavalry's flank slot beyond your line and, once the lines are within 60 m, the orange charge line to your rear-most regiment (T2-082); against a static line the AI's archers stand off and shoot at the enemy's infantry while the army rests 100 m out until its legs are fresh, its velites step out in front, then the whole line marches together at one wing of the enemy line with the cavalry beside it, runs only the last stretch, and never chases the routers (T3-010); the title shows the stance (`attack` against an even enemy, `defend` when outmatched, `retreat` when beaten). A refused AI command would show in the event panel and never should. `cargo run -p il_cli -- autoresolve tests/scenarios/ai_skirmish_300.json5` fights the same kind of battle headless, AI against AI, and prints the result.
+
+### 4f. The mouse-only battle (Phase 2, T2-090)
+
+*Optional. The command that holds this check: `cargo test -p il_app --test script mouse_only_battle_passes_and_repeats` and `cargo test -p il_app --test walkthroughs the_battle_panels_check` (§1a has every item's).*
+
+```
+cargo run --release -p il_app -- tests/scenarios/bands/melee_hoplites_vs_hastati.json5 --ai 1
+```
+
+Put the keyboard aside. Expect, in order (`tests/app_scripts/mouse_only_battle.json5` does items 2, 3, 7 and 8 without a hand, from the custom battle form to the result screen, and `show_keys.json5` the `--show-keys` check, §5m):
+
+1. The card down the left edge (the file gives you one regiment of hoplites; the hastati are the engine's) shows a full strength bar and a green morale dot; the casualties line at the top shows both sides alive with nothing lost; the minimap bottom right shows the field, your block in your side's colour, the hastati's block in theirs where you can see it, the terrain dark outside your regiments' sight, and the white viewport rectangle.
+2. Click a card: it gets a yellow outline, the regiment's soldiers get the selection ring, and the command card appears at the bottom with the regiment's row and the buttons. Shift-click a second card adds it. Double-click a card: the camera jumps to that regiment.
+3. Click Attack-move: the button turns red and the cursor becomes a crosshair; left-click the ground ahead of the hastati and the regiment attack-moves there (`AttackMove` in the event panel). Right-click on a hastatus you can see: the selection attacks that regiment (`AttackRegiment`); the enemy's card is not needed.
+4. Right-click on the minimap: the selection moves there. Left-click the minimap: the camera goes there.
+5. Click Hold fire on a velites regiment if the file had one (this one has none: the fire button is absent for units without missiles), Run/Walk to toggle the run flag, a formation button (`F2: Line` …) to reform, the ability button (`1: Shield wall (ready)`) to raise the shield wall.
+6. As soldiers fall the strength bars shrink, the morale dots turn yellow, orange, red, the casualties line counts the dead and the fled, and an engaged regiment shows "engaged" in orange.
+7. Click Menu (top right) or press nothing at all: the pause menu opens and the clock stops. Resume continues. Open it again and click Surrender: the battle ends against you and the result screen appears (T2-091): the winner, the duration, per side the general's fate, the loot and a row per regiment with its initial strength, survivors, killed, fled, experience and ammo, the replay's path, and two buttons. Rematch starts the same battle with the next seed; Back to the menu returns.
+8. From the menu, without a scenario file (`cargo run --release -p il_app`): Custom battle, pick the map and two factions, set one side to You and one to Engine AI, add a regiment row or two (`+ unit` under a row adds a second unit group to that regiment, T3-041: a cohort of hastati and velites shows on its card as "Hastati 100 · Velites 40" and on the result screen as one row with a sub-row per group), Start. The battle opens in Deployment with your regiments in a line at your zone; pick a deployment preset or place them, Confirm, fight. Back in the builder, Save writes the setup under `tests/scenarios/<name>.json5` (the list under Scenario file shows it at once, and `il_cli autoresolve` runs it headless).
+
+Things that would be wrong: a button that does nothing visible, a click on a card that also orders a move, an attack-move that goes off on the first click of the button, a minimap block for an enemy regiment you cannot see, a builder that lets you Start with two sides marked You, and a `--show-keys` run (`cargo run -p il_app -- <scenario> --show-keys`, or the menu with `--show-keys`) that shows any English word instead of an `il.*` key.
+
+### 4g. Save, load and replay (Phase 2, T2-101)
+
+*Optional. The command that holds this check: `cargo test -p il_app --test walkthroughs the_save_load_and_replay_check` (§1a has every item's).*
+
+```
+cargo run --release -p il_app -- tests/scenarios/bands/melee_hoplites_vs_hastati.json5 --ai 1
+```
+
+1. A minute in, press `Ctrl+S`: the event panel (`F12`) prints `Quick save written to saves\quick.ilsv`. Fight on for a while, then press `Ctrl+L`: the battle jumps back to the saved moment with the same clock, cards and casualties, and continues; the replay of the battle you left is written to `replays/` first (the terminal prints its path).
+2. Let the battle end (or Surrender from the pause menu): the result window names the replay file it wrote, `replays/melee_hoplites_vs_hastati-<date>-<time>.ilrp`.
+3. Verify it headless and watch it:
+
+```
+cargo run --release -p il_cli -- replay replays/<file>.ilrp --verify --threads 8
+cargo run --release -p il_app -- --replay replays/<file>.ilrp
+```
+
+Expect `verified N ticks` from the first, and the same battle unfolding on its own in the second with `replay N/N` counting up in the title and `replay OK` at the end; a `MISMATCH` would mean the simulation no longer reproduces its own recording, which is a determinism bug. The replay of a battle you quick-loaded verifies from tick 0 too: the save carries the commands and hashes up to the save point.
+
+Things that would be wrong: a quick load that changes the clock, the casualties line or any soldier's place compared with the moment of the save; a replay that verifies headless but shows `MISMATCH` in the app (or the reverse); an order accepted during a playback.
+
+4. The replay at scale (T3-070, the Phase 3 exit criterion): record the 20k fight headless to its end, verify it on eight threads and watch it in the app.
+
+```
+cargo run --release -p il_cli -- autoresolve tests/scenarios/large/perf_20k.json5 --ai none --threads 8 --record-replay target/perf_20k.ilrp
+cargo run --release -p il_cli -- replay target/perf_20k.ilrp --verify --threads 8
+cargo run --release -p il_app -- --replay target/perf_20k.ilrp --threads 8
+```
+
+Expect `verified 6000 ticks` (or the tick the battle ended on) and a `final hash` line from the verifier, and `replay OK` in the app's title at the end of the playback (about five minutes at speed 1; the speed keys work in a playback). The nightly runs the first two commands every night and compares the final hash with a fresh `il_cli run` of the same file to the same tick (§8); the app playback is the check owed to your eyes.
+
+### 4h. The audio check (Phase 2, T2-100)
+
+*Optional. The command that holds this check: `cargo test -p il_app --test audio_log` (§1a has every item's).*
+
+```
+cargo run --release -p il_app -- tests/scenarios/ai_skirmish_300.json5 --threads 8
+```
+
+Two AI armies fight on their own. Expect: at the default zoom, as the lines close, a shout for each charge, clashes when they meet, whooshes for the volleys and thuds for the arrows, short cries for the dead, a falling tone when a regiment routs and a rising one when it rallies, a gong if a general dies, a drum at each phase change and a fanfare at the end. Zoom in (mouse wheel) and the individual sounds get louder and pan toward where they happen; zoom all the way out and they fade until only a low roar is left, whose loudness follows how many soldiers are fighting. The settings screen's Audio tab (from the pause menu) changes the volumes while the battle runs; `--mute` starts silent; `cargo run -p il_cli -- gensound` regenerates the placeholder samples under `game/assets/sounds/`.
+
+Things that would be wrong: a charge still audible at the strategic zoom (only the roar belongs there), the roar playing with nobody engaged, a sound for a fight off the edge of the screen, a machine-gun of clashes (the intervals cap them), or an `audio:` warning naming a missing sample.
+
+The command that checks all of this without ears (T4-033): `cargo test -p il_app --test audio_log` reads the sound log of this battle heard from a ladder of cameras and holds each of the five; §5g shows how to write and read such a log yourself. Listening is left as a spot check of how the samples sound, which no log says.
+
+### 4i. Make a map in the editor (Phase 3, T3-063; the walkthrough for T3-064)
+
+*Optional. The command that holds this check: `cargo test -p il_app --test script editor_map_passes_and_repeats` and `cargo test -p il_tests --test map_script` (§1a has every item's).*
+
+```
+cargo run --release -p il_app -- --mod path/to/mymod --threads 8
+```
+
+`path/to/mymod` is a mod folder with a `mod.json5` that declares its namespace (copy `tests/mods/sdk_example/mymod/`; a mod's namespace is its `id`, so a map named `mymod:river_valley` saves there without a warning); to put the map in the game itself, use `game` as the target folder at the end instead.
+
+1. Main menu → **Map editor** → **New map**: id `mymod:river_valley`, size 1200 × 900, height cell 4, ground `rome:open` → Create. The map opens framed, with a deployment band per side along the south and north edges.
+2. **Height brush**, Raise, radius about 120 m, strength 4: drag a ridge across the north-west; Smooth over it once; Flatten (click on the valley floor first) where the river will run.
+3. **Zone brush**, `rome:forest`, radius about 40 m: paint the ridge's top. `rome:marsh` on a low corner if you like.
+4. **River**, width 12: click from the west edge across the valley to the east edge, right-click to finish.
+5. **Zone polygon**, `rome:bridge`: four corners 8 m wide across the river where the road will cross, the long side running across the water (at least the river's width plus a few metres). `rome:ford`: a wider box elsewhere on the river (30 m is the test field's).
+6. **Road**, `rome:road`, width 8: click from the south edge over the bridge to the north edge, right-click. It slides under the bridge by itself.
+7. **Deployment**: side 0, draw the south zone (four corners); side 1, the north zone; toggle each side's reinforcement edge (side 0 South, side 1 North) if they are not on already.
+8. **Map** fields: terrain tags `river` (add `hills` or `forest` if they fit), weather as you like → Apply.
+9. `F5`: the bridge shows as an open corridor with pink rings (narrower than 12 m); paint `rome:rock` on it to see it close, then Undo.
+10. Checks must list no errors. Target folder: your mod folder (or `game`), **Save**. The top bar names the two files written (`content/maps/river_valley.json5`, `assets/maps/river_valley.hgt`).
+11. `cargo run -p il_cli -- validate game/ path/to/mymod` reports no errors. Restart the app with the same `--mod`, **Custom battle** → the map picker lists `mymod:river_valley`; start a battle on it and fight it to a result.
+
+The game ships one map made this way, `rome:valley_crossing` (**Valley Crossing** in the custom battle picker, T3-064). Since T4-043 the steps above are written down as a map script, `game/maps_src/valley_crossing.json5`, one operation per step (§5h), and `cargo run -q -p il_cli -- map apply game/maps_src/valley_crossing.json5 --out game` makes the committed files from it through the same session calls the tool panel makes; the push-time test `cargo test -p il_tests --test map_script` fails if they drift from the script. The check that the map loads and is fought on needs no window (T3-064's Done when): `cargo test -p il_tests --test editor` (the map opens clean and is crossed at its crossings; a battle on it ends with a winner), `cargo run -p il_cli -- validate game/ --deny-warnings`, and `cargo test -p il_app --test shot`, whose `valley_bridge` capture (§5a; `docs/evidence/phase3/valley_bridge.png` is the picture) must hold both armies and the bridge. To look at it by hand: Main menu → **Map editor** → pick `rome:valley_crossing` (Checks lists nothing; `F5` shows the bridge corridor), then **Custom battle** → map Valley Crossing → start, deploy, and fight to the result screen.
+
+Things that would be wrong: Save enabled with an error listed, a painted forest whose edge moved after Save, a bridge that a regiment walks around instead of crossing (narrower than 8 m, or not covering the river's width), or a road drawn over a bridge hiding the bridge's colour.
