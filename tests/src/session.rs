@@ -11,8 +11,10 @@
 //!
 //! One line of the export is one message, in order:
 //!
-//! - `human`: a message a person typed (the transcript's `origin.kind` is
-//!   `human`), with its text;
+//! - `human`: a message a person typed, with its text: one whose
+//!   `origin.kind` is `human` (a window), or one with no origin whose
+//!   `promptSource` is `sdk` (the prompt of a headless `claude -p`, and
+//!   anything fed to such a run afterwards);
 //! - `peer`: a message another session sent, with its text;
 //! - `assistant`: the agent's own turn, with its text (its private
 //!   reasoning is left out) and the tools it called, each with what it was
@@ -168,8 +170,12 @@ fn user(e: &Value) -> Value {
     if e["isMeta"] == true {
         return json!({ "role": "meta", "origin": origin, "text": scrub(&first_words(&text, RESULT_WORDS)) });
     }
+    // A headless run's prompt carries no origin: `promptSource` says it came
+    // in on the command line (seen in the rehearsal of 2026-12-09).
+    let typed = origin.is_none() && e["promptSource"] == "sdk";
     match origin {
         Some("human") => json!({ "role": "human", "origin": "human", "text": scrub(&text) }),
+        None if typed => json!({ "role": "human", "origin": "sdk", "text": scrub(&text) }),
         Some("task-notification") => json!({
             "role": "notification",
             "origin": "task-notification",

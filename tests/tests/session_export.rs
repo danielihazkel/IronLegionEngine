@@ -209,3 +209,51 @@ fn a_line_that_is_not_json_is_an_error() {
     let err = reduce("{\"type\":\"user\"}\nnot json\n").unwrap_err();
     assert!(err.starts_with("line 2:"), "{err}");
 }
+
+/// A headless run (`claude -p "<sentence>"`) records its prompt with no
+/// origin and `promptSource: "sdk"` (Claude Code 2.1.336, the rehearsal of
+/// 2026-12-09). It is the one message a person typed, and anything fed to
+/// such a run afterwards would be a second.
+#[test]
+fn a_headless_prompt_is_a_typed_message() {
+    let lines = [
+        json!({
+            "type": "user", "isSidechain": false, "version": "2.1.336", "sessionId": "s-2",
+            "timestamp": "2026-12-10T08:00:00Z", "promptSource": "sdk", "entrypoint": "sdk-cli",
+            "message": { "role": "user", "content": "build the game in docs/briefs/canaan.md" }
+        }),
+        json!({
+            "type": "user", "isSidechain": false, "timestamp": "2026-12-10T08:30:00Z",
+            "promptSource": "system", "origin": { "kind": "task-notification", "producer": "session-task" },
+            "message": { "role": "user", "content": "<task-notification> acceptance finished </task-notification>" }
+        }),
+        json!({
+            "type": "user", "isSidechain": false, "timestamp": "2026-12-10T08:40:00Z",
+            "promptSource": "sdk",
+            "message": { "role": "user", "content": "and one more thing" }
+        }),
+        json!({
+            "type": "user", "isSidechain": false, "timestamp": "2026-12-10T08:50:00Z",
+            "promptSource": "something-new",
+            "message": { "role": "user", "content": "from where?" }
+        }),
+    ];
+    let raw = lines
+        .iter()
+        .map(Value::to_string)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let export = reduce(&raw).expect("the transcript reduces");
+    let roles: Vec<&str> = export[1..]
+        .iter()
+        .map(|m| m["role"].as_str().unwrap())
+        .collect();
+    assert_eq!(roles, ["human", "notification", "human", "other"]);
+    assert_eq!(export[1]["origin"], "sdk");
+    assert_eq!(export[1]["text"], "build the game in docs/briefs/canaan.md");
+    assert_eq!(
+        count(&export, "human"),
+        2,
+        "a message fed to the run later is counted"
+    );
+}

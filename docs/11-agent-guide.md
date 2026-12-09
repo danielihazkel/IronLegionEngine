@@ -17,6 +17,8 @@ A game is a folder `games/<id>/`: a mod root with an `accept.json5`. It is done 
 
 Nobody answers questions. Where the brief is silent, decide and write the decision in the build report. Do not stop before done. If a part cannot be done, the report says exactly which and why.
 
+Nobody approves a command either. A run with nobody watching may edit files, run `cargo`, and use `git` on its own branch (`.claude/unattended.settings.json`); what needs an approval is refused, and a refused call is refused again if repeated. So change files with your editing tools, not the shell, and keep a shell call plain: no `cd` joined to a command that writes, no redirect into a file, no in-place `sed`, no inline script, no delete by wildcard. A long command (the full acceptance, the guard) runs in the background; you are woken when it ends.
+
 ## 2. The loop
 
 ```sh
@@ -25,6 +27,8 @@ cargo run -q -p il_cli -- validate games/demo --deny-warnings
 ```
 
 The scaffold is a small complete game: it validates, fights, draws and passes acceptance as it is. Its `CLAUDE.md` maps the folder. Put the brief in `BRIEF.md`, raise `accept.json5` to what the brief asks, then grow the game a step and a commit at a time, with the quick acceptance (§7) green between steps.
+
+The scaffold's two factions and its map are placeholders to replace. The tools write and never prune: when you remove or rename a recipe, a unit or a map script, delete what it had made, each file by its exact path. For a sprite recipe that is its sheet, mask and icon under `assets/sprites/` and its sprite set under `content/sprites/`; for a map, `content/maps/<name>.json5` and `assets/maps/<name>.hgt`.
 
 **Content** is JSON5 under `content/` (SDK §4). Ask the engine instead of guessing:
 
@@ -39,6 +43,7 @@ cargo run -q -p il_cli -- schema --list
 What a new thing touches:
 
 - **A unit type:** `content/units/`, a sprite recipe (below), its faction's `roster`, its name in `locale/en.json5`. A chariot or horseman is `category: "cavalry"`; `skirmisher` units stand ahead of the line under the engine AI, `ranged` ones behind it.
+- **A general:** every side of a scenario names one (`general`), a unit type of `category: "general"`, as the scaffold's captains are; he rides in the regiment its `bodyguard` names (SIM-GEN-001).
 - **An ability:** `content/abilities/`, the unit's `abilities` list, and a `use_ability` action in `content/ai/actions/regiment_default.json5`, or the engine AI never uses it.
 - **Terrain:** the game's own `content/zones/terrain.json5` sets what marsh, forest or a ford do; a map script paints them.
 - **Every string a player reads** is a key in `locale/en.json5`.
@@ -113,6 +118,8 @@ cargo run -q -p il_cli -- sweep games/demo/scenarios/first_battle.json5 --conten
 
 Ten seeds while tuning; acceptance runs the manifest's fifty. A value the sweep finds goes into the content file.
 
+A sweep reaches content and rules, not a scenario's own fields: a regiment's `count` or position is tuned by editing the band file and running it. A band file is a whole scenario; when it repeats a battle under `scenarios/`, keep the two alike by hand. And look before tuning: a regiment that routs with hardly a man dead was not beaten in the fight. Armour adds to every fatigue rate, so a heavy unit can arrive exhausted from a long walk; its trace (§4) shows which morale factor broke it.
+
 ## 6. Looking
 
 Plots first: they need no GPU and say where every regiment is. Captures second: the real renderer, a PNG and a sidecar that says what was drawn. Contact sheets for art, the sound log for what is heard, the application script for the UI a player uses. Open the pictures and look at them.
@@ -156,7 +163,7 @@ If `hash_goldens` fails and you meant to change the flagship's battles, bless on
 
 ## 9. Do not
 
-- Edit a made file by hand (`assets/`, `content/maps/`, `content/sprites/`): change the recipe or the script and run the tool.
+- Edit a made file by hand (`assets/`, `content/maps/`, `content/sprites/`): change the recipe or the script and run the tool. Deleting what a removed recipe left behind (§2) is not editing.
 - Lower `accept.json5` or weaken a band to pass. A band changes only with the reason written in its file.
 - Bless hashes without a reason, or to hide a change you did not intend.
 - Commit to `main` or force a push.
@@ -164,7 +171,7 @@ If `hash_goldens` fails and you meant to change the flagship's battles, bless on
 
 ## 10. Finishing
 
-Work on the branch `game/<id>`. One commit per coherent step; a title starts with the task id the brief names, else with the game's id. List every engine commit in the build report.
+Work on the branch `game/<id>`. One commit per coherent step, an engine change always in a commit of its own with its documents; a title starts with the task id the brief names, else with the game's id. List every engine commit in the build report.
 
 ```sh engine
 git add -A

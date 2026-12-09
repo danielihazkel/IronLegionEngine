@@ -51,7 +51,7 @@ il_data::codes! {
         "Give each unit its own sprite set with a shape of its own: another shield, helmet or weapon reads at a distance, a colour alone does not.";
     FRAME_OVERFLOW = "asset.frame_overflow", "A figure cut by the edge of its frame",
         "An opaque pixel lies on the outermost row or column of a frame: the figure reaches the edge and was probably cut there.",
-        "Make the frame larger, or the figure smaller, so that a clear pixel surrounds it.";
+        "Make the frame larger, or the figure smaller, so that a clear pixel surrounds it. The message names the side of the frame that cuts the first such frame: in a sprite recipe a figure cut at the top or a side carries a weapon too long for its frame, one cut at the top and the bottom is too tall.";
     SAMPLE_CLIPPED = "asset.sample_clipped", "A sample flattened against the rail",
         "Three or more samples in a row are at full scale: the wave was louder than the format holds and its top was cut, which is heard as a crackle.",
         "Lower the level before the export, or the recipe's `peak`.";
