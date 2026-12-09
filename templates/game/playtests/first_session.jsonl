@@ -1,0 +1,12 @@
+{"id": 1, "request": "load", "setup": {"map_id": "{{ns}}:first_field", "seed": 1, "sides": [{"faction": "{{ns}}:south", "player": 0, "deployment_zone": 0, "general": {"unit_type": "{{ns}}:south_captain", "rank": 1, "name_key": "{{ns}}.generals.south", "bodyguard": 1}, "regiments": [{"id": 1, "unit_type": "{{ns}}:south_spearman", "count": 120, "formation": "{{ns}}:line", "position": [300, 90], "facing_deg": 90}, {"id": 2, "unit_type": "{{ns}}:south_archer", "count": 60, "formation": "{{ns}}:loose", "position": [300, 60], "facing_deg": 90}]}, {"faction": "{{ns}}:north", "player": 255, "deployment_zone": 1, "general": {"unit_type": "{{ns}}:north_captain", "rank": 1, "name_key": "{{ns}}.generals.north", "bodyguard": 3}, "regiments": [{"id": 3, "unit_type": "{{ns}}:north_spearman", "count": 120, "formation": "{{ns}}:line", "position": [300, 310], "facing_deg": 270}, {"id": 4, "unit_type": "{{ns}}:north_archer", "count": 60, "formation": "{{ns}}:loose", "position": [300, 340], "facing_deg": 270}]}]}}
+{"id": 2, "request": "observe", "as": 0}
+{"id": 3, "request": "command", "player": 0, "kind": {"AttackMove": {"regiments": [0], "target": [300, 200]}}}
+{"id": 4, "request": "step", "until": {"event": "Engaged", "regiment": 0}, "max_ticks": 4000}
+{"id": 5, "request": "snapshot", "name": "contact"}
+{"id": 6, "request": "step", "until": {"phase": "Ended"}, "max_ticks": 12000}
+{"id": 7, "request": "result"}
+{"id": 8, "request": "restore", "name": "contact"}
+{"id": 9, "request": "command", "player": 0, "kind": {"AttackRegiment": {"regiments": [1], "target": 2}}}
+{"id": 10, "request": "step", "until": {"phase": "Ended"}, "max_ticks": 12000}
+{"id": 11, "request": "result"}
+{"id": 12, "request": "quit"}

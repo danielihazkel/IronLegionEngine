@@ -8,6 +8,10 @@
 //! - Every section the README's traceability matrix cites exists in the
 //!   document of its column, so the matrix cannot point at a section that a
 //!   task has not written yet.
+//! - The agent guide (T4-060) fits in one read, is where the README's map
+//!   and the root `CLAUDE.md` send an agent, cites sections of docs/08 that
+//!   exist, and names packages and tests that exist in the commands its
+//!   tests do not run (`crates/il_cli/tests/guide.rs` runs the others).
 
 use std::path::PathBuf;
 
@@ -569,4 +573,147 @@ fn a_command_that_names_nothing_is_a_fault() {
     ] {
         assert!(command_fault(&root, wrong).is_some(), "{wrong}");
     }
+}
+
+/// The agent guide and the limit that keeps it one read (T4-060's done
+/// criterion): under this many words, code included.
+const GUIDE: &str = "11-agent-guide.md";
+const GUIDE_WORDS: usize = 3000;
+
+#[test]
+fn the_guide_fits_in_one_read() {
+    let guide = read(&docs_dir().join(GUIDE));
+    let words = il_cli::guide::words(&guide);
+    assert!(
+        words < GUIDE_WORDS,
+        "docs/{GUIDE} is {words} words; the limit is {GUIDE_WORDS}: point at the document that owns the detail instead of repeating it"
+    );
+    // A guide cut down to nothing would fit too.
+    assert!(words > 1200, "docs/{GUIDE} is only {words} words");
+}
+
+#[test]
+fn the_map_and_the_root_page_send_an_agent_to_the_guide() {
+    let root = docs_dir().join("..");
+    let readme = read(&docs_dir().join("README.md"));
+    assert!(
+        readme
+            .lines()
+            .any(|l| l.starts_with("| 11 |") && l.contains("(11-agent-guide.md)")),
+        "docs/README.md: the document map has no row 11 for the guide"
+    );
+    let order = readme
+        .split("## Reading order")
+        .nth(1)
+        .expect("the README has a reading order");
+    let first = order
+        .lines()
+        .find(|l| l.starts_with("0."))
+        .expect("the reading order starts at 0");
+    assert!(
+        first.contains("(11-agent-guide.md)") && first.contains("start here"),
+        "docs/README.md: the reading order's first line does not start an agent at the guide: {first}"
+    );
+    for page in ["CLAUDE.md", "templates/game/CLAUDE.md"] {
+        assert!(
+            read(&root.join(page)).contains("docs/11-agent-guide.md"),
+            "{page} does not point at docs/11-agent-guide.md"
+        );
+    }
+}
+
+/// The lines of the guide that no test runs, because they change the engine
+/// or the repository (`sh engine` blocks): a `cargo` line names a package
+/// and tests that exist, and nothing but `cargo`, `git` and `gh` stands
+/// there. (`il_cli guard` lines are parsed by `crates/il_cli/tests/guide.rs`.)
+#[test]
+fn the_guides_engine_commands_exist() {
+    let root = docs_dir().join("..");
+    let guide = read(&docs_dir().join(GUIDE));
+    let lines = il_cli::guide::command_lines(&guide).expect("the guide scans");
+    let mut faults = Vec::new();
+    let mut seen = 0;
+    for line in lines
+        .iter()
+        .filter(|l| l.fence.as_deref() == Some("sh engine"))
+    {
+        seen += 1;
+        let program = line.text.split_whitespace().next().unwrap_or_default();
+        match program {
+            "cargo" => {
+                if let Some(fault) = command_fault(&root, &line.text) {
+                    faults.push(format!("line {}: `{}`: {fault}", line.at, line.text));
+                }
+            }
+            "git" | "gh" => {}
+            other => faults.push(format!(
+                "line {}: `{}`: `{other}` is no program the guide may name",
+                line.at, line.text
+            )),
+        }
+    }
+    assert!(
+        faults.is_empty(),
+        "docs/{GUIDE}:\n  {}",
+        faults.join("\n  ")
+    );
+    assert!(seen >= 8, "only {seen} lines in `sh engine` blocks");
+}
+
+/// `§5c` in the guide is a section of docs/08, the document it points into
+/// for every tool; so is each entry of its command table's last column.
+#[test]
+fn the_guide_cites_sections_of_how_to_run_that_exist() {
+    let guide = read(&docs_dir().join(GUIDE));
+    let how_to_run = read(&docs_dir().join("08-how-to-run.md"));
+    let there: Vec<String> = how_to_run
+        .lines()
+        .filter(|l| l.starts_with('#'))
+        .filter_map(|l| {
+            let title = l.trim_start_matches('#').trim_start();
+            let number: String = title
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric())
+                .collect();
+            title[number.len()..].starts_with('.').then_some(number)
+        })
+        .collect();
+    assert!(there.iter().any(|n| n == "5m"), "{there:?}");
+    let mut cited = Vec::new();
+    for (i, line) in guide.lines().enumerate() {
+        // Sections of docs/08 are the ones cited with a letter, or on a
+        // line that names the document.
+        for (at, _) in line.match_indices('§') {
+            let number: String = line[at + '§'.len_utf8()..]
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric())
+                .collect();
+            let lettered = number.chars().any(|c| c.is_ascii_lowercase());
+            if lettered {
+                cited.push((i + 1, number));
+            }
+        }
+        // The command table: `| … | … | 5, 5f |`.
+        if line.starts_with("| `il_cli ") {
+            let last = line
+                .trim_end()
+                .trim_end_matches('|')
+                .rsplit('|')
+                .next()
+                .unwrap_or_default();
+            for number in last.split(',') {
+                cited.push((i + 1, number.trim().to_string()));
+            }
+        }
+    }
+    let missing: Vec<String> = cited
+        .iter()
+        .filter(|(_, n)| !there.contains(n))
+        .map(|(line, n)| format!("line {line}: §{n}"))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "docs/{GUIDE} cites sections docs/08 does not have: {missing:?}"
+    );
+    assert!(cited.len() >= 20, "only {} citations", cited.len());
 }

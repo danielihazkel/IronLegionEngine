@@ -127,6 +127,13 @@ jobs:
           cargo run --release -p il_cli -- new game nightly --out "$game"
           cargo run --release -p il_cli -- accept "$game" --adapter software
 
+      # The agent guide's examples, to the full acceptance its push-time
+      # test leaves out (T4-060): docs/11-agent-guide.md's `sh` lines in
+      # order, in an empty folder.
+      - name: Run the agent guide's examples in full
+        if: ${{ !cancelled() }}
+        run: cargo test --release -p il_cli --test guide -- --ignored
+
       # Every game of the repository, as the guard holds each on a push
       # (`il_cli::guard::held_games`): a folder of `games/` with an
       # `accept.json5`, held to its brief's minimums where a brief shipped

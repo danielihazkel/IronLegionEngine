@@ -950,6 +950,14 @@ impl BandsArgs {
     }
 }
 
+/// The whole command tree, for the tests that hold a document to it
+/// (T4-060): the agent guide names every subcommand, and every command line
+/// it shows parses.
+pub fn command() -> clap::Command {
+    use clap::CommandFactory;
+    Cli::command()
+}
+
 /// The names of the subcommands, for tests and tools that must cover each.
 pub fn subcommand_names() -> Vec<String> {
     use clap::CommandFactory;

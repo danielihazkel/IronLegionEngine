@@ -24,7 +24,7 @@
     "los_mult": { "type": "number", "minimum": 0, "maximum": 5, "default": 1.0, "description": "Line-of-sight range multiplier (Phase 2)." },
     "conceal": { "type": "boolean", "default": false, "description": "Regiments inside are hidden beyond visibility.conceal_radius (Phase 2)." },
     "fatigue_mult": { "type": "number", "minimum": 0, "maximum": 10, "default": 1.0, "description": "Fatigue accumulation multiplier (Phase 2)." },
-    "formation_integrity_mult": { "type": "number", "minimum": 0, "maximum": 5, "default": 1.0, "description": "Integrity multiplier applied inside the zone (SIM-FORM-031)." },
+    "formation_integrity_mult": { "type": "number", "minimum": 0, "maximum": 5, "default": 1.0, "description": "Reserved: read, validated and hashed, but no rule reads it yet (SIM-MOVE-031; SAD T-23). A value here changes no battle." },
     "passable": { "type": "boolean", "default": true, "description": "False makes every nav cell touching the zone impassable (rock, water outside crossings)." },
     "crossing": { "type": "boolean", "default": false, "description": "River cells under a polygon of this type are passable (ford, bridge; SIM-MOVE-032)." },
     "defence_mult": { "type": "number", "minimum": 0, "maximum": 5, "default": 1.0, "description": "Melee defence multiplier for a defender standing in the zone (SIM-CMBT-016)." },

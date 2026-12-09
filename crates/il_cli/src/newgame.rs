@@ -82,6 +82,7 @@ pub const TEMPLATES: &[(&str, &str)] = &[
     template!("maps_src/first_field.json5"),
     template!("scenarios/first_battle.json5"),
     template!("scenarios/bands/spearmen_break_archers.json5"),
+    template!("playtests/first_session.jsonl"),
 ];
 
 /// The flagship's files a new game starts with, its namespace changed.

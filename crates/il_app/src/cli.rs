@@ -164,6 +164,14 @@ impl Args {
     }
 }
 
+/// The whole command line as clap holds it, for the tests that hold a
+/// document to it (T4-060): the agent guide names every flag, and every
+/// `il_app` line it shows parses.
+pub fn command() -> clap::Command {
+    use clap::CommandFactory;
+    Args::command()
+}
+
 /// Runs the application on a command line (the first item is the program
 /// name) and returns the process exit code. A line clap refuses exits 2;
 /// `--help` and `--version` exit 0.

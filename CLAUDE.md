@@ -3,6 +3,7 @@
 Rust 2D strategy engine: turn-based campaign, real-time battles of tens of thousands of individually simulated soldiers. Solo hobby project. Since 2026-12-07 the engine's main user is an AI agent that builds a whole game from a brief without human help (PRD v0.3); humans play the games.
 
 ## Read first
+- **Building a game from a brief: `docs/11-agent-guide.md` is the whole path with its commands; start there.** A game lives in `games/<id>/` and has its own `CLAUDE.md`.
 - `docs/README.md` is the map. The docs are the source of truth; if code and docs disagree, fix the docs in the same commit.
 - `docs/08-how-to-run.md` is how the engine is run and operated: part one the commands (§1a maps every check a person once made to the command that holds it), part two the application for a person. Keep it current when commands or keys change; a new walkthrough item needs its row in §1a (`tests/tests/docs_rules.rs`).
 - `docs/09-tasks-phase-3-5.md` is the active task list (Phase 3, closed 2026-12-07; Phase 4 the agent interface; Phase 5 the campaign; `docs/07-tasks-phase-0-2.md` holds Phases 0–2). Tick a box only when its **Done when** holds, and a Done when is a command you can run and read, never a check by the owner's eye (REQ-TEST-007).

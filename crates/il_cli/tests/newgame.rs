@@ -135,6 +135,7 @@ fn a_scaffold_validates_fights_and_holds_its_band_with_no_edit() {
         "maps_src/first_field.json5",
         "scenarios/first_battle.json5",
         "scenarios/bands/spearmen_break_archers.json5",
+        "playtests/first_session.jsonl",
     ] {
         assert!(dir.join(path).is_file(), "the scaffold lacks {path}");
     }

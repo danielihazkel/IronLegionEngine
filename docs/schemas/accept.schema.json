@@ -59,7 +59,7 @@
           "type": "array",
           "uniqueItems": true,
           "items": { "type": "string", "pattern": "^[a-z_]+$" },
-          "description": "Effect kinds (Modding SDK §4.9) that at least one of the game's abilities must use, each of them given to at least one of its unit types."
+          "description": "Effect kinds (Modding SDK §4.4) that at least one of the game's abilities must use, each of them given to at least one of its unit types."
         }
       }
     }
