@@ -318,7 +318,7 @@ The captures are drawn by `il_app`, which the command starts itself: the one bes
 ### 5l. Is the engine still whole? (`il_cli guard`, T4-051)
 
 ```
-cargo run --release -q -p il_cli -- guard                       # everything CI runs: fmt, clippy, the rules, the tests, the hash goldens, the band smoke, the flagship's quick acceptance, the bench comparison
+cargo run --release -q -p il_cli -- guard                       # everything CI runs: fmt, clippy, the rules, the tests, the hash goldens, the band smoke, every game's quick acceptance, the bench comparison
 cargo run -q -p il_cli -- guard --quick                         # between edits: fmt, clippy on what changed, the dependency and docs rules, a determinism smoke
 cargo run -q -p il_cli -- guard --only dep_rules --only docs_rule    # one or two steps
 cargo run --release -q -p il_cli -- guard --profile headless    # the packages that need no GPU, window or audio (a bare Linux machine)

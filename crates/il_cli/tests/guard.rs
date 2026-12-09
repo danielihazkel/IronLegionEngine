@@ -520,3 +520,72 @@ fn a_hashmap_in_a_sim_crate_fails_clippy() {
     assert!(stderr.contains("`f32::sin`"), "{stderr}");
     assert!(stderr.contains("T4-053"), "{stderr}");
 }
+
+/// Every game of the repository is held, not the flagship alone (decided
+/// 2026-12-09 for the proof game): a folder of `games/` with an
+/// `accept.json5` is found by name, with its brief's minimums where a brief
+/// shipped them, and its quick acceptance is the guard's to pass or fail.
+#[test]
+fn a_game_under_games_is_held_by_the_guard() {
+    let dir = scratch("held_games");
+    // No `games/` at all: the flagship alone, as before.
+    let alone = guard::held_games(&dir);
+    assert_eq!(alone.len(), 1);
+    assert_eq!(alone[0].name, "game");
+    assert_eq!(alone[0].brief, None);
+
+    for (id, ns) in [("zeta", "zt"), ("alpha", "al")] {
+        let out = Command::new(env!("CARGO_BIN_EXE_il_cli"))
+            .current_dir(root())
+            .args(["new", "game", id, "--namespace", ns, "--out"])
+            .arg(dir.join("games").join(id))
+            .output()
+            .expect("il_cli runs");
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    // A folder that is no game (no manifest of acceptance) is not held.
+    write(&dir.join("games/notes/readme.md"), "not a game\n");
+    // A brief shipped minimums for one of them: more unit types than a
+    // scaffold has.
+    write(
+        &dir.join("docs/briefs/zeta.accept.json5"),
+        "{ minimums: { units: 9 } }\n",
+    );
+
+    let games = guard::held_games(&dir);
+    let names: Vec<&str> = games.iter().map(|g| g.name.as_str()).collect();
+    assert_eq!(names, ["game", "games/alpha", "games/zeta"]);
+    assert_eq!(games[1].brief, None);
+    assert_eq!(
+        games[2].brief.as_deref(),
+        Some(dir.join("docs/briefs/zeta.accept.json5").as_path())
+    );
+
+    // The scaffold as it is passes; the one a brief asks more of does not,
+    // and the guard says which game and which minimum. Without the
+    // application the checks that draw are left out, as on a bare machine.
+    let (found, stopped) = guard::accept_quick_each(&dir, &games[1..2], None);
+    assert!(stopped.is_none(), "{stopped:?}");
+    assert!(found.is_empty(), "{found:?}");
+
+    let (found, stopped) = guard::accept_quick_each(&dir, &games[1..], None);
+    assert!(dir.join("target/guard/accept/zeta/report.json").is_file());
+    assert!(stopped.is_none(), "{stopped:?}");
+    let codes: Vec<&str> = found.iter().map(|d| d.code.as_str()).collect();
+    assert_eq!(codes[0], "guard.accept", "{found:?}");
+    assert!(
+        found[0].message.contains("accept games/zeta --quick"),
+        "{}",
+        found[0].message
+    );
+    assert!(codes.contains(&"check.brief_unmet"), "{codes:?}");
+    assert_eq!(
+        codes.iter().filter(|c| **c == "guard.accept").count(),
+        1,
+        "only the game that fails is named: {found:?}"
+    );
+}

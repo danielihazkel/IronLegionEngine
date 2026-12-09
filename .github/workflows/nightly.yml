@@ -127,6 +127,27 @@ jobs:
           cargo run --release -p il_cli -- new game nightly --out "$game"
           cargo run --release -p il_cli -- accept "$game" --adapter software
 
+      # Every game of the repository, as the guard holds each on a push
+      # (`il_cli::guard::held_games`): a folder of `games/` with an
+      # `accept.json5`, held to its brief's minimums where a brief shipped
+      # them. One that fails does not stop the others.
+      - name: Accept every game under games/
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          failed=0
+          for manifest in games/*/accept.json5; do
+            [ -f "$manifest" ] || continue
+            game="$(dirname "$manifest")"
+            id="$(basename "$game")"
+            brief=()
+            if [ -f "docs/briefs/$id.accept.json5" ]; then
+              brief=(--brief-manifest "docs/briefs/$id.accept.json5")
+            fi
+            cargo run --release -p il_cli -- accept "$game" --adapter software "${brief[@]}" || failed=1
+          done
+          exit $failed
+
       - name: Keep the reports
         if: always()
         uses: actions/upload-artifact@v4

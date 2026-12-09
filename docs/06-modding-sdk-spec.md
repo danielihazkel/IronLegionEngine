@@ -386,7 +386,7 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `content.unknown_reference` | A content id that no loaded mod defines |
 | `content.unsupported_effect` | An ability effect the engine does not execute yet |
 | `content.wrong_namespace` | New content outside the mod's own namespace |
-| `guard.accept` | The flagship no longer passes its quick acceptance |
+| `guard.accept` | A game no longer passes its quick acceptance |
 | `guard.bands` | A band file whose scripted commands were rejected |
 | `guard.bench_slower` | A stage slower than the bench baseline |
 | `guard.bless_reason` | Hash goldens that moved without a reason |
