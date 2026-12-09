@@ -387,7 +387,7 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `guard.dep_rule` | A dependency the architecture forbids |
 | `guard.docs_rule` | A simulation change without a docs change |
 | `guard.fmt` | Code the formatter would rewrite |
-| `guard.golden_other_maths` | Hash goldens recorded with another maths library |
+| `guard.golden_other_maths` | A machine whose trigonometry is not the engine's |
 | `guard.hash_golden` | A battle whose hashes left their golden |
 | `guard.tests` | A failing test |
 | `locale.wrong_value` | A locale entry that is not text |

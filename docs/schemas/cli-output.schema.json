@@ -302,8 +302,8 @@
       "properties": {
         "profile": { "enum": ["full", "headless", "graphics"], "description": "The packages looked at: the whole workspace, the ones that build with no GPU, window, UI or audio crate, or the rest." },
         "quick": { "type": "boolean", "description": "True for a --quick run: the formatter, clippy on the crates that changed, the dependency and docs rules, a determinism smoke." },
-        "system": { "enum": ["windows", "linux", "macos"], "description": "The system the guard ran on, which names the hash golden set it compared with (tests/golden/hash_logs/<system>/)." },
-        "maths": { "$ref": "#/$defs/hash", "description": "The fingerprint of this machine's maths library (sin, cos and atan2 are the platform's, PRD OQ-12). A golden set is compared only on a machine whose fingerprint is the one in the set's maths.txt; elsewhere the step warns with guard.golden_other_maths." },
+        "system": { "enum": ["windows", "linux", "macos"], "description": "The system the guard ran on. It changes no result: the hash goldens are one set for every system (tests/golden/hash_logs/)." },
+        "maths": { "$ref": "#/$defs/hash", "description": "The fingerprint of the simulation's sin, cos and atan2 on this machine. They are the engine's own (T4-053), so it is 1076cd804de2fc58 everywhere; another value means this machine's arithmetic is not IEEE 754's, and its hashes cannot equal the goldens." },
         "base": { "type": ["string", "null"], "description": "The commit the docs rule and the bless check compared with, as its full hash; null when no step that ran asked git." },
         "passed": { "type": "boolean", "description": "True when no step failed; a skipped step fails nothing." },
         "seconds": { "type": "integer", "minimum": 0, "description": "The time the steps took together, in whole seconds." },

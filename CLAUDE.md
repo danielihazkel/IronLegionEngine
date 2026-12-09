@@ -51,8 +51,8 @@ cargo test --release -p il_cli --test timing -- --ignored --nocapture   # the ag
 
 ## Rules that clippy cannot fully enforce
 - Sim crates (`il_core`, `il_data`, `il_ai`, `il_sim_*`) never depend on wgpu, winit, egui, audio crates, `rand`, or `game_rules` (`tests/tests/dep_rules.rs`).
-- No `HashMap` iteration, no `Instant`, no float literals outside `il_core::scalar`; all arithmetic through `Scalar`.
-- A change under `crates/{il_core,il_data,il_ai,il_sim_*}/src` changes a file under `docs/` in the same commit (`il_cli guard`'s docs rule), and a change to a battle's results is blessed: the goldens under `tests/golden/hash_logs/` re-recorded on Windows and in WSL, with a `Hash-bless: <reason>` line in the commit message.
+- No `HashMap` iteration, no `Instant`, no float literals outside `il_core::scalar`; all arithmetic through `Scalar`, whose `sin`, `cos` and `atan2` are the engine's own (T4-053): the platform's maths functions (`f32::sin`, `powf`, `exp`…) differ between systems and are clippy disallowed methods in sim crates.
+- A change under `crates/{il_core,il_data,il_ai,il_sim_*}/src` changes a file under `docs/` in the same commit (`il_cli guard`'s docs rule), and a change to a battle's results is blessed: the goldens under `tests/golden/hash_logs/` re-recorded (`--bless-hashes`, once: the set is one for every system), with a `Hash-bless: <reason>` line in the commit message.
 - Parallel systems write only their own entity or a per-entity buffer applied in ascending stable id order.
 
 ## Commits

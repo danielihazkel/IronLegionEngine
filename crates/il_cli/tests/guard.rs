@@ -12,7 +12,7 @@
 //!
 //! And around them: goldens recorded without a reason are refused, goldens
 //! that moved in a commit with no `Hash-bless:` line are found, and the
-//! skirmish still hashes to the golden committed for this system.
+//! skirmish still hashes to the committed golden, on every system.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -163,7 +163,7 @@ fn repository(name: &str) -> PathBuf {
     write(&dir.join("crates/il_cli/src/cli.rs"), "// the tool\n");
     write(&dir.join("docs/05-simulation-spec.md"), "# Simulation\n");
     write(
-        &dir.join("tests/golden/hash_logs/windows/idle_1000.txt"),
+        &dir.join("tests/golden/hash_logs/idle_1000.txt"),
         "1000,00000000000000aa\n",
     );
     git(&dir, &["init", "-q", "-b", "main"]);
@@ -264,15 +264,12 @@ fn a_sim_change_without_a_docs_change_fails_the_docs_rule() {
 #[test]
 fn goldens_that_moved_need_a_reason_in_a_commit_message() {
     let dir = repository("bless_reason");
-    let golden = dir.join("tests/golden/hash_logs/windows/idle_1000.txt");
+    let golden = dir.join("tests/golden/hash_logs/idle_1000.txt");
     write(&golden, "1000,00000000000000bb\n");
     git(&dir, &["add", "-A"]);
     git(&dir, &["commit", "-q", "-m", "T9-002: quicker spears"]);
     let changed = guard::changes(&dir, None).expect("git answers");
-    assert_eq!(
-        changed.committed,
-        ["tests/golden/hash_logs/windows/idle_1000.txt"]
-    );
+    assert_eq!(changed.committed, ["tests/golden/hash_logs/idle_1000.txt"]);
     assert!(guard::bless_reason_missing(
         &changed.committed,
         &changed.messages
@@ -301,10 +298,7 @@ fn goldens_that_moved_need_a_reason_in_a_commit_message() {
     // the commit that carries it is.
     write(&golden, "1000,00000000000000cc\n");
     let changed = guard::changes(&dir, Some("HEAD")).expect("git answers");
-    assert_eq!(
-        changed.files,
-        ["tests/golden/hash_logs/windows/idle_1000.txt"]
-    );
+    assert_eq!(changed.files, ["tests/golden/hash_logs/idle_1000.txt"]);
     assert!(changed.committed.is_empty());
     assert!(!guard::bless_reason_missing(
         &changed.committed,
@@ -350,11 +344,10 @@ fn skirmish() -> Golden {
         .expect("the skirmish is a golden")
 }
 
-/// The golden committed for this system is what the skirmish hashes to
-/// today, on one thread and on eight. On a machine whose maths library is
-/// not the set's (another C library than the one it was recorded with, PRD
-/// OQ-12) the two runs are still compared with each other, and the one
-/// thing found is the warning that says the set was not compared.
+/// The committed golden is what the skirmish hashes to today, on one
+/// thread and on eight, on every system: CI runs this on Windows and on
+/// Linux against the one set (T4-053; until then a set a system, and a
+/// machine with another C library could only warn, PRD OQ-12).
 #[test]
 fn the_skirmish_keeps_its_golden() {
     let root = root();
@@ -363,15 +356,11 @@ fn the_skirmish_keeps_its_golden() {
     let (blessed, found) =
         guard::hash_goldens(&root, &root.join("game"), &[skirmish()], None, &dir, &kept);
     assert_eq!(blessed, 0);
-    let set = guard::set_maths(&dir).expect("a committed set names its maths library");
-    if set == guard::maths() {
-        assert!(found.is_empty(), "{found:#?}");
-    } else {
-        assert_eq!(found.len(), 1, "{found:#?}");
-        assert_eq!(found[0].code, "guard.golden_other_maths");
-        assert_eq!(found[0].severity, "warning");
-        assert!(found[0].message.contains(&set), "{}", found[0].message);
-    }
+    assert!(found.is_empty(), "{found:#?}");
+    assert_eq!(
+        guard::maths(),
+        format!("{:016x}", il_core::scalar::MATHS_FINGERPRINT)
+    );
     let log = std::fs::read_to_string(kept.join("ai_skirmish_300.hashlog")).unwrap();
     assert_eq!(log.lines().count(), 15);
     assert_eq!(
@@ -382,46 +371,55 @@ fn the_skirmish_keeps_its_golden() {
     );
 }
 
-/// Every golden set under `tests/golden/hash_logs/` holds one log a golden
-/// scenario, each with a line every `every` ticks, and its `maths.txt`.
+/// The golden set under `tests/golden/hash_logs/` is whole: one log a
+/// golden scenario, each with a line every `every` ticks, nothing else but
+/// the list of blessings, whose last row names the fingerprint every
+/// machine has.
 #[test]
-fn every_committed_set_is_whole() {
-    let sets = root().join("tests/golden/hash_logs");
-    for system in ["windows", "linux"] {
-        let dir = sets.join(system);
-        let maths = guard::set_maths(&dir).unwrap_or_else(|| panic!("{system}: no maths.txt"));
-        assert_eq!(maths.len(), 16, "{system}: {maths}");
-        for golden in GOLDENS {
-            let file = dir.join(format!("{}.txt", golden.name));
-            let text = std::fs::read_to_string(&file)
-                .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-            let ticks: Vec<u32> = text
-                .lines()
-                .map(|l| l.split(',').next().unwrap().parse().expect("a tick"))
-                .collect();
-            let want: Vec<u32> = (1..=golden.ticks / golden.every)
-                .map(|k| k * golden.every)
-                .collect();
-            assert_eq!(ticks, want, "{}", file.display());
-        }
+fn the_committed_set_is_whole() {
+    let dir = guard::golden_dir(&root());
+    for golden in GOLDENS {
+        let file = dir.join(format!("{}.txt", golden.name));
+        let text =
+            std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+        let ticks: Vec<u32> = text
+            .lines()
+            .map(|l| l.split(',').next().unwrap().parse().expect("a tick"))
+            .collect();
+        let want: Vec<u32> = (1..=golden.ticks / golden.every)
+            .map(|k| k * golden.every)
+            .collect();
+        assert_eq!(ticks, want, "{}", file.display());
     }
-    let list = std::fs::read_to_string(sets.join("blessings.md")).unwrap();
-    assert!(list.contains("| windows |") && list.contains("| linux |"));
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    let mut want: Vec<String> = GOLDENS.iter().map(|g| format!("{}.txt", g.name)).collect();
+    want.push("blessings.md".to_string());
+    want.sort();
+    assert_eq!(names, want, "a set a system went with T4-053");
+    let list = std::fs::read_to_string(dir.join("blessings.md")).unwrap();
+    let row = list.lines().last().unwrap();
+    assert!(
+        row.contains(&format!("{:016x}", il_core::scalar::MATHS_FINGERPRINT)),
+        "{row}"
+    );
 }
 
 /// A golden set recorded from the flagship as it is, then the flagship with
 /// one combat constant changed: the step fails, names the scenario, the
 /// set and the first tick that differs, and says how results that were
-/// meant to change are recorded. The set is the test's own, so the test
-/// holds on every machine whatever its maths library.
+/// meant to change are recorded. The set is the test's own.
 #[test]
 fn a_changed_combat_constant_fails_the_hash_goldens() {
     let root = root();
-    let set = scratch("combat_constant_set").join(guard::system());
+    let set = scratch("combat_constant_set");
     let kept = scratch("combat_constant_logs");
     let golden = [skirmish()];
 
-    // A bless writes the log, the fingerprint and a row of the list.
+    // A bless writes the log and a row of the list.
     let (blessed, found) = guard::hash_goldens(
         &root,
         &root.join("game"),
@@ -432,8 +430,8 @@ fn a_changed_combat_constant_fails_the_hash_goldens() {
     );
     assert_eq!(blessed, 1);
     assert!(found.is_empty(), "{found:#?}");
-    assert_eq!(guard::set_maths(&set), Some(guard::maths()));
-    let list = std::fs::read_to_string(set.parent().unwrap().join("blessings.md")).unwrap();
+    assert!(!set.join("maths.txt").exists());
+    let list = std::fs::read_to_string(set.join("blessings.md")).unwrap();
     let row = list.lines().last().unwrap();
     assert!(row.contains(guard::system()), "{row}");
     assert!(row.contains(&guard::maths()), "{row}");
@@ -461,29 +459,14 @@ fn a_changed_combat_constant_fails_the_hash_goldens() {
     assert_eq!(d.code, "guard.hash_golden");
     assert_eq!(d.severity, "error");
     assert!(d.message.contains("ai_skirmish_300"), "{}", d.message);
-    assert!(
-        d.message
-            .contains(&format!("the {} golden", guard::system())),
-        "{}",
-        d.message
-    );
-    assert!(d.message.contains("from tick "), "{}", d.message);
+    assert!(d.message.contains("the golden from tick "), "{}", d.message);
     assert!(d.message.contains("--bless-hashes"), "{}", d.message);
     let file = d.file.as_deref().expect("the golden is named");
     assert!(file.ends_with("/ai_skirmish_300.txt"), "{file}");
-
-    // A set of another maths library is not compared: a warning, no error,
-    // even for the changed game.
-    write(&set.join("maths.txt"), "00000000000000aa\n");
-    let (_, found) = guard::hash_goldens(&root, &game, &golden, None, &set, &kept);
-    assert_eq!(found.len(), 1, "{found:#?}");
-    assert_eq!(found[0].code, "guard.golden_other_maths");
-    assert_eq!(found[0].severity, "warning");
-    assert!(found[0].message.contains("00000000000000aa"));
 }
 
 /// The slow one: a scratch workspace of `il_core` alone, with a `HashMap`
-/// seeded into it, built and linted from nothing (a minute or two). Run
+/// and a call of the platform's sine seeded into it, built and linted from nothing (a minute or two). Run
 /// by hand and in the nightly: `cargo test -p il_cli --test guard --
 /// --ignored`.
 #[test]
@@ -519,6 +502,10 @@ fn a_hashmap_in_a_sim_crate_fails_clippy() {
     text.push_str(
         "\n/// Seeded by the guard's test.\npub fn seeded() -> std::collections::HashMap<u32, u32> {\n    std::collections::HashMap::new()\n}\n",
     );
+    // And a call into the platform's maths library (T4-053).
+    text.push_str(
+        "\n/// Seeded by the guard's test.\npub fn seeded_sine(x: f32) -> f32 {\n    x.sin()\n}\n",
+    );
     write(&lib, &text);
 
     let out = guard_in(&dir, &["--only", "clippy"]);
@@ -530,4 +517,6 @@ fn a_hashmap_in_a_sim_crate_fails_clippy() {
     // Clippy's own words name the rule.
     assert!(stderr.contains("SIM-DET-003"), "{stderr}");
     assert!(stderr.contains("std::collections::HashMap"), "{stderr}");
+    assert!(stderr.contains("`f32::sin`"), "{stderr}");
+    assert!(stderr.contains("T4-053"), "{stderr}");
 }

@@ -79,15 +79,11 @@ fn fresh_world_hash_is_stable() {
     assert_ne!(fresh, after);
 }
 
-/// The goldens were recorded on Windows. Facings and steering go through
-/// `f32::sin`, `cos` and `atan2` (`il_core::scalar`), which the platform's
-/// maths library computes, so another platform may print other hashes while
-/// staying deterministic on its own (PRD OQ-12, REQ-PLAT-003).
+/// The goldens hold on every platform (T4-053): facings and steering go
+/// through `sin`, `cos` and `atan2`, which are the engine's own
+/// (`il_core::scalar`). Until then they were the platform's maths library's
+/// and this test ran on Windows only (PRD OQ-12).
 #[test]
-#[cfg_attr(
-    not(windows),
-    ignore = "golden recorded on Windows; platform libm (PRD OQ-12)"
-)]
 fn fresh_world_hash_is_golden() {
     let (fresh, after) = fresh_and_after_1000();
     assert_eq!(

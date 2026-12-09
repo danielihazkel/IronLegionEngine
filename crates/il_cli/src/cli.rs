@@ -114,7 +114,7 @@ struct GuardArgs {
     /// the software adapter).
     #[arg(long, value_name = "NAME", default_value = "full")]
     profile: String,
-    /// Record this system's hash goldens instead of comparing with them;
+    /// Record the hash goldens instead of comparing with them;
     /// the value is the reason the simulation's results changed.
     #[arg(long, value_name = "REASON")]
     bless_hashes: Option<String>,

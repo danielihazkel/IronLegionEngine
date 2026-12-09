@@ -125,7 +125,7 @@ pub struct GuardOptions {
     pub only: Vec<String>,
     pub skip: Vec<String>,
     pub profile: Profile,
-    /// Rewrite this system's hash goldens, for this reason.
+    /// Rewrite the hash goldens, for this reason.
     pub bless: Option<String>,
     /// The commit the docs rule and the bless check compare with, instead
     /// of the merge base with `origin/main`.
@@ -196,9 +196,10 @@ pub const GOLDENS: [Golden; 5] = [
     },
 ];
 
-/// The name of the golden set of the system this build runs on. The
-/// simulation's results differ between systems from the first tick (PRD
-/// OQ-12: the platform's maths library), so each has its own set.
+/// The system this build runs on, for the report and the list of
+/// blessings. It names no golden set: since T4-053 the simulation's
+/// trigonometry is the engine's own and a battle hashes alike on every
+/// system (PRD OQ-12), so the goldens are one set.
 pub fn system() -> &'static str {
     if cfg!(windows) {
         "windows"
@@ -209,9 +210,9 @@ pub fn system() -> &'static str {
     }
 }
 
-/// The folder of a system's golden set.
+/// The folder of the golden set.
 pub fn golden_dir(root: &Path) -> PathBuf {
-    root.join("tests/golden/hash_logs").join(system())
+    root.join("tests/golden/hash_logs")
 }
 
 /// Where cargo builds: `CARGO_TARGET_DIR` when it is set, else `target`
@@ -477,45 +478,43 @@ fn golden_fault(message: String, file: &Path) -> DiagnosticOut {
     DiagnosticOut::error(codes::GUARD_HASH_GOLDEN, message).file(file)
 }
 
-/// This machine's maths library, as sixteen hex digits
-/// (`il_core::scalar::maths_fingerprint`).
+/// The fingerprint of the simulation's trigonometry on this machine, as
+/// sixteen hex digits (`il_core::scalar::maths_fingerprint`). Since T4-053
+/// it is `il_core::scalar::MATHS_FINGERPRINT` everywhere, which a test of
+/// `il_core` holds; the guard prints it so that a machine where it is not
+/// shows at the first line.
 pub fn maths() -> String {
     crate::output::hash_text(il_core::scalar::maths_fingerprint())
 }
 
-/// The fingerprint a golden set was recorded with: its `maths.txt`. `None`
-/// for a set that has none, which is compared whatever the machine.
-pub fn set_maths(dir: &Path) -> Option<String> {
-    std::fs::read_to_string(dir.join("maths.txt"))
-        .ok()
-        .map(|text| text.trim().to_string())
-        .filter(|text| !text.is_empty())
-}
-
-/// The warning of a machine whose maths library is not the golden set's.
-fn other_maths(dir: &Path, theirs: &str) -> DiagnosticOut {
-    DiagnosticOut::warning(
-        codes::GUARD_GOLDEN_OTHER_MATHS,
-        format!(
-            "the {} goldens were recorded with the maths library {theirs} and this machine's is {}: the runs were compared between one thread and eight, not with the goldens",
-            system(),
-            maths()
-        ),
-    )
-    .file(&dir.join("maths.txt"))
+/// The warning of a machine whose trigonometry is not the engine's: its
+/// `fingerprint` is not `il_core::scalar::MATHS_FINGERPRINT`, so its
+/// arithmetic is not the standard's and what the goldens find on it says
+/// nothing of the tree. `None` on every machine that follows IEEE 754.
+pub fn other_maths(fingerprint: u64) -> Option<DiagnosticOut> {
+    (fingerprint != il_core::scalar::MATHS_FINGERPRINT).then(|| {
+        DiagnosticOut::warning(
+            codes::GUARD_GOLDEN_OTHER_MATHS,
+            format!(
+                "this machine computes the simulation's sin, cos and atan2 to the fingerprint {} where every machine gives {}: its arithmetic is not IEEE 754's, and its hashes cannot be held to the goldens",
+                crate::output::hash_text(fingerprint),
+                crate::output::hash_text(il_core::scalar::MATHS_FINGERPRINT)
+            ),
+        )
+    })
 }
 
 /// The flagship's hash goldens: each scenario of `goldens` run on one
 /// thread and on eight with the content of `content_root`; the two logs
 /// must be equal, and equal to the log of the golden set `dir`
-/// (`<name>.txt`; [`golden_dir`] for the set committed for this system).
-/// A set recorded with another maths library than this machine's
-/// (`maths.txt`) is not compared, and one warning says so. With a `bless`
-/// reason the set is rewritten instead, with this machine's fingerprint,
-/// and the reason is added to `blessings.md` beside the set's folder. The
-/// one-thread logs are kept in `kept` as `<name>.hashlog` (the guard's own
-/// are under `target/guard/hashlogs/`, which CI uploads). Returns how many
-/// goldens were recorded and what was found, errors and warnings.
+/// (`<name>.txt`; [`golden_dir`] for the committed set, which is one for
+/// every system). With a `bless` reason the set is rewritten instead, and
+/// the reason is added to `blessings.md` in the set's folder. The
+/// one-thread logs are kept in `kept` as `<name>.hashlog`, with the
+/// machine's fingerprint as `maths.txt` (the guard's own are under
+/// `target/guard/hashlogs/`, which CI uploads). Returns how many goldens
+/// were recorded and what was found; a machine whose fingerprint is not
+/// the engine's adds the warning of [`other_maths`].
 pub fn hash_goldens(
     root: &Path,
     content_root: &Path,
@@ -526,12 +525,10 @@ pub fn hash_goldens(
 ) -> (usize, Vec<DiagnosticOut>) {
     let _ = std::fs::create_dir_all(kept);
     let _ = std::fs::write(kept.join("maths.txt"), format!("{}\n", maths()));
-    let mut found = Vec::new();
+    let mut found: Vec<DiagnosticOut> = other_maths(il_core::scalar::maths_fingerprint())
+        .into_iter()
+        .collect();
     let mut blessed = 0usize;
-    let other = set_maths(dir).filter(|theirs| bless.is_none() && *theirs != maths());
-    if let Some(theirs) = &other {
-        found.push(other_maths(dir, theirs));
-    }
     // The one-thread runs side by side, a core each; the eight-thread runs
     // one after another, each with the cores to itself.
     let ones: Vec<anyhow::Result<String>> = std::thread::scope(|scope| {
@@ -599,16 +596,12 @@ pub fn hash_goldens(
             }
             continue;
         }
-        if other.is_some() {
-            continue;
-        }
         let Ok(committed) = std::fs::read_to_string(&file) else {
             found.push(golden_fault(
                 format!(
-                    "{}: no golden for this system ({}): `il_cli guard --only hash_goldens --bless-hashes \"<reason>\"` records the {} set",
+                    "{}: no golden ({}): `il_cli guard --only hash_goldens --bless-hashes \"<reason>\"` records the set",
                     golden.name,
-                    display_path(&file),
-                    system()
+                    display_path(&file)
                 ),
                 &file,
             ));
@@ -617,9 +610,8 @@ pub fn hash_goldens(
         if let Some(tick) = first_difference(&committed, &one) {
             found.push(golden_fault(
                 format!(
-                    "{}: the hashes differ from the {} golden from tick {tick} on: the simulation's results changed. If that was meant, record them with `il_cli guard --only hash_goldens --bless-hashes \"<reason>\"` on every system that has a set, and put `Hash-bless: <reason>` in the commit message",
-                    golden.name,
-                    system()
+                    "{}: the hashes differ from the golden from tick {tick} on: the simulation's results changed. If that was meant, record them with `il_cli guard --only hash_goldens --bless-hashes \"<reason>\"` (once: the set is the same on every system), and put `Hash-bless: <reason>` in the commit message",
+                    golden.name
                 ),
                 &file,
             ));
@@ -628,18 +620,9 @@ pub fn hash_goldens(
     if let Some(reason) = bless
         && blessed > 0
     {
-        let stamp = dir.join("maths.txt");
-        if let Err(e) = std::fs::write(&stamp, format!("{}\n", maths())) {
-            found.push(golden_fault(
-                format!("{}: {e}", display_path(&stamp)),
-                &stamp,
-            ));
-        }
-        let list = dir
-            .parent()
-            .map_or_else(|| dir.join("blessings.md"), |p| p.join("blessings.md"));
+        let list = dir.join("blessings.md");
         let mut text = std::fs::read_to_string(&list).unwrap_or_else(|_| {
-            "# Hash golden blessings\n\nEvery time a golden set under this folder was rewritten (`il_cli guard --bless-hashes \"<reason>\"`, T4-051): when, for which system and maths library (the set's `maths.txt`), and why the simulation's results changed. The commit that carries the new set repeats the reason in a `Hash-bless:` line.\n\n| When (UTC) | System | Maths | Scenarios | Reason |\n|---|---|---|---|---|\n".to_string()
+            "# Hash golden blessings\n\nEvery time the golden set in this folder was rewritten (`il_cli guard --bless-hashes \"<reason>\"`, T4-051): when, on which system, with which fingerprint of the simulation's trigonometry (one on every machine since T4-053), and why the simulation's results changed. The commit that carries the new set repeats the reason in a `Hash-bless:` line.\n\n| When (UTC) | System | Maths | Scenarios | Reason |\n|---|---|---|---|---|\n".to_string()
         });
         // The wall clock, for the list of blessings only.
         #[allow(clippy::disallowed_methods)]
@@ -801,19 +784,9 @@ fn step_hash_goldens(opts: &GuardOptions, changed: &anyhow::Result<Changes>) -> 
             Ok(log) => log,
             Err(e) => return Done::stopped(&e),
         };
-        if let Some(theirs) = set_maths(&dir).filter(|theirs| *theirs != maths()) {
-            let mut done = Done::pass(format!(
-                "{} ran to tick {}; the {} goldens are another maths library's and were not compared",
-                golden.name,
-                golden.every,
-                system()
-            ));
-            done.diagnostics = vec![other_maths(&dir, &theirs)];
-            return done;
-        }
         let committed = std::fs::read_to_string(&file).unwrap_or_default();
         let first = committed.lines().next().unwrap_or_default().trim_end();
-        return if first == log.trim_end() {
+        let mut done = if first == log.trim_end() {
             Done::pass(format!(
                 "{} to tick {} equals its golden",
                 golden.name, golden.every
@@ -823,16 +796,18 @@ fn step_hash_goldens(opts: &GuardOptions, changed: &anyhow::Result<Changes>) -> 
                 format!("{} differs from its golden", golden.name),
                 vec![golden_fault(
                     format!(
-                        "{}: tick {} hashes to `{}`, the {} golden says `{first}`: the simulation's results changed (run the guard in full for every scenario)",
+                        "{}: tick {} hashes to `{}`, the golden says `{first}`: the simulation's results changed (run the guard in full for every scenario)",
                         golden.name,
                         golden.every,
-                        log.trim_end(),
-                        system()
+                        log.trim_end()
                     ),
                     &file,
                 )],
             )
         };
+        done.diagnostics
+            .extend(other_maths(il_core::scalar::maths_fingerprint()));
+        return done;
     }
     let (blessed, mut found) = hash_goldens(
         &opts.root,
@@ -863,21 +838,12 @@ fn step_hash_goldens(opts: &GuardOptions, changed: &anyhow::Result<Changes>) -> 
     }
     let mut done = if blessed > 0 {
         Done::pass(format!(
-            "{blessed} goldens of the {} set recorded for the maths library {}: commit them with a `Hash-bless:` line",
-            system(),
-            maths()
-        ))
-    } else if found.is_empty() {
-        Done::pass(format!(
-            "{} scenarios: one thread equals eight, and both the {} goldens",
-            GOLDENS.len(),
-            system()
+            "{blessed} goldens recorded: commit them with a `Hash-bless:` line"
         ))
     } else {
         Done::pass(format!(
-            "{} scenarios: one thread equals eight; the {} goldens are another maths library's and were not compared",
-            GOLDENS.len(),
-            system()
+            "{} scenarios: one thread equals eight, and both the goldens",
+            GOLDENS.len()
         ))
     };
     done.diagnostics = found;
@@ -1175,7 +1141,7 @@ pub fn guard(opts: &GuardOptions, out: &mut dyn Write) -> anyhow::Result<Outcome
     }
     writeln!(
         out,
-        "guard ({}{}, {} goldens, maths {})",
+        "guard ({}{}, {}, maths {})",
         opts.profile.name(),
         if opts.quick { ", quick" } else { "" },
         system(),
@@ -1286,6 +1252,20 @@ pub fn guard(opts: &GuardOptions, out: &mut dyn Write) -> anyhow::Result<Outcome
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fingerprint_that_is_not_the_engines_is_a_warning() {
+        assert!(other_maths(il_core::scalar::MATHS_FINGERPRINT).is_none());
+        let found = other_maths(0xaa).expect("another machine's arithmetic");
+        assert_eq!(found.code, "guard.golden_other_maths");
+        assert_eq!(found.severity, "warning");
+        assert!(
+            found.message.contains("00000000000000aa"),
+            "{}",
+            found.message
+        );
+        assert!(found.message.contains(&maths()), "{}", found.message);
+    }
 
     fn files(names: &[&str]) -> Vec<String> {
         strings(names)

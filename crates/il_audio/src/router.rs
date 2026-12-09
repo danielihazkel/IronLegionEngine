@@ -54,6 +54,9 @@ pub struct RegimentPos {
 
 /// `sat(ln(zoom / far) / ln(near / far))`: 0 at or below `far` pixels per
 /// metre, 1 at or above `near` (plan I3).
+// What is heard, never what is simulated: the platform's logarithm may
+// differ in its last bit between systems here (clippy.toml, T4-053).
+#[allow(clippy::disallowed_methods)]
 pub fn near_weight(zoom: f32, far: f32, near: f32) -> f32 {
     if !(far > 0.0 && near > far) || zoom <= 0.0 {
         return 0.0;
