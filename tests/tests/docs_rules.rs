@@ -15,6 +15,8 @@
 //! - The Claude Code kit (T4-061): each skill under `.claude/skills/` is
 //!   under a page, points into the guide at sections that exist, and shows
 //!   no command line the guide does not show.
+//! - The proof's brief (T4-070) is one page and names what Agent Interface
+//!   Spec §12 says a brief names.
 
 use std::path::PathBuf;
 
@@ -852,4 +854,66 @@ fn each_skill_is_a_short_pointer_into_the_guide() {
         }
     }
     assert!(faults.is_empty(), "the kit:\n  {}", faults.join("\n  "));
+}
+
+/// The proof's brief (T4-070): one page, and every item Agent Interface
+/// Spec §12 lists is in it.
+const BRIEF_WORDS: usize = 600;
+
+#[test]
+fn the_brief_is_one_page_and_names_what_a_brief_names() {
+    let brief = read(&docs_dir().join("briefs/canaan.md"));
+    let words = il_cli::guide::words(&brief);
+    assert!(
+        words <= BRIEF_WORDS,
+        "docs/briefs/canaan.md is {words} words; a brief is one page ({BRIEF_WORDS})"
+    );
+    assert!(words > 250, "docs/briefs/canaan.md is only {words} words");
+    let lower = brief.to_lowercase();
+    let missing: Vec<&str> = [
+        // The setting.
+        "joshua",
+        "canaan",
+        "bronze age",
+        // The two factions.
+        "israel",
+        "factions",
+        // The unit types, among them these three.
+        "tribal spearmen",
+        "slingers",
+        "chariots",
+        // The map.
+        "waters of merom",
+        "marsh",
+        "stream",
+        "ridge",
+        // The outcome bands, the captures, the one mechanic.
+        "outcome band",
+        "50 seeds",
+        "captures",
+        "shofar",
+        "`fear`",
+        // Where it is built and what holds it.
+        "games/canaan",
+        "canaan.accept.json5",
+    ]
+    .into_iter()
+    .filter(|item| !lower.contains(item))
+    .collect();
+    assert!(
+        missing.is_empty(),
+        "docs/briefs/canaan.md does not name: {missing:?}"
+    );
+    // Four to six unit types beside the generals: the bullet list of them.
+    let units = brief.lines().filter(|l| l.starts_with("- **")).count();
+    assert!((6..=8).contains(&units), "{units} unit bullets");
+    // The outcomes are a numbered list; the brief asks for at least four.
+    let bands = brief
+        .lines()
+        .filter(|l| {
+            l.split_once(". ")
+                .is_some_and(|(n, _)| n.parse::<u8>().is_ok())
+        })
+        .count();
+    assert!(bands >= 4, "{bands} numbered outcomes");
 }
