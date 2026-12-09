@@ -7,7 +7,7 @@
   culture: "latin",
   colour_primary: "#b03a2e",
   colour_secondary: "#e0c060",
-  units: ["rome:hastati", "rome:general"],
+  units: ["rome:hastati", "rome:velites", "rome:general"],
   ai_profile: "rome:default_ai",
   sound_set: "rome:battle",
   tech_tree: "rome:tree",

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ironlegion.dev/schemas/widget-tree.schema.json",
   "title": "Iron Legion widget tree (<name>.tree.json)",
-  "description": "Every widget of one application frame (Agent Interface Spec §7.2, REQ-AGT-021), as `il_ui` recorded it while drawing: the id a script clicks, the locale key of its label, where it is, whether it can be used, what it shows. Written by the `tree` step of an application script. The list is flat, in draw order; `parent` gives the nesting.",
+  "description": "Every widget of one application frame (Agent Interface Spec §7.2, REQ-AGT-021), as `il_ui` recorded it while drawing: the id a script clicks, the locale key of its label, where it is, whether it can be used, what it shows. Written by the `tree` step of an application script. The list is flat, in draw order; `parent` gives the nesting. A widget inside a list that is scrolled out of sight is listed where it would be drawn.",
   "x-schema-version": 1,
   "type": "object",
   "additionalProperties": false,
@@ -12,7 +12,7 @@
     "frame": { "type": "integer", "minimum": 0, "description": "Index of the frame, counted from the start of the run." },
     "tick": { "type": ["integer", "null"], "minimum": 0, "description": "The battle's tick in that frame; null outside a battle." },
     "state": { "enum": ["main_menu", "battle", "editor"], "description": "The application's state." },
-    "screen": { "type": "string", "pattern": "^[a-z0-9_]+$", "description": "The screen inside that state: for the menu `root`, `scenarios`, `custom_battle`, `settings`, `load`, `editor`; for a battle `hud`, `pause_menu`, `result`; for the editor `map`." },
+    "screen": { "type": "string", "pattern": "^[a-z0-9_]+$", "description": "The screen inside that state: for the menu `root`, `scenarios`, `custom_battle`, `settings`, `load`, `editor`; for a battle `hud`, `pause_menu`, `settings`, `result`; for the editor `map`." },
     "size": {
       "type": "array",
       "prefixItems": [

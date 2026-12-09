@@ -1,0 +1,439 @@
+//! `il_cli accept` (T4-050, Agent Interface Spec §10): the flagship passes
+//! the quick checks; a scaffolded game passes them and writes the same
+//! report twice; each of the five broken games under `tests/games/` fails on
+//! exactly its check; a brief's minimums are held against the game's own;
+//! and what is wrong with the invocation, the manifest or the content is
+//! said as such.
+//!
+//! No test here draws a capture or plays an application script: `il_cli`
+//! has no renderer, and the application these tests could start is not
+//! built by `cargo test -p il_cli`. Every run leaves `captures` and
+//! `app_scripts` out, which its report says (`partial`);
+//! `crates/il_app/tests/accept.rs` runs the same games with the captures
+//! drawn and the scripts played.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::OnceLock;
+
+use serde_json::Value;
+
+const REPORT_SCHEMA: &str = include_str!("../../../docs/schemas/accept-report.schema.json");
+const OUTPUT_SCHEMA: &str = include_str!("../../../docs/schemas/cli-output.schema.json");
+
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .expect("the workspace root exists")
+}
+
+/// A folder under `target/` for one test, relative to the workspace root
+/// (the directory `il_cli` runs in), emptied.
+fn scratch(name: &str) -> String {
+    let rel = format!("target/il_cli_test/accept/{name}");
+    let dir = root().join(&rel);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("scratch folder");
+    rel
+}
+
+fn il_cli(args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_il_cli"))
+        .current_dir(root())
+        .args(args)
+        .output()
+        .expect("il_cli runs")
+}
+
+/// Runs `args` with `--json`, requires the exit code and returns the
+/// envelope, checked against its schema.
+fn envelope(args: &[&str], exit: i32) -> Value {
+    let mut line = args.to_vec();
+    line.push("--json");
+    let out = il_cli(&line);
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(
+        out.status.code(),
+        Some(exit),
+        "{line:?}\n{stdout}\n{stderr}"
+    );
+    let value: Value =
+        serde_json::from_str(&stdout).unwrap_or_else(|e| panic!("{line:?}: {e}\n{stdout}"));
+    let problems = il_data::schema::validate_free(OUTPUT_SCHEMA, &value);
+    assert!(problems.is_empty(), "{line:?}: {problems:?}");
+    value
+}
+
+/// `accept <game>` with the captures and the application scripts left
+/// out, the report under `out`.
+fn accept(game: &str, out: &str, more: &[&str], exit: i32) -> Value {
+    let mut line = vec![
+        "accept",
+        game,
+        "--skip",
+        "captures",
+        "--skip",
+        "app_scripts",
+        "--out",
+        out,
+    ];
+    line.extend_from_slice(more);
+    let e = envelope(&line, exit);
+    if !e["data"].is_null() {
+        let problems = il_data::schema::validate_free(REPORT_SCHEMA, &e["data"]);
+        assert!(problems.is_empty(), "{line:?}: {problems:?}");
+    }
+    e
+}
+
+/// The ids of the rows with `status`.
+fn rows_with<'a>(e: &'a Value, status: &str) -> Vec<&'a str> {
+    e["data"]["checks"]
+        .as_array()
+        .expect("a report has checks")
+        .iter()
+        .filter(|r| r["status"] == status)
+        .map(|r| r["id"].as_str().unwrap())
+        .collect()
+}
+
+fn row<'a>(e: &'a Value, id: &str) -> &'a Value {
+    e["data"]["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == id)
+        .unwrap_or_else(|| panic!("no row {id}"))
+}
+
+fn codes(e: &Value) -> Vec<&str> {
+    e["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["code"].as_str().unwrap())
+        .collect()
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let path = entry.unwrap().path();
+        let target = to.join(path.file_name().unwrap());
+        if path.is_dir() {
+            copy_tree(&path, &target);
+        } else {
+            std::fs::copy(&path, &target).unwrap();
+        }
+    }
+}
+
+/// A scaffold of the game `broken` (namespace `bk`, which the corpus under
+/// `tests/games/` is written for), made once and copied for each test.
+fn scaffold_into(rel: &str) {
+    static BASE: OnceLock<PathBuf> = OnceLock::new();
+    let base = BASE.get_or_init(|| {
+        let rel = format!("{}/broken", scratch("base"));
+        let out = il_cli(&["new", "game", "broken", "--namespace", "bk", "--out", &rel]);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        root().join(rel)
+    });
+    copy_tree(base, &root().join(rel));
+}
+
+/// The flagship is the first game held to its manifest: `accept game
+/// --quick` is what every push runs (the full run is the nightly's).
+#[test]
+fn the_flagship_passes_the_quick_checks() {
+    let out = scratch("flagship");
+    let e = accept("game", &out, &["--quick"], 0);
+    let d = &e["data"];
+    assert_eq!(d["id"], "rome");
+    assert_eq!(d["game"], "game");
+    assert_eq!(d["manifest"], "game/accept.json5");
+    assert_eq!(d["passed"], true);
+    assert_eq!(d["quick"], true);
+    assert_eq!(d["partial"], true, "the captures were left out");
+    assert_eq!(rows_with(&e, "fail"), Vec::<&str>::new());
+    assert_eq!(rows_with(&e, "skipped"), vec!["captures", "app_scripts"]);
+    assert!(codes(&e).is_empty());
+    // The corpus is the flagship's scenarios and its band files, each run
+    // for the quick 200 ticks, and each reconciled.
+    let files = row(&e, "scenarios")["counts"].clone();
+    assert!(files["scenarios"].as_u64() >= Some(7), "{files}");
+    assert!(files["bands"].as_u64() >= Some(11), "{files}");
+    let corpus = files["scenarios"].as_u64().unwrap() + files["bands"].as_u64().unwrap();
+    assert_eq!(row(&e, "determinism")["counts"]["files"], corpus);
+    assert_eq!(row(&e, "determinism")["counts"]["ticks"], corpus * 200);
+    assert_eq!(row(&e, "result")["counts"]["files"], corpus);
+    assert_eq!(row(&e, "strings")["counts"]["missing"], 0);
+    assert_eq!(row(&e, "minimums")["counts"]["unmet"], 0);
+    // Every row that ran names a file that exists, and the summary is there.
+    for r in d["checks"].as_array().unwrap() {
+        if r["status"] != "skipped" {
+            let evidence = r["evidence"].as_str().unwrap_or_else(|| panic!("{r}"));
+            assert!(root().join(evidence).is_file(), "{evidence}");
+        }
+    }
+    let summary = std::fs::read_to_string(root().join(d["summary"].as_str().unwrap())).unwrap();
+    assert!(summary.contains("# Acceptance of `rome`"), "{summary}");
+    assert!(summary.contains("**Accepted.**"), "{summary}");
+    assert!(summary.contains("quick run"), "{summary}");
+}
+
+/// A game as `new game` leaves it passes, and the report holds nothing
+/// that changes from one run to the next.
+#[test]
+fn a_scaffold_passes_and_a_second_run_writes_the_same_report() {
+    let dir = scratch("fresh");
+    let game = format!("{dir}/broken");
+    scaffold_into(&game);
+    let out = format!("{dir}/report");
+    let e = accept(&game, &out, &["--quick"], 0);
+    assert_eq!(e["data"]["id"], "broken");
+    assert_eq!(rows_with(&e, "fail"), Vec::<&str>::new());
+    assert_eq!(rows_with(&e, "skipped"), vec!["captures", "app_scripts"]);
+    let has = &row(&e, "minimums")["counts"];
+    assert_eq!(has["has_factions"], 2);
+    assert_eq!(has["has_units"], 6);
+    assert_eq!(has["has_maps"], 1);
+    assert_eq!(has["has_scenarios"], 1);
+    assert_eq!(has["has_bands"], 1);
+    assert_eq!(has["has_shots"], 2);
+    let read = |name: &str| std::fs::read(root().join(&out).join(name)).unwrap();
+    let first: Vec<Vec<u8>> = ["report.json", "report.md", "determinism.json"]
+        .iter()
+        .map(|n| read(n))
+        .collect();
+    accept(&game, &out, &["--quick"], 0);
+    let second: Vec<Vec<u8>> = ["report.json", "report.md", "determinism.json"]
+        .iter()
+        .map(|n| read(n))
+        .collect();
+    assert_eq!(first, second);
+}
+
+/// T4-050's corpus: each folder of `tests/games/` laid over a scaffold
+/// fails the one check it was broken for, with that check's code, and every
+/// other check that ran passes.
+#[test]
+fn each_broken_game_fails_on_exactly_its_check() {
+    // (folder, the check, the code, run in full)
+    let corpus = [
+        (
+            "missing_locale_key",
+            "strings",
+            "check.missing_string",
+            false,
+        ),
+        ("failing_band", "bands", "check.band_not_held", true),
+        ("unknown_map", "scenarios", "setup.unknown_content", false),
+        ("failing_lint", "assets", "asset.low_contrast", false),
+        ("too_few_units", "minimums", "check.minimum_unmet", false),
+    ];
+    let listed: Vec<String> = std::fs::read_dir(root().join("tests/games"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.is_dir())
+        .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(listed.len(), corpus.len(), "{listed:?}");
+    for (name, check, code, full) in corpus {
+        assert!(listed.iter().any(|l| l == name), "{name}");
+        let dir = scratch(name);
+        let game = format!("{dir}/broken");
+        scaffold_into(&game);
+        copy_tree(&root().join("tests/games").join(name), &root().join(&game));
+        let more: &[&str] = if full { &[] } else { &["--quick"] };
+        let e = accept(&game, &format!("{dir}/report"), more, 1);
+        assert_eq!(e["data"]["passed"], false, "{name}");
+        assert_eq!(rows_with(&e, "fail"), vec![check], "{name}");
+        assert_eq!(
+            rows_with(&e, "skipped"),
+            vec!["captures", "app_scripts"],
+            "{name}"
+        );
+        assert!(codes(&e).contains(&code), "{name}: {:?}", codes(&e));
+        let failed = row(&e, check);
+        assert!(
+            failed["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|d| d["code"] == code && d["file"].is_string()),
+            "{name}: {failed}"
+        );
+        let summary = std::fs::read_to_string(root().join(&dir).join("report/report.md")).unwrap();
+        assert!(summary.contains("**Not accepted.**"), "{name}: {summary}");
+        assert!(summary.contains(code), "{name}: {summary}");
+    }
+}
+
+/// A brief ships minimums; the game's own manifest must ask for at least
+/// as much, so that meeting its own means meeting the brief's.
+#[test]
+fn a_brief_holds_the_games_manifest_to_its_minimums() {
+    let dir = scratch("brief");
+    let game = format!("{dir}/broken");
+    scaffold_into(&game);
+    let out = format!("{dir}/report");
+    let brief = |name: &str, text: &str| {
+        let rel = format!("{dir}/{name}");
+        std::fs::write(root().join(&rel), text).unwrap();
+        rel
+    };
+    // What the scaffold already holds itself to.
+    let met = brief("met.json5", "{ minimums: { factions: 2, units: 6 } }\n");
+    let e = accept(&game, &out, &["--quick", "--brief-manifest", &met], 0);
+    assert_eq!(row(&e, "brief")["status"], "pass");
+    assert_eq!(e["data"]["brief"], met.as_str());
+    // More units than the game's manifest asks for, a minimum it does not
+    // name at all, and an effect it does not ask for.
+    let unmet = brief(
+        "unmet.json5",
+        "{ minimums: { factions: 2, units: 8, abilities: 1, ability_effects: [\"morale\"] } }\n",
+    );
+    let e = accept(&game, &out, &["--quick", "--brief-manifest", &unmet], 1);
+    assert_eq!(rows_with(&e, "fail"), vec!["brief"]);
+    assert_eq!(codes(&e), vec!["check.brief_unmet"; 3]);
+    assert_eq!(row(&e, "brief")["counts"]["unmet"], 3);
+    // Without a brief there is no such row.
+    let e = accept(&game, &out, &["--quick"], 0);
+    assert_eq!(e["data"]["checks"].as_array().unwrap().len(), 10);
+    assert!(e["data"]["brief"].is_null());
+}
+
+/// Content that does not load fails `validate`, and the checks that need
+/// the content say that they did not run instead of failing beside it.
+#[test]
+fn content_that_does_not_load_fails_validate_alone() {
+    let dir = scratch("unloadable");
+    let game = format!("{dir}/broken");
+    scaffold_into(&game);
+    let unit = root().join(&game).join("content/units/north_archer.json5");
+    let text = std::fs::read_to_string(&unit).unwrap();
+    std::fs::write(
+        &unit,
+        text.replace("category: \"ranged\"", "category: \"archery\""),
+    )
+    .unwrap();
+    let e = accept(&game, &format!("{dir}/report"), &["--quick"], 1);
+    assert_eq!(rows_with(&e, "fail"), vec!["validate"]);
+    assert_eq!(
+        rows_with(&e, "skipped"),
+        vec![
+            "assets",
+            "scenarios",
+            "determinism",
+            "bands",
+            "result",
+            "strings",
+            "captures",
+            "app_scripts",
+            "minimums"
+        ]
+    );
+    assert!(e["data"]["content_hash"].is_null());
+    let d = &row(&e, "validate")["diagnostics"][0];
+    assert_eq!(d["severity"], "error");
+    assert!(
+        d["file"]
+            .as_str()
+            .unwrap()
+            .ends_with("content/units/north_archer.json5"),
+        "{d}"
+    );
+    assert!(
+        row(&e, "strings")["note"]
+            .as_str()
+            .unwrap()
+            .contains("validate")
+    );
+}
+
+/// `--only` and `--skip` choose among the checks for work between edits;
+/// what was left out is said, and such a report accepts nothing.
+#[test]
+fn only_runs_the_checks_named_and_marks_the_report_partial() {
+    let dir = scratch("only");
+    let game = format!("{dir}/broken");
+    scaffold_into(&game);
+    let out = format!("{dir}/report");
+    let e = envelope(
+        &[
+            "accept", &game, "--only", "strings", "--only", "minimums", "--out", &out,
+        ],
+        0,
+    );
+    assert_eq!(rows_with(&e, "pass"), vec!["strings", "minimums"]);
+    assert_eq!(e["data"]["partial"], true);
+    assert_eq!(e["data"]["quick"], false);
+    let text =
+        String::from_utf8(il_cli(&["accept", &game, "--only", "strings", "--out", &out]).stdout)
+            .unwrap();
+    assert!(text.contains("a partial run accepts nothing"), "{text}");
+    // `determinism` alone still finds its files.
+    let e = envelope(
+        &[
+            "accept",
+            &game,
+            "--quick",
+            "--only",
+            "determinism",
+            "--out",
+            &out,
+        ],
+        0,
+    );
+    assert_eq!(row(&e, "determinism")["counts"]["files"], 2);
+}
+
+/// Exit code 2 is the invocation's: a folder with no manifest, a check that
+/// does not exist. A manifest the schema refuses is the game's fault (1).
+#[test]
+fn a_missing_manifest_and_a_bad_check_are_the_lines_fault() {
+    let dir = scratch("line");
+    let game = format!("{dir}/broken");
+    scaffold_into(&game);
+    let out = format!("{dir}/report");
+    let e = envelope(&["accept", &game, "--only", "string", "--out", &out], 2);
+    assert_eq!(codes(&e), vec!["cli.bad_argument"]);
+    assert!(
+        e["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("did you mean strings?")
+    );
+    let e = envelope(&["accept", &format!("{dir}/nowhere"), "--out", &out], 2);
+    assert_eq!(codes(&e), vec!["cli.not_found"]);
+    let e = envelope(&["accept", &game, "--adapter", "fast", "--out", &out], 2);
+    assert_eq!(codes(&e), vec!["cli.bad_argument"]);
+
+    let manifest = root().join(&game).join("accept.json5");
+    std::fs::write(&manifest, "{ minimums: { soldiers: 100 } }\n").unwrap();
+    let e = envelope(&["accept", &game, "--out", &out], 1);
+    assert_eq!(codes(&e), vec!["schema.invalid_value"]);
+    assert!(
+        e["diagnostics"][0]["file"]
+            .as_str()
+            .unwrap()
+            .ends_with("broken/accept.json5")
+    );
+    std::fs::remove_file(&manifest).unwrap();
+    let e = envelope(&["accept", &game, "--out", &out], 2);
+    assert_eq!(codes(&e), vec!["cli.not_found"]);
+    assert!(
+        e["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("accept.json5")
+    );
+    // Nothing was written for a command that did not run.
+    assert!(!root().join(&out).join("report.json").exists());
+}

@@ -4,7 +4,7 @@ Rust 2D strategy engine: turn-based campaign, real-time battles of tens of thous
 
 ## Read first
 - `docs/README.md` is the map. The docs are the source of truth; if code and docs disagree, fix the docs in the same commit.
-- `docs/08-how-to-run.md` is how a person runs and operates the engine; keep it current when commands or keys change.
+- `docs/08-how-to-run.md` is how the engine is run and operated: part one the commands (§1a maps every check a person once made to the command that holds it), part two the application for a person. Keep it current when commands or keys change; a new walkthrough item needs its row in §1a (`tests/tests/docs_rules.rs`).
 - `docs/09-tasks-phase-3-5.md` is the active task list (Phase 3, closed 2026-12-07; Phase 4 the agent interface; Phase 5 the campaign; `docs/07-tasks-phase-0-2.md` holds Phases 0–2). Tick a box only when its **Done when** holds, and a Done when is a command you can run and read, never a check by the owner's eye (REQ-TEST-007).
 - `docs/10-agent-interface-spec.md` is the agent-first plan: the locked decisions, what is built as an agent meets it, the game folder, the command surface, the proof game.
 - `docs/04-tdd.md` §18 is the determinism checklist; every sim change is reviewed against it.
@@ -23,10 +23,14 @@ cargo run -q -p il_cli -- inspect <scenario> --at-tick 2000 --every 500 --events
 cargo run -q -p il_cli -- plot <scenario> --at-tick 2000 --out target/plot/x.png     # a schematic picture without a GPU, with a sidecar that says where each regiment is; --strip K, --fog PLAYER
 cargo run -q -p il_cli -- map apply game/maps_src/valley_crossing.json5 --out game   # a map from a script of editor operations, saved as the editor saves; `map check <id or script>` prints the editor's diagnostics, `map plot <id or script> --out x.png` draws the map and its nav preview
 cargo run -q -p il_cli -- assets lint game   # sheets and samples: `assets import <png, folder or wav> --game G (--sprites ID --frame WxH --origin X,Y --anims idle:1,walk:4@8 | --sound NAME)` brings files into assets_src/, `assets pack G` makes sheets and sprite sets, `assets gen G [--only NAME]` renders the recipes (sounds into samples; drawn sprites into sheets, team masks, card icons and sprite sets), `assets sheet G --unit U --faction F --out DIR` draws contact sheets
+cargo run -q -p il_cli -- new game <id>   # scaffolds games/<id>/: a game that validates, fights and draws at once (two factions, recipes, a map script, a scenario, a band, shots, accept.json5); then --content-root games/<id> on any command
+cargo run -q -p il_cli -- accept games/<id>   # is the game complete? validate, asset lints, every scenario's determinism, the bands, results, strings, captures (drawn by il_app) and the manifest's minimums; a report under target/accept/<id>/; --quick between edits, --only <check> for one
+cargo run --release -q -p il_cli -- guard   # is the engine still whole? what every CI job runs: fmt, clippy, the dependency and docs rules, the tests, the hash goldens, a band smoke, `accept game --quick`, the bench comparison; `--quick` between edits; `--only <step>`; `--profile headless|graphics`; `--only hash_goldens --bless-hashes "<reason>"` when results were meant to change (then `Hash-bless: <reason>` in the commit message)
 cargo run -q -p il_cli -- sweep <scenario> --seeds 10 --jobs 8 --set rome:hastati.speed_walk=1.4,1.6   # a scenario over seeds and combinations of content or rules overrides (rules.<file>.<field>=…); a row of outcomes each
 cargo run -q -p il_cli -- describe rules --json    # what the engine has: describe kinds | registry --kind K | rules | commands | ai-inputs | diagnostics; `schema <name>` prints a JSON Schema
 cargo run --release -p il_cli -- bench --soldiers 2000 --baseline benches/baseline.json
-cargo run -p il_app -- shot --list game/shots.json5 --out target/shots --json   # pictures of battles with no window: a PNG and a sidecar per shot; --adapter software needs no GPU
+cargo run -p il_app -- shot --list game/shots.json5 --out target/shots --json   # pictures of battles with no window: a PNG and a sidecar per shot; --adapter software needs no GPU; `shot <scenario> --tick N --ui` draws the battle's panels too
+cargo run -q -p il_app -- [scenario] --script tests/app_scripts/mouse_only_battle.json5 --out target/app_script/x --offscreen --adapter software   # the application driven by a script, no window: steps open, click, drag, set, key, wait, shot, tree, assert; a line a step, exit 1 naming the step that failed; `<name>.tree.json` lists every widget's id
 cargo run --release -p il_app -- <scenario> --perf-report target/perf.json --from-tick 300 --ticks 600 --zoom-sweep 24,8,2 --assert "tick_ms.p95 <= 50"   # tick time and frame rates; add --offscreen where there is no window
 cargo run -q -p il_app -- shot <scenario> --tick 3000 --out target/shots --audio-log target/sound.jsonl   # the sound log: every play, drop (with its reason) and mix of the sound router as a JSON line, no audio device needed; also on a window and on --offscreen --perf-report
 cargo test -p il_core -p il_data -p il_ai -p il_sim_battle -p il_sim_campaign -p il_save -p il_assets -p il_mapedit -p il_cli -p il_tests --no-default-features   # the headless half, what the Linux CI job runs
@@ -38,17 +42,18 @@ cargo test --release -p il_cli --test timing -- --ignored --nocapture   # the ag
 - `crates/il_data` JSON5 loading, registries, handles, diagnostics (only crate that touches the filesystem at load)
 - `crates/il_sim_battle` headless battle ECS: 18-stage schedule, Commands in, Events out, snapshot, hash
 - `crates/il_sim_campaign`, `crates/il_ai`, `crates/il_save` placeholders until their phase
-- `crates/il_cli` headless runner; `crates/il_app` application shell
+- `crates/il_cli` headless runner; `crates/il_app` application shell (its frame loop also runs with no window: `--offscreen`, `--script`); `crates/il_ui` panels, input and `widgets`, the wrappers every widget is drawn through (a direct egui widget call fails `tests/tests/widget_wrappers.rs`)
 - `crates/il_mapedit` the map editor without a renderer or a UI: the document, the tools' edits, the diagnostics, map scripts (`il_editor` puts the camera and the panels on it; `il_cli map` calls it). Float maths like the editor's, no GPU
 - `crates/il_assets` the asset pipeline on the CPU, integer arithmetic only: WAV and PNG in and out, the integer rasteriser, import, pack, the lints (codes `asset.*`), the contact sheets, and the generators (`synth`: sound recipes under `assets_src/sounds/` to samples, fixed point; `figure` on `paint`: sprite recipes under `assets_src/sprites/` to sheets, team masks, card icons and sprite sets)
 - `game/` the flagship game as a mod (`mod.json5`, `content/`); `game/rules` game-specific Rust behind engine traits
-- `games/<id>/` agent-made games, the same shape as `game/` (arrives with T4-012; the proof game is `games/canaan/`)
-- `tests/` integration tests package (`il_tests`): tests in `tests/tests/`, scenarios in `tests/scenarios/`
+- `games/<id>/` agent-made games, the same shape as `game/`, scaffolded by `il_cli new game <id>` from `templates/game/` and the flagship's rules (the proof game is `games/canaan/`)
+- `tests/` integration tests package (`il_tests`): tests in `tests/tests/`, scenarios in `tests/scenarios/`, the broken games `il_cli accept` must refuse in `tests/games/`, the application scripts in `tests/app_scripts/` (run by `crates/il_app/tests/script.rs` and `walkthroughs.rs`)
 - `benches/` benchmark package (`il_benches`)
 
 ## Rules that clippy cannot fully enforce
 - Sim crates (`il_core`, `il_data`, `il_ai`, `il_sim_*`) never depend on wgpu, winit, egui, audio crates, `rand`, or `game_rules` (`tests/tests/dep_rules.rs`).
-- No `HashMap` iteration, no `Instant`, no float literals outside `il_core::scalar`; all arithmetic through `Scalar`.
+- No `HashMap` iteration, no `Instant`, no float literals outside `il_core::scalar`; all arithmetic through `Scalar`, whose `sin`, `cos` and `atan2` are the engine's own (T4-053): the platform's maths functions (`f32::sin`, `powf`, `exp`…) differ between systems and are clippy disallowed methods in sim crates.
+- A change under `crates/{il_core,il_data,il_ai,il_sim_*}/src` changes a file under `docs/` in the same commit (`il_cli guard`'s docs rule), and a change to a battle's results is blessed: the goldens under `tests/golden/hash_logs/` re-recorded (`--bless-hashes`, once: the set is one for every system), with a `Hash-bless: <reason>` line in the commit message.
 - Parallel systems write only their own entity or a per-entity buffer applied in ascending stable id order.
 
 ## Commits

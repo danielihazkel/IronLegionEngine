@@ -354,11 +354,13 @@ pub fn card_models(
                     &regs.rules.fatigue,
                 )))
                 .to_string(),
-            // `ammo` is the soldiers' sum; a volley spends one per ranged
-            // soldier (T3-041: the ranged groups' living count).
+            // The mean a living shooter still carries (T3-041), rounded
+            // up, so the card reads 0 only when nobody has one left. Not
+            // the frame's `ammo`, the most any one soldier carries: a man
+            // with nobody in reach keeps his eight to the end.
             volleys: r.fire.map(|_| {
                 let n = ranged_living(view, regs, r.id).max(1);
-                (u32::from(view.ammo(r.id)) / n) as u16
+                view.ammo_total(r.id).div_ceil(n) as u16
             }),
             engaged: r.engaged,
             selected: selection.regiments.contains(&r.id),

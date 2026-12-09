@@ -18,6 +18,9 @@ use crate::sink::{AudioSink, PlayRequest, Volumes};
 const MIX_TWEEN: Duration = Duration::from_millis(250);
 
 /// Linear gain to kira decibels; 0 is silence.
+// What is heard, never what is simulated: the platform's logarithm may
+// differ in its last bit between systems here (clippy.toml, T4-053).
+#[allow(clippy::disallowed_methods)]
 pub fn decibels(gain: f32) -> Decibels {
     if gain <= 1e-4 {
         Decibels::SILENCE

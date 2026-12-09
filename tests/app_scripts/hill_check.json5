@@ -1,0 +1,44 @@
+// docs/08 §4d, the hill check (T2-060), without a window:
+//   il_app tests/scenarios/idle_1000.json5 --script tests/app_scripts/hill_check.json5 --offscreen
+// Two regiments stand 200 m apart, further than either sees. The player's
+// runs up to the other (seen), then away into the forest in the south-west
+// (hidden: the other is no longer drawn and leaves the grey mark of where it
+// was last seen), waits out the memory (the mark goes), and runs back (seen
+// again). Each capture's sidecar counts what was drawn of each side and the
+// marks, which is what the test reads.
+{
+  script_version: 1,
+  name: "hill_check",
+  steps: [
+    // Zoomed out until the whole field is on the screen: orders are clicks
+    // on the ground.
+    { op: "key", action: "camera_zoom_out" },
+    { op: "key", action: "camera_zoom_out" },
+    { op: "key", action: "camera_zoom_out" },
+    { op: "key", action: "camera_zoom_out" },
+    { op: "key", action: "camera_zoom_out" },
+    { op: "key", action: "camera_zoom_out" },
+    { op: "key", action: "camera_zoom_out" },
+    { op: "key", action: "camera_zoom_out" },
+    { op: "key", action: "camera_zoom_out" },
+    { op: "key", action: "camera_zoom_out" },
+    { op: "key", action: "camera_zoom_out" },
+    { op: "key", action: "camera_zoom_out" },
+    { op: "shot", name: "far", camera: { fit: "map" } },
+    { op: "click", widget: { id: "cards.0" } },
+    { op: "click", widget: { key: "il.command.run" } },
+    { op: "click", ground: { x: 420, y: 150 }, button: "right" },
+    { op: "wait", ticks: 500 },
+    { op: "shot", name: "seen", camera: { fit: "map" } },
+    { op: "click", ground: { x: 150, y: 470 }, button: "right" },
+    // The trees come between them some 1,300 ticks into the walk.
+    { op: "wait", ticks: 1500 },
+    { op: "shot", name: "hidden", camera: { fit: "map" } },
+    // `visibility.memory_ticks` is 400.
+    { op: "wait", ticks: 800 },
+    { op: "shot", name: "forgotten", camera: { fit: "map" } },
+    { op: "click", ground: { x: 420, y: 150 }, button: "right" },
+    { op: "wait", ticks: 2500 },
+    { op: "shot", name: "seen_again", camera: { fit: "map" } },
+  ],
+}

@@ -449,13 +449,13 @@
       "unit": "rome:velites"
     }
   ],
-  "checksum": "a9eb2c64363229da",
+  "checksum": "9a0c2536c1af87da",
   "height": 1586,
   "id": "rome:velites",
   "image": "velites.png",
   "kind": "unit",
   "scale": 2,
   "sidecar_version": 1,
-  "tint": "#ffffff",
+  "tint": "#b03a2e",
   "width": 2150
 }

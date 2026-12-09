@@ -1,0 +1,75 @@
+// What a regiment of the engine's AI may decide for itself (Simulation Spec
+// SIM-AI-021, SIM-AI-022; schema docs/schemas/ai-action-set.schema.json):
+// the flagship's set without its abilities, since this game has none yet.
+// Actions compete inside their channel: movement (engage_nearest,
+// hold_position, fall_back, follow_centroid), formation (switch_formation)
+// and fire (fire_at_will, hold_fire). An ability gets a `use_ability`
+// action of its own here once a unit has one (game/content/ai/actions/
+// shows three). Distances are metres through each consideration's `scale`;
+// morale and fatigue are fractions.
+{
+  id: "{{ns}}:regiment_default",
+  scope: "regiment",
+  actions: [
+    // ---- movement --------------------------------------------------------
+    {
+      name: "engage_nearest", kind: "engage_nearest", base: 1.5,
+      considerations: [
+        { input: "distance_to_nearest_enemy", scale: 120, curve: { type: "linear", m: -1, b: 1 } },
+        { input: "strength_ratio", curve: { type: "logistic", k: 8, mid: 0.4 } },
+        { input: "engaged", curve: { type: "linear", m: 0.5, b: 0.5 } },
+        // A unit with missiles left shoots instead of charging.
+        { input: "ammo", curve: { type: "linear", m: -1, b: 1 } },
+      ],
+    },
+    {
+      name: "hold_position", kind: "hold_position", base: 0.25,
+      considerations: [ { input: "constant", curve: { type: "step", threshold: 0.5 } } ],
+    },
+    {
+      name: "fall_back", kind: "fall_back", base: 1.2,
+      considerations: [
+        { input: "own_morale", curve: { type: "logistic", k: -12, mid: 0.35 } },
+        { input: "engaged", curve: { type: "linear", m: -0.5, b: 1 } },
+      ],
+    },
+    {
+      name: "follow_centroid", kind: "follow_centroid", base: 0.8,
+      considerations: [ { input: "constant", curve: { type: "step", threshold: 0.5 } } ],
+    },
+    // ---- formation (SIM-AI-021: square against cavalry, phalanx when
+    // engaged frontally, line otherwise) ----------------------------------
+    {
+      name: "square", kind: "switch_formation", layout: "square", base: 1.5, threshold: 0.5,
+      considerations: [
+        // Distances: 1 with cavalry at contact, 0 beyond 60 m; 1 with no
+        // infantry within 60 m.
+        { input: "cavalry_approaching", scale: 60, curve: { type: "linear", m: -1, b: 1 } },
+        { input: "infantry_threat", scale: 60, curve: { type: "linear", m: 1, b: 0 } },
+      ],
+    },
+    {
+      name: "phalanx", kind: "switch_formation", layout: "phalanx", base: 1.2, threshold: 0.5,
+      considerations: [ { input: "engaged_frontal", curve: { type: "step", threshold: 0.5 } } ],
+    },
+    {
+      name: "line", kind: "switch_formation", layout: "line", base: 0.6, threshold: 0.5,
+      considerations: [ { input: "constant", curve: { type: "step", threshold: 0.5 } } ],
+    },
+    // ---- fire ------------------------------------------------------------
+    {
+      name: "fire_at_will", kind: "fire_at_will", base: 0.8,
+      considerations: [ { input: "constant", curve: { type: "step", threshold: 0.5 } } ],
+    },
+    {
+      name: "hold_fire", kind: "hold_fire", base: 1.0,
+      considerations: [
+        { input: "friendly_in_line_of_fire", curve: { type: "step", threshold: 0.5 } },
+        // Never in melee: the regiments of a charge converge on one enemy and
+        // shadow each other's line of fire while their pila are the exchange
+        // that decides the contact (T3-010).
+        { input: "engaged", curve: { type: "linear", m: -1, b: 1 } },
+      ],
+    },
+  ],
+}

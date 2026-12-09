@@ -118,7 +118,7 @@ Rules:
 | `content_root` | string | no | `"content"` | Folder holding the kind folders. |
 | `assets_root` | string | no | `"assets"` | Folder that asset references resolve against. |
 | `locales` | `[string]` | no | `[]` | Language codes this mod provides files for under `locale/`. Informational; the loader also scans the folder. |
-| `namespaces` | `[string]` | no | `[]` | Extra Content ID namespaces. Honoured only for the flagship game (§3.5); on any other mod the field is ignored (`mod.namespaces_ignored`). |
+| `namespaces` | `[string]` | no | `[]` | Extra Content ID namespaces. Honoured only for the game, the content root that loads first: the flagship at `game/`, or a game under `games/<id>/` (§3.5; T4-012); on any other mod the field is ignored (`mod.namespaces_ignored`). |
 
 No other field is accepted: the manifest schema is closed, so a misspelt or outdated field is the error `schema.unknown_field` with the nearest known name as its hint. `scripts_root`, the folder of the retired Lua scripts, was removed in T4-005 and is refused the same way.
 
@@ -257,7 +257,7 @@ Delete content:
 ### 3.5 Content ID namespacing
 
 - A Content ID is `modid:item_id`, both `^[a-z0-9_]+$`. The `modid` part must equal the defining mod's `id` when the object is a *new* definition. An `id` with another mod's namespace is only legal as an override of an item that mod actually defines; otherwise: `mymod/content/units/x.json5:3:7 id: "rome:legionary_v2" is not defined by mod "rome"; new content must use the "mymod:" namespace`.
-- The flagship game (`id: "rome"`) is the one exception: it may define ids under the namespaces `rome`, `greece`, and `persia`, declared in its manifest via `namespaces: ["rome", "greece", "persia"]`. This optional manifest field is only honoured for the mod at `game/`.
+- The flagship game (`id: "rome"`) is the one exception: it may define ids under the namespaces `rome`, `greece`, and `persia`, declared in its manifest via `namespaces: ["rome", "greece", "persia"]`. This optional manifest field is only honoured for the content root, the first root loaded: `game/` by default, or the folder `--content-root` names, so that a game scaffolded by `il_cli new game <id> --namespace N` (Agent Interface Spec §4) keeps its content under `N` while its mod id is `<id>`.
 - References (`abilities: [...]`, `units: [...]`, `formations: [...]`) are always full Content IDs. There is no implicit current-mod prefix, so a file copied between mods keeps meaning the same thing.
 - Content IDs are case-sensitive and stable forever. Renaming an item is a delete plus a new definition, and breaks saves (§8).
 
@@ -293,11 +293,18 @@ Warnings (do not stop loading):
 
 Every diagnostic carries a stable code of the form `area.problem` (Agent Interface Spec §5.1). The text form above does not print it. `il_cli <command> --json` prints it with every diagnostic, beside a fix hint and a `file` that opens from the working directory, and `il_cli explain <code>` prints the paragraph behind it. A code is never renamed and never reused; one that is no longer raised stays in this table, marked retired. The table is compared with `il_cli explain --list` by `crates/il_cli/tests/json_contract.rs`, and `tests/mods/broken/<code>/` holds the smallest mod that raises each code a file can reach (`tests/tests/broken_mods.rs`).
 
-The areas: `schema` (one file's own text and shape), `content` (what the files say together), `merge` (override directives), `mod` (manifests and load order), `locale`, `map` (the map editor's checks), `setup` (a battle the simulation refuses or adjusts), `command` (a Command it rejects), `capture` (a capture that cannot be drawn as asked; `il_app shot`, T4-030), `check` (a check that ran and did not hold), `cli` (the invocation and the environment) and `play` (a request of a play session that was not carried out; it is the `error` of that request's response and never an exit code: `il_cli play`, T4-020, Agent Interface Spec §6.7).
+The areas: `schema` (one file's own text and shape), `content` (what the files say together), `merge` (override directives), `mod` (manifests and load order), `locale`, `map` (the map editor's checks), `setup` (a battle the simulation refuses or adjusts), `command` (a Command it rejects), `app` (a script of the scripted application that is not one, or a step of it that failed; `il_app --script`, T4-031, Agent Interface Spec §7.2), `capture` (a capture that cannot be drawn as asked; `il_app shot`, T4-030), `check` (a check that ran and did not hold), `cli` (the invocation and the environment), `guard` (a step of `il_cli guard` that did not hold, a fault of the engine's own tree; T4-051, Agent Interface Spec §9) and `play` (a request of a play session that was not carried out; it is the `error` of that request's response and never an exit code: `il_cli play`, T4-020, Agent Interface Spec §6.7).
 
 <!-- codes:begin -->
 | Code | Problem |
 |---|---|
+| `app.assert_failed` | An assertion of an application script that does not hold |
+| `app.point_out_of_view` | A ground point the camera does not show |
+| `app.script_invalid` | An application script that its schema refuses |
+| `app.step_failed` | A step of an application script that could not be done |
+| `app.timeout` | A wait that gave up |
+| `app.widget_disabled` | A widget that takes no input |
+| `app.widget_missing` | A widget that is not in the frame |
 | `asset.anim_missing` | A state that is absent or does not fit |
 | `asset.facing_count` | A unit's sprite set that does not have eight facings |
 | `asset.facings_alike` | Two facings that look the same |
@@ -328,11 +335,17 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `capture.ui_unsupported` | A capture that asks for the battle UI |
 | `check.band_not_held` | An outcome band that did not hold |
 | `check.bench_regression` | A stage slower than the baseline allows |
+| `check.brief_unmet` | A game's manifest that asks for less than its brief |
 | `check.capture_blank` | A capture with nothing in it |
 | `check.capture_counts` | A capture that drew a different number of soldiers than the battle holds |
 | `check.capture_no_blocks` | A far capture without a single regiment block |
+| `check.command_rejected` | A scripted command the battle refused |
+| `check.minimum_unmet` | Less in the game than its manifest asks for |
+| `check.missing_string` | A text the game never wrote |
+| `check.not_deterministic` | A scenario that does not reproduce itself |
 | `check.perf_threshold` | A performance threshold that did not hold |
 | `check.replay_diverged` | A replay that no longer reproduces |
+| `check.result_mismatch` | A battle result that does not add up |
 | `check.warnings_denied` | Warnings, with warnings denied |
 | `cli.bad_argument` | A flag value the command refuses |
 | `cli.capability_missing` | This machine cannot do that |
@@ -341,6 +354,7 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `cli.not_a_replay` | A file that is not a replay this build reads |
 | `cli.not_a_save` | A file that is not a battle save this build reads |
 | `cli.not_found` | A path that does not exist |
+| `cli.target_exists` | A folder the command would have to overwrite |
 | `cli.tick_cap_reached` | The battle did not end within the tick cap |
 | `cli.unknown_code` | A diagnostic code that does not exist |
 | `cli.unknown_override` | An override of a field or an item that does not exist |
@@ -372,6 +386,17 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `content.unknown_reference` | A content id that no loaded mod defines |
 | `content.unsupported_effect` | An ability effect the engine does not execute yet |
 | `content.wrong_namespace` | New content outside the mod's own namespace |
+| `guard.accept` | The flagship no longer passes its quick acceptance |
+| `guard.bands` | A band file whose scripted commands were rejected |
+| `guard.bench_slower` | A stage slower than the bench baseline |
+| `guard.bless_reason` | Hash goldens that moved without a reason |
+| `guard.clippy` | A clippy finding, with warnings denied |
+| `guard.dep_rule` | A dependency the architecture forbids |
+| `guard.docs_rule` | A simulation change without a docs change |
+| `guard.fmt` | Code the formatter would rewrite |
+| `guard.golden_other_maths` | A machine whose trigonometry is not the engine's |
+| `guard.hash_golden` | A battle whose hashes left their golden |
+| `guard.tests` | A failing test |
 | `locale.wrong_value` | A locale entry that is not text |
 | `map.deployment_far_from_edge` | A deployment zone far from its reinforcement edge |
 | `map.invalid_zones` | Zone polygons the map cannot hold |

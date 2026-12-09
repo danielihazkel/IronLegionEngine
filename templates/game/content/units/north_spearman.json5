@@ -1,0 +1,47 @@
+// {{ns}}:north_spearman: the northern line infantry, a placeholder to rename
+// and retune (schema docs/schemas/unit.schema.json; what each number does:
+// `il_cli describe registry --kind units`, Simulation Spec §15.2). The two
+// sides' spearmen are equal on purpose: start from a fair fight.
+{
+  id: "{{ns}}:north_spearman",
+  name_key: "{{ns}}.units.north_spearman.name",
+  category: "infantry",
+
+  soldier_radius: 0.4,
+  mass: 80,
+  hp: 100,
+
+  speed_walk: 1.5,
+  speed_run: 3.8,
+  speed_march: 1.5,
+
+  attack: 30,
+  defence: 32,
+  armour: 8,
+  armour_penetration: 0,
+  damage: 28,
+  attack_interval_ticks: 32,
+  reach: 1.2,
+  charge_bonus: 0.2,
+  anti_cavalry_bonus: 0.4,
+  second_rank_attack: true,
+  shield: true,
+  frontal_arc_deg: 120,
+
+  morale_base: 60,
+  fatigue_rate_mult: 1.0,
+  los_radius: 200,
+
+  abilities: [],
+  formations: ["{{ns}}:line", "{{ns}}:column", "{{ns}}:loose", "{{ns}}:square"],
+
+  sprite_set: "{{ns}}:sprites_north_spearman",
+  sounds: {},
+
+  cost: 400,
+  upkeep: 60,
+  recruit_turns: 1,
+  regiment_size: 120,
+  tier: 1,
+  experience_tiers: [],
+}

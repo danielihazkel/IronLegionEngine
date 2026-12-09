@@ -178,7 +178,7 @@ fn the_widget_draws_headless() {
     let mut minimap = Minimap::new();
     for _ in 0..3 {
         ctx.begin_pass(egui::RawInput::default());
-        let action = minimap.show(&ctx, &input, &regs.locale);
+        let action = minimap.show(&ctx, &input);
         assert!(action.is_none(), "no pointer, no click");
         let mut out = ctx.end_pass();
         assert!(!out.shapes.is_empty());

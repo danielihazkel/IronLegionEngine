@@ -16,7 +16,7 @@ Design documents for the Iron Legion Engine, a Rust 2D strategy engine for turn-
 | 05 | [Networking Architecture Spec](05-networking-spec.md) | Future lockstep multiplayer and what the single-player code must already do for it. | v0.1 |
 | 06 | [Modding SDK Spec](06-modding-sdk-spec.md) | Mod packages, manifests, override semantics, diagnostic codes, content reference, events and missions as game Rust, editors. | v0.1 |
 | 07 | [Task List, Phases 0–2](07-tasks-phase-0-2.md) | Implementation tasks with done-criteria, sizes, dependencies, and per-phase exit checklists. | active |
-| 08 | [How to run](08-how-to-run.md) | Building, running the app, controls, the headless tools, mods, hot reload, tests; the manual checkpoints. | active |
+| 08 | [How to run](08-how-to-run.md) | In two parts (T4-052): the commands an agent runs (the build, a table of every check with the command that proves it, the headless tools, mods, hot reload, tests), then running the app, its controls and the walkthroughs, optional for a person. | active |
 | 09 | [Task List, Phases 3–5](09-tasks-phase-3-5.md) | Phase 3 (scaling), Phase 4 (agent interface) and Phase 5 (campaign layer, MVP) tasks with done-criteria, sizes, dependencies, the Phase 2 carry-over, and per-phase exit checklists. | active |
 | 10 | [Agent Interface Spec](10-agent-interface-spec.md) | What an AI agent building a game touches: the decisions of the agent-first revision, the review of what is built, the game folder, the command surface and output contract, the play protocol, captures, the asset pipeline, the guard and acceptance commands, the proof game. | v0.1 draft |
 | — | [schemas/](schemas/) | JSON Schema drafts for content files referenced by the TDD and Modding SDK. | draft |

@@ -1,0 +1,75 @@
+// Every screen of the application, as a widget tree (docs/08 §4f's last
+// line, REQ-UI-020): run with `--show-keys`, every string the engine draws
+// is its locale key, and a word of English in a tree is a string that never
+// went through the locale.
+//
+//   il_app --show-keys --script tests/app_scripts/show_keys.json5 --out <dir> --offscreen
+//
+// `crates/il_app/tests/script.rs` reads the trees: a widget that has a key
+// shows nothing but keys, numbers and punctuation.
+{
+  script_version: 1,
+  name: "show_keys",
+  steps: [
+    // The menu's screens.
+    { op: "tree", name: "menu" },
+    { op: "open", screen: "scenarios" },
+    { op: "tree", name: "scenarios" },
+    { op: "open", screen: "load" },
+    { op: "tree", name: "load" },
+    { op: "open", screen: "settings" },
+    { op: "tree", name: "settings_video" },
+    { op: "click", widget: { key: "il.settings.audio" } },
+    { op: "tree", name: "settings_audio" },
+    { op: "click", widget: { key: "il.settings.bindings" } },
+    { op: "tree", name: "settings_bindings" },
+
+    // The editor: the picker, then a new map with each tool's options.
+    { op: "open", screen: "editor" },
+    { op: "tree", name: "editor_picker" },
+    { op: "click", widget: { key: "il.editor.create" } },
+    { op: "wait", state: "editor" },
+    { op: "tree", name: "editor_select" },
+    { op: "click", widget: { key: "il.editor.tool_height" } },
+    { op: "tree", name: "editor_height" },
+    { op: "click", widget: { key: "il.editor.tool_zone" } },
+    { op: "tree", name: "editor_zone" },
+    { op: "click", widget: { key: "il.editor.tool_river" } },
+    { op: "tree", name: "editor_river" },
+    { op: "click", widget: { key: "il.editor.tool_road" } },
+    { op: "tree", name: "editor_road" },
+    { op: "click", widget: { key: "il.editor.tool_polygon" } },
+    { op: "tree", name: "editor_polygon" },
+    { op: "click", widget: { key: "il.editor.tool_deployment" } },
+    { op: "tree", name: "editor_deployment" },
+    { op: "click", widget: { key: "il.editor.tool_structure" } },
+    { op: "tree", name: "editor_structure" },
+    { op: "click", widget: { key: "il.editor.tool_siege" } },
+    { op: "tree", name: "editor_siege" },
+    { op: "key", action: "pause_menu" },
+    { op: "tree", name: "editor_menu" },
+    { op: "open", screen: "main_menu" },
+
+    // A custom battle: the form, deployment, the battle with a selection,
+    // the pause menu, the settings inside a battle, the result.
+    { op: "open", screen: "custom_battle" },
+    { op: "tree", name: "custom_battle" },
+    { op: "click", widget: { key: "il.custom.start" } },
+    { op: "wait", state: "battle" },
+    { op: "assert", phase: "Deployment" },
+    { op: "key", action: "select_all" },
+    { op: "tree", name: "deployment" },
+    { op: "key", action: "confirm_deployment" },
+    { op: "wait", phase: "Battle", timeout_ticks: 200 },
+    { op: "wait", ticks: 20 },
+    { op: "tree", name: "battle" },
+    { op: "click", widget: { key: "il.battle.menu" } },
+    { op: "tree", name: "pause_menu" },
+    { op: "click", widget: { key: "il.pause.settings" } },
+    { op: "tree", name: "battle_settings" },
+    { op: "click", widget: { key: "il.menu.back" } },
+    { op: "click", widget: { key: "il.pause.surrender" } },
+    { op: "wait", phase: "Ended", timeout_ticks: 200 },
+    { op: "tree", name: "result" },
+  ],
+}

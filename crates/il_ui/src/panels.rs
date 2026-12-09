@@ -7,8 +7,14 @@
 
 use std::fmt::Display;
 
+use egui::RichText;
 use il_core::{RegimentId, TICK_SECONDS, Tick};
 use il_data::Locale;
+
+use crate::widgets;
+
+/// The colour of a failure shown in a panel.
+const ERROR_RED: egui::Color32 = egui::Color32::from_rgb(255, 120, 120);
 
 /// What the main menu shows.
 pub struct MenuModel<'a> {
@@ -43,41 +49,55 @@ pub enum MenuChoice {
 pub fn main_menu(ctx: &egui::Context, model: &MenuModel<'_>) -> Option<MenuChoice> {
     let mut choice = None;
     let l = model.locale;
-    egui::Window::new("il_main_menu")
-        .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-        .title_bar(false)
-        .resizable(false)
-        .default_width(360.0)
-        .show(ctx, |ui| {
+    widgets::window(
+        ctx,
+        "menu",
+        None,
+        |w| {
+            w.anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+                .resizable(false)
+                .default_width(360.0)
+        },
+        |ui| {
             ui.vertical_centered_justified(|ui| {
                 ui.add_space(24.0);
-                ui.heading(l.get("il.app.title"));
+                widgets::heading_key(ui, l, "title", "il.app.title");
                 ui.add_space(16.0);
-                for (key, c) in [
-                    ("il.menu.custom_battle", MenuChoice::CustomBattle),
-                    ("il.menu.scenarios", MenuChoice::Scenarios),
-                    ("il.menu.load", MenuChoice::Load),
-                    ("il.menu.editor", MenuChoice::Editor),
-                    ("il.menu.settings", MenuChoice::Settings),
+                for (id, key, c) in [
+                    (
+                        "custom_battle",
+                        "il.menu.custom_battle",
+                        MenuChoice::CustomBattle,
+                    ),
+                    ("scenarios", "il.menu.scenarios", MenuChoice::Scenarios),
+                    ("load", "il.menu.load", MenuChoice::Load),
+                    ("editor", "il.menu.editor", MenuChoice::Editor),
+                    ("settings", "il.menu.settings", MenuChoice::Settings),
                 ] {
-                    if ui.button(l.get(key)).clicked() {
+                    if widgets::button_key(ui, l, id, key).clicked() {
                         choice = Some(c);
                     }
                 }
                 ui.add_space(16.0);
                 if !model.mods.is_empty() {
-                    ui.label(l.fmt("il.menu.mods", &[("list", &model.mods.join(", "))]));
+                    widgets::label(
+                        ui,
+                        "mods",
+                        Some("il.menu.mods"),
+                        l.fmt("il.menu.mods", &[("list", &model.mods.join(", "))]),
+                    );
                 }
                 if let Some(e) = model.error {
                     ui.add_space(8.0);
-                    ui.colored_label(egui::Color32::from_rgb(255, 120, 120), e);
+                    widgets::label(ui, "error", None, RichText::new(e).color(ERROR_RED));
                 }
                 ui.add_space(24.0);
-                if ui.button(l.get("il.menu.exit")).clicked() {
+                if widgets::button_key(ui, l, "exit", "il.menu.exit").clicked() {
                     choice = Some(MenuChoice::Exit);
                 }
             });
-        });
+        },
+    );
     choice
 }
 
@@ -85,37 +105,45 @@ pub fn main_menu(ctx: &egui::Context, model: &MenuModel<'_>) -> Option<MenuChoic
 pub fn scenario_list(ctx: &egui::Context, model: &MenuModel<'_>) -> Option<MenuChoice> {
     let mut choice = None;
     let l = model.locale;
-    egui::Window::new("il_scenarios")
-        .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-        .title_bar(false)
-        .resizable(false)
-        .default_width(360.0)
-        .show(ctx, |ui| {
+    widgets::window(
+        ctx,
+        "scenarios",
+        None,
+        |w| {
+            w.anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+                .resizable(false)
+                .default_width(360.0)
+        },
+        |ui| {
             ui.vertical_centered_justified(|ui| {
-                ui.heading(l.get("il.menu.scenarios_title"));
+                widgets::heading_key(ui, l, "title", "il.menu.scenarios_title");
                 ui.add_space(8.0);
                 if model.scenarios.is_empty() {
-                    ui.label(l.get("il.menu.no_scenarios"));
+                    widgets::label_key(ui, l, "none", "il.menu.no_scenarios");
                 }
                 egui::ScrollArea::vertical()
                     .max_height(420.0)
                     .show(ui, |ui| {
+                        // A file is named by its stem (`file.first_battle`)
+                        // and shows its own name.
                         for (i, name) in model.scenarios.iter().enumerate() {
-                            if ui.button(name).clicked() {
+                            let id = format!("file.{}", file_id(name));
+                            if widgets::button(ui, &id, None, name).clicked() {
                                 choice = Some(MenuChoice::Start(i));
                             }
                         }
                     });
                 if let Some(e) = model.error {
                     ui.add_space(8.0);
-                    ui.colored_label(egui::Color32::from_rgb(255, 120, 120), e);
+                    widgets::label(ui, "error", None, RichText::new(e).color(ERROR_RED));
                 }
                 ui.add_space(16.0);
-                if ui.button(l.get("il.menu.back")).clicked() {
+                if widgets::button_key(ui, l, "back", "il.menu.back").clicked() {
                     choice = Some(MenuChoice::Back);
                 }
             });
-        });
+        },
+    );
     choice
 }
 
@@ -177,32 +205,46 @@ pub fn clock(tick: Tick) -> String {
 pub fn battle_hud(ctx: &egui::Context, model: &HudModel<'_>) -> Option<HudAction> {
     let mut action = None;
     let l = model.locale;
-    egui::Window::new("il_battle_hud")
-        .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-8.0, 8.0))
-        .title_bar(false)
-        .resizable(false)
-        .show(ctx, |ui| {
+    widgets::window(
+        ctx,
+        "hud",
+        None,
+        |w| {
+            w.anchor(egui::Align2::RIGHT_TOP, egui::vec2(-8.0, 8.0))
+                .resizable(false)
+        },
+        |ui| {
             ui.horizontal(|ui| {
-                ui.monospace(clock(model.tick));
-                ui.label(l.fmt(
-                    "il.battle.speed",
-                    &[("mult", &format!("{:.2}", model.speed))],
-                ));
-                if ui.small_button("-").clicked() {
+                widgets::label(
+                    ui,
+                    "clock",
+                    None,
+                    RichText::new(clock(model.tick)).monospace(),
+                );
+                widgets::label(
+                    ui,
+                    "speed",
+                    Some("il.battle.speed"),
+                    l.fmt(
+                        "il.battle.speed",
+                        &[("mult", &format!("{:.2}", model.speed))],
+                    ),
+                );
+                if widgets::small_button(ui, "slower", None, "-").clicked() {
                     action = Some(HudAction::SpeedDown);
                 }
-                if ui.small_button("+").clicked() {
+                if widgets::small_button(ui, "faster", None, "+").clicked() {
                     action = Some(HudAction::SpeedUp);
                 }
                 let pause = if model.paused {
-                    l.get("il.battle.resume")
+                    "il.battle.resume"
                 } else {
-                    l.get("il.battle.pause")
+                    "il.battle.pause"
                 };
-                if ui.small_button(pause).clicked() {
+                if widgets::small_button_key(ui, l, "pause", pause).clicked() {
                     action = Some(HudAction::TogglePause);
                 }
-                if ui.small_button(l.get("il.battle.menu")).clicked() {
+                if widgets::small_button_key(ui, l, "menu", "il.battle.menu").clicked() {
                     action = Some(HudAction::OpenMenu);
                 }
             });
@@ -211,20 +253,29 @@ pub fn battle_hud(ctx: &egui::Context, model: &HudModel<'_>) -> Option<HudAction
             } else {
                 l.get("il.battle.walking")
             };
-            ui.label(l.fmt(
-                "il.battle.commands",
-                &[("count", &model.commands as &dyn Display), ("mode", &mode)],
-            ));
+            widgets::label(
+                ui,
+                "commands",
+                Some("il.battle.commands"),
+                l.fmt(
+                    "il.battle.commands",
+                    &[("count", &model.commands as &dyn Display), ("mode", &mode)],
+                ),
+            );
             ui.horizontal(|ui| {
-                ui.label(&model.phase);
-                if model.deploying && ui.button(l.get("il.battle.confirm")).clicked() {
+                // The phase's name was looked up by the application.
+                widgets::label(ui, "phase", None, &model.phase);
+                if model.deploying
+                    && widgets::button_key(ui, l, "confirm", "il.battle.confirm").clicked()
+                {
                     action = Some(HudAction::ConfirmDeployment);
                 }
             });
             if model.deploying {
-                ui.label(l.get("il.battle.deploy_hint"));
+                widgets::label_key(ui, l, "deploy_hint", "il.battle.deploy_hint");
             }
-        });
+        },
+    );
     action
 }
 
@@ -236,25 +287,47 @@ pub struct EventLine {
 }
 
 /// Draws the most recent events, newest last.
+/// A file name as a widget id's segment: the stem in lower case, with `_`
+/// for whatever an id does not hold.
+fn file_id(name: &str) -> String {
+    let stem = name.split('.').next().unwrap_or(name);
+    stem.chars()
+        .map(|c| match c.to_ascii_lowercase() {
+            c @ ('a'..='z' | '0'..='9' | '_') => c,
+            _ => '_',
+        })
+        .collect()
+}
+
 pub fn event_panel(ctx: &egui::Context, locale: &Locale, lines: &[EventLine]) {
-    egui::Window::new(locale.get("il.events.title"))
-        .id(egui::Id::new("il_events"))
-        .anchor(egui::Align2::LEFT_BOTTOM, egui::vec2(8.0, -8.0))
-        .default_width(420.0)
-        .resizable(true)
-        .show(ctx, |ui| {
+    widgets::window(
+        ctx,
+        "events",
+        Some(("il.events.title", locale.get("il.events.title"))),
+        |w| {
+            w.anchor(egui::Align2::LEFT_BOTTOM, egui::vec2(8.0, -8.0))
+                .default_width(420.0)
+                .resizable(true)
+        },
+        |ui| {
             egui::ScrollArea::vertical()
                 .max_height(160.0)
                 .stick_to_bottom(true)
                 .show(ui, |ui| {
                     if lines.is_empty() {
-                        ui.label(locale.get("il.events.none"));
+                        widgets::label_key(ui, locale, "none", "il.events.none");
                     }
-                    for l in lines {
-                        ui.monospace(format!("{:>6} {}", l.tick.0, l.text));
+                    for (i, l) in lines.iter().enumerate() {
+                        widgets::label(
+                            ui,
+                            &format!("line.{i}"),
+                            None,
+                            RichText::new(format!("{:>6} {}", l.tick.0, l.text)).monospace(),
+                        );
                     }
                 });
-        });
+        },
+    );
 }
 
 #[cfg(test)]

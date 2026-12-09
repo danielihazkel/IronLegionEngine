@@ -86,6 +86,18 @@ fn sidecar(dir: &Path, name: &str) -> Value {
     serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
+/// A PNG's width, height and RGBA bytes.
+fn decode(path: &Path) -> (u32, u32, Vec<u8>) {
+    let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let mut reader = png::Decoder::new(std::io::Cursor::new(bytes))
+        .read_info()
+        .expect("a PNG");
+    let mut rgba = vec![0; reader.output_buffer_size().expect("a size")];
+    let info = reader.next_frame(&mut rgba).expect("a frame");
+    assert_eq!(info.color_type, png::ColorType::Rgba);
+    (info.width, info.height, rgba)
+}
+
 fn count(value: &Value) -> u64 {
     value
         .as_u64()
@@ -183,6 +195,63 @@ fn the_flagship_list_writes_every_image_and_sidecar_and_its_checks_hold() {
 
 /// The task's known shot: the melee close up shows soldiers of both sides,
 /// each a sprite, with the fallen and the overlay asked for.
+/// T4-012: a game scaffolded by `il_cli new game` is drawn from its own
+/// capture list with no edit, its content root found from the list's folder.
+#[test]
+fn a_scaffolded_game_is_drawn_from_its_own_list() {
+    let base = out_dir("scaffold");
+    let game = base.join("drawn");
+    let opts = il_cli::newgame::NewGameOptions {
+        id: "drawn".to_string(),
+        namespace: Some("dr".to_string()),
+        out: Some(game.clone()),
+    };
+    il_cli::newgame::new_game(&opts, &mut Vec::new()).expect("the scaffold is written");
+    let dir = base.join("shots");
+    let output = shot(&[
+        "--list",
+        game.join("shots.json5").to_str().unwrap(),
+        "--out",
+        dir.to_str().unwrap(),
+        "--adapter",
+        "software",
+        "--json",
+    ]);
+    assert_eq!(code(&output), 0, "{}", text(&output.stderr));
+    let envelope = envelope(&output);
+    assert_eq!(envelope["diagnostics"], serde_json::json!([]));
+    let shots = envelope["data"]["shots"].as_array().expect("the shots");
+    let names: Vec<&str> = shots.iter().map(|s| s["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["field", "armies"]);
+    for name in names {
+        let side = sidecar(&dir, name);
+        let problems = il_data::schema::validate_free(CAPTURE_SCHEMA, &side);
+        assert!(problems.is_empty(), "{name}: {problems:?}");
+        // The two factions' own colours: the south's red, the north's blue.
+        assert_eq!(
+            side["battle"]["side_colours"],
+            serde_json::json!(["#e0342c", "#2f6db0"]),
+            "{name}"
+        );
+    }
+    // Far out every regiment is a block; close up both armies are soldiers.
+    let field = sidecar(&dir, "field");
+    assert_eq!(field["battle"]["tier"], "aggregation");
+    assert_eq!(count(&field["battle"]["drawn"]["blocks"]), 4);
+    let armies = sidecar(&dir, "armies");
+    let by_side = armies["battle"]["drawn"]["by_side"]
+        .as_array()
+        .expect("two sides");
+    assert_eq!(by_side.len(), 2);
+    for side in by_side {
+        assert!(count(&side["soldiers"]) > 20, "{by_side:?}");
+    }
+    assert!(
+        count(&armies["battle"]["drawn"]["corpses"]) > 0,
+        "the armies have met"
+    );
+}
+
 #[test]
 fn the_melee_close_up_shows_soldiers_of_both_sides() {
     let (dir, _) = flagship();
@@ -426,6 +495,78 @@ fn a_machine_without_an_adapter_exits_3_and_writes_nothing() {
     assert_eq!(envelope(&output)["data"]["adapter"]["kind"], "software");
 }
 
+/// `--ui` (T4-031): the battle's panels over the world, drawn by the
+/// application itself around the battle paused at the tick. The picture is
+/// of the same state as the plain capture of that tick, the sidecar counts
+/// the widgets, and a list may ask for it too.
+#[test]
+fn a_capture_with_the_ui_is_the_applications_own_frame() {
+    let dir = out_dir("ui");
+    let out = dir.to_str().unwrap();
+    let scenario = "tests/scenarios/bands/melee_hoplites_vs_hastati.json5";
+    let draw = |name: &str, more: &[&str]| {
+        let line = [
+            &[scenario, "--tick", "40", "--name", name, "--out", out][..],
+            &["--camera", "{fit: 'armies', margin_m: 20}"][..],
+            &["--adapter", "software", "--json"][..],
+            more,
+        ]
+        .concat();
+        let output = shot(&line);
+        assert_eq!(code(&output), 0, "{name}: {}", text(&output.stderr));
+        envelope(&output);
+        sidecar(&dir, name)
+    };
+    let plain = draw("plain", &[]);
+    let with_ui = draw("with_ui", &["--ui"]);
+    for side in [&plain, &with_ui] {
+        let problems = il_data::schema::validate_free(CAPTURE_SCHEMA, side);
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(side["kind"], "battle");
+        assert_eq!(side["source"]["from"], "scenario");
+        assert_eq!(side["battle"]["tick"], 40);
+    }
+    assert_eq!(plain["ui"], false);
+    assert_eq!(with_ui["ui"], true);
+    assert_eq!(
+        plain["battle"]["state_hash"], with_ui["battle"]["state_hash"],
+        "the same state of the battle"
+    );
+    assert_eq!(plain["battle"]["world"], with_ui["battle"]["world"]);
+    assert!(plain.get("widgets").is_none());
+    // The casualties line, the card of the player's regiment, the HUD and
+    // the minimap at the least.
+    assert!(count(&with_ui["widgets"]) >= 15, "{}", with_ui["widgets"]);
+    // The player commands side 0, so the fog is that side's.
+    assert_eq!(with_ui["battle"]["observer"], 0);
+    // The pictures differ where the panels are: the top right corner holds
+    // the HUD.
+    let corner = |name: &str| {
+        let (width, _, pixels) = decode(&dir.join(format!("{name}.png")));
+        let mut sum = 0u64;
+        for y in 8..48 {
+            for x in (width - 170)..(width - 10) {
+                let at = ((y * width + x) * 4) as usize;
+                sum +=
+                    u64::from(pixels[at]) + u64::from(pixels[at + 1]) + u64::from(pixels[at + 2]);
+            }
+        }
+        sum
+    };
+    assert!(
+        corner("with_ui") < corner("plain") / 2,
+        "the HUD's dark panel is in the corner of the UI capture"
+    );
+    // Nothing of the application's own is left beside the pictures.
+    let left: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| !n.ends_with(".png") && !n.ends_with(".json"))
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
 /// What cannot be drawn as asked stops the command before anything runs;
 /// a capture that fails a check is still written and exits 1.
 #[test]
@@ -443,7 +584,12 @@ fn refusals_exit_2_and_a_failed_check_exits_1_with_its_files() {
             "{args:?}: a hint"
         );
     };
-    refused(&[scenario, "--tick", "5", "--ui"], "capture.ui_unsupported");
+    // The panels are the local player's: another side's view of them is
+    // not a thing the application has.
+    refused(
+        &[scenario, "--tick", "5", "--ui", "--observer", "1"],
+        "capture.ui_unsupported",
+    );
     refused(
         &[
             scenario,

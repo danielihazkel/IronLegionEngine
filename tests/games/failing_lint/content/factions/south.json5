@@ -1,0 +1,14 @@
+// Broken on purpose (tests/games/failing_lint): the side colour is a forest
+// green, so the southern figures do not stand apart from the forest
+// (`asset.low_contrast`). Only the asset check of `il_cli accept` may fail.
+{
+  id: "bk:south",
+  name_key: "bk.factions.south.name",
+  culture: "southern",
+  colour_primary: "#4f7a3a",
+  colour_secondary: "#e0c060",
+  units: ["bk:south_spearman", "bk:south_archer", "bk:south_captain"],
+  ai_profile: "bk:default_ai",
+  sound_set: "bk:battle",
+  tech_tree: "bk:south_tree",
+}

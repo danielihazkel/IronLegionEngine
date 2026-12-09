@@ -1,0 +1,603 @@
+//! `il_app --script`, run as an agent runs it: the built binary, without a
+//! window, on the software adapter (T4-031, Agent Interface Spec §7.2,
+//! REQ-AGT-021).
+//!
+//! The five scripts under `tests/app_scripts/` are the walkthroughs of
+//! docs/08 that needed a person's hands: each passes, and a second run
+//! writes the same widget trees, reaches the same tick and ends on the same
+//! state hash. A step that fails ends the run with exit 1 and its index. The
+//! worked examples under `docs/schemas/examples/` are what the binary reads
+//! and writes. A machine with no software adapter fails these tests: WARP
+//! ships with Windows, lavapipe is `mesa-vulkan-drivers` on Linux.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::Arc;
+
+use il_cli::observe::{Detail, View, frame_detail, observe};
+use il_core::Scalar;
+use il_sim_battle::{BattleFrame, BattleWorld, CommandKind, Snapshot};
+use serde_json::Value;
+
+const OUTPUT_SCHEMA: &str = include_str!("../../../docs/schemas/cli-output.schema.json");
+const TREE_SCHEMA: &str = include_str!("../../../docs/schemas/widget-tree.schema.json");
+const CAPTURE_SCHEMA: &str = include_str!("../../../docs/schemas/capture.schema.json");
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// A folder under the test's own temporary directory, emptied.
+fn scratch(name: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("script")
+        .join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+fn utf8(path: &Path) -> &str {
+    path.to_str().expect("a UTF-8 path")
+}
+
+fn code(output: &Output) -> i32 {
+    output.status.code().expect("an exit code")
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+/// Runs `il_app <before…> --script <script> --out <out> --offscreen
+/// --adapter software --json` from the workspace root.
+fn run(before: &[&str], script: &Path, out: &Path) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_il_app"))
+        .current_dir(root())
+        .env_remove("IL_HIDE_ADAPTERS")
+        .args(before)
+        .args(["--script", utf8(script), "--out", utf8(out)])
+        .args(["--offscreen", "--adapter", "software", "--json"])
+        .output()
+        .expect("il_app runs")
+}
+
+/// The one envelope on standard output, checked against its schema.
+fn envelope(output: &Output) -> Value {
+    let stdout = text(&output.stdout);
+    let value: Value = serde_json::from_str(&stdout).unwrap_or_else(|e| {
+        panic!(
+            "standard output is not one JSON document ({e}):\n{stdout}\n{}",
+            text(&output.stderr)
+        )
+    });
+    let problems = il_data::schema::validate_free(OUTPUT_SCHEMA, &value);
+    assert!(problems.is_empty(), "the envelope: {problems:?}\n{stdout}");
+    assert_eq!(value["command"], "script");
+    assert_eq!(
+        value["exit_code"].as_i64(),
+        Some(i64::from(code(output))),
+        "the envelope carries the exit code"
+    );
+    value
+}
+
+fn json(path: &Path) -> Value {
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// What a passed run left: the envelope's data and every tree it wrote,
+/// each checked against the tree's schema, and every capture's sidecar
+/// against the capture's.
+struct Passed {
+    data: Value,
+    trees: BTreeMap<String, String>,
+}
+
+fn passed(output: &Output) -> Passed {
+    let value = envelope(output);
+    assert_eq!(
+        code(output),
+        0,
+        "the script passes:\n{}\n{}",
+        text(&output.stderr),
+        serde_json::to_string_pretty(&value["diagnostics"]).unwrap()
+    );
+    assert_eq!(value["ok"], true);
+    let data = value["data"].clone();
+    assert_eq!(data["failed"], Value::Null);
+    assert_eq!(data["steps"], data["steps_run"], "every step ran");
+    let mut trees = BTreeMap::new();
+    for path in data["trees"].as_array().expect("the trees") {
+        // As the binary names it: from the workspace root it ran in.
+        let path = &root().join(path.as_str().expect("a path"));
+        let tree = json(path);
+        let problems = il_data::schema::validate_free(TREE_SCHEMA, &tree);
+        assert!(problems.is_empty(), "{}: {problems:?}", path.display());
+        trees.insert(
+            path.file_name().unwrap().to_string_lossy().into_owned(),
+            std::fs::read_to_string(path).unwrap(),
+        );
+    }
+    for path in data["captures"].as_array().expect("the captures") {
+        let image = &root().join(path.as_str().expect("a path"));
+        assert!(
+            image.metadata().is_ok_and(|m| m.len() > 1000),
+            "{} is a picture",
+            image.display()
+        );
+        let sidecar = json(&image.with_extension("json"));
+        let problems = il_data::schema::validate_free(CAPTURE_SCHEMA, &sidecar);
+        assert!(problems.is_empty(), "{}: {problems:?}", image.display());
+        assert_eq!(sidecar["kind"], "ui");
+        assert_eq!(sidecar["source"]["from"], "script");
+    }
+    Passed { data, trees }
+}
+
+/// Runs a script twice into the same folder, emptied between the runs (and
+/// `between` called, to undo what the script left elsewhere): both pass,
+/// and the second writes the same trees and reports the same frames, tick
+/// and state hash. Returns the second run.
+fn twice(name: &str, before: &[&str], script: &str, between: &dyn Fn()) -> (PathBuf, Passed) {
+    let script = root().join(script);
+    let out = scratch(name);
+    let first = passed(&run(before, &script, &out));
+    assert!(!first.trees.is_empty(), "the script writes a tree");
+    let _ = std::fs::remove_dir_all(&out);
+    between();
+    let second = passed(&run(before, &script, &out));
+    assert_eq!(
+        first.data, second.data,
+        "the same frames, tick, state hash and files"
+    );
+    assert_eq!(
+        first.trees.keys().collect::<Vec<_>>(),
+        second.trees.keys().collect::<Vec<_>>()
+    );
+    for (file, tree) in &first.trees {
+        assert_eq!(
+            tree, &second.trees[file],
+            "{file} is the same on a second run"
+        );
+    }
+    (out, second)
+}
+
+fn widgets(tree: &str) -> Vec<Value> {
+    let tree: Value = serde_json::from_str(tree).expect("a tree");
+    tree["widgets"].as_array().expect("the widgets").clone()
+}
+
+fn widget<'a>(widgets: &'a [Value], id: &str) -> &'a Value {
+    widgets
+        .iter()
+        .find(|w| w["id"] == id)
+        .unwrap_or_else(|| panic!("no widget `{id}`"))
+}
+
+/// docs/08 §4, the M4 check: ten regiments dragged into a line. The drag
+/// is the one `GroupFormation` command the session was given for all ten,
+/// and the debug observation of the saved battle has them side by side
+/// along the line that was drawn.
+#[test]
+fn drag_formation_passes_and_repeats() {
+    let (out, run) = twice(
+        "drag_formation",
+        &["tests/scenarios/move_reform_2000.json5"],
+        "tests/app_scripts/drag_formation.json5",
+        &|| {},
+    );
+    assert_eq!(run.data["state"], "battle");
+    // Tick 1900 is waited for; the quick save takes two frames more.
+    let ended = run.data["tick"].as_u64().expect("the tick");
+    assert!((1900..=1902).contains(&ended), "ended at tick {ended}");
+    assert!(run.data["state_hash"].is_string());
+    // In the end every one of the ten stands where the drag put it.
+    let end = widgets(&run.trees["in_line.tree.json"]);
+    for regiment in 0..10 {
+        let order = widget(&end, &format!("command.selection.{regiment}.order"));
+        assert_eq!(order["text"], "idle", "regiment {regiment}");
+    }
+
+    // docs/08 §4 item 5: the paths and the slots are drawn when asked for.
+    let lines = |shot: &str| {
+        json(&out.join(format!("{shot}.json")))["battle"]["drawn"]["lines"]
+            .as_u64()
+            .expect("the lines drawn")
+    };
+    assert!(
+        lines("moving") > lines("moving_plain"),
+        "the paths overlay draws the paths: {} lines against {}",
+        lines("moving"),
+        lines("moving_plain")
+    );
+    assert!(
+        lines("in_line") > lines("moving_plain") + 1000,
+        "the slots overlay draws a mark a slot: {} lines",
+        lines("in_line")
+    );
+
+    // The quick save the script's last step made.
+    let regs =
+        Arc::new(il_data::load_roots(&[root().join("game")]).unwrap_or_else(|d| panic!("{d}")));
+    let save = il_cli::session::read_save(&out.join("saves/quick.ilsv"), &regs)
+        .unwrap_or_else(|e| panic!("{e:#}"));
+    let drags: Vec<_> = save
+        .replay
+        .commands
+        .iter()
+        .filter_map(|c| match &c.kind {
+            CommandKind::GroupFormation {
+                regiments,
+                anchor,
+                width,
+                ..
+            } => Some((c.tick.0, regiments.clone(), *anchor, *width)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(drags.len(), 1, "one drag, one command: {drags:?}");
+    let (tick, regiments, anchor, width) = &drags[0];
+    assert!((30..45).contains(tick), "given at tick {tick}");
+    assert_eq!(
+        regiments.iter().map(|r| r.0).collect::<Vec<_>>(),
+        (0..10).collect::<Vec<_>>()
+    );
+    // From (250, 150) to (550, 150): 300 m wide about (400, 150).
+    assert!((width.to_f32_render() - 300.0).abs() < 2.0, "{width:?}");
+    assert!((anchor.x.to_f32_render() - 400.0).abs() < 2.0, "{anchor:?}");
+    assert!((anchor.y.to_f32_render() - 150.0).abs() < 2.0, "{anchor:?}");
+
+    // The saved world, seen whole: ten regiments idle on the line.
+    let snapshot = Snapshot::from_bytes(&save.snapshot).expect("the snapshot");
+    let world = BattleWorld::restore(&snapshot, regs).unwrap_or_else(|e| panic!("{e}"));
+    let saved = u64::from(world.tick().0);
+    assert!((1900..=ended).contains(&saved), "saved at tick {saved}");
+    let frame = BattleFrame::capture(&world, frame_detail(View::Debug));
+    let seen = observe(&frame, world.hash(), View::Debug, Detail::Regiments, 0);
+    let rows = seen["regiments"].as_array().expect("the regiments");
+    assert_eq!(rows.len(), 10);
+    for row in rows {
+        let (x, y) = (
+            row["pos"][0].as_f64().expect("x"),
+            row["pos"][1].as_f64().expect("y"),
+        );
+        assert_eq!(row["order"]["kind"], "Idle", "regiment {}", row["id"]);
+        assert!(
+            (230.0..=570.0).contains(&x) && (120.0..=200.0).contains(&y),
+            "regiment {} stands at ({x}, {y}), off the line drawn",
+            row["id"]
+        );
+    }
+    // Side by side: no two of the eight in the main line share a place.
+    let mut xs: Vec<f64> = rows
+        .iter()
+        .filter(|r| r["pos"][1].as_f64().is_some_and(|y| y < 160.0))
+        .map(|r| r["pos"][0].as_f64().unwrap())
+        .collect();
+    xs.sort_by(f64::total_cmp);
+    assert!(xs.len() >= 8, "{xs:?}");
+    assert!(xs.windows(2).all(|w| w[1] - w[0] > 15.0), "{xs:?}");
+}
+
+/// docs/08 §4f: a custom battle built by clicks, ordered by the command
+/// card's button, surrendered and left, with the mouse alone.
+#[test]
+fn mouse_only_battle_passes_and_repeats() {
+    let script = "tests/app_scripts/mouse_only_battle.json5";
+    let source = std::fs::read_to_string(root().join(script)).unwrap();
+    assert!(
+        !source.contains("op: \"key\"") && !source.contains("op: \"open\""),
+        "the mouse alone: no key and no shortcut to a screen"
+    );
+    let (out, run) = twice("mouse_only_battle", &[], script, &|| {});
+    assert_eq!(run.data["state"], "main_menu");
+    assert_eq!(run.data["captures"].as_array().map(Vec::len), Some(3));
+    // The form held the two regiments a side that the clicks added.
+    let form = widgets(&run.trees["form.tree.json"]);
+    for side in 0..2 {
+        widget(&form, &format!("custom.side.{side}.row.1.group.0.unit"));
+    }
+    // The result screen was drawn with its panels, and says who won.
+    let result = json(&out.join("result.json"));
+    assert_eq!(result["ui"], true);
+    assert!(result["widgets"].as_u64().is_some_and(|n| n > 20));
+    let tree = widgets(&run.trees["result.tree.json"]);
+    assert!(tree.iter().any(|w| w["key"] == "il.result.rematch"));
+    // The battle's replay was written under the output folder, and holds
+    // the attack-move the click on the ground gave.
+    let replays: Vec<_> = std::fs::read_dir(out.join("replays"))
+        .expect("the replays folder")
+        .flatten()
+        .collect();
+    assert_eq!(replays.len(), 1);
+    let (_, replay) =
+        il_cli::replay::read_replay(&replays[0].path()).unwrap_or_else(|e| panic!("{e:#}"));
+    assert!(
+        replay.commands.iter().any(|c| matches!(
+            &c.kind,
+            CommandKind::AttackMove { regiments, .. } if regiments.len() == 2
+        )),
+        "{:?}",
+        replay.commands.iter().map(|c| &c.kind).collect::<Vec<_>>()
+    );
+    assert!(
+        replay
+            .commands
+            .iter()
+            .any(|c| matches!(c.kind, CommandKind::Surrender))
+    );
+}
+
+/// docs/08 §2a: a binding changed on the settings screen is in the file.
+#[test]
+fn rebind_passes_and_repeats() {
+    let (out, run) = twice("rebind", &[], "tests/app_scripts/rebind.json5", &|| {});
+    assert_eq!(run.data["state"], "main_menu");
+    assert_eq!(run.data["screen"], "settings");
+    let file = std::fs::read_to_string(out.join("settings.json5")).expect("the settings file");
+    let settings: Value = serde_json::from_str(&file).expect("the settings file is JSON");
+    let keys = |action: &str| {
+        settings["bindings"]
+            .as_array()
+            .expect("the bindings")
+            .iter()
+            .find(|b| b["action"] == action)
+            .unwrap_or_else(|| panic!("no override for {action}"))["keys"]
+            .clone()
+    };
+    assert_eq!(keys("pause"), serde_json::json!(["R"]));
+    assert_eq!(keys("toggle_run"), serde_json::json!([]));
+}
+
+/// docs/08 §2b and §4i: a map made and saved in the editor.
+#[test]
+fn editor_map_passes_and_repeats() {
+    // A mod folder of the test's own, with a namespace for its new map.
+    let target = scratch("editor_mod");
+    std::fs::create_dir_all(&target).unwrap();
+    std::fs::write(
+        target.join("mod.json5"),
+        r#"{ id: "script_maps", name_key: "script_maps.mod.name", version: "0.1.0",
+  engine_version: "*", namespaces: ["script_maps"],
+  dependencies: [{ id: "rome", version: ">=0.1.0" }] }
+"#,
+    )
+    .unwrap();
+    let map = target.join("content/maps/hill_and_wood.json5");
+    let heights = target.join("assets/maps/hill_and_wood.hgt");
+    let unsave = || {
+        assert!(map.is_file() && heights.is_file(), "the first run saved");
+        std::fs::remove_dir_all(target.join("content")).unwrap();
+        std::fs::remove_dir_all(target.join("assets")).unwrap();
+    };
+    let (_, run) = twice(
+        "editor_map",
+        &["--mod", utf8(&target)],
+        "tests/app_scripts/editor_map.json5",
+        &unsave,
+    );
+    assert_eq!(run.data["state"], "editor");
+    let saved = std::fs::read_to_string(&map).expect("the saved map");
+    assert!(saved.contains("id: \"script_maps:hill_and_wood\""));
+    assert!(saved.contains("size: { w: 400, h: 300 }"));
+    assert!(saved.contains("type: \"rome:forest\""), "the painted wood");
+    // 400 × 300 m at 4 m a sample: 101 × 76 samples of two bytes, and the
+    // hill is in them.
+    let bytes = std::fs::read(&heights).expect("the heights");
+    assert!(bytes.len() >= 101 * 76 * 2);
+    assert!(bytes.iter().any(|b| *b != 0), "the raised hill");
+    // The game and the mod with the new map in it still load together.
+    let roots = [root().join("game"), target.clone()];
+    let regs = il_data::load_roots(&roots).unwrap_or_else(|d| panic!("{d}"));
+    assert!(
+        regs.maps
+            .iter()
+            .any(|(_, m)| m.id.as_str() == "script_maps:hill_and_wood")
+    );
+}
+
+/// What is left of a text once its locale keys and content ids are taken
+/// out: runs of key characters holding a `.` or a `:` and no capital.
+fn without_keys(text: &str) -> String {
+    let is_key_char = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | ':');
+    let mut rest = String::new();
+    let mut word = String::new();
+    let flush = |word: &mut String, rest: &mut String| {
+        let keyed = word.contains(['.', ':']) && !word.chars().any(|c| c.is_ascii_uppercase());
+        if !keyed {
+            rest.push_str(word);
+        }
+        word.clear();
+    };
+    for c in text.chars() {
+        if is_key_char(c) {
+            word.push(c);
+        } else {
+            flush(&mut word, &mut rest);
+            rest.push(c);
+        }
+    }
+    flush(&mut word, &mut rest);
+    rest
+}
+
+/// docs/08 §4f, its last line (REQ-UI-020): under `--show-keys` no screen
+/// shows a word that did not come through the locale.
+#[test]
+fn show_keys_shows_only_keys() {
+    let (_, run) = twice(
+        "show_keys",
+        &["--show-keys"],
+        "tests/app_scripts/show_keys.json5",
+        &|| {},
+    );
+    assert!(run.trees.len() >= 23, "every screen has its tree");
+    let mut keyed = 0;
+    let mut english = Vec::new();
+    for (file, tree) in &run.trees {
+        for w in widgets(tree) {
+            let (Some(_), Some(text)) = (w["key"].as_str(), w["text"].as_str()) else {
+                continue;
+            };
+            keyed += 1;
+            let rest = without_keys(text);
+            if rest.chars().any(|c| c.is_ascii_alphabetic()) {
+                english.push(format!("{file}: {} shows {text:?}", w["id"]));
+            }
+        }
+    }
+    assert!(keyed > 300, "{keyed} widgets with a key were read");
+    assert!(english.is_empty(), "{english:#?}");
+    assert_eq!(without_keys("il.battle.speed 12 · rome:hastati"), " 12 · ");
+    assert_eq!(without_keys("Hold fire"), "Hold fire");
+}
+
+/// The worked examples of §7.2 are what the binary reads and writes: the
+/// example script passes, and the tree it takes of the main menu is the
+/// example tree, byte for byte.
+#[test]
+fn the_worked_examples_are_what_the_binary_writes() {
+    let script = root().join("docs/schemas/examples/app-script.custom_battle.json5");
+    let out = scratch("worked_example");
+    let run = passed(&run(&[], &script, &out));
+    assert_eq!(run.data["state"], "main_menu");
+    let written = run.trees["main_menu.tree.json"].replace("\r\n", "\n");
+    let example =
+        std::fs::read_to_string(root().join("docs/schemas/examples/widget-tree.main_menu.json"))
+            .expect("the example tree")
+            .replace("\r\n", "\n");
+    assert_eq!(
+        written, example,
+        "docs/schemas/examples/widget-tree.main_menu.json is main_menu.tree.json of the example script"
+    );
+}
+
+/// A script written into the test's folder.
+fn script_file(dir: &Path, name: &str, steps: &str) -> PathBuf {
+    std::fs::create_dir_all(dir).unwrap();
+    let path = dir.join(format!("{name}.json5"));
+    std::fs::write(
+        &path,
+        format!("{{ script_version: 1, name: \"{name}\", steps: [\n{steps}\n] }}\n"),
+    )
+    .unwrap();
+    path
+}
+
+/// A step that cannot be done ends the run there: exit 1, the step's index
+/// and its code in the data and in the diagnostic, the steps before it done
+/// and what they wrote kept.
+#[test]
+fn a_failing_step_exits_1_and_names_its_index() {
+    let dir = scratch("failing");
+    let cases: [(&str, &str, u64, &str); 6] = [
+        (
+            "missing",
+            r#"{ op: "tree", name: "before" },
+               { op: "click", widget: { id: "menu.no_such_button" } },
+               { op: "tree", name: "after" },"#,
+            1,
+            "app.widget_missing",
+        ),
+        (
+            "disabled",
+            r#"{ op: "open", screen: "editor" },
+               { op: "click", widget: { key: "il.editor.create" } },
+               { op: "wait", state: "editor" },
+               { op: "click", widget: { key: "il.editor.undo" } },"#,
+            3,
+            "app.widget_disabled",
+        ),
+        (
+            "assertion",
+            r#"{ op: "assert", state: "main_menu" },
+               { op: "assert", widget: { key: "il.menu.exit" }, text: "Leave" },"#,
+            1,
+            "app.assert_failed",
+        ),
+        (
+            "timeout",
+            r#"{ op: "wait", widget: { id: "menu.no_such_button" }, timeout_frames: 5 },"#,
+            0,
+            "app.timeout",
+        ),
+        (
+            "off_the_map",
+            r#"{ op: "open", screen: "editor" },
+               { op: "click", widget: { key: "il.editor.create" } },
+               { op: "wait", state: "editor" },
+               { op: "click", ground: { x: 90000, y: 10 } },"#,
+            3,
+            "app.point_out_of_view",
+        ),
+        (
+            "no_battle",
+            r#"{ op: "wait", phase: "Battle" },"#,
+            0,
+            "app.step_failed",
+        ),
+    ];
+    for (name, steps, index, expected) in cases {
+        let script = script_file(&dir, name, steps);
+        let out = dir.join(format!("out_{name}"));
+        let output = run(&[], &script, &out);
+        let value = envelope(&output);
+        assert_eq!(code(&output), 1, "{name}: {}", text(&output.stderr));
+        assert_eq!(value["ok"], false, "{name}");
+        let failed = &value["data"]["failed"];
+        assert_eq!(failed["index"], index, "{name}: {failed}");
+        assert_eq!(failed["code"], expected, "{name}: {failed}");
+        assert_eq!(value["data"]["steps_run"], index, "{name}");
+        let diagnostic = &value["diagnostics"][0];
+        assert_eq!(diagnostic["code"], expected, "{name}");
+        assert!(
+            diagnostic["message"]
+                .as_str()
+                .is_some_and(|m| m.starts_with(&format!("step {index} ("))),
+            "{name}: {diagnostic}"
+        );
+        assert!(
+            text(&output.stderr).contains(&format!("step {index} ")),
+            "{name}: the log names the step"
+        );
+        if name == "missing" {
+            assert!(out.join("before.tree.json").is_file(), "kept");
+            assert!(!out.join("after.tree.json").exists(), "never reached");
+        }
+    }
+}
+
+/// A file that is not a script is refused before a frame is made.
+#[test]
+fn a_file_that_is_not_a_script_is_refused() {
+    let dir = scratch("invalid");
+    let cases = [
+        (
+            "unknown_op",
+            r#"{ op: "tap", widget: { id: "menu.exit" } },"#,
+        ),
+        (
+            "two_names",
+            r#"{ op: "tree", name: "a" }, { op: "tree", name: "a" },"#,
+        ),
+        ("no_condition", r#"{ op: "click" },"#),
+    ];
+    for (name, steps) in cases {
+        let script = script_file(&dir, name, steps);
+        let out = dir.join(format!("out_{name}"));
+        let output = run(&[], &script, &out);
+        let value = envelope(&output);
+        assert_eq!(code(&output), 1, "{name}: {}", text(&output.stderr));
+        assert_eq!(
+            value["diagnostics"][0]["code"], "app.script_invalid",
+            "{name}: {value}"
+        );
+        assert!(!out.exists(), "{name}: nothing was written");
+    }
+    // And a path that leads nowhere is the invocation's fault.
+    let output = run(&[], &dir.join("absent.json5"), &dir.join("out_absent"));
+    assert_eq!(code(&output), 2, "{}", text(&output.stderr));
+}

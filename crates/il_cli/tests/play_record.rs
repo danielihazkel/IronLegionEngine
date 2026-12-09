@@ -464,10 +464,9 @@ fn snapshot_restore_and_record_refuse_by_code() {
 
 /// The worked session of Agent Interface Spec §6.6
 /// (`docs/schemas/examples/play.session.jsonl`) is what the binary answers
-/// to its requests in batch mode. Where the simulation's results are the
-/// committed ones (Windows; PRD OQ-12) every response is equal to the
-/// file's; elsewhere each answers the same request the same way (ok or the
-/// same error code, the same members).
+/// to its requests in batch mode: every response is equal to the file's,
+/// on every system (T4-053; until then only on Windows, where the file was
+/// recorded, PRD OQ-12).
 #[test]
 fn the_worked_session_is_what_the_binary_answers() {
     let dir = scratch("worked");
@@ -494,22 +493,7 @@ fn the_worked_session_is_what_the_binary_answers() {
         .collect();
     assert_eq!(answered.len(), expected.len());
     for (i, (got, want)) in answered.iter().zip(&expected).enumerate() {
-        if cfg!(windows) {
-            assert_eq!(got, want, "response {}", i + 1);
-            continue;
-        }
-        for key in ["v", "id", "ok", "request"] {
-            assert_eq!(got[key], want[key], "response {}: {key}", i + 1);
-        }
-        assert_eq!(
-            got["error"]["code"],
-            want["error"]["code"],
-            "response {}",
-            i + 1
-        );
-        let members =
-            |v: &Value| -> Vec<String> { v.as_object().unwrap().keys().cloned().collect() };
-        assert_eq!(members(got), members(want), "response {}", i + 1);
+        assert_eq!(got, want, "response {}", i + 1);
     }
     // The files the session's `record` names were written, and are good.
     let ticks = expected
@@ -517,8 +501,6 @@ fn the_worked_session_is_what_the_binary_answers() {
         .find(|r| r["request"] == "record")
         .and_then(|r| r["tick"].as_u64())
         .unwrap() as u32;
-    if cfg!(windows) {
-        let written = root().join("target/play/contact.ilrp");
-        verified(&written.to_string_lossy(), ticks);
-    }
+    let written = root().join("target/play/contact.ilrp");
+    verified(&written.to_string_lossy(), ticks);
 }

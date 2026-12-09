@@ -14,6 +14,7 @@ pub mod command_card;
 pub mod context;
 pub mod custom_battle;
 pub mod icons;
+pub mod inject;
 pub mod input;
 pub mod load_screen;
 pub mod minimap;
@@ -26,6 +27,7 @@ pub mod profiler;
 pub mod result;
 pub mod selection;
 pub mod settings;
+pub mod widgets;
 
 pub use bindings::{
     Action, BindingError, Bindings, Button, Chord, Mods, Trigger, key_code_name, parse_chord,
@@ -44,6 +46,7 @@ pub use custom_battle::{
 };
 pub use egui;
 pub use icons::{CardIcon, IconCache, IconImage};
+pub use inject::{Injected, inject};
 pub use input::{Drag, Gesture, InputState, gesture_matches};
 pub use load_screen::{LoadAction, SaveEntry, load_screen};
 pub use minimap::{MapScale, MiniBlock, Minimap, MinimapAction, MinimapInput, render_fog};

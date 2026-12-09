@@ -2,7 +2,9 @@
 //! it; it lists the registry's maps to open and a New form (id, size,
 //! height cell, base zone) for a blank one.
 
+use egui::RichText;
 use il_data::{ContentId, Locale, Registries};
+use il_ui::widgets::{self, ChoiceItem};
 
 use crate::document::BlankMap;
 
@@ -101,83 +103,121 @@ pub fn picker_screen(
     l: &Locale,
 ) -> Option<PickerAction> {
     let mut action = None;
-    egui::Window::new("il_editor_picker")
-        .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-        .title_bar(false)
-        .resizable(false)
-        .default_width(420.0)
-        .show(ctx, |ui| {
-            ui.heading(l.get("il.editor.picker_title"));
+    widgets::window(
+        ctx,
+        "editor.picker",
+        None,
+        |w| {
+            w.anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+                .resizable(false)
+                .default_width(420.0)
+        },
+        |ui| {
+            widgets::heading_key(ui, l, "title", "il.editor.picker_title");
             ui.add_space(8.0);
-            ui.label(l.get("il.editor.open"));
+            widgets::label_key(ui, l, "open", "il.editor.open");
             egui::ScrollArea::vertical()
                 .max_height(240.0)
                 .show(ui, |ui| {
+                    // A map is named by its id and shows its name too.
                     for (id, name) in &state.maps {
-                        if ui.button(format!("{name}  ({})", id.as_str())).clicked() {
+                        if widgets::button(
+                            ui,
+                            &format!("map.{}", id.as_str()),
+                            None,
+                            format!("{name}  ({})", id.as_str()),
+                        )
+                        .clicked()
+                        {
                             action = Some(PickerAction::Open(id.clone()));
                         }
                     }
                 });
             ui.separator();
-            ui.label(l.get("il.editor.new_title"));
+            widgets::label_key(ui, l, "new_title", "il.editor.new_title");
             egui::Grid::new("il_editor_new")
                 .num_columns(2)
                 .show(ui, |ui| {
-                    ui.label(l.get("il.editor.new_id"));
-                    ui.text_edit_singleline(&mut state.new_id);
-                    ui.end_row();
-                    ui.label(l.get("il.editor.new_size"));
-                    ui.horizontal(|ui| {
-                        ui.add(
-                            egui::DragValue::new(&mut state.new_w)
-                                .range(1.0..=MAX_SIZE)
-                                .speed(10.0),
+                    widgets::group(ui, "new", |ui| {
+                        widgets::label_key(ui, l, "id.label", "il.editor.new_id");
+                        widgets::text_edit(
+                            ui,
+                            "id",
+                            Some("il.editor.new_id"),
+                            &mut state.new_id,
+                            |t| t,
                         );
-                        ui.label("×");
-                        ui.add(
-                            egui::DragValue::new(&mut state.new_h)
-                                .range(1.0..=MAX_SIZE)
-                                .speed(10.0),
-                        );
-                    });
-                    ui.end_row();
-                    ui.label(l.get("il.editor.new_cell"));
-                    ui.add(
-                        egui::DragValue::new(&mut state.new_cell)
-                            .range(0.5..=MAX_CELL)
-                            .speed(0.5),
-                    );
-                    ui.end_row();
-                    ui.label(l.get("il.editor.new_base_zone"));
-                    let current = state
-                        .zones
-                        .get(state.new_zone)
-                        .map_or("", |(_, n)| n.as_str())
-                        .to_string();
-                    egui::ComboBox::from_id_salt("il_editor_base_zone")
-                        .selected_text(current)
-                        .show_ui(ui, |ui| {
-                            for (i, (_, name)) in state.zones.iter().enumerate() {
-                                ui.selectable_value(&mut state.new_zone, i, name);
-                            }
+                        ui.end_row();
+                        widgets::label_key(ui, l, "size.label", "il.editor.new_size");
+                        ui.horizontal(|ui| {
+                            widgets::drag_value(
+                                ui,
+                                "width",
+                                Some("il.editor.new_size"),
+                                &mut state.new_w,
+                                Some(1.0..=MAX_SIZE),
+                                |d| d.speed(10.0),
+                            );
+                            widgets::label(ui, "size.times", None, "\u{d7}");
+                            widgets::drag_value(
+                                ui,
+                                "height",
+                                Some("il.editor.new_size"),
+                                &mut state.new_h,
+                                Some(1.0..=MAX_SIZE),
+                                |d| d.speed(10.0),
+                            );
                         });
-                    ui.end_row();
+                        ui.end_row();
+                        widgets::label_key(ui, l, "cell.label", "il.editor.new_cell");
+                        widgets::drag_value(
+                            ui,
+                            "cell",
+                            Some("il.editor.new_cell"),
+                            &mut state.new_cell,
+                            Some(0.5..=MAX_CELL),
+                            |d| d.speed(0.5),
+                        );
+                        ui.end_row();
+                        widgets::label_key(ui, l, "base_zone.label", "il.editor.new_base_zone");
+                        let zones: Vec<ChoiceItem> = state
+                            .zones
+                            .iter()
+                            .map(|(id, name)| ChoiceItem {
+                                value: id.as_str().to_string(),
+                                text: name.clone(),
+                            })
+                            .collect();
+                        widgets::choice(
+                            ui,
+                            "base_zone",
+                            Some("il.editor.new_base_zone"),
+                            &mut state.new_zone,
+                            &zones,
+                        );
+                        ui.end_row();
+                    });
                 });
-            if ui.button(l.get("il.editor.create")).clicked() {
+            if widgets::button_key(ui, l, "create", "il.editor.create").clicked() {
                 match state.blank(l) {
                     Ok(b) => action = Some(PickerAction::New(b)),
                     Err(e) => state.error = Some(e),
                 }
             }
             if let Some(e) = &state.error {
-                ui.colored_label(egui::Color32::from_rgb(255, 120, 120), e);
+                widgets::label(
+                    ui,
+                    "error",
+                    None,
+                    RichText::new(e).color(egui::Color32::from_rgb(255, 120, 120)),
+                );
             }
             ui.add_space(12.0);
-            if ui.button(l.get("il.menu.back")).clicked() {
+            if widgets::button_key(ui, l, "back", "il.menu.back").clicked() {
                 action = Some(PickerAction::Back);
             }
-        });
+        },
+    );
     action
 }
 

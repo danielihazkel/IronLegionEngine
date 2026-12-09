@@ -85,6 +85,7 @@ pub struct RegimentExtras {
     abilities: Vec<AbilityRow>,
     statuses: Vec<StatusRow>,
     ammo: u16,
+    ammo_total: u32,
     los_radius: S,
     formation: Option<FormationState>,
     path: Option<Path>,
@@ -183,6 +184,7 @@ impl BattleFrame {
             x.abilities = view.abilities(r.id);
             x.statuses = view.statuses(r.id);
             x.ammo = view.ammo(r.id);
+            x.ammo_total = view.ammo_total(r.id);
             x.los_radius = view.los_radius(r.id);
             match (detail.formation, view.formation_state(r.id)) {
                 (true, Some(s)) => match &mut x.formation {
@@ -319,6 +321,11 @@ impl BattleFrame {
     /// Volleys left (the most any soldier carries).
     pub fn ammo(&self, id: RegimentId) -> u16 {
         self.extras(id).map_or(0, |x| x.ammo)
+    }
+
+    /// The sum of what the regiment's soldiers still carry.
+    pub fn ammo_total(&self, id: RegimentId) -> u32 {
+        self.extras(id).map_or(0, |x| x.ammo_total)
     }
 
     /// SIM-VIS-001: the line-of-sight radius at the capture.

@@ -1,0 +1,42 @@
+// A key changed on the settings screen, saved, and found again (docs/08
+// §2a, T2-091): the run key leaves the run toggle and becomes the pause
+// key, Save writes the settings file, and the screen opened afresh shows
+// what the file holds.
+//
+//   il_app --script tests/app_scripts/rebind.json5 --out <dir> --offscreen
+//
+// The settings file is `<dir>/settings.json5` unless `--settings` names one.
+{
+  script_version: 1,
+  name: "rebind",
+  steps: [
+    { op: "open", screen: "settings" },
+    { op: "click", widget: { key: "il.settings.bindings" } },
+    { op: "assert", widget: { id: "settings.binding.pause.key.0" }, text: "Space" },
+    { op: "assert", widget: { id: "settings.binding.toggle_run.key.0" }, text: "R" },
+
+    // R is taken from the run toggle...
+    { op: "click", widget: { id: "settings.binding.toggle_run.remove.0" } },
+    { op: "assert", widget: { id: "settings.binding.toggle_run.key.0" }, exists: false },
+    { op: "assert", widget: { id: "settings.binding.toggle_run.reset" }, exists: true },
+
+    // ...and given to pause: its button listens for the next key pressed.
+    { op: "click", widget: { id: "settings.binding.pause.key.0" } },
+    { op: "assert", widget: { id: "settings.binding.pause.key.0" }, text: "press a key…" },
+    { op: "key", action: "toggle_run" },
+    { op: "assert", widget: { id: "settings.binding.pause.key.0" }, text: "R" },
+    { op: "shot", name: "rebound" },
+
+    { op: "assert", widget: { key: "il.settings.unapplied" }, exists: true },
+    { op: "click", widget: { key: "il.settings.save" } },
+    { op: "assert", widget: { key: "il.settings.unapplied" }, exists: false },
+
+    // Opened afresh, the screen shows the file.
+    { op: "open", screen: "main_menu" },
+    { op: "open", screen: "settings" },
+    { op: "click", widget: { key: "il.settings.bindings" } },
+    { op: "assert", widget: { id: "settings.binding.pause.key.0" }, text: "R" },
+    { op: "assert", widget: { id: "settings.binding.toggle_run.key.0" }, exists: false },
+    { op: "tree", name: "rebound" },
+  ],
+}

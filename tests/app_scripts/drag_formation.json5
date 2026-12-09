@@ -1,0 +1,59 @@
+// Ten regiments dragged into a line (docs/08 §4, the M4 check): everything
+// is selected, a right-drag draws a line some 300 m long on open ground,
+// and every regiment gets its own place along it.
+//
+//   il_app tests/scenarios/move_reform_2000.json5 \
+//       --script tests/app_scripts/drag_formation.json5 --out <dir> --offscreen
+{
+  script_version: 1,
+  name: "drag_formation",
+  steps: [
+    // Paused before the scenario's own move at one second; zoomed out so
+    // that all ten regiments are in view.
+    { op: "key", action: "pause" },
+    { op: "assert", widget: { id: "hud.pause" }, text: "Resume" },
+    { op: "key", action: "camera_zoom_out", frames: 6 },
+    { op: "assert", widget: { id: "command" }, exists: false },
+
+    // Ctrl+A: the selection card lists the ten.
+    { op: "key", action: "select_all" },
+    { op: "assert", widget: { id: "command.selection.0.order" }, text: "idle" },
+    { op: "assert", widget: { id: "command.selection.9.order" }, text: "idle" },
+    { op: "assert", widget: { id: "command.selection.10.order" }, exists: false },
+    { op: "assert", widget: { id: "hud.commands" }, text: "0 commands · walking" },
+    { op: "tree", name: "selected" },
+
+    // Unpaused. The scenario gives its own orders at one second; the drag
+    // comes after them and replaces them, as a player's would.
+    { op: "key", action: "pause" },
+    { op: "wait", until_tick: 30 },
+    { op: "assert", widget: { id: "hud.commands" }, text: "6 commands · walking" },
+    { op: "click", widget: { key: "il.command.run" } },
+    { op: "drag", from: { x: 250, y: 150 }, to: { x: 550, y: 150 }, button: "right", frames: 8 },
+    { op: "wait", ticks: 5 },
+    { op: "assert", widget: { id: "hud.commands" }, text: "9 commands · running" },
+    { op: "assert", widget: { id: "command.selection.0.order" }, text: "moving" },
+    { op: "assert", widget: { id: "command.selection.4.order" }, text: "moving" },
+    { op: "assert", widget: { id: "command.selection.9.order" }, text: "moving" },
+    { op: "tree", name: "ordered" },
+
+    // On their way, with the paths they take (F7)...
+    { op: "wait", ticks: 200 },
+    // Item 5: the same frame without and with the paths (F7), and in the
+    // end the slots (F6). The test counts the lines each one drew.
+    { op: "shot", name: "moving_plain" },
+    { op: "shot", name: "moving", overlays: ["paths"] },
+
+    // ...and in their places, with the slots (F6).
+    { op: "wait", until_tick: 1900 },
+    { op: "shot", name: "in_line", camera: { fit: "armies", margin_m: 40 }, overlays: ["slots"] },
+    { op: "assert", widget: { id: "command.selection.0.order" }, text: "idle" },
+    { op: "assert", widget: { id: "command.selection.9.order" }, text: "idle" },
+    { op: "tree", name: "in_line" },
+
+    // Ctrl+S: the quick save, `<out>/saves/quick.ilsv`. The test reads the
+    // commands the drag became and where the regiments stand from it.
+    { op: "key", action: "quick_save" },
+    { op: "wait", frames: 2 },
+  ],
+}

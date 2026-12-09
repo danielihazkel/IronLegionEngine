@@ -1,0 +1,30 @@
+// The southern spearman: mail, a conical helmet and a tall oval shield in
+// the side's colour.
+{
+  id: "{{ns}}:sprites_south_spearman",
+  kind: "figure",
+  palette: {
+    skin: "#c99a6b",
+    linen: "#e6dfc8",
+    bronze: "#a8842f",
+    iron: "#767d88",
+    wood: "#6b4a2b",
+  },
+  figure: {
+    height_cm: 170,
+    build: "medium",
+    body: { skin: "skin", hair: "#3a2a1c" },
+    clothing: { tunic: "team" },
+    armour: { kind: "mail", colour: "iron", greaves: "iron" },
+    helmet: { shape: "conical", colour: "iron" },
+    shield: { shape: "oval", colour: "team", rim: "linen", boss: "bronze" },
+    weapon: { kind: "spear", length_cm: 210, colour: "iron", shaft: "wood" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

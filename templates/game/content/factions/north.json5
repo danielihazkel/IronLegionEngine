@@ -1,0 +1,14 @@
+// The northern side: a placeholder faction to rename and rework (schema
+// docs/schemas/faction.schema.json). Its colours tint its soldiers; `units`
+// is the roster a custom battle may field and the asset lints judge.
+{
+  id: "{{ns}}:north",
+  name_key: "{{ns}}.factions.north.name",
+  culture: "northern",
+  colour_primary: "#2f6db0",
+  colour_secondary: "#e8e2c8",
+  units: ["{{ns}}:north_spearman", "{{ns}}:north_archer", "{{ns}}:north_captain"],
+  ai_profile: "{{ns}}:default_ai",
+  sound_set: "{{ns}}:battle",
+  tech_tree: "{{ns}}:north_tree",
+}

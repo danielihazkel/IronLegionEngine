@@ -6,6 +6,7 @@
 //! positionless `BattleSetup` (so the battle opens in Deployment) or names
 //! what is wrong. The app writes the JSON5 file on Save.
 
+use egui::RichText;
 use il_core::PlayerId;
 use il_data::{ContentId, Locale, UnitCategory};
 use il_sim_battle::{
@@ -23,6 +24,8 @@ pub const TIME_LIMIT_MINUTES: (u32, u32) = (1, 120);
 pub const TICKS_PER_MINUTE: u32 = 1200;
 /// The remove-row button (a minus sign, not a word).
 const MINUS: &str = "\u{2212}";
+
+use crate::widgets::{self, ChoiceItem};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UnitChoice {
@@ -326,29 +329,21 @@ impl BuilderState {
     }
 }
 
-fn combo<T>(
-    ui: &mut egui::Ui,
-    id: impl std::hash::Hash + std::fmt::Debug,
-    index: &mut usize,
-    items: &[T],
-    label: impl Fn(&T) -> String,
-) -> bool {
-    let mut changed = false;
-    let current = items.get(*index).map(&label).unwrap_or_default();
-    egui::ComboBox::from_id_salt(id)
-        .selected_text(current)
-        .show_ui(ui, |ui| {
-            for (i, item) in items.iter().enumerate() {
-                if ui.selectable_label(i == *index, label(item)).clicked() && i != *index {
-                    *index = i;
-                    changed = true;
-                }
-            }
-        });
-    changed
+fn unit_items(units: &[UnitChoice]) -> Vec<ChoiceItem> {
+    units
+        .iter()
+        .map(|u| ChoiceItem {
+            value: u.id.to_string(),
+            text: u.name.clone(),
+        })
+        .collect()
 }
 
 /// Draws the builder; returns the click, if any.
+///
+/// The panel is `custom`. A side is `custom.side.<n>`, a regiment of it
+/// `…row.<k>`, a unit group of the regiment `…group.<g>` (`unit`, `count`,
+/// `experience`).
 pub fn custom_battle(
     ctx: &egui::Context,
     state: &mut BuilderState,
@@ -357,54 +352,79 @@ pub fn custom_battle(
 ) -> Option<BuilderAction> {
     let l = locale;
     let mut action = None;
-    egui::Window::new("il_custom_battle")
-        .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 24.0))
-        .title_bar(false)
-        .resizable(true)
-        .default_width(760.0)
-        .show(ctx, |ui| {
-            ui.heading(l.get("il.custom.title"));
+    widgets::window(
+        ctx,
+        "custom",
+        None,
+        |w| {
+            w.anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 24.0))
+                .resizable(true)
+                .default_width(760.0)
+        },
+        |ui| {
+            widgets::heading_key(ui, l, "title", "il.custom.title");
             ui.add_space(8.0);
             egui::Grid::new("il_custom_top")
                 .num_columns(2)
                 .show(ui, |ui| {
-                    ui.label(l.get("il.custom.map"));
-                    if combo(ui, "il_custom_map", &mut state.map, &catalog.maps, |m| {
-                        m.name.clone()
-                    }) {
+                    widgets::label_key(ui, l, "map.label", "il.custom.map");
+                    let maps: Vec<ChoiceItem> = catalog
+                        .maps
+                        .iter()
+                        .map(|m| ChoiceItem {
+                            value: m.id.to_string(),
+                            text: m.name.clone(),
+                        })
+                        .collect();
+                    if widgets::choice(ui, "map", Some("il.custom.map"), &mut state.map, &maps) {
                         state.weather = 0;
                     }
                     ui.end_row();
-                    ui.label(l.get("il.custom.weather"));
-                    let weather: Vec<String> = catalog
+                    widgets::label_key(ui, l, "weather.label", "il.custom.weather");
+                    let weather: Vec<ChoiceItem> = catalog
                         .maps
                         .get(state.map)
                         .map(|m| {
                             m.weather
                                 .iter()
-                                .map(|w| l.get(&format!("il.weather.{w}")).to_string())
+                                .map(|w| ChoiceItem {
+                                    value: w.clone(),
+                                    text: l.get(&format!("il.weather.{w}")).to_string(),
+                                })
                                 .collect()
                         })
                         .unwrap_or_default();
-                    combo(ui, "il_custom_weather", &mut state.weather, &weather, |w| {
-                        w.clone()
-                    });
+                    widgets::choice(
+                        ui,
+                        "weather",
+                        Some("il.custom.weather"),
+                        &mut state.weather,
+                        &weather,
+                    );
                     ui.end_row();
-                    ui.label(l.get("il.custom.seed"));
+                    widgets::label_key(ui, l, "seed.label", "il.custom.seed");
                     ui.horizontal(|ui| {
-                        ui.add(egui::DragValue::new(&mut state.seed).speed(1.0));
-                        if ui.button(l.get("il.custom.random")).clicked() {
+                        widgets::drag_value(
+                            ui,
+                            "seed",
+                            Some("il.custom.seed"),
+                            &mut state.seed,
+                            None,
+                            |d| d.speed(1.0),
+                        );
+                        if widgets::button_key(ui, l, "random", "il.custom.random").clicked() {
                             action = Some(BuilderAction::RandomSeed);
                         }
                     });
                     ui.end_row();
-                    ui.label(l.get("il.custom.time_limit"));
-                    ui.add(
-                        egui::Slider::new(
-                            &mut state.time_limit_minutes,
-                            TIME_LIMIT_MINUTES.0..=TIME_LIMIT_MINUTES.1,
-                        )
-                        .suffix(l.get("il.custom.minutes")),
+                    widgets::label_key(ui, l, "time_limit.label", "il.custom.time_limit");
+                    widgets::slider(
+                        ui,
+                        "time_limit",
+                        Some("il.custom.time_limit"),
+                        &mut state.time_limit_minutes,
+                        TIME_LIMIT_MINUTES.0..=TIME_LIMIT_MINUTES.1,
+                        |s| s.suffix(l.get("il.custom.minutes")),
                     );
                     ui.end_row();
                 });
@@ -412,106 +432,12 @@ pub fn custom_battle(
             let mut remove_side = None;
             let n_sides = state.sides.len();
             for (i, side) in state.sides.iter_mut().enumerate() {
-                let faction = catalog.factions.get(side.faction);
                 ui.push_id(i, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.strong(l.fmt("il.custom.side", &[("n", &(i + 1))]));
-                        if combo(ui, "faction", &mut side.faction, &catalog.factions, |f| {
-                            f.name.clone()
-                        }) {
-                            side.general = 0;
-                            for r in &mut side.rows {
-                                for g in &mut r.groups {
-                                    g.unit = 0;
-                                }
-                            }
-                        }
-                        for (c, key) in [
-                            (Controller::You, "il.custom.you"),
-                            (Controller::EngineAi, "il.custom.engine"),
-                            (Controller::Idle, "il.custom.idle"),
-                        ] {
-                            if ui
-                                .selectable_label(side.controller == c, l.get(key))
-                                .clicked()
-                            {
-                                side.controller = c;
-                            }
-                        }
-                        if let Some(f) = faction {
-                            ui.label(l.get("il.custom.general"));
-                            combo(ui, "general", &mut side.general, &f.generals, |g| {
-                                g.name.clone()
-                            });
-                        }
-                        if n_sides > MIN_SIDES
-                            && ui.small_button(l.get("il.custom.remove_side")).clicked()
-                        {
+                    widgets::group(ui, format!("side.{i}"), |ui| {
+                        if one_side(ui, i, side, catalog, n_sides, l) {
                             remove_side = Some(i);
                         }
                     });
-                    let mut remove_row = None;
-                    let n_rows = side.rows.len();
-                    // T3-041: a regiment is a column of unit groups; `+ unit`
-                    // adds one under the row, the minus on a group removes it,
-                    // the minus on the first group removes the regiment.
-                    egui::Grid::new("rows").num_columns(5).show(ui, |ui| {
-                        for (k, row) in side.rows.iter_mut().enumerate() {
-                            let mut remove_group = None;
-                            let n_groups = row.groups.len();
-                            for (gi, group) in row.groups.iter_mut().enumerate() {
-                                ui.push_id((k, gi), |ui| {
-                                    if let Some(f) = faction {
-                                        combo(ui, "unit", &mut group.unit, &f.units, |u| {
-                                            u.name.clone()
-                                        });
-                                    }
-                                    ui.add(
-                                        egui::DragValue::new(&mut group.count)
-                                            .range(1..=MAX_COUNT)
-                                            .suffix(l.get("il.custom.soldiers")),
-                                    );
-                                    ui.add(
-                                        egui::DragValue::new(&mut group.experience)
-                                            .range(0..=MAX_EXPERIENCE)
-                                            .prefix(l.get("il.custom.experience")),
-                                    );
-                                    if gi == 0 {
-                                        if ui.small_button(l.get("il.custom.add_unit")).clicked() {
-                                            remove_group = Some(usize::MAX);
-                                        }
-                                        if n_rows > 1 && ui.small_button(MINUS).clicked() {
-                                            remove_row = Some(k);
-                                        }
-                                    } else {
-                                        ui.label("");
-                                        if n_groups > 1 && ui.small_button(MINUS).clicked() {
-                                            remove_group = Some(gi);
-                                        }
-                                    }
-                                });
-                                ui.end_row();
-                            }
-                            match remove_group {
-                                Some(usize::MAX) => row.groups.push(GroupDraft {
-                                    unit: 0,
-                                    count: 40,
-                                    experience: 0,
-                                }),
-                                Some(gi) => {
-                                    row.groups.remove(gi);
-                                }
-                                None => {}
-                            }
-                        }
-                    });
-                    if let Some(k) = remove_row {
-                        side.rows.remove(k);
-                    }
-                    if ui.small_button(l.get("il.custom.add_row")).clicked() {
-                        side.rows.push(RowDraft::single(0, 120, 0));
-                    }
-                    ui.separator();
                 });
             }
             if let Some(i) = remove_side {
@@ -519,7 +445,7 @@ pub fn custom_battle(
             }
             let zones = catalog.maps.get(state.map).map_or(0, |m| m.zones);
             if state.sides.len() < MAX_SIDES.min(zones)
-                && ui.button(l.get("il.custom.add_side")).clicked()
+                && widgets::button_key(ui, l, "add_side", "il.custom.add_side").clicked()
             {
                 let faction = state.sides.len() % catalog.factions.len().max(1);
                 state.sides.push(SideDraft {
@@ -529,32 +455,189 @@ pub fn custom_battle(
                     rows: vec![RowDraft::single(0, 120, 0)],
                 });
             }
-            ui.label(l.fmt(
-                "il.custom.total",
-                &[("soldiers", &state.soldiers()), ("cap", &SOLDIER_CAP)],
-            ));
+            widgets::label(
+                ui,
+                "total",
+                Some("il.custom.total"),
+                l.fmt(
+                    "il.custom.total",
+                    &[("soldiers", &state.soldiers()), ("cap", &SOLDIER_CAP)],
+                ),
+            );
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                if ui.button(l.get("il.custom.start")).clicked() {
+                if widgets::button_key(ui, l, "start", "il.custom.start").clicked() {
                     action = Some(BuilderAction::Start);
                 }
-                ui.label(l.get("il.custom.name"));
-                ui.text_edit_singleline(&mut state.name);
+                widgets::label_key(ui, l, "name.label", "il.custom.name");
+                widgets::text_edit(ui, "name", Some("il.custom.name"), &mut state.name, |t| t);
                 let save = if state.confirm_overwrite {
-                    l.get("il.custom.overwrite")
+                    "il.custom.overwrite"
                 } else {
-                    l.get("il.custom.save")
+                    "il.custom.save"
                 };
-                if ui.button(save).clicked() {
+                if widgets::button_key(ui, l, "save", save).clicked() {
                     action = Some(BuilderAction::Save);
                 }
-                if ui.button(l.get("il.menu.back")).clicked() {
+                if widgets::button_key(ui, l, "back", "il.menu.back").clicked() {
                     action = Some(BuilderAction::Back);
                 }
             });
             if let Some(e) = &state.error {
-                ui.colored_label(egui::Color32::from_rgb(255, 120, 120), e);
+                widgets::label(
+                    ui,
+                    "error",
+                    None,
+                    RichText::new(e).color(egui::Color32::from_rgb(255, 120, 120)),
+                );
             }
-        });
+        },
+    );
     action
+}
+
+/// One side of the builder; true when its remove button was clicked.
+fn one_side(
+    ui: &mut egui::Ui,
+    i: usize,
+    side: &mut SideDraft,
+    catalog: &BuilderCatalog,
+    n_sides: usize,
+    l: &Locale,
+) -> bool {
+    let mut remove = false;
+    let faction = catalog.factions.get(side.faction);
+    ui.horizontal(|ui| {
+        widgets::label(
+            ui,
+            "title",
+            Some("il.custom.side"),
+            RichText::new(l.fmt("il.custom.side", &[("n", &(i + 1))])).strong(),
+        );
+        let factions: Vec<ChoiceItem> = catalog
+            .factions
+            .iter()
+            .map(|f| ChoiceItem {
+                value: f.id.to_string(),
+                text: f.name.clone(),
+            })
+            .collect();
+        if widgets::choice(ui, "faction", None, &mut side.faction, &factions) {
+            side.general = 0;
+            for r in &mut side.rows {
+                for g in &mut r.groups {
+                    g.unit = 0;
+                }
+            }
+        }
+        for (c, id, key) in [
+            (Controller::You, "controller.you", "il.custom.you"),
+            (
+                Controller::EngineAi,
+                "controller.engine",
+                "il.custom.engine",
+            ),
+            (Controller::Idle, "controller.idle", "il.custom.idle"),
+        ] {
+            if widgets::selectable(ui, id, Some(key), side.controller == c, l.get(key)).clicked() {
+                side.controller = c;
+            }
+        }
+        if let Some(f) = faction {
+            widgets::label_key(ui, l, "general.label", "il.custom.general");
+            widgets::choice(
+                ui,
+                "general",
+                Some("il.custom.general"),
+                &mut side.general,
+                &unit_items(&f.generals),
+            );
+        }
+        if n_sides > MIN_SIDES
+            && widgets::small_button_key(ui, l, "remove", "il.custom.remove_side").clicked()
+        {
+            remove = true;
+        }
+    });
+    let mut remove_row = None;
+    let n_rows = side.rows.len();
+    // T3-041: a regiment is a column of unit groups; `+ unit` adds one
+    // under the row, the minus on a group removes it, the minus on the
+    // first group removes the regiment.
+    egui::Grid::new("rows").num_columns(5).show(ui, |ui| {
+        for (k, row) in side.rows.iter_mut().enumerate() {
+            let mut remove_group = None;
+            let n_groups = row.groups.len();
+            for (gi, group) in row.groups.iter_mut().enumerate() {
+                ui.push_id((k, gi), |ui| {
+                    widgets::group(ui, format!("row.{k}.group.{gi}"), |ui| {
+                        if let Some(f) = faction {
+                            widgets::choice(
+                                ui,
+                                "unit",
+                                None,
+                                &mut group.unit,
+                                &unit_items(&f.units),
+                            );
+                        }
+                        widgets::drag_value(
+                            ui,
+                            "count",
+                            Some("il.custom.soldiers"),
+                            &mut group.count,
+                            Some(1..=MAX_COUNT),
+                            |d| d.suffix(l.get("il.custom.soldiers")),
+                        );
+                        widgets::drag_value(
+                            ui,
+                            "experience",
+                            Some("il.custom.experience"),
+                            &mut group.experience,
+                            Some(0..=MAX_EXPERIENCE),
+                            |d| d.prefix(l.get("il.custom.experience")),
+                        );
+                        if gi == 0 {
+                            if widgets::small_button_key(ui, l, "add_unit", "il.custom.add_unit")
+                                .clicked()
+                            {
+                                remove_group = Some(usize::MAX);
+                            }
+                            if n_rows > 1
+                                && widgets::small_button(ui, "remove", None, MINUS).clicked()
+                            {
+                                remove_row = Some(k);
+                            }
+                        } else {
+                            widgets::blank(ui);
+                            if n_groups > 1
+                                && widgets::small_button(ui, "remove", None, MINUS).clicked()
+                            {
+                                remove_group = Some(gi);
+                            }
+                        }
+                    });
+                });
+                ui.end_row();
+            }
+            match remove_group {
+                Some(usize::MAX) => row.groups.push(GroupDraft {
+                    unit: 0,
+                    count: 40,
+                    experience: 0,
+                }),
+                Some(gi) => {
+                    row.groups.remove(gi);
+                }
+                None => {}
+            }
+        }
+    });
+    if let Some(k) = remove_row {
+        side.rows.remove(k);
+    }
+    if widgets::small_button_key(ui, l, "add_row", "il.custom.add_row").clicked() {
+        side.rows.push(RowDraft::single(0, 120, 0));
+    }
+    ui.separator();
+    remove
 }

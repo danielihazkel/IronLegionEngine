@@ -117,6 +117,11 @@ fn new_ids_append_and_deleted_ids_keep_their_slot() {
     )
     .unwrap();
     std::fs::remove_file(root.join("content/units/velites.json5")).unwrap();
+    // Rome fields the velites: a roster may not name a unit that is gone.
+    let rome = root.join("content/factions/rome.json5");
+    let roster = std::fs::read_to_string(&rome).unwrap();
+    assert!(roster.contains(r#""rome:velites", "#), "{roster}");
+    std::fs::write(&rome, roster.replace(r#""rome:velites", "#, "")).unwrap();
 
     let next = hr.rebuild_now().expect("rebuild succeeds");
     assert_eq!(

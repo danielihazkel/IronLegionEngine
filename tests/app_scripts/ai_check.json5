@@ -1,0 +1,18 @@
+// docs/08 §4e, the AI check (T2-081), without a window:
+//   il_app tests/scenarios/bands/melee_hoplites_vs_cavalry.json5 --ai 0 --script tests/app_scripts/ai_check.json5 --offscreen
+// The Persian cavalry charge from the file; the hoplites are the engine's.
+// The quick save made as the charge arrives is the evidence: the test
+// restores it and reads the hoplites' formation through the debug
+// observation (a square, where the file set a phalanx), and finds the
+// engine's own formation order in the replay the run leaves.
+{
+  script_version: 1,
+  name: "ai_check",
+  steps: [
+    { op: "wait", event: "Engaged", timeout_ticks: 2000 },
+    { op: "key", action: "quick_save" },
+    { op: "wait", frames: 2 },
+    { op: "shot", name: "charge_met", camera: { fit: "armies", margin_m: 15 }, overlays: ["slots"] },
+    { op: "tree", name: "met" },
+  ],
+}

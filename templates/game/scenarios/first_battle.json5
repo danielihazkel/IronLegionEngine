@@ -1,0 +1,38 @@
+// The game's first battle: the two placeholder armies on {{ns}}:first_field,
+// both commanded by the engine (player 255), fought to a conclusion with no
+// scripted command (schema docs/schemas/scenario.schema.json).
+//
+//   il_cli run scenarios/first_battle.json5 --content-root . --ticks 3000 --hash-every 500
+//   il_cli autoresolve scenarios/first_battle.json5 --content-root .
+//   il_cli plot scenarios/first_battle.json5 --content-root . --at-tick 1200 --out target/plot/first.png
+//
+// Positions are metres from the map's south-west corner; facing 90 looks
+// north, 270 south. Acceptance runs every file of this folder twice at one
+// thread, once at eight and once through a restore (`determinism` sets how
+// far), and holds the hashes equal.
+//
+// RegimentIds: side 0 = 0 (spearmen), 1 (archers); side 1 = 2 (spearmen),
+// 3 (archers).
+{
+  map_id: "{{ns}}:first_field",
+  seed: 1,
+  sides: [
+    {
+      faction: "{{ns}}:south", player: 255, deployment_zone: 0,
+      general: { unit_type: "{{ns}}:south_captain", rank: 1, name_key: "{{ns}}.generals.south", bodyguard: 1 },
+      regiments: [
+        { id: 1, unit_type: "{{ns}}:south_spearman", count: 120, formation: "{{ns}}:line", position: [300, 90], facing_deg: 90 },
+        { id: 2, unit_type: "{{ns}}:south_archer", count: 60, formation: "{{ns}}:loose", position: [300, 60], facing_deg: 90 },
+      ],
+    },
+    {
+      faction: "{{ns}}:north", player: 255, deployment_zone: 1,
+      general: { unit_type: "{{ns}}:north_captain", rank: 1, name_key: "{{ns}}.generals.north", bodyguard: 3 },
+      regiments: [
+        { id: 3, unit_type: "{{ns}}:north_spearman", count: 120, formation: "{{ns}}:line", position: [300, 310], facing_deg: 270 },
+        { id: 4, unit_type: "{{ns}}:north_archer", count: 60, formation: "{{ns}}:loose", position: [300, 340], facing_deg: 270 },
+      ],
+    },
+  ],
+  determinism: { ticks: 2000, snapshot_at: 1000 },
+}

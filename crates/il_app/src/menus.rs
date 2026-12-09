@@ -368,12 +368,43 @@ impl App {
         }
     }
 
+    /// Goes to a screen of the main menu as its button on the root would
+    /// (T4-031, a script's `open`). Only from the menu.
+    pub(crate) fn open_screen(&mut self, screen: &str) -> Result<(), String> {
+        let regs = self.regs.clone();
+        let namespace = self.editor_namespace();
+        let seed = if self.clock.is_fixed() {
+            1
+        } else {
+            random_seed()
+        };
+        let saves_dir = self.launch.saves_dir.clone();
+        let draft = draft_from(&self.launch.settings, &regs);
+        let AppState::MainMenu(menu) = &mut self.state else {
+            return Err("the application is not in the main menu".to_string());
+        };
+        menu.screen = match screen {
+            "main_menu" => MenuScreen::Root,
+            "scenarios" => MenuScreen::Scenarios,
+            "custom_battle" => MenuScreen::CustomBattle(Box::new(BuilderState::default_for(
+                &builder_catalog(&regs),
+                seed,
+            ))),
+            "settings" => MenuScreen::Settings(Box::new(SettingsState::new(draft))),
+            "load" => MenuScreen::Load(save_entries(&saves_dir, &regs)),
+            "editor" => MenuScreen::Editor(Box::new(PickerState::new(&regs, &namespace))),
+            other => return Err(format!("no menu screen is named {other:?}")),
+        };
+        menu.error = None;
+        Ok(())
+    }
+
     /// Draws the main menu's current screen and applies its click. Returns
     /// true when the player asked to exit.
     pub(crate) fn menu_frame(
         &mut self,
         ui: &mut il_ui::UiContext,
-        window: &winit::window::Window,
+        window: Option<&winit::window::Window>,
     ) -> (il_ui::UiOutput, bool) {
         let regs = self.regs.clone();
         let l = &regs.locale;
@@ -386,6 +417,17 @@ impl App {
         let mut builder_click: Option<BuilderAction> = None;
         let mut picker_click: Option<PickerAction> = None;
         let namespace = self.editor_namespace();
+        // On the fixed clock nothing is drawn by chance (T4-031): the form
+        // opens on seed 1 and its Random button counts up.
+        let fixed = self.clock.is_fixed();
+        let first_seed = if fixed { 1 } else { random_seed() };
+        let next_seed = |seed: u64| {
+            if fixed {
+                seed.wrapping_add(1)
+            } else {
+                random_seed()
+            }
+        };
         let AppState::MainMenu(menu) = &mut self.state else {
             unreachable!("menu_frame runs in the menu state");
         };
@@ -403,7 +445,7 @@ impl App {
             MenuScreen::Root => match main_menu(ctx, &model) {
                 Some(MenuChoice::CustomBattle) => {
                     next_screen = Some(MenuScreen::CustomBattle(Box::new(
-                        BuilderState::default_for(&catalog, random_seed()),
+                        BuilderState::default_for(&catalog, first_seed),
                     )));
                 }
                 Some(MenuChoice::Scenarios) => next_screen = Some(MenuScreen::Scenarios),
@@ -489,7 +531,7 @@ impl App {
             match action {
                 BuilderAction::Back => next_screen = Some(MenuScreen::Root),
                 BuilderAction::RandomSeed => {
-                    state.seed = random_seed();
+                    state.seed = next_seed(state.seed);
                     state.name = format!("custom_{}", state.seed);
                     state.confirm_overwrite = false;
                 }

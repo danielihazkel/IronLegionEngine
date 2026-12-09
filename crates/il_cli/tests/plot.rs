@@ -228,9 +228,10 @@ fn every_living_regiment_has_a_rectangle_where_inspect_says_it_is() {
 }
 
 /// The bytes of a tick-0 plot are the same on Windows and on Linux: both
-/// CI jobs compare them with one committed checksum. (A later tick cannot
-/// be compared: the sim's results differ between the two from the first
-/// tick, PRD OQ-12.) A second plot gives the same bytes again.
+/// CI jobs compare them with one committed checksum. (Until T4-053 a
+/// later tick could not be compared, the sim's results then differing
+/// between the two from the first tick, PRD OQ-12; tick 0 stays the one
+/// held here.) A second plot gives the same bytes again.
 #[test]
 fn the_tick_0_plot_has_the_committed_checksum_on_every_platform() {
     let dir = scratch("valley_0");

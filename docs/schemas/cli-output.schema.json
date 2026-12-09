@@ -74,7 +74,11 @@
     { "if": { "properties": { "command": { "const": "assets pack" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_pack" }] } } } },
     { "if": { "properties": { "command": { "const": "assets gen" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_gen" }] } } } },
     { "if": { "properties": { "command": { "const": "assets lint" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_lint" }] } } } },
-    { "if": { "properties": { "command": { "const": "assets sheet" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_sheet" }] } } } }
+    { "if": { "properties": { "command": { "const": "assets sheet" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_sheet" }] } } } },
+    { "if": { "properties": { "command": { "const": "new game" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/new_game" }] } } } },
+    { "if": { "properties": { "command": { "const": "accept" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/accept" }] } } } },
+    { "if": { "properties": { "command": { "const": "guard" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/guard" }] } } } },
+    { "if": { "properties": { "command": { "const": "script" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/script" }] } } } }
   ],
   "$defs": {
     "code": {
@@ -234,6 +238,128 @@
               }
             }
           ]
+        }
+      }
+    },
+    "script": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["script", "name", "steps", "steps_run", "failed", "captures", "trees", "skipped_shots", "state", "screen", "tick", "state_hash", "frames"],
+      "description": "Result of `il_app --script` (Agent Interface Spec §7.2): how far the application script got, what it wrote, and where the application stood when the run ended.",
+      "properties": {
+        "script": { "$ref": "#/$defs/path", "description": "The script file that was run." },
+        "name": { "type": "string", "description": "The script's `name`, or its file stem when it has none." },
+        "steps": { "type": "integer", "minimum": 0, "description": "Steps in the script." },
+        "steps_run": { "type": "integer", "minimum": 0, "description": "Steps done before the run ended: all of them, or the index of the step that failed." },
+        "failed": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["index", "op", "code", "message"],
+              "properties": {
+                "index": { "type": "integer", "minimum": 0, "description": "The step's index in `steps`, from 0." },
+                "op": { "type": "string", "description": "The step's `op`." },
+                "code": { "$ref": "#/$defs/code", "description": "Why it failed: a code of the area `app`, or the capture's own." },
+                "message": { "type": "string", "description": "What was found, in words." }
+              }
+            }
+          ],
+          "description": "The step that failed and ended the run; null when every step was done."
+        },
+        "captures": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "The images the `shot` steps wrote, in order; each has its sidecar beside it (capture.schema.json)." },
+        "trees": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "The widget trees the `tree` steps wrote, in order (widget-tree.schema.json)." },
+        "skipped_shots": { "type": "array", "items": { "type": "string" }, "description": "Names of `shot` steps that wrote nothing because the run had a window: a window's frame is not read back." },
+        "state": { "enum": ["main_menu", "battle", "editor"], "description": "The application's state when the run ended." },
+        "screen": { "type": "string", "description": "The screen inside that state, as a widget tree names it." },
+        "tick": { "type": ["integer", "null"], "minimum": 0, "description": "The battle's tick when the run ended; null outside a battle." },
+        "state_hash": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hash" }], "description": "The battle's state hash at that tick; null outside a battle. Without a window the same script ends on the same hash every time." },
+        "frames": { "type": "integer", "minimum": 0, "description": "Frames the application made." }
+      }
+    },
+    "new_game": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["game", "id", "namespace", "written"],
+      "description": "Result of `new game`: the scaffolded folder and every file in it.",
+      "properties": {
+        "game": { "$ref": "#/$defs/path", "description": "The game folder written: what `--content-root` and `il_cli accept` take." },
+        "id": { "type": "string", "description": "The game's id, its manifest's `id`." },
+        "namespace": { "type": "string", "description": "The namespace of the game's content ids." },
+        "written": {
+          "type": "array",
+          "description": "The files written, in the order written: the templates, what is taken from the flagship, then what the asset pipeline and the map script made.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "bytes"],
+            "properties": {
+              "path": { "$ref": "#/$defs/path", "description": "The file written." },
+              "bytes": { "type": "integer", "minimum": 0, "description": "The file's size." }
+            }
+          }
+        }
+      }
+    },
+    "accept": {
+      "type": "object",
+      "required": ["schema_version", "id", "game", "manifest", "quick", "partial", "passed", "report", "summary", "checks"],
+      "description": "Result of `accept`: the acceptance report itself, the document the command also writes as `report` (accept-report.schema.json describes every field; the fields a caller branches on are repeated here).",
+      "properties": {
+        "schema_version": { "const": 1, "description": "The version of the report's shape." },
+        "id": { "type": "string", "description": "The game's id." },
+        "game": { "$ref": "#/$defs/path", "description": "The game folder that was checked." },
+        "manifest": { "$ref": "#/$defs/path", "description": "The acceptance manifest read." },
+        "quick": { "type": "boolean", "description": "True for a --quick run, which accepts nothing." },
+        "partial": { "type": "boolean", "description": "True when checks were left out with --only or --skip; a partial report accepts nothing." },
+        "passed": { "type": "boolean", "description": "True when no check failed." },
+        "report": { "$ref": "#/$defs/path", "description": "The report file written, this same document." },
+        "summary": { "$ref": "#/$defs/path", "description": "The Markdown summary written beside it." },
+        "checks": {
+          "type": "array",
+          "description": "One row per check in the order run.",
+          "items": {
+            "type": "object",
+            "required": ["id", "status", "summary", "diagnostics"],
+            "properties": {
+              "id": { "type": "string", "description": "The check: validate, assets, scenarios, determinism, bands, result, strings, captures, minimums or brief." },
+              "status": { "enum": ["pass", "fail", "skipped"], "description": "Whether the check held, did not, or did not run." },
+              "summary": { "type": "string", "description": "What the check found, in one line." },
+              "diagnostics": { "type": "array", "items": { "$ref": "#/$defs/diagnostic" }, "description": "What the check found wrong." }
+            }
+          }
+        }
+      }
+    },
+    "guard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["profile", "quick", "system", "maths", "base", "passed", "seconds", "steps"],
+      "description": "Result of `guard`: one row per step, every step listed whether it ran or not. The same document is written as target/guard/report.json.",
+      "properties": {
+        "profile": { "enum": ["full", "headless", "graphics"], "description": "The packages looked at: the whole workspace, the ones that build with no GPU, window, UI or audio crate, or the rest." },
+        "quick": { "type": "boolean", "description": "True for a --quick run: the formatter, clippy on the crates that changed, the dependency and docs rules, a determinism smoke." },
+        "system": { "enum": ["windows", "linux", "macos"], "description": "The system the guard ran on. It changes no result: the hash goldens are one set for every system (tests/golden/hash_logs/)." },
+        "maths": { "$ref": "#/$defs/hash", "description": "The fingerprint of the simulation's sin, cos and atan2 on this machine. They are the engine's own (T4-053), so it is 1076cd804de2fc58 everywhere; another value means this machine's arithmetic is not IEEE 754's, and its hashes cannot equal the goldens." },
+        "base": { "type": ["string", "null"], "description": "The commit the docs rule and the bless check compared with, as its full hash; null when no step that ran asked git." },
+        "passed": { "type": "boolean", "description": "True when no step failed; a skipped step fails nothing." },
+        "seconds": { "type": "integer", "minimum": 0, "description": "The time the steps took together, in whole seconds." },
+        "steps": {
+          "type": "array",
+          "description": "The steps in the order run: fmt, clippy, dep_rules, docs_rule, tests, hash_goldens, bands_smoke, accept_quick, bench.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "status", "summary", "seconds", "diagnostics"],
+            "properties": {
+              "id": { "enum": ["fmt", "clippy", "dep_rules", "docs_rule", "tests", "hash_goldens", "bands_smoke", "accept_quick", "bench"], "description": "The step." },
+              "status": { "enum": ["pass", "fail", "skipped"], "description": "Whether the step held, did not, or did not run (left out with --only or --skip, or not part of --quick or of the profile; the summary says which)." },
+              "summary": { "type": "string", "description": "What the step found, in one line." },
+              "seconds": { "type": "integer", "minimum": 0, "description": "The time the step took, in whole seconds." },
+              "diagnostics": { "type": "array", "items": { "$ref": "#/$defs/diagnostic" }, "description": "What the step found: errors of a step that failed, and the bench comparison's warnings, which fail nothing." }
+            }
+          }
         }
       }
     },

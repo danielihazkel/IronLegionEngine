@@ -4,6 +4,8 @@
 {
   rome: {
     mod: { name: "Iron Legion: Rome" },
+    // The general of a test scenario, who has no name of his own.
+    generals: { placeholder: "The general" },
     ai: { default: { name: "Standard commander" } },
     units: {
       hastati: { name: "Hastati" },
@@ -45,6 +47,7 @@
     maps: {
       test_field: { name: "Test field" },
       valley_crossing: { name: "Valley Crossing" },
+      wide_field: { name: "Wide field" },
     },
   },
   greece: {
@@ -313,6 +316,12 @@
       edge_east: "East",
       inert_hint: "Walls are polylines, gates and towers points; inert until sieges arrive.",
       siege_hint: "Click the point, then click the way it faces; inert until sieges arrive.",
+      structure_wall: "Wall",
+      structure_gate: "Gate",
+      structure_tower: "Tower",
+      siege_ladder: "Ladder",
+      siege_ram: "Ram",
+      siege_tower: "Tower",
       select_hint: "Click a corner to select, drag it to move, right-click it to delete; click an edge to add a corner.",
       delete: "Delete",
       draft_line: "{n} points: right-click or Finish to commit, Escape to drop",

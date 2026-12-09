@@ -31,6 +31,20 @@
     {
       "facing": "se",
       "frames": 1,
+      "ground": "rome:bridge",
+      "rect": [
+        423,
+        13,
+        614,
+        204
+      ],
+      "set": "rome:sprites_velites",
+      "state": "idle",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
       "ground": "rome:ford",
       "rect": [
         31,
@@ -55,6 +69,20 @@
       "set": "rome:sprites_hastati",
       "state": "idle",
       "unit": "rome:hastati"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:ford",
+      "rect": [
+        423,
+        209,
+        614,
+        400
+      ],
+      "set": "rome:sprites_velites",
+      "state": "idle",
+      "unit": "rome:velites"
     },
     {
       "facing": "se",
@@ -87,6 +115,20 @@
     {
       "facing": "se",
       "frames": 1,
+      "ground": "rome:forest",
+      "rect": [
+        423,
+        405,
+        614,
+        596
+      ],
+      "set": "rome:sprites_velites",
+      "state": "idle",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
       "ground": "rome:marsh",
       "rect": [
         31,
@@ -111,6 +153,20 @@
       "set": "rome:sprites_hastati",
       "state": "idle",
       "unit": "rome:hastati"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:marsh",
+      "rect": [
+        423,
+        601,
+        614,
+        792
+      ],
+      "set": "rome:sprites_velites",
+      "state": "idle",
+      "unit": "rome:velites"
     },
     {
       "facing": "se",
@@ -143,6 +199,20 @@
     {
       "facing": "se",
       "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        423,
+        797,
+        614,
+        988
+      ],
+      "set": "rome:sprites_velites",
+      "state": "idle",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
       "ground": "rome:road",
       "rect": [
         31,
@@ -167,6 +237,20 @@
       "set": "rome:sprites_hastati",
       "state": "idle",
       "unit": "rome:hastati"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:road",
+      "rect": [
+        423,
+        993,
+        614,
+        1184
+      ],
+      "set": "rome:sprites_velites",
+      "state": "idle",
+      "unit": "rome:velites"
     },
     {
       "facing": "se",
@@ -199,6 +283,20 @@
     {
       "facing": "se",
       "frames": 1,
+      "ground": "rome:rock",
+      "rect": [
+        423,
+        1189,
+        614,
+        1380
+      ],
+      "set": "rome:sprites_velites",
+      "state": "idle",
+      "unit": "rome:velites"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
       "ground": "water",
       "rect": [
         31,
@@ -223,9 +321,23 @@
       "set": "rome:sprites_hastati",
       "state": "idle",
       "unit": "rome:hastati"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "water",
+      "rect": [
+        423,
+        1385,
+        614,
+        1576
+      ],
+      "set": "rome:sprites_velites",
+      "state": "idle",
+      "unit": "rome:velites"
     }
   ],
-  "checksum": "dba2e5564570933e",
+  "checksum": "8baf172cf8d04a4d",
   "height": 1581,
   "id": "rome:rome",
   "image": "rome_roster.png",
@@ -233,5 +345,5 @@
   "scale": 2,
   "sidecar_version": 1,
   "tint": "#b03a2e",
-  "width": 423
+  "width": 619
 }

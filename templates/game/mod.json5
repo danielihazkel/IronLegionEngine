@@ -1,0 +1,11 @@
+// The game's manifest (Modding SDK §2). The folder is a mod root like the
+// flagship's `game/`; `accept.json5` beside this file is what makes it a
+// game (Agent Interface Spec §4). Every content id of this game starts with
+// one of `namespaces`.
+{
+  id: "{{id}}",
+  name_key: "{{ns}}.mod.name",
+  version: "0.1.0",
+  engine_version: "=0.1.0",
+  namespaces: ["{{ns}}"],
+}

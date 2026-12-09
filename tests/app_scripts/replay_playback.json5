@@ -1,0 +1,17 @@
+// docs/08 §4g step 3, a replay watched (T2-101), without a window:
+//   il_app --replay <file>.ilrp --script tests/app_scripts/replay_playback.json5 --offscreen
+// The playback runs on its own; an order given during it is not taken.
+{
+  script_version: 1,
+  name: "replay_playback",
+  steps: [
+    { op: "wait", until_tick: 100 },
+    { op: "tree", name: "playing" },
+    { op: "click", widget: { id: "cards.0" } },
+    { op: "click", ground: { x: 320, y: 150 }, button: "right" },
+    { op: "wait", ticks: 20 },
+    { op: "tree", name: "ordered" },
+    { op: "wait", phase: "Ended" },
+    { op: "tree", name: "end" },
+  ],
+}

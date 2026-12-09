@@ -9,6 +9,8 @@
 
 use il_data::Locale;
 
+use crate::widgets::{self, ButtonStyle};
+
 /// The remove-chord button (a minus sign, not a word).
 const MINUS: &str = "\u{2212}";
 
@@ -123,15 +125,14 @@ pub fn settings_screen(
 ) -> Option<SettingsAction> {
     let mut action = None;
     let body = |ui: &mut egui::Ui| {
-        ui.heading(locale.get("il.settings.title"));
+        widgets::heading_key(ui, locale, "title", "il.settings.title");
         ui.horizontal(|ui| {
-            for (tab, key) in [
-                (Tab::Video, "il.settings.video"),
-                (Tab::Audio, "il.settings.audio"),
-                (Tab::Bindings, "il.settings.bindings"),
+            for (tab, id, key) in [
+                (Tab::Video, "tab.video", "il.settings.video"),
+                (Tab::Audio, "tab.audio", "il.settings.audio"),
+                (Tab::Bindings, "tab.bindings", "il.settings.bindings"),
             ] {
-                if ui
-                    .selectable_label(state.tab == tab, locale.get(key))
+                if widgets::selectable(ui, id, Some(key), state.tab == tab, locale.get(key))
                     .clicked()
                 {
                     state.tab = tab;
@@ -146,48 +147,70 @@ pub fn settings_screen(
         }
         ui.separator();
         ui.horizontal(|ui| {
-            if ui.button(locale.get("il.settings.apply")).clicked() {
+            if widgets::button_key(ui, locale, "apply", "il.settings.apply").clicked() {
                 action = Some(SettingsAction::Apply);
             }
-            if ui.button(locale.get("il.settings.save")).clicked() {
+            if widgets::button_key(ui, locale, "save", "il.settings.save").clicked() {
                 action = Some(SettingsAction::Save);
             }
-            if ui.button(locale.get("il.menu.back")).clicked() {
+            if widgets::button_key(ui, locale, "back", "il.menu.back").clicked() {
                 action = Some(SettingsAction::Back);
             }
             if state.dirty {
-                ui.weak(locale.get("il.settings.unapplied"));
+                widgets::weak_key(ui, locale, "unapplied", "il.settings.unapplied");
             }
         });
         if let Some(n) = &state.note {
-            ui.label(n);
+            // What the application said of the last apply or save.
+            widgets::label(ui, "note", None, n);
         }
     };
+    // One panel, `settings`, drawn two ways: a window over a battle, a
+    // panel of the menu (each keeps its own size).
     if over_battle {
-        egui::Window::new(locale.get("il.settings.title"))
-            .id(egui::Id::new("il_settings"))
-            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-            .collapsible(false)
-            .resizable(true)
-            .default_width(520.0)
-            .show(ctx, |ui| {
+        widgets::window(
+            ctx,
+            "settings",
+            Some(("il.settings.title", locale.get("il.settings.title"))),
+            |w| {
+                w.anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+                    .collapsible(false)
+                    .resizable(true)
+                    .default_width(520.0)
+            },
+            |ui| {
                 egui::ScrollArea::vertical()
                     .max_height(560.0)
                     .show(ui, body);
-            });
+            },
+        );
     } else {
-        egui::Window::new("il_settings_menu")
-            .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 24.0))
-            .title_bar(false)
-            .resizable(true)
-            .default_width(640.0)
-            .show(ctx, |ui| {
+        widgets::window(
+            ctx,
+            "settings",
+            None,
+            |w| {
+                w.id(egui::Id::new("il_settings_menu"))
+                    .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 24.0))
+                    .resizable(true)
+                    .default_width(640.0)
+            },
+            |ui| {
                 egui::ScrollArea::vertical()
                     .max_height(700.0)
                     .show(ui, body);
-            });
+            },
+        );
     }
     action
+}
+
+/// A row of a settings grid: the label of `il.settings.<id>`, then the
+/// widget `<id>`, which carries the same key.
+fn row_label(ui: &mut egui::Ui, l: &Locale, id: &str) -> String {
+    let key = format!("il.settings.{id}");
+    widgets::label_key(ui, l, &format!("{id}.label"), &key);
+    key
 }
 
 fn video_tab(ui: &mut egui::Ui, state: &mut SettingsState, l: &Locale) {
@@ -195,49 +218,57 @@ fn video_tab(ui: &mut egui::Ui, state: &mut SettingsState, l: &Locale) {
     egui::Grid::new("il_settings_video")
         .num_columns(2)
         .show(ui, |ui| {
-            ui.label(l.get("il.settings.ui_scale"));
-            if ui
-                .add(egui::Slider::new(&mut d.ui_scale, 0.5..=2.0).step_by(0.05))
-                .changed()
+            let key = row_label(ui, l, "ui_scale");
+            if widgets::slider(
+                ui,
+                "ui_scale",
+                Some(&key),
+                &mut d.ui_scale,
+                0.5..=2.0,
+                |s| s.step_by(0.05),
+            )
+            .changed()
             {
                 state.dirty = true;
             }
             ui.end_row();
-            ui.label(l.get("il.settings.vsync"));
-            if ui.checkbox(&mut d.vsync, "").changed() {
+            let key = row_label(ui, l, "vsync");
+            if widgets::checkbox(ui, "vsync", Some(&key), &mut d.vsync, "").changed() {
                 state.dirty = true;
             }
             ui.end_row();
-            ui.label(l.get("il.settings.fullscreen"));
-            if ui.checkbox(&mut d.fullscreen, "").changed() {
+            let key = row_label(ui, l, "fullscreen");
+            if widgets::checkbox(ui, "fullscreen", Some(&key), &mut d.fullscreen, "").changed() {
                 state.dirty = true;
             }
             ui.end_row();
-            ui.label(l.get("il.settings.threads"));
-            if ui.add(egui::Slider::new(&mut d.threads, 1..=32)).changed() {
+            let key = row_label(ui, l, "threads");
+            if widgets::slider(ui, "threads", Some(&key), &mut d.threads, 1..=32, |s| s).changed() {
                 state.dirty = true;
             }
             ui.end_row();
-            for (key, v) in [
-                ("il.settings.detail_z1", &mut d.detail_z1),
-                ("il.settings.detail_z2", &mut d.detail_z2),
+            for (id, v) in [
+                ("detail_z1", &mut d.detail_z1),
+                ("detail_z2", &mut d.detail_z2),
             ] {
-                ui.label(l.get(key));
-                if ui
-                    .add(
-                        egui::Slider::new(v, DETAIL_RANGE.0..=DETAIL_RANGE.1)
-                            .logarithmic(true)
-                            .step_by(0.5),
-                    )
-                    .changed()
+                let key = row_label(ui, l, id);
+                if widgets::slider(
+                    ui,
+                    id,
+                    Some(&key),
+                    v,
+                    DETAIL_RANGE.0..=DETAIL_RANGE.1,
+                    |s| s.logarithmic(true).step_by(0.5),
+                )
+                .changed()
                 {
                     state.dirty = true;
                 }
                 ui.end_row();
             }
         });
-    ui.weak(l.get("il.settings.threads_note"));
-    ui.weak(l.get("il.settings.detail_note"));
+    widgets::weak_key(ui, l, "threads_note", "il.settings.threads_note");
+    widgets::weak_key(ui, l, "detail_note", "il.settings.detail_note");
 }
 
 fn audio_tab(ui: &mut egui::Ui, state: &mut SettingsState, l: &Locale) {
@@ -245,89 +276,118 @@ fn audio_tab(ui: &mut egui::Ui, state: &mut SettingsState, l: &Locale) {
     egui::Grid::new("il_settings_audio")
         .num_columns(2)
         .show(ui, |ui| {
-            for (key, v) in [
-                ("il.settings.master", &mut d.master),
-                ("il.settings.effects", &mut d.effects),
-                ("il.settings.music", &mut d.music),
+            for (id, v) in [
+                ("master", &mut d.master),
+                ("effects", &mut d.effects),
+                ("music", &mut d.music),
             ] {
-                ui.label(l.get(key));
-                if ui.add(egui::Slider::new(v, 0.0..=1.0)).changed() {
+                let key = row_label(ui, l, id);
+                if widgets::slider(ui, id, Some(&key), v, 0.0..=1.0, |s| s).changed() {
                     state.dirty = true;
                 }
                 ui.end_row();
             }
         });
-    ui.weak(l.get("il.settings.audio_note"));
+    widgets::weak_key(ui, l, "audio_note", "il.settings.audio_note");
 }
 
+/// The bindings: a row per action, `binding.<action>`, with a button per
+/// chord (`key.<n>`, click to capture a new one), its minus (`remove.<n>`),
+/// the plus (`add`) and, when the row is not the default, `reset`.
 fn bindings_tab(ui: &mut egui::Ui, state: &mut SettingsState, l: &Locale) {
-    ui.weak(l.get("il.settings.bindings_hint"));
+    widgets::weak_key(ui, l, "bindings_hint", "il.settings.bindings_hint");
     let capturing = state.capturing;
     let mut next_capture = None;
     let mut cancel = false;
     let mut edits: Vec<(usize, Edit)> = Vec::new();
+    let armed = ButtonStyle {
+        fill: Some(egui::Color32::from_rgb(120, 60, 30)),
+        ..ButtonStyle::default()
+    };
     egui::Grid::new("il_settings_bindings")
         .num_columns(3)
         .striped(true)
         .show(ui, |ui| {
-            ui.strong(l.get("il.settings.action"));
-            ui.strong(l.get("il.settings.chords"));
-            ui.label("");
+            widgets::strong_key(ui, l, "col.action", "il.settings.action");
+            widgets::strong_key(ui, l, "col.chords", "il.settings.chords");
+            widgets::blank(ui);
             ui.end_row();
             for (i, row) in state.draft.bindings.iter().enumerate() {
-                ui.monospace(&row.action);
-                ui.horizontal_wrapped(|ui| {
-                    for (k, chord) in row.keys.iter().enumerate() {
-                        let here = capturing == Some(Capture { row: i, slot: k });
-                        let conflicts = state.conflicts(i, k);
-                        let text = if here {
-                            l.get("il.settings.press").to_string()
-                        } else if conflicts.is_empty() {
-                            chord.clone()
-                        } else {
-                            l.fmt(
-                                "il.settings.conflict",
-                                &[("chord", chord), ("actions", &conflicts.join(", "))],
+                widgets::group(ui, format!("binding.{}", row.action), |ui| {
+                    widgets::label(
+                        ui,
+                        "action",
+                        None,
+                        egui::RichText::new(&row.action).monospace(),
+                    );
+                    ui.horizontal_wrapped(|ui| {
+                        for (k, chord) in row.keys.iter().enumerate() {
+                            let here = capturing == Some(Capture { row: i, slot: k });
+                            let conflicts = state.conflicts(i, k);
+                            let (key, text) = if here {
+                                (
+                                    Some("il.settings.press"),
+                                    l.get("il.settings.press").to_string(),
+                                )
+                            } else if conflicts.is_empty() {
+                                (None, chord.clone())
+                            } else {
+                                (
+                                    Some("il.settings.conflict"),
+                                    l.fmt(
+                                        "il.settings.conflict",
+                                        &[("chord", chord), ("actions", &conflicts.join(", "))],
+                                    ),
+                                )
+                            };
+                            let style = if conflicts.is_empty() && !here {
+                                ButtonStyle::default()
+                            } else {
+                                armed
+                            };
+                            if widgets::button_styled(ui, &format!("key.{k}"), key, text, style)
+                                .clicked()
+                            {
+                                next_capture = Some(Capture { row: i, slot: k });
+                            }
+                            if widgets::small_button(ui, &format!("remove.{k}"), None, MINUS)
+                                .clicked()
+                            {
+                                edits.push((i, Edit::Remove(k)));
+                            }
+                        }
+                        let adding = capturing
+                            == Some(Capture {
+                                row: i,
+                                slot: row.keys.len(),
+                            });
+                        let (key, plus) = if adding {
+                            (
+                                Some("il.settings.press"),
+                                l.get("il.settings.press").to_string(),
                             )
-                        };
-                        let button = if conflicts.is_empty() && !here {
-                            egui::Button::new(text)
                         } else {
-                            egui::Button::new(text).fill(egui::Color32::from_rgb(120, 60, 30))
+                            (None, "+".to_string())
                         };
-                        if ui.add(button).clicked() {
-                            next_capture = Some(Capture { row: i, slot: k });
+                        if widgets::small_button(ui, "add", key, plus).clicked() {
+                            next_capture = Some(Capture {
+                                row: i,
+                                slot: row.keys.len(),
+                            });
                         }
-                        if ui.small_button(MINUS).clicked() {
-                            edits.push((i, Edit::Remove(k)));
-                        }
-                    }
-                    let adding = capturing
-                        == Some(Capture {
-                            row: i,
-                            slot: row.keys.len(),
-                        });
-                    let plus = if adding {
-                        l.get("il.settings.press").to_string()
-                    } else {
-                        "+".to_string()
-                    };
-                    if ui.small_button(plus).clicked() {
-                        next_capture = Some(Capture {
-                            row: i,
-                            slot: row.keys.len(),
-                        });
+                    });
+                    if row.keys != row.default_keys
+                        && widgets::small_button_key(ui, l, "reset", "il.settings.reset").clicked()
+                    {
+                        edits.push((i, Edit::Reset));
                     }
                 });
-                if row.keys != row.default_keys
-                    && ui.small_button(l.get("il.settings.reset")).clicked()
-                {
-                    edits.push((i, Edit::Reset));
-                }
                 ui.end_row();
             }
         });
-    if capturing.is_some() && ui.button(l.get("il.settings.cancel_capture")).clicked() {
+    if capturing.is_some()
+        && widgets::button_key(ui, l, "cancel_capture", "il.settings.cancel_capture").clicked()
+    {
         cancel = true;
     }
     for (i, e) in edits {

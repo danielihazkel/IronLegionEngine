@@ -12,8 +12,9 @@
 use egui::{Color32, Pos2, Rect, Sense, Stroke, TextureHandle, TextureOptions};
 use glam::Vec2;
 use il_core::{Scalar, V2};
-use il_data::Locale;
 use il_sim_battle::LoadedMap;
+
+use crate::widgets;
 
 /// Frames between texture rebuilds (TDD §11 budget).
 pub const REFRESH_FRAMES: u32 = 10;
@@ -167,12 +168,7 @@ impl Minimap {
     }
 
     /// Draws the minimap; returns the click, if any.
-    pub fn show(
-        &mut self,
-        ctx: &egui::Context,
-        input: &MinimapInput<'_>,
-        locale: &Locale,
-    ) -> Option<MinimapAction> {
+    pub fn show(&mut self, ctx: &egui::Context, input: &MinimapInput<'_>) -> Option<MinimapAction> {
         if self.texture.is_none() || self.frames_since >= REFRESH_FRAMES {
             let image = render_fog(input);
             match self.texture.as_mut() {
@@ -190,13 +186,22 @@ impl Minimap {
         let map_h = input.map.height.to_f32_render().max(1.0);
         let size = egui::vec2(WIDGET_WIDTH, WIDGET_WIDTH * map_h / map_w);
         let mut action = None;
-        egui::Window::new(locale.get("il.minimap.title"))
-            .id(egui::Id::new("il_minimap"))
-            .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-8.0, -8.0))
-            .title_bar(false)
-            .resizable(false)
-            .show(ctx, |ui| {
-                let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
+        widgets::window(
+            ctx,
+            "minimap",
+            None,
+            |w| {
+                w.anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-8.0, -8.0))
+                    .resizable(false)
+            },
+            |ui| {
+                let (rect, response) = widgets::canvas(
+                    ui,
+                    "map",
+                    widgets::Kind::Minimap,
+                    size,
+                    Sense::click_and_drag(),
+                );
                 let to_widget = |p: Vec2| -> Pos2 {
                     Pos2::new(
                         rect.min.x + (p.x / map_w).clamp(0.0, 1.0) * rect.width(),
@@ -247,7 +252,8 @@ impl Minimap {
                         action = Some(MinimapAction::Pan(to_world(pos)));
                     }
                 }
-            });
+            },
+        );
         action
     }
 }

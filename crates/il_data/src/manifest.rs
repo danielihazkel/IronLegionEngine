@@ -31,7 +31,8 @@ pub struct Manifest {
     pub content_root: String,
     pub assets_root: String,
     pub locales: Vec<String>,
-    /// Extra ContentId namespaces; honoured only for the flagship game.
+    /// Extra ContentId namespaces; honoured only for the game, the content
+    /// root that loads first (`game/`, or a game under `games/<id>/`).
     pub namespaces: Vec<String>,
 }
 
@@ -40,7 +41,8 @@ pub struct Manifest {
 pub struct ManifestWithPath {
     pub manifest: Manifest,
     pub root: PathBuf,
-    /// The flagship game at `game/`: always enabled, loads first, may declare
+    /// The game, the content root (the flagship at `game/`, or the folder
+    /// `--content-root` names): always enabled, loads first, may declare
     /// namespaces.
     pub is_game: bool,
 }

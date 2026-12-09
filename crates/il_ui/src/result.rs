@@ -5,7 +5,10 @@
 //! app fills the rows from `BattleResult` and the setup's rosters so the
 //! panel needs no registry.
 
+use egui::RichText;
 use il_data::Locale;
+
+use crate::widgets;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResultRow {
@@ -68,13 +71,17 @@ pub enum ResultAction {
 pub fn result_screen(ctx: &egui::Context, model: &ResultScreenModel<'_>) -> Option<ResultAction> {
     let l = model.locale;
     let mut action = None;
-    egui::Window::new(l.get("il.result.title"))
-        .id(egui::Id::new("il_result"))
-        .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-        .collapsible(false)
-        .resizable(true)
-        .default_width(640.0)
-        .show(ctx, |ui| {
+    widgets::window(
+        ctx,
+        "result",
+        Some(("il.result.title", l.get("il.result.title"))),
+        |w| {
+            w.anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+                .collapsible(false)
+                .resizable(true)
+                .default_width(640.0)
+        },
+        |ui| {
             egui::ScrollArea::vertical()
                 .max_height(600.0)
                 .show(ui, |ui| {
@@ -84,88 +91,142 @@ pub fn result_screen(ctx: &egui::Context, model: &ResultScreenModel<'_>) -> Opti
                                 .sides
                                 .get(usize::from(side))
                                 .map_or_else(|| side.to_string(), |s| s.name.clone());
-                            ui.heading(l.fmt("il.result.winner", &[("side", &name)]))
+                            widgets::label(
+                                ui,
+                                "winner",
+                                Some("il.result.winner"),
+                                RichText::new(l.fmt("il.result.winner", &[("side", &name)]))
+                                    .heading(),
+                            )
                         }
-                        None => ui.heading(l.get("il.result.draw")),
+                        None => widgets::heading_key(ui, l, "winner", "il.result.draw"),
                     };
-                    ui.label(l.fmt("il.result.duration", &[("time", &model.duration)]));
+                    widgets::label(
+                        ui,
+                        "duration",
+                        Some("il.result.duration"),
+                        l.fmt("il.result.duration", &[("time", &model.duration)]),
+                    );
                     for (i, side) in model.sides.iter().enumerate() {
                         ui.add_space(8.0);
-                        ui.horizontal(|ui| {
-                            ui.colored_label(
-                                egui::Color32::from_rgba_unmultiplied(
-                                    side.tint[0],
-                                    side.tint[1],
-                                    side.tint[2],
-                                    side.tint[3],
-                                ),
-                                "\u{25a0}",
-                            );
-                            ui.strong(&side.name);
-                            ui.label(l.fmt(
-                                "il.result.side_line",
-                                &[("fate", &side.fate), ("loot", &side.loot)],
-                            ));
+                        widgets::group(ui, format!("side.{i}"), |ui| {
+                            one_side(ui, i, side, l);
                         });
-                        egui::Grid::new(("il_result_side", i))
-                            .striped(true)
-                            .num_columns(7)
-                            .show(ui, |ui| {
-                                for key in [
-                                    "il.result.col.unit",
-                                    "il.result.col.initial",
-                                    "il.result.col.survivors",
-                                    "il.result.col.killed",
-                                    "il.result.col.fled",
-                                    "il.result.col.experience",
-                                    "il.result.col.ammo",
-                                ] {
-                                    ui.strong(l.get(key));
-                                }
-                                ui.end_row();
-                                for r in &side.rows {
-                                    if r.arrived {
-                                        ui.label(&r.unit);
-                                    } else {
-                                        ui.weak(
-                                            l.fmt("il.result.never_arrived", &[("unit", &r.unit)]),
-                                        );
-                                    }
-                                    ui.label(r.initial.to_string());
-                                    ui.label(r.survivors.to_string());
-                                    ui.label(r.killed.to_string());
-                                    ui.label(r.fled.to_string());
-                                    ui.label(r.experience.to_string());
-                                    ui.label(r.ammo.to_string());
-                                    ui.end_row();
-                                    // T3-041: a mixed regiment's groups, one
-                                    // sub-row each.
-                                    for p in &r.parts {
-                                        ui.weak(l.fmt("il.result.part", &[("unit", &p.unit)]));
-                                        ui.weak(p.initial.to_string());
-                                        ui.weak(p.survivors.to_string());
-                                        ui.weak(p.killed.to_string());
-                                        ui.weak(p.fled.to_string());
-                                        ui.label("");
-                                        ui.label("");
-                                        ui.end_row();
-                                    }
-                                }
-                            });
                     }
                     ui.add_space(8.0);
                     if let Some(path) = model.replay_path {
-                        ui.label(l.fmt("il.result.replay", &[("path", &path)]));
+                        widgets::label(
+                            ui,
+                            "replay",
+                            Some("il.result.replay"),
+                            l.fmt("il.result.replay", &[("path", &path)]),
+                        );
                     }
                     ui.horizontal(|ui| {
-                        if ui.button(l.get("il.result.back")).clicked() {
+                        if widgets::button_key(ui, l, "back", "il.result.back").clicked() {
                             action = Some(ResultAction::Menu);
                         }
-                        if model.can_rematch && ui.button(l.get("il.result.rematch")).clicked() {
+                        if model.can_rematch
+                            && widgets::button_key(ui, l, "rematch", "il.result.rematch").clicked()
+                        {
                             action = Some(ResultAction::Rematch);
                         }
                     });
                 });
-        });
+        },
+    );
     action
+}
+
+/// One side: its line, then a row per regiment and a sub-row per group of
+/// a mixed one (T3-041).
+fn one_side(ui: &mut egui::Ui, i: usize, side: &ResultSide, l: &Locale) {
+    ui.horizontal(|ui| {
+        let tint = egui::Color32::from_rgba_unmultiplied(
+            side.tint[0],
+            side.tint[1],
+            side.tint[2],
+            side.tint[3],
+        );
+        widgets::label(ui, "tint", None, RichText::new("\u{25a0}").color(tint));
+        widgets::label(ui, "name", None, RichText::new(&side.name).strong());
+        widgets::label(
+            ui,
+            "line",
+            Some("il.result.side_line"),
+            l.fmt(
+                "il.result.side_line",
+                &[("fate", &side.fate), ("loot", &side.loot)],
+            ),
+        );
+    });
+    egui::Grid::new(("il_result_side", i))
+        .striped(true)
+        .num_columns(7)
+        .show(ui, |ui| {
+            for name in [
+                "unit",
+                "initial",
+                "survivors",
+                "killed",
+                "fled",
+                "experience",
+                "ammo",
+            ] {
+                widgets::strong_key(
+                    ui,
+                    l,
+                    &format!("col.{name}"),
+                    &format!("il.result.col.{name}"),
+                );
+            }
+            ui.end_row();
+            for (k, r) in side.rows.iter().enumerate() {
+                widgets::group(ui, format!("row.{k}"), |ui| {
+                    if r.arrived {
+                        widgets::label(ui, "unit", None, &r.unit);
+                    } else {
+                        widgets::label(
+                            ui,
+                            "unit",
+                            Some("il.result.never_arrived"),
+                            RichText::new(l.fmt("il.result.never_arrived", &[("unit", &r.unit)]))
+                                .weak(),
+                        );
+                    }
+                    for (id, n) in [
+                        ("initial", r.initial),
+                        ("survivors", r.survivors),
+                        ("killed", r.killed),
+                        ("fled", r.fled),
+                        ("experience", r.experience),
+                        ("ammo", r.ammo),
+                    ] {
+                        widgets::label(ui, id, None, n.to_string());
+                    }
+                    ui.end_row();
+                    for (j, p) in r.parts.iter().enumerate() {
+                        widgets::group(ui, format!("part.{j}"), |ui| {
+                            widgets::label(
+                                ui,
+                                "unit",
+                                Some("il.result.part"),
+                                RichText::new(l.fmt("il.result.part", &[("unit", &p.unit)])).weak(),
+                            );
+                            for (id, n) in [
+                                ("initial", p.initial),
+                                ("survivors", p.survivors),
+                                ("killed", p.killed),
+                                ("fled", p.fled),
+                            ] {
+                                widgets::label(ui, id, None, RichText::new(n.to_string()).weak());
+                            }
+                            widgets::blank(ui);
+                            widgets::blank(ui);
+                        });
+                        ui.end_row();
+                    }
+                });
+            }
+        });
 }

@@ -5,8 +5,9 @@
 //! as asked, T4-030; `il_app shot` reports them, and they live here so that
 //! `il_cli explain` knows every code) and `play` (a request of the play
 //! protocol that was not carried out, T4-020; reported in the response's
-//! `error`, never through the exit code). [`all`] chains every table of the
-//! engine.
+//! `error`, never through the exit code) and `guard` (a step of `il_cli
+//! guard` that did not hold, T4-051: the engine's own checks, where `check`
+//! is a game's). [`all`] chains every table of the engine.
 
 use il_data::codes::CodeInfo;
 
@@ -36,6 +37,24 @@ il_data::codes! {
     CAPTURE_NO_BLOCKS = "check.capture_no_blocks", "A far capture without a single regiment block",
         "At the aggregation tier soldiers in formation are drawn as one block per regiment. The simulation has such soldiers inside the camera's bounds (`world.in_view_in_formation`), yet no block was drawn.",
         "Check that the block sheet (`sprites_blocks`) loads and that the regiments' formations have ranks and files; a camera closer than the second detail threshold draws sprites instead.";
+    NOT_DETERMINISTIC = "check.not_deterministic", "A scenario that does not reproduce itself",
+        "The scenario was run four times: twice on one thread, once on eight, and once from a snapshot taken on the way and restored into a fresh world. The state hash, or the commands rejected, differed between two of the runs at the tick the message names. A battle that is not reproducible cannot be replayed, saved or balanced.",
+        "This is a fault of the engine or of the game's rules code, not of data files: report the scenario and the tick. `il_cli run <scenario> --hash-every 1 --threads 1` and `--threads 8` show the first differing tick; `il_cli inspect --at-tick` shows the state around it.";
+    COMMAND_REJECTED = "check.command_rejected", "A scripted command the battle refused",
+        "A scenario that no engine AI drives gives its orders in its `commands` list, and the simulation rejected one of them at the tick the message names: it names a regiment that does not exist or is not the player's, or asks for something the regiment cannot do then.",
+        "Read the rejection's reason in the message, then fix the command in the scenario file: `il_cli describe commands` lists every command with its fields.";
+    RESULT_MISMATCH = "check.result_mismatch", "A battle result that does not add up",
+        "After the battle, every regiment's initial strength must equal its survivors, its fled and its killed, every side's regiments must sum to the soldiers of the setup, and the summary must be the sums. One of these did not hold for the scenario the message names.",
+        "This is a fault of the engine's result accounting, not of data files: report the scenario. `il_cli autoresolve <scenario> --json` prints the result that does not add up.";
+    MISSING_STRING = "check.missing_string", "A text the game never wrote",
+        "The content names a locale key (a field ending in `_key`), or the engine's UI uses one of its own (`il.*`), and the game's English locale has no string for it. On screen the key itself would be shown.",
+        "Add the key to the game's `locale/en.json5`. For an engine key, copy the `il` block `il_cli new game` writes: it holds every string of the engine's UI.";
+    MINIMUM_UNMET = "check.minimum_unmet", "Less in the game than its manifest asks for",
+        "The game's `accept.json5` says under `minimums` how much the game must contain at least, counting only what the game folder itself defines, and the game holds less of the thing the message names.",
+        "Add what is missing to the game. Lower the minimum only if it was wrong, and never below a brief's.";
+    BRIEF_UNMET = "check.brief_unmet", "A game's manifest that asks for less than its brief",
+        "`--brief-manifest` names the minimums a brief sets. The game's own `accept.json5` must ask for at least as much of each, so that passing its own minimums means reaching the brief's, and for the thing the message names it asks for less or for nothing.",
+        "Raise that minimum in the game's `accept.json5` to the brief's, then build what it asks for.";
 
     // ------------------------------------------------------------------- cli
     USAGE = "cli.usage", "A command line that does not parse",
@@ -65,6 +84,9 @@ il_data::codes! {
     UNKNOWN_OVERRIDE = "cli.unknown_override", "An override of a field or an item that does not exist",
         "`il_cli sweep --set` names a content item the loaded content does not have, a rules file that does not exist, or a field the kind's schema does not have. Nothing was run.",
         "Check the spelling against `il_cli describe` (or the kind's schema under `docs/schemas/`): `<content id>.<field>` for an item, `rules.<file>.<field>` for a rules file.";
+    TARGET_EXISTS = "cli.target_exists", "A folder the command would have to overwrite",
+        "The command makes something new (`il_cli new game`) and the folder it would write is already there. It overwrites nothing, so that no work is lost to a repeated command.",
+        "Choose another id or `--out`, or remove the folder if it is a scaffold you no longer want.";
     UNKNOWN_CODE = "cli.unknown_code", "A diagnostic code that does not exist",
         "`il_cli explain` was asked for a code that is not in the engine's tables.",
         "Run `il_cli explain --list` for every code.";
@@ -75,10 +97,33 @@ il_data::codes! {
         "The command could not go on, for a reason none of the other codes names. The message carries the cause chain.",
         "Read the message; it names what the command was doing and why that failed.";
 
+    // ------------------------------------------------------------------- app
+    APP_SCRIPT_INVALID = "app.script_invalid", "An application script that its schema refuses",
+        "The file given to `il_app --script` is not a script: a field `app-script.schema.json` does not know, a step without what its `op` needs, an action no binding names, or two `shot` or two `tree` steps that write one name. Nothing ran.",
+        "Print the schema with `il_cli schema app-script` and correct the step the message names.";
+    APP_STEP_FAILED = "app.step_failed", "A step of an application script that could not be done",
+        "The step could not be performed as a player would perform it: the widget is covered by another panel, a press did not land where it was aimed, a widget was given a value of the wrong type or did not take it, an action has no key, or a file could not be written. The message says which.",
+        "Read the message, write the widget tree of the frame with a `tree` step before the failing one, and change the step.";
+    APP_WIDGET_MISSING = "app.widget_missing", "A widget that is not in the frame",
+        "A step names a widget by id or by locale key and the frame has none such, or its panel clips it out of sight and no scrolling brings it back. The message names the application's state and screen.",
+        "Put a `tree` step before the failing one and read the ids the screen has; add a `wait` for the widget if the screen opens later.";
+    APP_WIDGET_DISABLED = "app.widget_disabled", "A widget that takes no input",
+        "A `click` or a `set` names a widget that is drawn disabled, so a player's click would do nothing either.",
+        "Do first what enables it (a selection, a changed field), or assert `enabled: false` if that is the point of the step.";
+    APP_TIMEOUT = "app.timeout", "A wait that gave up",
+        "A `wait` ran past its limit (`timeout_ticks` for a tick, an event or a phase, `timeout_frames` for a state or a widget), or the battle stood still or ended while the script waited. The message names the tick and the phase.",
+        "Check that the battle runs (a deployment is confirmed, nothing paused it) and that what is waited for can happen; raise the limit if the battle is only slow.";
+    APP_POINT_OUT_OF_VIEW = "app.point_out_of_view", "A ground point the camera does not show",
+        "A `click` or a `drag` names a point in world metres that the current camera draws outside the frame. The message gives the bounds the camera shows.",
+        "Use a point inside the bounds, or move the camera first with a `key` step.";
+    APP_ASSERT_FAILED = "app.assert_failed", "An assertion of an application script that does not hold",
+        "An `assert` step named conditions and at least one did not hold in the frame; the message lists each with what was found instead.",
+        "The script or the game is wrong: read what was found, and correct the one that is.";
+
     // --------------------------------------------------------------- capture
     CAPTURE_UI_UNSUPPORTED = "capture.ui_unsupported", "A capture that asks for the battle UI",
-        "A shot with `ui: true`, or `--ui`, asks for the battle's panels over the world. This build draws the world only; the UI joins captures with the scripted application (T4-031). Nothing was drawn.",
-        "Remove `ui: true` (or `--ui`) for now, or capture the screen through an application script once those exist.";
+        "A shot with `ui: true`, or `--ui`, asks for the battle's panels over the world, and they cannot be drawn as asked: the panels are the local player's (player 0), so a shot whose `observer` is another side, or any side when that player commands none, has no UI to show. Nothing was drawn.",
+        "Leave `observer` out of a shot with the UI (the fog is then the local player's), or drop the UI and keep the observer. Any other screen is a `shot` step of an application script (`il_app --script`).";
     CAPTURE_BAD_CAMERA = "capture.bad_camera", "A camera that frames nothing",
         "A fit names something the battle does not have at that tick: a side with no living regiment, a regiment id that does not exist or is gone, or no regiment at all.",
         "Use a side and a regiment id that are in the scenario and alive at that tick, or `{fit: \"map\"}`.";
@@ -120,6 +165,41 @@ il_data::codes! {
     PLAY_BATTLE_ENDED = "play.battle_ended", "A command after the battle ended",
         "Nothing moves after the end of a battle, so a command given then has no tick to run in.",
         "Ask for the `result`, or `load` a battle to play another.";
+
+    // ----------------------------------------------------------------- guard
+    GUARD_FMT = "guard.fmt", "Code the formatter would rewrite",
+        "`cargo fmt --all --check` found a file whose layout differs from what the formatter writes. The workspace keeps one layout so that a diff shows what changed and nothing else.",
+        "Run `cargo fmt --all` and keep what it rewrote.";
+    GUARD_CLIPPY = "guard.clippy", "A clippy finding, with warnings denied",
+        "`cargo clippy --all-targets -- -D warnings` failed. Among its lints are the determinism rules of TDD §18 (no `HashMap` in a simulation crate, no clock, no float arithmetic outside `il_core::scalar`); each finding names its rule in the reason clippy prints.",
+        "Read clippy's output above the guard's result: it names the file, the line and the reason. Fix the code; an `allow` needs a comment that says why the rule does not apply there.";
+    GUARD_TESTS = "guard.tests", "A failing test",
+        "`cargo test` over the profile's packages failed, or the application no longer builds without its developer tooling. The tests are what holds every earlier task's Done when.",
+        "Read the test output above the guard's result for the tests that failed, then run one alone: `cargo test -p <package> --test <file> <name>`.";
+    GUARD_DEP_RULE = "guard.dep_rule", "A dependency the architecture forbids",
+        "A `Cargo.toml` names a crate its package may not depend on (SAD §5.2): a simulation crate reaching for the GPU, the window, the UI, audio, `rand` or a non-simulation engine crate; an engine crate depending on `game_rules`; a presentation crate reading past the simulation's own crates; a tool crate leaving the CPU; a game's rules crate depending on more than the simulation; or a retired scripting crate.",
+        "Remove the dependency from the manifest the entry names. What the crate needed from it belongs on the other side of the boundary: the simulation says what happened in Events and its snapshot, and the presentation side reads those.";
+    GUARD_DOCS_RULE = "guard.docs_rule", "A simulation change without a docs change",
+        "A source file of a simulation crate (`crates/il_core`, `il_data`, `il_ai`, `il_sim_*`, under `src/`) differs from the base commit, and no file under `docs/` does. The docs are the source of truth: a rule that changes in code and not in its spec leaves the next reader with the wrong rule (REQ-VIS-025).",
+        "Change the document that describes what you changed, in the same commit (the Simulation Spec for a rule, the TDD for a mechanism). `--base <commit>` names another commit to compare with.";
+    GUARD_HASH_GOLDEN = "guard.hash_golden", "A battle whose hashes left their golden",
+        "The guard runs the flagship's determinism scenarios and compares each run's `tick,hash` lines with the log committed under `tests/golden/hash_logs/`. They differ from the tick the message names, or there is no log: the simulation's results changed. The set is one for every system: the simulation's arithmetic is the same on each (T4-053), so a battle hashes alike on Windows and on Linux.",
+        "If the change was not meant, find it: `il_cli inspect` at the tick the message names shows the state. If it was meant, record the new logs with `il_cli guard --only hash_goldens --bless-hashes \"<reason>\"` (once, on any system), and put `Hash-bless: <reason>` in the commit message. If the first line of the guard names a `maths` other than `1076cd804de2fc58`, nothing in the tree changed: this machine's arithmetic is not IEEE 754's, and `cargo test -p il_core` says so.";
+    GUARD_GOLDEN_OTHER_MATHS = "guard.golden_other_maths", "A machine whose trigonometry is not the engine's",
+        "The simulation's `sin`, `cos` and `atan2` are the engine's own, computed from operations IEEE 754 fixes to the last bit, so their fingerprint (the `maths` in the guard's first line) is `1076cd804de2fc58` on every machine and a battle hashes alike on each (T4-053). On this machine the fingerprint is another: its processor or its compiler does not follow the standard, and its hashes cannot be held to the goldens. A warning beside whatever the comparison found; it changes no exit code. From T4-051 to T4-053 the code meant a golden set recorded with another C library, when the three functions were the platform's.",
+        "Nothing is wrong with the tree. `cargo test -p il_core scalar` shows which function differs; look for a compiler flag that fuses multiplications and additions or relaxes float arithmetic, or a target without IEEE 754 doubles. Hold the goldens on another machine meanwhile.";
+    GUARD_BLESS_REASON = "guard.bless_reason", "Hash goldens that moved without a reason",
+        "A golden log under `tests/golden/hash_logs/` differs from the base commit, and no commit since carries a `Hash-bless: <reason>` line in its message. The reason is what tells a later reader that the simulation's results were changed on purpose, and why.",
+        "Add `Hash-bless: <reason>` as a line of its own to the message of the commit that carries the new logs.";
+    GUARD_BANDS = "guard.bands", "A band file whose scripted commands were rejected",
+        "The smoke run plays every band file of `tests/scenarios/bands/` for one seed and 200 ticks with no assertion evaluated, to see that each still loads and that the simulation accepts the commands a scripted file gives. One of them had a command rejected.",
+        "Run `il_cli bands --seeds 1 --max-ticks 200` and read the file's row, then fix the command in the band file or the change that made the simulation refuse it.";
+    GUARD_ACCEPT = "guard.accept", "The flagship no longer passes its quick acceptance",
+        "`il_cli accept game --quick` holds the flagship to its own `accept.json5`: validation, the asset lints, every scenario's determinism for 200 ticks, the strings, the first capture and the minimums. A check failed; its diagnostics follow this entry.",
+        "Read the entries beside this one, or `target/guard/accept/report.md`; `il_cli accept game --quick --only <check>` runs one check again.";
+    GUARD_BENCH_SLOWER = "guard.bench_slower", "A stage slower than the bench baseline",
+        "A stage's mean time is more than 20 % over `benches/baseline.json`. In the guard this is a warning and never changes the exit code: timings mean something only on the machine the baseline was recorded on.",
+        "On the target machine, profile the stage the message names (`il_cli bench --strict` fails on it there); on any other machine, read it as a hint.";
 }
 
 /// Every code of the engine with its explain entry, sorted by code:
@@ -146,9 +226,9 @@ mod tests {
     use super::*;
 
     /// The areas of Agent Interface Spec §5.1 that have shipped codes.
-    const AREAS: [&str; 13] = [
+    const AREAS: [&str; 15] = [
         "schema", "content", "merge", "mod", "locale", "map", "setup", "command", "asset", "check",
-        "cli", "capture", "play",
+        "cli", "capture", "play", "guard", "app",
     ];
 
     #[test]
@@ -181,7 +261,7 @@ mod tests {
         }
         for info in ALL {
             assert!(
-                ["check", "cli", "capture", "play"].contains(&info.code.area()),
+                ["app", "check", "cli", "capture", "play", "guard"].contains(&info.code.area()),
                 "{}",
                 info.code
             );

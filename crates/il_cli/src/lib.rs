@@ -3,19 +3,24 @@
 //! The `run` subcommand lives here so integration tests can drive it
 //! in-process; `main.rs` is a thin clap wrapper.
 
+pub mod accept;
 pub mod assets;
 pub mod autoresolve;
 pub mod bands;
 pub mod bench;
+pub mod checks;
 pub mod cli;
 pub mod codes;
+pub mod deprules;
 pub mod describe;
 pub mod explain;
 pub mod genart;
 pub mod genmap;
 pub mod gensound;
+pub mod guard;
 pub mod inspect;
 pub mod map;
+pub mod newgame;
 pub mod observe;
 pub mod output;
 pub mod play;

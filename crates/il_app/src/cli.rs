@@ -15,10 +15,11 @@ use il_cli::output::{
 };
 use winit::event_loop::EventLoop;
 
-use crate::app::{App, Launch, start_battle};
+use crate::app::{App, Flow, Launch, start_battle};
 use crate::audio_log::LogWriter;
 use crate::gfx::{self, AdapterArg};
 use crate::perf::{self, OffscreenRun, PerfArgs, PerfPlan, PerfRun, RunFacts};
+use crate::script::{self, ScriptRun};
 use crate::shot::{self, ShotArgs};
 use crate::sim_thread::BattleHandle;
 use crate::state::{AppState, MenuState};
@@ -43,9 +44,11 @@ pub(crate) struct Args {
     /// Extra mod folder to load after the game; repeatable (T1-082).
     #[arg(long = "mod")]
     mods: Vec<PathBuf>,
-    /// Folder the main menu lists scenario files from.
-    #[arg(long, default_value = "tests/scenarios")]
-    scenarios_dir: PathBuf,
+    /// Folder the main menu lists scenario files from. Left out: the
+    /// content root's `scenarios` when it has one (a game's own), else
+    /// `tests/scenarios` (the flagship's).
+    #[arg(long)]
+    scenarios_dir: Option<PathBuf>,
     /// Simulation worker threads (`1` = single-threaded executor); the
     /// settings file's value when absent (T2-091).
     #[arg(long)]
@@ -110,10 +113,22 @@ pub(crate) struct Args {
     /// follows the measured ticks and is the same on every run.
     #[arg(long, value_name = "FILE")]
     audio_log: Option<PathBuf>,
-    /// A measured run prints one JSON envelope on standard output (Agent
-    /// Interface Spec §5.1); its text goes to standard error.
-    #[arg(long, requires = "perf_report")]
+    /// A measured run or a script prints one JSON envelope on standard
+    /// output (Agent Interface Spec §5.1); its text goes to standard error.
+    #[arg(long)]
     json: bool,
+    /// Run an application script (T4-031, Agent Interface Spec §7.2): a
+    /// file of steps performed through the input a player's mouse and
+    /// keys make. With `--offscreen` there is no window, the frames have a
+    /// fixed length and the run repeats; in a window it runs in real time,
+    /// to be watched.
+    #[arg(long, value_name = "FILE")]
+    script: Option<PathBuf>,
+    /// Where a script's captures and widget trees go (default
+    /// `target/app_script/<script's name>`), and its settings file,
+    /// replays and saves unless those are named.
+    #[arg(long, value_name = "DIR", requires = "script")]
+    out: Option<PathBuf>,
 }
 
 /// The commands that run without a window (Agent Interface Spec §7).
@@ -126,6 +141,20 @@ enum Sub {
 }
 
 impl Args {
+    /// The folder of scenario files: the one named, else the content
+    /// root's own, else the flagship's (T4-012).
+    fn scenarios_dir(&self) -> PathBuf {
+        if let Some(dir) = &self.scenarios_dir {
+            return dir.clone();
+        }
+        let own = self.content_root.join("scenarios");
+        if own.is_dir() {
+            own
+        } else {
+            PathBuf::from("tests/scenarios")
+        }
+    }
+
     /// The paths the line names, for a "not found" diagnostic to point at.
     fn inputs(&self) -> Vec<PathBuf> {
         let mut inputs: Vec<PathBuf> = self.replay.iter().chain(&self.scenario).cloned().collect();
@@ -161,10 +190,17 @@ where
         None => {
             // A measured run ends as a command does, with an outcome.
             let measured = args.perf.perf_report.is_some() || args.offscreen;
+            // The envelope's command: a script's run, or a measured one.
+            let name = if args.script.is_some() {
+                "script"
+            } else {
+                "perf"
+            };
+            let as_command = measured || args.script.is_some();
             match run_application(&args) {
                 Ok(None) => ExitClass::Ok.code(),
-                Ok(Some(outcome)) => finish("perf", args.json, Ok(outcome), &args.inputs()),
-                Err(e) if measured => finish("perf", args.json, Err(e), &args.inputs()),
+                Ok(Some(outcome)) => finish(name, args.json, Ok(outcome), &args.inputs()),
+                Err(e) if as_command => finish(name, args.json, Err(e), &args.inputs()),
                 Err(e) => {
                     // The words `main` returning the error used to print.
                     eprintln!("Error: {e:?}");
@@ -238,6 +274,19 @@ pub(crate) fn require_dirs<'a>(dirs: impl IntoIterator<Item = &'a PathBuf>) -> a
 fn run_application(args: &Args) -> anyhow::Result<Option<Outcome>> {
     let plan = PerfPlan::from_args(&args.perf)?;
     let size = args.size.as_deref().map(gfx::parse_size).transpose()?;
+    if args.json && plan.is_none() && args.script.is_none() {
+        return Err(bad_argument(
+            "--json prints the outcome of a measured run (--perf-report) or of a script (--script)",
+        ));
+    }
+    if let Some(path) = &args.script {
+        if plan.is_some() || args.bench_sprites {
+            return Err(bad_argument(
+                "--script drives the application; a measured run or the sprite bench takes no script",
+            ));
+        }
+        return run_script(args, path, size).map(Some);
+    }
     if let Some(plan) = &plan {
         if args.replay.is_some() {
             return Err(bad_argument(
@@ -258,7 +307,7 @@ fn run_application(args: &Args) -> anyhow::Result<Option<Outcome>> {
     if args.offscreen {
         let (Some(plan), Some(scenario)) = (plan, args.scenario.as_ref()) else {
             return Err(bad_argument(
-                "--offscreen runs only with --perf-report until the scripted application exists (T4-031)",
+                "--offscreen runs a measured run (--perf-report with a scenario) or a script (--script)",
             ));
         };
         require_dirs(std::iter::once(&args.content_root).chain(&args.mods))?;
@@ -291,6 +340,154 @@ fn run_application(args: &Args) -> anyhow::Result<Option<Outcome>> {
         ));
     }
     run_windowed(args, plan, size)
+}
+
+/// The application driven by a script (T4-031): without a window when
+/// `--offscreen` is given, else in one. The outcome says how far the script
+/// came; a step that failed is exit code 1.
+fn run_script(
+    args: &Args,
+    path: &std::path::Path,
+    size: Option<(u32, u32)>,
+) -> anyhow::Result<Outcome> {
+    let file = script::load(path)?;
+    let size = size.unwrap_or_else(|| file.size());
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "script".to_string());
+    let out = args
+        .out
+        .clone()
+        .unwrap_or_else(|| PathBuf::from("target/app_script").join(stem));
+    if !args.offscreen {
+        if !cfg!(windows) {
+            return Err(CliError::new(
+                ExitClass::CapabilityMissing,
+                codes::CAPABILITY_MISSING,
+                "a script in a window runs on Windows only; add --offscreen to run it without one",
+            )
+            .into());
+        }
+        if args.adapter != AdapterArg::Auto {
+            return Err(bad_argument(
+                "--adapter chooses the adapter of an offscreen run; a window takes the system's",
+            ));
+        }
+    }
+    require_dirs(std::iter::once(&args.content_root).chain(&args.mods))?;
+    let (regs, hot_reload) = load_registries(&args.content_root, &args.mods)?;
+    regs.locale.set_show_keys(args.show_keys);
+    if file.locale() != regs.locale.language() {
+        return Err(CliError::new(
+            ExitClass::GameFault,
+            codes::APP_SCRIPT_INVALID,
+            format!(
+                "the script asks for the locale {:?} and the game is shown in {:?} (it has: {})",
+                file.locale(),
+                regs.locale.language(),
+                regs.locale.languages().collect::<Vec<_>>().join(", ")
+            ),
+        )
+        .file(path)
+        .into());
+    }
+    // A scripted run does not depend on who runs it, and leaves nothing
+    // of its own outside its output folder: the default settings unless a
+    // file is named, and its settings, replays and saves under `--out`.
+    let settings_path = args
+        .settings
+        .clone()
+        .unwrap_or_else(|| out.join("settings.json5"));
+    let (user_settings, warning) = if args.settings.is_some() {
+        settings::load(&settings_path)
+    } else {
+        (settings::Settings::default(), None)
+    };
+    if let Some(w) = warning {
+        eprintln!("settings: {w} (defaults used)");
+    }
+    let threads = args.threads.unwrap_or(user_settings.threads);
+    let audio_log = args
+        .audio_log
+        .as_deref()
+        .map(LogWriter::create)
+        .transpose()?;
+    let launch = Launch {
+        content_root: args.content_root.clone(),
+        mods: args.mods.clone(),
+        scenarios_dir: args.scenarios_dir(),
+        threads,
+        bench_sprites: false,
+        ai: args.ai.iter().map(|p| il_core::PlayerId(*p)).collect(),
+        replays_dir: args
+            .replays_dir
+            .clone()
+            .unwrap_or_else(|| out.join("replays")),
+        saves_dir: args.saves_dir.clone().unwrap_or_else(|| out.join("saves")),
+        settings: user_settings,
+        settings_path,
+        // Without a window there is no device to play on; the sound log
+        // (`--audio-log`) hears the run all the same.
+        mute: args.mute || args.offscreen,
+        single_thread_render: args.single_thread_render || args.offscreen,
+        // On the fixed clock the battle steps inside the frame.
+        single_thread_sim: args.single_thread_sim || args.offscreen,
+        window_size: Some(size),
+        perf: None,
+        json: args.json,
+        audio_log,
+    };
+    let threaded = !launch.single_thread_sim;
+    let state = match (&args.replay, &args.scenario) {
+        (Some(replay), _) => AppState::Battle(Box::new(BattleHandle::new(
+            replay_io::load_replay(replay, regs.clone(), threads)?,
+            threaded,
+        ))),
+        (None, Some(scenario)) => AppState::Battle(Box::new(BattleHandle::new(
+            start_battle(scenario, regs.clone(), threads, launch.ai.clone())?,
+            threaded,
+        ))),
+        (None, None) => {
+            let mut mods = vec![args.content_root.clone()];
+            mods.extend(args.mods.iter().cloned());
+            AppState::MainMenu(MenuState::scan(&args.scenarios_dir(), mods))
+        }
+    };
+    // No hot reload under a script: the watcher answers when the system gets
+    // to it, and a run must not depend on that (nor on another program
+    // touching the content meanwhile).
+    #[cfg(feature = "dev")]
+    let hot_reload = {
+        drop(hot_reload);
+        None
+    };
+    let mut app = App::new(state, launch, regs, hot_reload);
+    // The developer panels hold measurements, which no two runs share; a
+    // script opens them with the `toggle_profiler` action if it wants them.
+    app.show_profiler = false;
+    app.script = Some(Box::new(ScriptRun::new(file, path, &out)));
+    if args.offscreen {
+        let renderer = gfx::open_offscreen(size, args.adapter)?;
+        app.open_offscreen(size, renderer)?;
+        while app.frame() == Flow::Continue {}
+    } else {
+        let event_loop = EventLoop::new().context("creating the event loop")?;
+        event_loop
+            .run_app(&mut app)
+            .context("running the event loop")?;
+    }
+    let mut run = app.script.take().expect("the script rode the whole run");
+    run.close(&mut app);
+    let (outcome, lines) = run.outcome();
+    for line in lines {
+        if args.json {
+            eprintln!("{line}");
+        } else {
+            println!("{line}");
+        }
+    }
+    Ok(outcome)
 }
 
 /// The window: the main menu, a battle from a scenario, a replay, or a
@@ -337,7 +534,7 @@ fn run_windowed(
     let mut launch = Launch {
         content_root: args.content_root.clone(),
         mods: args.mods.clone(),
-        scenarios_dir: args.scenarios_dir.clone(),
+        scenarios_dir: args.scenarios_dir(),
         threads,
         bench_sprites: args.bench_sprites,
         ai: args.ai.iter().map(|p| il_core::PlayerId(*p)).collect(),
@@ -392,7 +589,7 @@ fn run_windowed(
         (None, None) => {
             let mut mods = vec![args.content_root.clone()];
             mods.extend(args.mods.iter().cloned());
-            AppState::MainMenu(MenuState::scan(&args.scenarios_dir, mods))
+            AppState::MainMenu(MenuState::scan(&args.scenarios_dir(), mods))
         }
     };
 
@@ -442,7 +639,19 @@ mod tests {
             ))
         );
         assert_eq!(args.content_root, PathBuf::from("game"));
-        assert_eq!(args.scenarios_dir, PathBuf::from("tests/scenarios"));
+        assert_eq!(args.scenarios_dir(), PathBuf::from("tests/scenarios"));
+        // T4-012: a game with scenarios of its own lists those; a folder
+        // named on the line wins.
+        let game = std::env::temp_dir().join(format!("il_app_scenarios_{}", std::process::id()));
+        std::fs::create_dir_all(game.join("scenarios")).unwrap();
+        let line = ["il_app", "--content-root", game.to_str().unwrap()];
+        let own = Args::try_parse_from(line).expect("the line parses");
+        assert_eq!(own.scenarios_dir(), game.join("scenarios"));
+        let named =
+            Args::try_parse_from(line.iter().copied().chain(["--scenarios-dir", "elsewhere"]))
+                .expect("the line parses");
+        assert_eq!(named.scenarios_dir(), PathBuf::from("elsewhere"));
+        std::fs::remove_dir_all(&game).unwrap();
         assert_eq!(args.ai, [1]);
         assert_eq!(args.threads, Some(8));
         assert!(args.single_thread_sim && !args.single_thread_render && !args.mute);

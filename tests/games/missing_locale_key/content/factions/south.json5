@@ -1,0 +1,14 @@
+// Broken on purpose (tests/games/missing_locale_key): the faction's name
+// key is misspelt, so the locale has no string for it. Only the string
+// check of `il_cli accept` may fail.
+{
+  id: "bk:south",
+  name_key: "bk.factions.south.nmae",
+  culture: "southern",
+  colour_primary: "#e0342c",
+  colour_secondary: "#e0c060",
+  units: ["bk:south_spearman", "bk:south_archer", "bk:south_captain"],
+  ai_profile: "bk:default_ai",
+  sound_set: "bk:battle",
+  tech_tree: "bk:south_tree",
+}

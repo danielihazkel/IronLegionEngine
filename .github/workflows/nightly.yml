@@ -25,6 +25,7 @@ jobs:
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.98.1
+          components: clippy
 
       - name: Cache cargo registry and target
         uses: Swatinem/rust-cache@v2
@@ -69,3 +70,66 @@ jobs:
       - name: Agent tool timings (warn-only)
         continue-on-error: true
         run: cargo test --release -p il_cli --test timing -- --ignored --nocapture
+
+      # T4-051: the guard's slow seeded violation. A `HashMap` goes into a
+      # scratch copy of `il_core`, built and linted from nothing, and
+      # `guard --only clippy` must fail on it naming SIM-DET-003. The three
+      # quick ones run with every push.
+      - name: The guard refuses a HashMap in a simulation crate
+        run: cargo test --release -p il_cli --test guard -- --ignored --nocapture
+
+  # T4-050 (REQ-AGT-041): the flagship held to its acceptance manifest in
+  # full, on both systems: every scenario's whole determinism budget, the
+  # bands over 50 seeds, every capture. Every push runs the same command
+  # with --quick. Then a game as `il_cli new game` leaves it, accepted in
+  # full, so the scaffold cannot rot. The captures are drawn on the
+  # software adapter (WARP on Windows; lavapipe on Linux, the one package
+  # installed). The reports are kept with the run.
+  accept:
+    name: acceptance (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.98.1
+
+      - name: Cache cargo registry and target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install the software Vulkan adapter (lavapipe)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
+
+      - name: Build the tools
+        run: cargo build --release -p il_cli -p il_app
+
+      - name: Accept the flagship
+        run: cargo run --release -p il_cli -- accept game --adapter software
+
+      # Whatever the flagship did: the scaffold is its own question.
+      - name: Scaffold a game and accept it
+        if: ${{ !cancelled() }}
+        # Into the runner's own temporary folder: `new game` overwrites
+        # nothing, and the build cache brings `target/` back from older runs.
+        shell: bash
+        run: |
+          game="$RUNNER_TEMP/nightly_game"
+          rm -rf "$game"
+          cargo run --release -p il_cli -- new game nightly --out "$game"
+          cargo run --release -p il_cli -- accept "$game" --adapter software
+
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: accept-${{ matrix.os }}
+          path: target/accept

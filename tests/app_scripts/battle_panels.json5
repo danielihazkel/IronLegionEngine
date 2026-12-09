@@ -1,0 +1,58 @@
+// docs/08 §4f items 1 to 6, the battle's panels by the mouse alone (T2-090),
+// without a window:
+//   il_app tests/scenarios/bands/melee_hoplites_vs_hastati.json5 --ai 1 --script tests/app_scripts/battle_panels.json5 --offscreen
+// `mouse_only_battle.json5` has the custom battle form, the attack-move
+// button, the pause menu and the result screen (items 2, 3, 7 and 8); this
+// one has the rest: what the panels show before a blow, a card's double
+// click, the minimap's two buttons, a right-click on an enemy, the command
+// card's buttons, and the panels as soldiers fall. No `key` step. The test
+// (crates/il_app/tests/walkthroughs.rs) reads the trees, the captures'
+// cameras and the commands in the replay.
+{
+  script_version: 1,
+  name: "battle_panels",
+  steps: [
+    // 1. Before a blow: a full card, nothing lost, the minimap.
+    { op: "assert", widget: { id: "cards.0.strength" }, text: "161/161" },
+    { op: "assert", widget: { id: "minimap.map" }, exists: true },
+    { op: "assert", widget: { id: "command" }, exists: false },
+    { op: "tree", name: "start" },
+    // 2 and 3. A click on the card selects the regiment; a right click on
+    // an enemy in sight is an attack on that regiment. (At once: the
+    // hastati still stand where the file put them, a soldier of theirs at
+    // the middle of their line.)
+    { op: "click", widget: { id: "cards.0" } },
+    { op: "click", ground: { x: 350, y: 150 }, button: "right" },
+    { op: "wait", ticks: 3 },
+    { op: "tree", name: "attacking" },
+    // 4. A left click on the minimap takes the camera there (its middle is
+    // the middle of the field), and a card's double click brings it back
+    // to the regiment (2).
+    { op: "click", widget: { id: "minimap.map" } },
+    { op: "wait", frames: 2 },
+    { op: "shot", name: "at_the_middle" },
+    { op: "click", widget: { id: "cards.0" }, double: true },
+    { op: "wait", frames: 2 },
+    { op: "shot", name: "at_the_regiment" },
+    { op: "assert", widget: { id: "command.selection.0.unit" }, text: "Hoplite" },
+    // 5. The command card's buttons: a formation, the run flag, the ability.
+    { op: "click", widget: { id: "command.formation.2" } },
+    { op: "click", widget: { key: "il.command.run" } },
+    { op: "click", widget: { id: "command.ability.1" } },
+    { op: "wait", ticks: 40 },
+    { op: "tree", name: "ordered" },
+    // 4. A right click on the minimap sends the selection there.
+    { op: "click", widget: { id: "minimap.map" }, button: "right" },
+    { op: "wait", ticks: 10 },
+    { op: "assert", widget: { id: "command.selection.0.order" }, text: "moving" },
+    // 6. As soldiers fall the card and the casualties line count them.
+    { op: "wait", event: "SoldierDied", timeout_ticks: 3000 },
+    { op: "wait", ticks: 200 },
+    { op: "tree", name: "fighting" },
+    { op: "shot", name: "fighting" },
+    // 7. Out by the menu, so that the replay is written.
+    { op: "click", widget: { key: "il.battle.menu" } },
+    { op: "click", widget: { key: "il.pause.surrender" } },
+    { op: "wait", phase: "Ended" },
+  ],
+}
