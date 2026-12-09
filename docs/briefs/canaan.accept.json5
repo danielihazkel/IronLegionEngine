@@ -1,0 +1,23 @@
+// The minimums the brief docs/briefs/canaan.md holds its game to (Agent
+// Interface Spec §4, §12; docs/schemas/accept.schema.json). The game's own
+// accept.json5 must ask for at least this much of itself:
+//
+//   il_cli accept games/canaan --brief-manifest docs/briefs/canaan.accept.json5
+//
+// The guard and the nightly pass this file themselves, found by the game's id.
+{
+  minimums: {
+    factions: 2,
+    // Six unit types and a general's guard for each side.
+    units: 8,
+    abilities: 1,
+    maps: 1,
+    scenarios: 2,
+    // The five outcomes the brief names.
+    bands: 5,
+    shots: 4,
+    // The shofar blast: an ability one of the game's units carries uses the
+    // effect the engine did not execute before this game.
+    ability_effects: ["fear"],
+  },
+}

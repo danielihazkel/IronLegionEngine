@@ -2,6 +2,8 @@
 //! validation (TDD §17). This library holds the shared helpers; the tests
 //! live in `tests/tests/` and the scenario files in `tests/scenarios/`.
 
+pub mod session;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 

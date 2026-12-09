@@ -141,9 +141,26 @@ impl Image {
     /// True when an opaque pixel lies on the outermost row or column: the
     /// figure is cut by the edge of its frame.
     pub fn touches_edge(&self) -> bool {
-        self.opaque_box().is_some_and(|b| {
-            b[0] == 0 || b[1] == 0 || b[2] + 1 == self.width || b[3] + 1 == self.height
-        })
+        !self.edges_touched().is_empty()
+    }
+
+    /// The sides of the image an opaque pixel lies on, of `left`, `top`,
+    /// `right` and `bottom` in that order: where the figure is cut, which
+    /// is what says what to shorten (a weapon reaches the top or a side,
+    /// feet the bottom).
+    pub fn edges_touched(&self) -> Vec<&'static str> {
+        let Some(b) = self.opaque_box() else {
+            return Vec::new();
+        };
+        [
+            (b[0] == 0, "left"),
+            (b[1] == 0, "top"),
+            (b[2] + 1 == self.width, "right"),
+            (b[3] + 1 == self.height, "bottom"),
+        ]
+        .into_iter()
+        .filter_map(|(cut, side)| cut.then_some(side))
+        .collect()
     }
 
     /// The image under a side's colour, as the renderer draws it: tinted
@@ -302,6 +319,15 @@ mod tests {
         assert!(!image.touches_edge());
         assert!(square(8, 0, 3, [9, 9, 9, 255]).touches_edge());
         assert!(square(8, 5, 8, [9, 9, 9, 255]).touches_edge());
+        assert_eq!(
+            square(8, 0, 3, [9, 9, 9, 255]).edges_touched(),
+            ["left", "top"]
+        );
+        assert_eq!(
+            square(8, 5, 8, [9, 9, 9, 255]).edges_touched(),
+            ["right", "bottom"]
+        );
+        assert!(image.edges_touched().is_empty());
         assert_eq!(Image::new(4, 4).opaque_box(), None);
         // A soft edge is not part of the figure.
         assert_eq!(square(8, 2, 5, [9, 9, 9, 100]).opaque_box(), None);

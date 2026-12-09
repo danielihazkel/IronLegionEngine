@@ -414,10 +414,11 @@ impl Lint<'_> {
                     let f = frame(&sheet, set, col, row);
                     let facing = FACINGS.get(row as usize).copied().unwrap_or("-");
                     let place = format!("`{state}` frame {n} facing `{facing}`");
+                    let edges = f.edges_touched();
                     if f.opaque_count() == 0 {
                         empty.push(place);
-                    } else if f.touches_edge() {
-                        cut.push(place);
+                    } else if !edges.is_empty() {
+                        cut.push(format!("{place}, cut at the {}", edges.join(" and ")));
                     }
                 }
             }

@@ -36,7 +36,7 @@ use std::sync::Arc;
 use il_cli::output::ContentError;
 use il_data::Registries;
 
-pub use cli::main_from;
+pub use cli::{command, main_from};
 
 /// With the `dev` feature the app watches the mod folders and swaps
 /// reloaded registries into the sim between ticks (T1-025).

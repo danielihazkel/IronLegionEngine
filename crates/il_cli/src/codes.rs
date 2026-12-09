@@ -194,9 +194,9 @@ il_data::codes! {
     GUARD_BANDS = "guard.bands", "A band file whose scripted commands were rejected",
         "The smoke run plays every band file of `tests/scenarios/bands/` for one seed and 200 ticks with no assertion evaluated, to see that each still loads and that the simulation accepts the commands a scripted file gives. One of them had a command rejected.",
         "Run `il_cli bands --seeds 1 --max-ticks 200` and read the file's row, then fix the command in the band file or the change that made the simulation refuse it.";
-    GUARD_ACCEPT = "guard.accept", "The flagship no longer passes its quick acceptance",
-        "`il_cli accept game --quick` holds the flagship to its own `accept.json5`: validation, the asset lints, every scenario's determinism for 200 ticks, the strings, the first capture and the minimums. A check failed; its diagnostics follow this entry.",
-        "Read the entries beside this one, or `target/guard/accept/report.md`; `il_cli accept game --quick --only <check>` runs one check again.";
+    GUARD_ACCEPT = "guard.accept", "A game no longer passes its quick acceptance",
+        "`il_cli accept <game> --quick` holds a game to its own `accept.json5`: validation, the asset lints, every scenario's determinism for 200 ticks, the strings, the first capture and the minimums. The guard runs it on the flagship (`game`) and on every folder of `games/` that has an `accept.json5`, with `docs/briefs/<id>.accept.json5` as the brief's minimums where that file exists. A check failed in the game the message names; its diagnostics follow this entry.",
+        "Read the entries beside this one, or the report (`target/guard/accept/report.md` for the flagship, `target/guard/accept/<id>/report.md` for a game); `il_cli accept <game> --quick --only <check>` runs one check again.";
     GUARD_BENCH_SLOWER = "guard.bench_slower", "A stage slower than the bench baseline",
         "A stage's mean time is more than 20 % over `benches/baseline.json`. In the guard this is a warning and never changes the exit code: timings mean something only on the machine the baseline was recorded on.",
         "On the target machine, profile the stage the message names (`il_cli bench --strict` fails on it there); on any other machine, read it as a hint.";

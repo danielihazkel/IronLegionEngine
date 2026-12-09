@@ -882,14 +882,48 @@ fn step_bands_smoke(opts: &GuardOptions) -> Done {
     }
 }
 
+/// A game the guard accepts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HeldGame {
+    /// The folder as a command names it: `game`, `games/<id>`.
+    pub name: String,
+    pub dir: PathBuf,
+    /// The brief's minimums, `docs/briefs/<id>.accept.json5`, where a brief
+    /// shipped them (Agent Interface Spec §4).
+    pub brief: Option<PathBuf>,
+}
+
+/// The games of the repository: the flagship, then every folder of `games/`
+/// that holds an `accept.json5`, by name. A game an agent adds is held from
+/// its first push with no workflow edited.
+pub fn held_games(root: &Path) -> Vec<HeldGame> {
+    let mut games = vec![HeldGame {
+        name: "game".to_string(),
+        dir: root.join("game"),
+        brief: None,
+    }];
+    let mut ids: Vec<String> = std::fs::read_dir(root.join("games"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().join("accept.json5").is_file())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    ids.sort();
+    for id in ids {
+        let brief = root.join("docs/briefs").join(format!("{id}.accept.json5"));
+        games.push(HeldGame {
+            name: format!("games/{id}"),
+            dir: root.join("games").join(&id),
+            brief: brief.is_file().then_some(brief),
+        });
+    }
+    games
+}
+
 fn step_accept_quick(opts: &GuardOptions) -> Done {
-    let mut accept = crate::accept::AcceptOptions::new(opts.root.join("game"));
-    accept.quick = true;
-    accept.out = Some(target_dir(&opts.root).join("guard/accept"));
-    // The adapter every machine has: WARP on Windows, lavapipe on Linux.
-    accept.adapter = Some("software".to_string());
-    if opts.profile == Profile::Headless {
-        accept.skip = vec!["captures".to_string(), "app_scripts".to_string()];
+    let app = if opts.profile == Profile::Headless {
+        None
     } else {
         // The application the captures need, built as the tests build it.
         match run_cargo(&opts.root, &strings(&["build", "-p", "il_app"])) {
@@ -905,27 +939,86 @@ fn step_accept_quick(opts: &GuardOptions) -> Done {
             }
             Err(e) => return Done::stopped(&e),
         }
-        accept.app = Some(
+        Some(
             target_dir(&opts.root)
                 .join("debug")
                 .join(format!("il_app{}", std::env::consts::EXE_SUFFIX)),
-        );
+        )
+    };
+    let games = held_games(&opts.root);
+    let (found, stopped) = accept_quick_each(&opts.root, &games, app.as_deref());
+    if let Some(e) = stopped {
+        return Done::stopped(&e);
     }
-    let mut text = Vec::new();
-    let outcome = crate::accept::accept(&accept, &mut text);
-    eprint!("{}", String::from_utf8_lossy(&text));
-    match outcome {
-        Ok(outcome) if outcome.class == ExitClass::Ok => Done::pass("`accept game --quick` passes"),
-        Ok(outcome) => {
-            let mut found = vec![DiagnosticOut::error(
-                codes::GUARD_ACCEPT,
-                "`il_cli accept game --quick` does not pass: the flagship is the first game the engine is held to",
-            )];
-            found.extend(outcome.diagnostics);
-            Done::fail("`accept game --quick` fails", found)
+    let named = match games.as_slice() {
+        [_flagship] => "`accept game --quick`".to_string(),
+        all => format!(
+            "`accept --quick` of {} games ({})",
+            all.len(),
+            all.iter()
+                .map(|g| g.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    };
+    if found.is_empty() {
+        Done::pass(format!("{named} passes"))
+    } else {
+        Done::fail(format!("{named} fails"), found)
+    }
+}
+
+/// `il_cli accept <game> --quick` for each game, every one to its end
+/// whatever the others found: what did not hold, and the error that stopped
+/// a run before its checks. With no application (`app`), the checks that
+/// draw are left out, as the headless profile leaves them.
+pub fn accept_quick_each(
+    root: &Path,
+    games: &[HeldGame],
+    app: Option<&Path>,
+) -> (Vec<DiagnosticOut>, Option<anyhow::Error>) {
+    let mut found = Vec::new();
+    let mut stopped = None;
+    for (at, game) in games.iter().enumerate() {
+        let mut accept = crate::accept::AcceptOptions::new(game.dir.clone());
+        accept.quick = true;
+        accept.brief_manifest = game.brief.clone();
+        // The flagship's report where it has always been; a game's beside it.
+        let reports = target_dir(root).join("guard/accept");
+        accept.out = Some(if at == 0 {
+            reports
+        } else {
+            reports.join(game.name.trim_start_matches("games/"))
+        });
+        // The adapter every machine has: WARP on Windows, lavapipe on Linux.
+        accept.adapter = Some("software".to_string());
+        match app {
+            Some(app) => accept.app = Some(app.to_path_buf()),
+            None => accept.skip = vec!["captures".to_string(), "app_scripts".to_string()],
         }
-        Err(e) => Done::stopped(&e),
+        let mut text = Vec::new();
+        let outcome = crate::accept::accept(&accept, &mut text);
+        eprint!("{}", String::from_utf8_lossy(&text));
+        match outcome {
+            Ok(outcome) if outcome.class == ExitClass::Ok => {}
+            Ok(outcome) => {
+                let message = if at == 0 {
+                    "`il_cli accept game --quick` does not pass: the flagship is the first game the engine is held to".to_string()
+                } else {
+                    format!(
+                        "`il_cli accept {} --quick` does not pass: every game of the repository is held to its own manifest",
+                        game.name
+                    )
+                };
+                found.push(DiagnosticOut::error(codes::GUARD_ACCEPT, message));
+                found.extend(outcome.diagnostics);
+            }
+            Err(e) => {
+                stopped.get_or_insert(e);
+            }
+        }
     }
+    (found, stopped)
 }
 
 /// The bench runs: (what, the arguments after `bench`).

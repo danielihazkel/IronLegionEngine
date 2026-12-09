@@ -433,6 +433,49 @@ fn the_example_acceptance_manifest_is_the_flagships() {
     assert!(problems.is_empty(), "{problems:?}");
 }
 
+/// T4-070: a brief's minimums (`docs/briefs/<id>.accept.json5`) are an
+/// acceptance manifest that holds only `minimums`, stand beside their
+/// brief, and ask for more than a scaffold has; the proof's asks for the
+/// effect the engine did not execute.
+#[test]
+fn a_briefs_minimums_fit_the_schema() {
+    let dir = il_tests::workspace_root().join("docs/briefs");
+    let mut seen = 0;
+    for entry in std::fs::read_dir(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let Some(id) = name.strip_suffix(".accept.json5") else {
+            continue;
+        };
+        seen += 1;
+        let value = json5_value(&std::fs::read_to_string(&path).unwrap());
+        let problems = il_data::schema::validate_free(&schema_text("accept"), &value);
+        assert!(problems.is_empty(), "{name}: {problems:?}");
+        let keys: Vec<&String> = value.as_object().unwrap().keys().collect();
+        assert_eq!(keys, ["minimums"], "{name} holds only the minimums");
+        assert!(
+            dir.join(format!("{id}.md")).is_file(),
+            "{name} has no brief"
+        );
+        let scaffold = json5_value(
+            &std::fs::read_to_string(
+                il_tests::workspace_root().join("templates/game/accept.json5"),
+            )
+            .unwrap(),
+        );
+        let more = ["units", "scenarios", "bands", "shots"]
+            .iter()
+            .all(|k| value["minimums"][*k].as_u64() > scaffold["minimums"][*k].as_u64());
+        assert!(more, "{name} asks no more than a scaffold already has");
+    }
+    assert!(seen >= 1, "no brief ships minimums");
+    let canaan = json5_value(&std::fs::read_to_string(dir.join("canaan.accept.json5")).unwrap());
+    assert_eq!(
+        canaan["minimums"]["ability_effects"],
+        serde_json::json!(["fear"])
+    );
+}
+
 /// T4-001: the output envelope keeps 64-bit values out of JSON numbers,
 /// holds codes to the `area.problem` grammar, and shapes `data` by command.
 #[test]
