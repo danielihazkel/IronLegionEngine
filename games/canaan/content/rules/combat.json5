@@ -17,7 +17,7 @@
   reach_slack: 0.5,            // m
 
   // Charges (SIM-CMBT-004, SIM-CMBT-015)
-  charge_window_ticks: 60,
+  charge_window_ticks: 160,    // 8 s (the flagship's is 3 s): a chariot charge is the Canaanites' one great blow, and at 60 ticks it was spent before the cars had struck twice
   charge_dmg_share: 0.5,
   charge_distance: 30,         // m
   charge_mass_mult: 2.0,       // collision mass of charging soldiers

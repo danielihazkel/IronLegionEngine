@@ -1,0 +1,35 @@
+// Jabin king of Hazor: a bronze cuirass, a tall plumed helmet, a purple
+// robe and a cloak of his side's colour, a sword in his hand.
+{
+  id: "canaan:sprites_jabin",
+  kind: "figure",
+  // Taller than the default 96 x 96 so the plume clears the frame's top
+  // when the sword is raised, and the fallen king its foot.
+  frame: [96, 124],
+  origin: [48, 94],
+  palette: {
+    skin: "#a87a52",
+    beard: "#1e1610",
+    bronze: "#d2a233",
+    purple: "#5c2a5e",
+    gold: "#e2c25a",
+  },
+  figure: {
+    height_cm: 174,
+    build: "heavy",
+    body: { skin: "skin", hair: "beard" },
+    clothing: { tunic: "purple", legs: "purple" },
+    armour: { kind: "plate", colour: "bronze", greaves: "bronze" },
+    helmet: { shape: "plumed", colour: "gold", crest: "team" },
+    shield: { shape: "round", colour: "gold", rim: "team", boss: "team" },
+    weapon: { kind: "sword", length_cm: 80, colour: "bronze" },
+    cloak: { colour: "team" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

@@ -1,0 +1,29 @@
+// Joshua's guard: a heavy man in a linen corselet with a low bronze cap, an
+// oval shield of his side's colour and a sword.
+{
+  id: "canaan:sprites_joshua_guard",
+  kind: "figure",
+  palette: {
+    skin: "#b98a5e",
+    linen: "#ece6d2",
+    bronze: "#b08a3a",
+    wool: "#f4f0e2",
+  },
+  figure: {
+    height_cm: 176,
+    build: "heavy",
+    body: { skin: "skin" },
+    clothing: { tunic: "wool", legs: "wool" },
+    armour: { kind: "linen", colour: "linen" },
+    helmet: { shape: "cap", colour: "bronze" },
+    shield: { shape: "oval", colour: "team", rim: "bronze", boss: "bronze" },
+    weapon: { kind: "sword", length_cm: 75, colour: "bronze" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

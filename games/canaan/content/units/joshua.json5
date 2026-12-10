@@ -1,0 +1,47 @@
+// canaan:joshua: Israel's general (category `general`): one man who stands
+// in the regiment a scenario names as his bodyguard, Joshua's guard. His
+// aura steadies every regiment of Israel within reach and his death shakes
+// them all (Simulation Spec SIM-GEN-001..003).
+{
+  id: "canaan:joshua",
+  name_key: "canaan.units.joshua.name",
+  category: "general",
+
+  soldier_radius: 0.4,
+  mass: 85,
+  hp: 120,
+
+  speed_walk: 1.6,
+  speed_run: 4.0,
+  speed_march: 2.4,
+
+  attack: 40,
+  defence: 36,
+  armour: 6,
+  armour_penetration: 0.1,
+  damage: 32,
+  attack_interval_ticks: 24,
+  reach: 0.7,
+  charge_bonus: 0.25,
+  anti_cavalry_bonus: 0,
+  second_rank_attack: false,
+  shield: true,
+  frontal_arc_deg: 120,
+
+  morale_base: 85,
+  fatigue_rate_mult: 1.0,
+  los_radius: 350,
+
+  abilities: [],
+  formations: ["canaan:line", "canaan:column", "canaan:loose"],
+
+  sprite_set: "canaan:sprites_joshua",
+  sounds: {},
+
+  cost: 1000,
+  upkeep: 100,
+  recruit_turns: 4,
+  regiment_size: 1,
+  tier: 3,
+  experience_tiers: [],
+}

@@ -1,10 +1,13 @@
-// From the flagship's game/assets_src/sounds/ability.json5, as `il_cli new game` found it: yours to change.
-// An ability is used: a chime, a note and its fifth.
+// An ability is used, and this game has one: the shofar blast. A ram's
+// horn: a low note that swells and jumps a fifth, reedy from the saw wave
+// under the sine, a second and a half long.
 {
   name: "ability",
-  length_ms: 400,
+  length_ms: 1500,
   layers: [
-    { wave: "sine", freq_hz: 880, level: [[0, 0], [5, 1000], [165, 370], [325, 135], [400, 0]] },
-    { wave: "sine", freq_hz: 1320, level: [[0, 0], [5, 500], [165, 185], [325, 70], [400, 0]] },
+    { wave: "sine", freq_hz: 233, level: [[0, 0], [60, 700], [600, 900], [680, 0], [1500, 0]] },
+    { wave: "saw", freq_hz: 233, level: [[0, 0], [60, 160], [600, 220], [680, 0], [1500, 0]] },
+    { wave: "sine", freq_hz: 349, level: [[0, 0], [640, 0], [720, 900], [1250, 1000], [1500, 0]] },
+    { wave: "saw", freq_hz: 349, level: [[0, 0], [640, 0], [720, 200], [1250, 260], [1500, 0]] },
   ],
 }

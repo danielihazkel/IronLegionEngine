@@ -1,0 +1,41 @@
+// The shofar: 160 tribal spearmen meet 120 city spearmen on the plain, a
+// fight the tribes lose more often than not, and at tick 1460, with the
+// lines locked, the forty priests 45 m behind them blow. Every Canaanite
+// regiment within 70 m takes the `fear` status for eight seconds (Simulation
+// Spec SIM-MOR-018) and its morale drains while it lasts.
+//
+// `scenarios/bands/shofar_turns_the_fight.json5` is this battle over fifty
+// seeds and `spearmen_lose_without_the_shofar.json5` the same without the
+// blast: keep the three alike. The capture `after_the_shofar` of
+// `shots.json5` is drawn from this file.
+//
+//   il_cli autoresolve games/canaan/scenarios/shofar.json5 --content-root games/canaan
+//
+// RegimentIds: tribal spearmen 0, priests 1, city spearmen 2. Sides:
+// Israel 0, Canaan 1.
+{
+  map_id: "canaan:waters_of_merom",
+  seed: 1,
+  sides: [
+    {
+      faction: "canaan:israel", player: 0, deployment_zone: 1,
+      general: { unit_type: "canaan:joshua", rank: 1, name_key: "canaan.generals.joshua" },
+      regiments: [
+        { id: 1, unit_type: "canaan:tribal_spearman", count: 160, formation: "canaan:line", position: [700, 330], facing_deg: 270 },
+        { id: 3, unit_type: "canaan:priest", count: 40, formation: "canaan:line", position: [700, 375], facing_deg: 270 },
+      ],
+    },
+    {
+      faction: "canaan:canaan", player: 1, deployment_zone: 0,
+      general: { unit_type: "canaan:jabin", rank: 1, name_key: "canaan.generals.jabin" },
+      regiments: [
+        { id: 2, unit_type: "canaan:city_spearman", count: 120, formation: "canaan:line", position: [700, 230], facing_deg: 90 },
+      ],
+    },
+  ],
+  commands: [
+    { tick: 1, player: 1, seq: 0, kind: { AttackRegiment: { regiments: [2], target: 0 } } },
+    { tick: 1460, player: 0, seq: 0, kind: { UseAbility: { regiment: 1, ability: "canaan:shofar_blast", target: "SelfTarget" } } },
+  ],
+  determinism: { ticks: 2000, snapshot_at: 1500 },
+}

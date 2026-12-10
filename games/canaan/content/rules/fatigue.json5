@@ -5,12 +5,15 @@
 {
   // Rates per second by activity (SIM-FAT-002); idle recovers.
   rate_idle: -0.010,
-  rate_walk: 0.004,
-  rate_march: 0.002,
+  // The flagship's 0.004 at a walk tired a regiment in 100 s, 140 m: on
+  // this field, 250 m between the lines, an army reached the enemy spent
+  // and its morale drained away on the march. A walk here costs a quarter.
+  rate_walk: 0.001,
+  rate_march: 0.0005,
   rate_run: 0.020,
   rate_fighting: 0.015,
   rate_routing: 0.020,
-  armour_rate: 0.0002,         // added per point of armour to positive rates
+  armour_rate: 0.00005,        // added per point of armour to positive rates
 
   // States: Fresh, Active, Tired upper bounds; Exhausted above (SIM-FAT-003)
   thresholds: [0.25, 0.5, 0.75],

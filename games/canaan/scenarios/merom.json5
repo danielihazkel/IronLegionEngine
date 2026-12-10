@@ -1,0 +1,57 @@
+// The Waters of Merom, the whole battle (Joshua 11): Israel comes down from
+// the ridge on the league of the Canaanite kings camped by the water. Both
+// armies are commanded by the engine (player 255) and fight to a conclusion
+// with no scripted command (schema docs/schemas/scenario.schema.json).
+//
+//   il_cli run games/canaan/scenarios/merom.json5 --content-root games/canaan --ticks 3000 --hash-every 500
+//   il_cli autoresolve games/canaan/scenarios/merom.json5 --content-root games/canaan
+//   il_cli plot games/canaan/scenarios/merom.json5 --content-root games/canaan --at-tick 1200 --out target/plot/merom.png
+//
+// Positions are metres from the map's south-west corner; facing 90 looks
+// north, 270 south. Israel is side 0 and deploys in the north (the map's
+// zone 1); Canaan is side 1 in the south (zone 0). Israel's west wing faces
+// the marsh, Canaan's chariots stand on the eastern plain.
+//
+// Israel, 961 men: four regiments of tribal spearmen, two of slingers, the
+// priests, Joshua's guard and Joshua. Canaan, 581: three regiments of city
+// spearmen, the archers, two squadrons of chariots, the king of Hazor's
+// guard and Jabin. `scenarios/bands/merom_is_a_contest.json5` is this
+// battle over fifty seeds: keep the two alike.
+//
+// RegimentIds: Israel 0..3 spearmen (west to east), 4 and 5 slingers, 6
+// priests, 7 Joshua's guard; Canaan 8..10 city spearmen (west to east), 11
+// archers, 12 and 13 chariots, 14 the king's guard.
+{
+  map_id: "canaan:waters_of_merom",
+  seed: 1,
+  sides: [
+    {
+      faction: "canaan:israel", player: 255, deployment_zone: 1,
+      general: { unit_type: "canaan:joshua", rank: 2, name_key: "canaan.generals.joshua", bodyguard: 8 },
+      regiments: [
+        { id: 1, unit_type: "canaan:tribal_spearman", count: 160, formation: "canaan:line", position: [360, 470], facing_deg: 270 },
+        { id: 2, unit_type: "canaan:tribal_spearman", count: 160, formation: "canaan:line", position: [460, 470], facing_deg: 270 },
+        { id: 3, unit_type: "canaan:tribal_spearman", count: 160, formation: "canaan:line", position: [560, 470], facing_deg: 270 },
+        { id: 4, unit_type: "canaan:tribal_spearman", count: 160, formation: "canaan:line", position: [660, 470], facing_deg: 270 },
+        { id: 5, unit_type: "canaan:slinger", count: 100, formation: "canaan:loose", position: [410, 440], facing_deg: 270 },
+        { id: 6, unit_type: "canaan:slinger", count: 100, formation: "canaan:loose", position: [610, 440], facing_deg: 270 },
+        { id: 7, unit_type: "canaan:priest", count: 40, formation: "canaan:line", position: [460, 505], facing_deg: 270 },
+        { id: 8, unit_type: "canaan:joshua_guard", count: 80, formation: "canaan:line", position: [540, 510], facing_deg: 270 },
+      ],
+    },
+    {
+      faction: "canaan:canaan", player: 255, deployment_zone: 0,
+      general: { unit_type: "canaan:jabin", rank: 1, name_key: "canaan.generals.jabin", bodyguard: 17 },
+      regiments: [
+        { id: 11, unit_type: "canaan:city_spearman", count: 120, formation: "canaan:line", position: [420, 135], facing_deg: 90 },
+        { id: 12, unit_type: "canaan:city_spearman", count: 120, formation: "canaan:line", position: [510, 135], facing_deg: 90 },
+        { id: 13, unit_type: "canaan:city_spearman", count: 120, formation: "canaan:line", position: [600, 135], facing_deg: 90 },
+        { id: 14, unit_type: "canaan:canaanite_archer", count: 100, formation: "canaan:loose", position: [510, 100], facing_deg: 90 },
+        { id: 15, unit_type: "canaan:chariot", count: 30, formation: "canaan:chariot_line", position: [700, 130], facing_deg: 90 },
+        { id: 16, unit_type: "canaan:chariot", count: 30, formation: "canaan:chariot_line", position: [780, 130], facing_deg: 90 },
+        { id: 17, unit_type: "canaan:hazor_guard", count: 60, formation: "canaan:line", position: [540, 80], facing_deg: 90 },
+      ],
+    },
+  ],
+  determinism: { ticks: 2000, snapshot_at: 1000 },
+}

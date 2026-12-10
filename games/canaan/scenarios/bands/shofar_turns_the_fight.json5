@@ -1,0 +1,46 @@
+// The brief's fourth outcome, second half: the shofar blast matters. The
+// fight of `spearmen_lose_without_the_shofar.json5`, which Israel loses
+// more often than not, and one command more: once the lines have been
+// locked for some seconds the forty priests 45 m behind the tribesmen blow
+// (the `fear` effect, Simulation Spec SIM-MOR-018) and Israel wins more
+// often than not.
+//
+// Every man, place and order is that of the other file, where the same
+// priests stand silent; the blast is the only difference.
+//
+// RegimentIds: tribal spearmen 0, priests 1, city spearmen 2. Sides:
+// Israel 0, Canaan 1.
+{
+  map_id: "canaan:waters_of_merom",
+  seed: 0,
+  determinism: { ticks: 1500, snapshot_at: 600 },
+  sides: [
+    {
+      faction: "canaan:israel", player: 0, deployment_zone: 1,
+      general: { unit_type: "canaan:joshua", rank: 1, name_key: "canaan.generals.joshua" },
+      regiments: [
+        { id: 1, unit_type: "canaan:tribal_spearman", count: 160, formation: "canaan:line", position: [700, 330], facing_deg: 270 },
+        { id: 3, unit_type: "canaan:priest", count: 40, formation: "canaan:line", position: [700, 375], facing_deg: 270 },
+      ],
+    },
+    {
+      faction: "canaan:canaan", player: 1, deployment_zone: 0,
+      general: { unit_type: "canaan:jabin", rank: 1, name_key: "canaan.generals.jabin" },
+      regiments: [
+        { id: 2, unit_type: "canaan:city_spearman", count: 120, formation: "canaan:line", position: [700, 230], facing_deg: 90 },
+      ],
+    },
+  ],
+  commands: [
+    { tick: 1, player: 1, seq: 0, kind: { AttackRegiment: { regiments: [2], target: 0 } } },
+    { tick: 1460, player: 0, seq: 0, kind: { UseAbility: { regiment: 1, ability: "canaan:shofar_blast", target: "SelfTarget" } } },
+  ],
+  bands: {
+    seeds: 50,
+    seed_base: 1000,
+    tick_limit: 8000,
+    assertions: [
+      { name: "Israel wins with the shofar", kind: "winner", side: 0, min_fraction: 0.55 },
+    ],
+  },
+}

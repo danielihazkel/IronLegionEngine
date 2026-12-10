@@ -1,0 +1,46 @@
+// The brief's third outcome: slingers outrange javelins. A hundred slingers
+// stand at the foot of the ridge; 120 city spearmen advance on them across
+// the plain from 250 m. A sling reaches 150 m, a javelin 35.
+//
+// The band stops the battle at tick 2800, when the spearmen have walked
+// 195 m of the 250 and are still 55 m off: outside javelin range, so no
+// javelin has been thrown. By then, in at least nine battles in ten, the
+// stones have killed at least three men in a hundred of the spearmen, and
+// in every battle not one slinger has fallen. That is "hurt them before a
+// javelin can answer". (The clause kinds have no "who drew first blood";
+// stopping the clock before the javelins can reach says the same thing.)
+//
+// RegimentIds: slingers 0, city spearmen 1. Sides: Israel 0, Canaan 1.
+{
+  map_id: "canaan:waters_of_merom",
+  seed: 0,
+  determinism: { ticks: 1500, snapshot_at: 600 },
+  sides: [
+    {
+      faction: "canaan:israel", player: 0, deployment_zone: 1,
+      general: { unit_type: "canaan:joshua", rank: 1, name_key: "canaan.generals.joshua" },
+      regiments: [
+        { id: 1, unit_type: "canaan:slinger", count: 100, formation: "canaan:loose", position: [700, 400], facing_deg: 270 },
+      ],
+    },
+    {
+      faction: "canaan:canaan", player: 1, deployment_zone: 0,
+      general: { unit_type: "canaan:jabin", rank: 1, name_key: "canaan.generals.jabin" },
+      regiments: [
+        { id: 2, unit_type: "canaan:city_spearman", count: 120, formation: "canaan:line", position: [700, 200], facing_deg: 90 },
+      ],
+    },
+  ],
+  commands: [
+    { tick: 1, player: 1, seq: 0, kind: { AttackRegiment: { regiments: [1], target: 0 } } },
+  ],
+  bands: {
+    seeds: 50,
+    seed_base: 1000,
+    tick_limit: 2500,
+    assertions: [
+      { name: "the stones have hurt the spearmen", kind: "casualties", side: 1, min_lost: 0.03, min_fraction: 0.90 },
+      { name: "no javelin has answered", kind: "casualties", side: 0, max_lost: 0.0 },
+    ],
+  },
+}

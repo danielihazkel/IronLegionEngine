@@ -1,11 +1,10 @@
 // What a regiment of the engine's AI may decide for itself (Simulation Spec
 // SIM-AI-021, SIM-AI-022; schema docs/schemas/ai-action-set.schema.json):
-// the flagship's set without its abilities, since this game has none yet.
+// the flagship's set with this game's one ability in place of its three.
 // Actions compete inside their channel: movement (engage_nearest,
-// hold_position, fall_back, follow_centroid), formation (switch_formation)
-// and fire (fire_at_will, hold_fire). An ability gets a `use_ability`
-// action of its own here once a unit has one (game/content/ai/actions/
-// shows three). Distances are metres through each consideration's `scale`;
+// hold_position, fall_back, follow_centroid), formation (switch_formation),
+// fire (fire_at_will, hold_fire) and one channel per ability slot
+// (use_ability: the shofar blast, at the end). Distances are metres through each consideration's `scale`;
 // morale and fatigue are fractions.
 {
   id: "canaan:regiment_default",
@@ -69,6 +68,18 @@
         // shadow each other's line of fire while their pila are the exchange
         // that decides the contact (T3-010).
         { input: "engaged", curve: { type: "linear", m: -1, b: 1 } },
+      ],
+    },
+    // ---- abilities (one channel per slot) --------------------------------
+    // The shofar blast: the priests blow once an enemy regiment is inside
+    // the blast (70 m; the score passes the threshold from 55 m in, so a
+    // regiment still closing is well inside when the horns sound). The
+    // engine asks only regiments that hold the ability and whose
+    // conditions are met: standing, not in melee.
+    {
+      name: "shofar_blast", kind: "use_ability", ability: "canaan:shofar_blast", base: 1.0, threshold: 0.5,
+      considerations: [
+        { input: "distance_to_nearest_enemy", scale: 110, curve: { type: "linear", m: -1, b: 1 } },
       ],
     },
   ],

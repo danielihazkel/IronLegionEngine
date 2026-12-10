@@ -1,0 +1,29 @@
+// The tribal spearman (Agent Interface Spec §8.2; schema
+// docs/schemas/sprite-recipe.schema.json): a bare-headed man in a woollen
+// tunic of his side's colour, a round hide shield and a spear. No armour.
+{
+  id: "canaan:sprites_tribal_spearman",
+  kind: "figure",
+  palette: {
+    skin: "#b98a5e",
+    hair: "#2a1d14",
+    hide: "#a57b4a",
+    bronze: "#b08a3a",
+    ash: "#7a5a36",
+  },
+  figure: {
+    height_cm: 170,
+    build: "medium",
+    body: { skin: "skin", hair: "hair" },
+    clothing: { tunic: "team" },
+    shield: { shape: "round", colour: "hide", rim: "team" },
+    weapon: { kind: "spear", length_cm: 210, colour: "bronze", shaft: "ash" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

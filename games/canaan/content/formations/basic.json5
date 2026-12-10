@@ -15,6 +15,22 @@
     speed_mult: 1.0,
   },
   {
+    // The chariots' line: two ranks deep, so that thirty cars are fifteen
+    // abreast and every one of them reaches the enemy in a charge. In the
+    // ordinary four ranks half the squadron never strikes a blow before
+    // the charge is spent.
+    id: "canaan:chariot_line",
+    name_key: "canaan.formations.chariot_line.name",
+    layout: "line",
+    default_ranks: 2,
+    min_ranks: 1,
+    max_ranks: 4,
+    spacing_file: 1.0,
+    spacing_rank: 1.3,
+    morph_ticks: 60,
+    speed_mult: 1.0,
+  },
+  {
     id: "canaan:column",
     name_key: "canaan.formations.column.name",
     layout: "column",

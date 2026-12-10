@@ -1,0 +1,20 @@
+// The league of the Canaanite kings under Jabin of Hazor: fewer and better
+// armed, bronze armour and bronze weapons, drilled city troops, "horses and
+// chariots very many". (Schema docs/schemas/faction.schema.json.)
+{
+  id: "canaan:canaan",
+  name_key: "canaan.factions.canaan.name",
+  culture: "canaanite",
+  colour_primary: "#b3262b",
+  colour_secondary: "#6a2470",
+  units: [
+    "canaan:city_spearman",
+    "canaan:canaanite_archer",
+    "canaan:chariot",
+    "canaan:hazor_guard",
+    "canaan:jabin",
+  ],
+  ai_profile: "canaan:default_ai",
+  sound_set: "canaan:battle",
+  tech_tree: "canaan:canaan_tree",
+}

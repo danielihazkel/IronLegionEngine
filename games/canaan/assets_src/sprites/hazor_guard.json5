@@ -1,0 +1,31 @@
+// The king of Hazor's guard: a solid bronze cuirass, a crested helmet with
+// a crest of his side's colour, a kite shield of that colour and the
+// sickle-axe of the Canaanite nobility.
+{
+  id: "canaan:sprites_hazor_guard",
+  kind: "figure",
+  palette: {
+    skin: "#a87a52",
+    bronze: "#ecc044",
+    darkbronze: "#7d5c1e",
+    purple: "#5c2a5e",
+    ash: "#6a4c2c",
+  },
+  figure: {
+    height_cm: 178,
+    build: "heavy",
+    body: { skin: "skin" },
+    clothing: { tunic: "purple" },
+    armour: { kind: "plate", colour: "bronze", greaves: "bronze" },
+    helmet: { shape: "crested", colour: "bronze", crest: "team" },
+    shield: { shape: "kite", colour: "team", rim: "bronze", boss: "bronze" },
+    weapon: { kind: "axe", length_cm: 85, colour: "bronze", shaft: "ash" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

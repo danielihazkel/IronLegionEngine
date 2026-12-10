@@ -1,0 +1,30 @@
+// The city spearman: bronze scale over a tunic of his side's colour, a
+// tall conical bronze helmet, a tall rectangular shield and a spear.
+{
+  id: "canaan:sprites_city_spearman",
+  kind: "figure",
+  palette: {
+    skin: "#a87a52",
+    bronze: "#dcae3c",
+    darkbronze: "#9c7424",
+    hide: "#e0d2a8",
+    ash: "#6a4c2c",
+  },
+  figure: {
+    height_cm: 172,
+    build: "heavy",
+    body: { skin: "skin" },
+    clothing: { tunic: "team", legs: "hide" },
+    armour: { kind: "scale", colour: "bronze", greaves: "darkbronze" },
+    helmet: { shape: "conical", colour: "bronze" },
+    shield: { shape: "scutum", colour: "hide", rim: "bronze", boss: "team" },
+    weapon: { kind: "spear", length_cm: 220, colour: "bronze", shaft: "ash" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

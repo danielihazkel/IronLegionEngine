@@ -24,7 +24,7 @@
   charged_penalty: 8,          // half of it from the front
 
   // Factor references (SIM-MOR-010..024)
-  casualty_rate_ref: 0.05,
+  casualty_rate_ref: 0.15,     // the flagship's 0.05 broke a line in fifteen seconds of contact
   casualty_total_ref: 0.5,
   fatigue_start: 0.5,
   ally_radius: 40,             // m
@@ -45,7 +45,7 @@
     allies_near: 1,
     allies_routing: -3,
     high_ground: 0.5,
-    fear: -4,
+    fear: -8,                  // the shofar: eight seconds of it take 64 points from a regiment
     flanked: -3,
     outnumbered: -2,
     integrity: -1.5,

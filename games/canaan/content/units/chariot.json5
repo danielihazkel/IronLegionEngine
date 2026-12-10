@@ -1,0 +1,51 @@
+// canaan:chariot: the chariot corps of Hazor (category `cavalry`). A team
+// of two and a car with a driver and a fighter: fast, 600 kg in the charge
+// and three times its ordinary blow while the charge lasts
+// (`charge_bonus` 2), poor at standing and fighting once it has stopped
+// (attack 22, defence 16, a slow second blow). On open ground thirty of
+// them ride down a regiment of tribesmen; in the marsh the ground takes
+// the charge (Simulation Spec SIM-CMBT-019) and the standing fight is all
+// they have.
+{
+  id: "canaan:chariot",
+  name_key: "canaan.units.chariot.name",
+  category: "cavalry",
+
+  soldier_radius: 1.1,
+  mass: 600,
+  hp: 300,
+
+  speed_walk: 2.6,
+  speed_run: 8.0,
+  speed_march: 3.2,
+
+  attack: 22,
+  defence: 22,
+  armour: 6,
+  armour_penetration: 0.2,
+  damage: 50,
+  attack_interval_ticks: 30,
+  reach: 1.4,
+  charge_bonus: 2.0,
+  anti_cavalry_bonus: 0,
+  second_rank_attack: false,
+  shield: false,
+  frontal_arc_deg: 120,
+
+  morale_base: 65,
+  fatigue_rate_mult: 1.0,
+  los_radius: 380,
+
+  abilities: [],
+  formations: ["canaan:chariot_line", "canaan:column"],
+
+  sprite_set: "canaan:sprites_chariot",
+  sounds: {},
+
+  cost: 900,
+  upkeep: 120,
+  recruit_turns: 3,
+  regiment_size: 30,
+  tier: 3,
+  experience_tiers: [],
+}

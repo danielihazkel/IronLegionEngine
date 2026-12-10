@@ -1,0 +1,45 @@
+// The chariot: a light two-wheeled car with a panel of its side's colour,
+// a team of two duns in harness of that colour, a driver and an archer in
+// bronze scale.
+{
+  id: "canaan:sprites_chariot",
+  kind: "vehicle",
+  palette: {
+    skin: "#a87a52",
+    bronze: "#dcae3c",
+    wood: "#c9a468",
+    darkwood: "#6e4e2c",
+    bay: "#c49a62",
+    mane: "#3a2616",
+    yew: "#8a5a2a",
+    ash: "#6a4c2c",
+  },
+  vehicle: {
+    kind: "chariot",
+    body: "wood",
+    trim: "team",
+    wheels: "darkwood",
+    team: { count: 2, mount: { kind: "horse", coat: "bay", mane: "mane", trappings: "team" } },
+    crew: [
+      {
+        body: { skin: "skin" },
+        clothing: { tunic: "team" },
+        helmet: { shape: "cap", colour: "bronze" },
+      },
+      {
+        body: { skin: "skin" },
+        clothing: { tunic: "team" },
+        armour: { kind: "scale", colour: "bronze" },
+        helmet: { shape: "conical", colour: "bronze" },
+        weapon: { kind: "javelin", length_cm: 160, colour: "bronze", shaft: "ash" },
+      },
+    ],
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 10 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

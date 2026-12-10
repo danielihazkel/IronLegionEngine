@@ -1,0 +1,19 @@
+// Made by `il_cli assets gen` from assets_src/sprites/jabin.json5; change the recipe and generate again rather than editing this file.
+{
+  id: "canaan:sprites_jabin",
+  atlas: "sprites/jabin.png",
+  mask: "sprites/jabin.mask.png",
+  icon: "sprites/icons/jabin.png",
+  icon_mask: "sprites/icons/jabin.mask.png",
+  frame_w: 96,
+  frame_h: 124,
+  facings: 8,
+  columns: 11,
+  origin: [48, 94],
+  anims: {
+    idle: { first: 0, count: 1, fps: 1 },
+    walk: { first: 1, count: 4, fps: 8 },
+    attack: { first: 5, count: 3, fps: 10 },
+    die: { first: 8, count: 3, fps: 8 },
+  },
+}

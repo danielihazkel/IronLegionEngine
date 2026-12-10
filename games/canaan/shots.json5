@@ -5,13 +5,27 @@
 //
 // Every entry becomes <name>.png and <name>.json; the sidecar says what was
 // drawn and the command checks it against the simulation. Paths are
-// relative to this folder. Acceptance runs the list.
+// relative to this folder. Acceptance runs the list. The first four are the
+// captures the brief asks for.
 {
   size: [1280, 800],
   shots: [
-    // The whole field before the armies meet: one block per regiment.
-    { name: "field", scenario: "scenarios/first_battle.json5", tick: 200, camera: { fit: "map" } },
-    // The two armies close up once they have met.
-    { name: "armies", scenario: "scenarios/first_battle.json5", tick: 2800, camera: { fit: "armies", max_zoom: 24 } },
+    // The field with both armies drawn up: Israel on the ridge in the
+    // north, Canaan by the water in the south, the marsh and the stream in
+    // the west, the plain in the east.
+    { name: "field", scenario: "scenarios/merom.json5", tick: 100, camera: { fit: "map" } },
+    // Chariots charging on the plain: thirty of them at the run, a second
+    // from the tribal spearmen's line.
+    { name: "chariots_charge", scenario: "scenarios/chariots_on_the_plain.json5", tick: 1010, camera: { fit: "armies", margin_m: 25, max_zoom: 24 } },
+    // Spearmen holding in the marsh: the same chariots have spent their
+    // charge in the mire and the line stands.
+    { name: "marsh_stand", scenario: "scenarios/spearmen_in_the_marsh.json5", tick: 1700, camera: { fit: "armies", margin_m: 25, max_zoom: 24 } },
+    // The moment after a shofar blast, the morale overlay on: the priests
+    // blew at tick 1460 and the city spearmen's morale is draining.
+    { name: "after_the_shofar", scenario: "scenarios/shofar.json5", tick: 1540, camera: { fit: "armies", margin_m: 25, max_zoom: 24 }, overlays: ["morale"] },
+    // The lines of the whole battle once they have met, close up.
+    { name: "battle_joined", scenario: "scenarios/merom.json5", tick: 6600, camera: { fit: "armies", margin_m: 30, max_zoom: 24 } },
+    // The battle as a player sees it, panels drawn.
+    { name: "battle_panels", scenario: "scenarios/merom.json5", tick: 6000, camera: { fit: "armies", margin_m: 30 }, ui: true },
   ],
 }

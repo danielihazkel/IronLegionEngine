@@ -1,0 +1,26 @@
+// The slinger: a slight man in a short undyed tunic with a head-cloth of
+// his side's colour, a sling and nothing else. No shield.
+{
+  id: "canaan:sprites_slinger",
+  kind: "figure",
+  palette: {
+    skin: "#b98a5e",
+    wool: "#d9cfae",
+    cord: "#5a4630",
+  },
+  figure: {
+    height_cm: 166,
+    build: "slim",
+    body: { skin: "skin" },
+    clothing: { tunic: "wool" },
+    helmet: { shape: "hood", colour: "team" },
+    weapon: { kind: "sling", colour: "cord", shaft: "cord" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

@@ -23,13 +23,13 @@ Run every command from the repository's root.
 cargo run -q -p il_cli -- validate games/canaan --deny-warnings
 cargo run -q -p il_cli -- assets gen games/canaan
 cargo run -q -p il_cli -- assets lint games/canaan
-cargo run -q -p il_cli -- map apply games/canaan/maps_src/first_field.json5 --out games/canaan --content-root games/canaan
-cargo run -q -p il_cli -- run games/canaan/scenarios/first_battle.json5 --content-root games/canaan --ticks 3000 --hash-every 500
-cargo run -q -p il_cli -- play --content-root games/canaan --script games/canaan/playtests/first_session.jsonl --out target/play/canaan.jsonl
-cargo run -q -p il_cli -- plot games/canaan/scenarios/first_battle.json5 --content-root games/canaan --at-tick 1200 --out target/plot/canaan.png
+cargo run -q -p il_cli -- map apply games/canaan/maps_src/waters_of_merom.json5 --out games/canaan --content-root games/canaan
+cargo run -q -p il_cli -- run games/canaan/scenarios/merom.json5 --content-root games/canaan --ticks 3000 --hash-every 500
+cargo run -q -p il_cli -- play --content-root games/canaan --script games/canaan/playtests/merom_session.jsonl --out target/play/canaan.jsonl
+cargo run -q -p il_cli -- plot games/canaan/scenarios/merom.json5 --content-root games/canaan --at-tick 5000 --out target/plot/canaan.png
 cargo run -q -p il_cli -- bands games/canaan/scenarios/bands --content-root games/canaan --seeds 10 --jobs 8
 cargo run -q -p il_app -- shot --list games/canaan/shots.json5 --out target/shots/canaan
-cargo run -q -p il_app -- --content-root games/canaan --script games/canaan/app_scripts/first_battle.json5 --out target/app_script/canaan --offscreen
+cargo run -q -p il_app -- --content-root games/canaan --script games/canaan/app_scripts/merom.json5 --out target/app_script/canaan --offscreen
 cargo run -q -p il_cli -- accept games/canaan --quick
 cargo run -q -p il_cli -- accept games/canaan
 ```

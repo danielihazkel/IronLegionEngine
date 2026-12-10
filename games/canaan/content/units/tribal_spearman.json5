@@ -1,0 +1,50 @@
+// canaan:tribal_spearman: the mass of Israel's army. Spear and shield, no
+// armour, many: 160 to a regiment against the city troops' 120. No drill
+// against wheels (`anti_cavalry_bonus` 0), so a chariot charge on open
+// ground goes through them; standing in the marsh, where no charge keeps
+// its weight (canaan:marsh `charge_mult` 0), their numbers tell. Morale 52
+// is lower than any Canaanite's: they hold while Joshua's aura reaches them
+// and waver sooner when it does not.
+{
+  id: "canaan:tribal_spearman",
+  name_key: "canaan.units.tribal_spearman.name",
+  category: "infantry",
+
+  soldier_radius: 0.4,
+  mass: 75,
+  hp: 90,
+
+  speed_walk: 1.6,
+  speed_run: 4.0,
+  speed_march: 2.4,
+
+  attack: 28,
+  defence: 28,
+  armour: 0,
+  armour_penetration: 0,
+  damage: 29,
+  attack_interval_ticks: 32,
+  reach: 1.2,
+  charge_bonus: 0.15,
+  anti_cavalry_bonus: 0,
+  second_rank_attack: true,
+  shield: true,
+  frontal_arc_deg: 120,
+
+  morale_base: 52,
+  fatigue_rate_mult: 1.0,
+  los_radius: 320,
+
+  abilities: [],
+  formations: ["canaan:line", "canaan:column", "canaan:loose", "canaan:square"],
+
+  sprite_set: "canaan:sprites_tribal_spearman",
+  sounds: {},
+
+  cost: 250,
+  upkeep: 40,
+  recruit_turns: 1,
+  regiment_size: 160,
+  tier: 1,
+  experience_tiers: [],
+}

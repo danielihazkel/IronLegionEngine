@@ -1,0 +1,29 @@
+// The priest: a tall man in a long white robe and a white hood, a cloak of
+// his side's colour, and the ram's horn in his hand (drawn as a short
+// curved club of horn colour: the generator has no horn).
+{
+  id: "canaan:sprites_priest",
+  kind: "figure",
+  palette: {
+    skin: "#b98a5e",
+    white: "#f4f0e2",
+    horn: "#d8c08a",
+    hornshade: "#8a6f45",
+  },
+  figure: {
+    height_cm: 178,
+    build: "slim",
+    body: { skin: "skin" },
+    clothing: { tunic: "white", legs: "white" },
+    helmet: { shape: "hood", colour: "white" },
+    weapon: { kind: "club", length_cm: 45, colour: "horn", shaft: "hornshade" },
+    cloak: { colour: "team" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

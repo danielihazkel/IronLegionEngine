@@ -1,0 +1,25 @@
+// canaan:shofar_blast: the priests blow the rams' horns. Every enemy
+// regiment within 70 m of them loses heart for eight seconds: the `fear`
+// effect (Simulation Spec SIM-MOR-018), `morale.w.fear` a second while it
+// lasts, some 30 points in all. Israel's own regiments are not touched: a
+// fear reaches enemies only (SIM-ABIL-003). A steady regiment (above 70)
+// comes out of it unsettled or shaken and recovers; a shaken one (50 or
+// under), with a fight on its hands, breaks.
+//
+// The priests must stand to blow (`requires_not_moving`) and cannot blow
+// with an enemy at their throats (`requires_not_engaged`). Once a minute.
+{
+  id: "canaan:shofar_blast",
+  name_key: "canaan.abilities.shofar_blast.name",
+  description_key: "canaan.abilities.shofar_blast.description",
+  targeting: "area",
+  radius: 70,
+  cooldown_ticks: 1200,       // 60 s
+  duration_ticks: 160,        // 8 s
+  effects: [
+    { type: "fear" },
+  ],
+  stacking: "refresh",
+  requires_not_engaged: true,
+  requires_not_moving: true,
+}

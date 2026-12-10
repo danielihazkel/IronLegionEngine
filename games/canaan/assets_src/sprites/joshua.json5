@@ -1,0 +1,32 @@
+// Joshua: a tall grey-haired man, bare-headed, in a linen corselet, a long
+// cloak of his side's colour and a spear in his hand ("stretch out the
+// spear that is in thy hand").
+{
+  id: "canaan:sprites_joshua",
+  kind: "figure",
+  palette: {
+    skin: "#b98a5e",
+    grey: "#b9b3a6",
+    linen: "#ece6d2",
+    white: "#f4f0e2",
+    bronze: "#b08a3a",
+    ash: "#7a5a36",
+  },
+  figure: {
+    height_cm: 184,
+    build: "heavy",
+    body: { skin: "skin", hair: "grey" },
+    clothing: { tunic: "white" },
+    armour: { kind: "linen", colour: "linen" },
+    shield: { shape: "round", colour: "team", rim: "bronze", boss: "bronze" },
+    weapon: { kind: "spear", length_cm: 195, colour: "bronze", shaft: "ash" },
+    cloak: { colour: "team" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

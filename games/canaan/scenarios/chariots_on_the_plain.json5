@@ -1,0 +1,35 @@
+// Chariots on the plain: thirty chariots charge a regiment of tribal
+// spearmen that stands alone on open ground east of the springs. The
+// brief's first outcome; `scenarios/bands/chariots_break_spearmen_in_the_open.json5`
+// is this battle over fifty seeds: keep the two alike.
+//
+//   il_cli autoresolve games/canaan/scenarios/chariots_on_the_plain.json5 --content-root games/canaan
+//
+// Every side needs a general: Joshua stands among the spearmen and Jabin
+// rides with the chariots, as each does in the marsh scenario too.
+//
+// RegimentIds: spearmen 0, chariots 1.
+{
+  map_id: "canaan:waters_of_merom",
+  seed: 1,
+  sides: [
+    {
+      faction: "canaan:israel", player: 0, deployment_zone: 1,
+      general: { unit_type: "canaan:joshua", rank: 1, name_key: "canaan.generals.joshua" },
+      regiments: [
+        { id: 1, unit_type: "canaan:tribal_spearman", count: 160, formation: "canaan:line", position: [700, 300], facing_deg: 270 },
+      ],
+    },
+    {
+      faction: "canaan:canaan", player: 1, deployment_zone: 0,
+      general: { unit_type: "canaan:jabin", rank: 1, name_key: "canaan.generals.jabin" },
+      regiments: [
+        { id: 2, unit_type: "canaan:chariot", count: 30, formation: "canaan:chariot_line", position: [700, 150], facing_deg: 90 },
+      ],
+    },
+  ],
+  commands: [
+    { tick: 1, player: 1, seq: 0, kind: { AttackRegiment: { regiments: [1], target: 0 } } },
+  ],
+  determinism: { ticks: 1500, snapshot_at: 600 },
+}

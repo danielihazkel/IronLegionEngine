@@ -1,0 +1,59 @@
+// canaan:city_spearman: the drilled foot of the Canaanite cities. Bronze
+// scale and a tall shield, a thrusting spear, and two javelins thrown at 35
+// m before they close. Fewer to a regiment than the tribes, and each worth
+// more than one tribesman; braced, they turn a charge of wheels or horses.
+{
+  id: "canaan:city_spearman",
+  name_key: "canaan.units.city_spearman.name",
+  category: "infantry",
+
+  soldier_radius: 0.4,
+  mass: 85,
+  hp: 100,
+
+  speed_walk: 1.4,
+  speed_run: 3.6,
+  speed_march: 2.4,
+
+  attack: 32,
+  defence: 34,
+  armour: 6,
+  armour_penetration: 0.1,
+  damage: 26,
+  attack_interval_ticks: 32,
+  reach: 1.2,
+  charge_bonus: 0.2,
+  anti_cavalry_bonus: 0.4,
+  second_rank_attack: true,
+  shield: true,
+  frontal_arc_deg: 120,
+
+  ranged: {
+    range: 35,
+    min_range: 5,
+    accuracy: 0.5,
+    projectile_speed: 25,
+    reload_ticks: 60,
+    ammo: 2,
+    damage: 34,
+    armour_penetration: 0.3,
+    arc: "direct",
+  },
+
+  morale_base: 62,
+  fatigue_rate_mult: 1.0,
+  los_radius: 320,
+
+  abilities: [],
+  formations: ["canaan:line", "canaan:column", "canaan:loose", "canaan:square"],
+
+  sprite_set: "canaan:sprites_city_spearman",
+  sounds: {},
+
+  cost: 450,
+  upkeep: 65,
+  recruit_turns: 2,
+  regiment_size: 120,
+  tier: 2,
+  experience_tiers: [],
+}

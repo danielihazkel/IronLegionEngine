@@ -1,12 +1,21 @@
-// From the flagship's game/content/zones/terrain.json5, as `il_cli new game` found it: yours to change.
-// Terrain zone types (SIM-MOVE-031..032). Maps reference these by id.
+// Terrain zone types of the Waters of Merom (Simulation Spec SIM-MOVE-031,
+// SIM-MOVE-032, SIM-CMBT-016, SIM-CMBT-019; schema
+// docs/schemas/zone-type.schema.json). The map script names these by id.
 // move_cost is at least 1 so the A* heuristic stays admissible.
+//
+// The marsh is the game's second battlefield. Its `charge_mult` 0 is the
+// rule the engine gained for this game: nothing is left of a charge made at
+// men standing in the mire, so chariots that sweep the plain founder here.
+// It slows everyone to half pace and tires them half again as fast, but
+// unlike the flagship's marsh it does not weaken the men who stand in it
+// (`defence_mult` 1): the tribes fight on foot in the reeds as well as
+// anywhere. The ford is firmer: a charge keeps half its weight there.
 [
   { id: "canaan:open",   name_key: "canaan.zones.open.name",   move_mult: 1.0,  move_cost: 1.0, colour: "#6b8e3a" },
   { id: "canaan:road",   name_key: "canaan.zones.road.name",   move_mult: 1.15, move_cost: 1.0, fatigue_mult: 0.8, colour: "#b5a27a" },
-  { id: "canaan:forest", name_key: "canaan.zones.forest.name", move_mult: 0.7,  move_cost: 1.5, los_mult: 0.5, conceal: true, formation_integrity_mult: 0.8, defence_mult: 1.1, colour: "#2f5d2a" },
-  { id: "canaan:marsh",  name_key: "canaan.zones.marsh.name",  move_mult: 0.5,  move_cost: 2.5, fatigue_mult: 1.5, formation_integrity_mult: 0.8, defence_mult: 0.8, colour: "#4f6b4a" },
+  { id: "canaan:forest", name_key: "canaan.zones.forest.name", move_mult: 0.7,  move_cost: 1.5, los_mult: 0.5, conceal: true, defence_mult: 1.1, charge_mult: 0.5, colour: "#2f5d2a" },
+  { id: "canaan:marsh",  name_key: "canaan.zones.marsh.name",  move_mult: 0.5,  move_cost: 2.5, fatigue_mult: 1.5, charge_mult: 0, colour: "#4a6b55" },
   { id: "canaan:rock",   name_key: "canaan.zones.rock.name",   move_mult: 0.0,  move_cost: 1.0, passable: false, colour: "#7d7d7d" },
-  { id: "canaan:ford",   name_key: "canaan.zones.ford.name",   move_mult: 0.5,  move_cost: 2.0, fatigue_mult: 1.3, crossing: true, ford: true, colour: "#5b8fb0" },
+  { id: "canaan:ford",   name_key: "canaan.zones.ford.name",   move_mult: 0.5,  move_cost: 2.0, fatigue_mult: 1.3, crossing: true, ford: true, charge_mult: 0.5, colour: "#5b8fb0" },
   { id: "canaan:bridge", name_key: "canaan.zones.bridge.name", move_mult: 1.0,  move_cost: 1.0, crossing: true, colour: "#8a6a4a" },
 ]

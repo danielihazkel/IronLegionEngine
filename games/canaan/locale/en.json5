@@ -4,26 +4,37 @@
 // the game was scaffolded: change a label here to rename it in this game.
 {
   canaan: {
-    mod: { name: "canaan" },
+    mod: { name: "Canaan: the Waters of Merom" },
     ai: { default: { name: "Standard commander" } },
     factions: {
-      north: { name: "The North" },
-      south: { name: "The South" },
+      israel: { name: "Israel" },
+      canaan: { name: "Canaan" },
     },
     units: {
-      north_spearman: { name: "Northern spearmen" },
-      north_archer: { name: "Northern archers" },
-      north_captain: { name: "Northern captain" },
-      south_spearman: { name: "Southern spearmen" },
-      south_archer: { name: "Southern archers" },
-      south_captain: { name: "Southern captain" },
+      tribal_spearman: { name: "Tribal spearmen" },
+      slinger: { name: "Slingers" },
+      priest: { name: "Priests" },
+      joshua_guard: { name: "Joshua's guard" },
+      joshua: { name: "Joshua" },
+      city_spearman: { name: "City spearmen" },
+      canaanite_archer: { name: "Archers" },
+      chariot: { name: "Chariots" },
+      hazor_guard: { name: "The king of Hazor's guard" },
+      jabin: { name: "Jabin king of Hazor" },
+    },
+    abilities: {
+      shofar_blast: {
+        name: "Shofar blast",
+        description: "The priests blow the rams' horns: every enemy regiment within 70 m loses heart for eight seconds. Israel's own are not touched.",
+      },
     },
     generals: {
-      north: "Captain of the North",
-      south: "Captain of the South",
+      joshua: "Joshua son of Nun",
+      jabin: "Jabin king of Hazor",
     },
     formations: {
       line: { name: "Line" },
+      chariot_line: { name: "Chariot line" },
       column: { name: "Column" },
       loose: { name: "Loose" },
       cohort: { name: "Cohort" },
@@ -49,7 +60,7 @@
       bridge: { name: "Bridge" },
     },
     maps: {
-      first_field: { name: "First field" },
+      waters_of_merom: { name: "The Waters of Merom" },
     },
   },
   il: {

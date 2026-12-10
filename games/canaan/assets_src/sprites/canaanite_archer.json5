@@ -1,0 +1,27 @@
+// The Canaanite archer: a quilted jerkin over a long kilt of his side's
+// colour, a plumed cap, a bow and no shield.
+{
+  id: "canaan:sprites_canaanite_archer",
+  kind: "figure",
+  palette: {
+    skin: "#a87a52",
+    quilt: "#d8c9a0",
+    leather: "#6b4a2c",
+    yew: "#8a5a2a",
+  },
+  figure: {
+    height_cm: 170,
+    build: "medium",
+    body: { skin: "skin" },
+    clothing: { tunic: "quilt", legs: "team" },
+    helmet: { shape: "plumed", colour: "leather", crest: "team" },
+    weapon: { kind: "bow", length_cm: 125, colour: "yew" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

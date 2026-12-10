@@ -1,0 +1,59 @@
+// canaan:canaanite_archer: bowmen of the cities (category `ranged`: the
+// engine's AI stands them behind the line and they shoot over it). A
+// composite bow reaches 115 m, short of a sling's 150; a quilted jerkin and
+// a knife are all they have for a melee.
+{
+  id: "canaan:canaanite_archer",
+  name_key: "canaan.units.canaanite_archer.name",
+  category: "ranged",
+
+  soldier_radius: 0.4,
+  mass: 70,
+  hp: 80,
+
+  speed_walk: 1.5,
+  speed_run: 3.9,
+  speed_march: 2.4,
+
+  attack: 18,
+  defence: 16,
+  armour: 3,
+  armour_penetration: 0,
+  damage: 18,
+  attack_interval_ticks: 32,
+  reach: 0.5,
+  charge_bonus: 0.05,
+  anti_cavalry_bonus: 0,
+  second_rank_attack: false,
+  shield: false,
+  frontal_arc_deg: 120,
+
+  ranged: {
+    range: 115,
+    min_range: 15,
+    accuracy: 0.4,
+    projectile_speed: 42,
+    reload_ticks: 100,
+    ammo: 20,
+    damage: 26,
+    armour_penetration: 0.2,
+    arc: "indirect",
+  },
+
+  morale_base: 50,
+  fatigue_rate_mult: 1.0,
+  los_radius: 380,
+
+  abilities: [],
+  formations: ["canaan:loose", "canaan:line", "canaan:column"],
+
+  sprite_set: "canaan:sprites_canaanite_archer",
+  sounds: {},
+
+  cost: 350,
+  upkeep: 50,
+  recruit_turns: 1,
+  regiment_size: 100,
+  tier: 2,
+  experience_tiers: [],
+}

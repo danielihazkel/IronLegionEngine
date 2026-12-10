@@ -1,0 +1,47 @@
+// The brief's second outcome: the same chariots fail against the same
+// spearmen standing in the marsh. Thirty chariots charge a regiment of 160
+// tribal spearmen that stands in the marsh by the springs; the chariots win
+// at most one battle in five.
+//
+// What turns it is the engine rule this game needed (Simulation Spec
+// SIM-CMBT-019): canaan:marsh has `charge_mult` 0, so nothing is left of a
+// charge made at men standing in it. The regiments, their numbers and the
+// order are those of `chariots_break_spearmen_in_the_open.json5`; only the
+// ground differs, 280 m to the west.
+//
+// This is `scenarios/spearmen_in_the_marsh.json5` over fifty seeds: keep
+// the two alike.
+//
+// RegimentIds: spearmen 0, chariots 1. Sides: Israel 0, Canaan 1.
+{
+  map_id: "canaan:waters_of_merom",
+  seed: 0,
+  determinism: { ticks: 1500, snapshot_at: 600 },
+  sides: [
+    {
+      faction: "canaan:israel", player: 0, deployment_zone: 1,
+      general: { unit_type: "canaan:joshua", rank: 1, name_key: "canaan.generals.joshua" },
+      regiments: [
+        { id: 1, unit_type: "canaan:tribal_spearman", count: 160, formation: "canaan:line", position: [420, 300], facing_deg: 270 },
+      ],
+    },
+    {
+      faction: "canaan:canaan", player: 1, deployment_zone: 0,
+      general: { unit_type: "canaan:jabin", rank: 1, name_key: "canaan.generals.jabin" },
+      regiments: [
+        { id: 2, unit_type: "canaan:chariot", count: 30, formation: "canaan:chariot_line", position: [420, 150], facing_deg: 90 },
+      ],
+    },
+  ],
+  commands: [
+    { tick: 1, player: 1, seq: 0, kind: { AttackRegiment: { regiments: [1], target: 0 } } },
+  ],
+  bands: {
+    seeds: 50,
+    seed_base: 1000,
+    tick_limit: 6000,
+    assertions: [
+      { name: "the chariots win in the marsh", kind: "winner", side: 1, min_fraction: 0.0, max_fraction: 0.20 },
+    ],
+  },
+}
