@@ -89,8 +89,17 @@ The last run of each, with its date and its result:
   The hash goldens stand unblessed. The bench step passed with its warning that six stages were slower than
   the baseline (the Ai stage the most, +96 % on `perf_20k`); the whole tick was 47 % faster than the baseline,
   the baseline was recorded on another machine, and no commit of this run touches `il_ai` or the stages named.
-- CI on the branch `game/canaan` (the run's id): STATE_CI
-- The nightly workflow on the branch (the run's id): STATE_NIGHTLY
+- CI on the branch `game/canaan` (the run's id): **not run.** The push of 2026-12-10 started no
+  CI run: `ci.yml` runs on a push to `main`, on a pull request and on a dispatch, and this session may neither
+  open a pull request nor dispatch `ci.yml` (the dispatch was refused; `gh pr` is denied by
+  `.claude/unattended.settings.json`). The guard, which is all a CI job runs, passed here on Windows (above); it
+  has not run on Linux for this branch. A pull request from `game/canaan`, or `gh workflow run ci.yml --ref
+  game/canaan`, by the owner closes this.
+- The nightly workflow on the branch (the run's id): `48597875426`, 2026-12-10, on `game/canaan` at the
+  build-report commit after `c23586f`: **green in its three jobs**, acceptance (windows-latest), acceptance
+  (ubuntu-latest), scenario bands (windows). The acceptance jobs accept every game under `games/` in full with
+  the brief's minimums, on the software adapter. The bands job shows one annotation "Process completed with exit
+  code 1" on a step the job does not fail on; I did not read that step's log.
 
 The box of T4-071 in `docs/09-tasks-phase-3-5.md` is not ticked by this run: its Done-when also asks for the
 exported session under `docs/evidence/phase4/canaan/`, which is made from outside the session.
@@ -154,5 +163,9 @@ exported session under `docs/evidence/phase4/canaan/`, which is made from outsid
     diagnostic's text.
 15. **The road draws as blocks several times its width at close zoom** (see `after_the_shofar.png`): a road 8 m
     wide is drawn some 15 m wide in squares.
+17. **The guide says "the push starts CI" and it does not.** `ci.yml` has no trigger for a push to `game/*`,
+    and the two ways to start it (a pull request, a dispatch of `ci.yml`) are outside what an unattended session
+    may do. Part three of "done" cannot be reached by the agent as the guide and the settings stand: add
+    `game/**` to the push branches of `ci.yml`, or allow `gh workflow run ci.yml --ref game/*`.
 16. **The AI's own commands are rejected and counted** ("26 rejected commands" over 50 seeds of band 5) with no
     way to see which from the band's output.
