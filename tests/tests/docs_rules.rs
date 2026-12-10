@@ -17,6 +17,8 @@
 //!   no command line the guide does not show.
 //! - The proof's brief (T4-070) is one page and names what Agent Interface
 //!   Spec §12 says a brief names.
+//! - What the guide says of a push is true: the branch an unattended run may
+//!   push is one whose push starts CI.
 
 use std::path::PathBuf;
 
@@ -916,4 +918,54 @@ fn the_brief_is_one_page_and_names_what_a_brief_names() {
         })
         .count();
     assert!(bands >= 4, "{bands} numbered outcomes");
+}
+
+/// The guide's finish line asks for a green CI run on the pushed branch and
+/// says the push starts it. An unattended run can start CI no other way: it
+/// may open no pull request and start no workflow but the nightly. So the
+/// branches it may push are branches whose push starts CI (the first proof
+/// run, 2026-12-10, found `ci.yml` started on `main` alone).
+#[test]
+fn a_push_of_a_games_branch_starts_ci() {
+    let root = il_tests::workspace_root();
+    let guide = read(&docs_dir().join(GUIDE));
+    assert!(
+        guide.contains("The push starts CI"),
+        "docs/{GUIDE} no longer says what starts CI; this test holds that sentence true"
+    );
+
+    // A checkout on Windows may have turned the line ends.
+    let ci = read(&root.join(".github/workflows/ci.yml")).replace("\r\n", "\n");
+    let on = ci
+        .split("\non:\n")
+        .nth(1)
+        .expect("ci.yml has an `on:` block");
+    let on = on.split("\n\n").next().expect("the block has an end");
+    let push = on
+        .split("  push:\n")
+        .nth(1)
+        .expect("ci.yml starts on a push");
+    let branches = push
+        .lines()
+        .next()
+        .expect("the push names its branches")
+        .trim();
+    assert!(
+        branches.starts_with("branches:") && branches.contains("\"game/**\""),
+        "ci.yml's push trigger is `{branches}`: a push to `game/**` must start CI"
+    );
+
+    let settings = read(&root.join(".claude/unattended.settings.json"));
+    let pushes: Vec<&str> = settings
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.contains("(git push ") && !l.contains("--force") && !l.contains("main"))
+        .collect();
+    assert!(!pushes.is_empty(), "the unattended list allows no push");
+    for line in pushes {
+        assert!(
+            line.contains(" origin game/*)"),
+            "the unattended list allows `{line}`: a push it allows must be of a branch whose push starts CI"
+        );
+    }
 }
