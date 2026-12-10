@@ -1,0 +1,6 @@
+// Hastati who carry the dread and nothing else.
+{
+  id: "mire_and_dread:criers",
+  $from: "rome:hastati",
+  abilities: ["mire_and_dread:dread"],
+}

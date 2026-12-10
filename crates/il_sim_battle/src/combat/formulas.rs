@@ -101,7 +101,8 @@ pub fn morale_mults(state: MoraleState, r: &MoraleRules) -> &StateMults {
 /// multiplier as `+ add` except for armour (`unit.armour × armour_mult +
 /// armour_add`, in points) and `morale_per_s` (purely additive, morale per
 /// second). A hostile status (applied by an enemy) contributes its debuff
-/// effects only.
+/// effects only, and its `fear` (SIM-MOR-018), which no friendly status
+/// carries.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StatMults {
     pub attack: S,
@@ -115,6 +116,9 @@ pub struct StatMults {
     pub fatigue_rate: S,
     pub los_radius: S,
     pub accuracy: S,
+    /// SIM-MOR-018 (T4-071): a hostile status with a `fear` effect is
+    /// active, so the regiment's `fear` morale factor is 1.
+    pub fear: bool,
 }
 
 impl Default for StatMults {
@@ -131,6 +135,7 @@ impl Default for StatMults {
             fatigue_rate: S::ONE,
             los_radius: S::ONE,
             accuracy: S::ONE,
+            fear: false,
         }
     }
 }
@@ -152,6 +157,12 @@ pub fn status_mults(statuses: &[StatusEffect], regs: &Registries) -> StatMults {
             let (stat, mult, add) = match e {
                 Effect::Buff { stat, mult, add } if !s.hostile => (*stat, *mult, *add * stacks),
                 Effect::Debuff { stat, mult, add } => (*stat, *mult, *add * stacks),
+                // SIM-MOR-018: a fear frightens enemies only, and is on or
+                // off whatever the stack count.
+                Effect::Fear => {
+                    m.fear |= s.hostile;
+                    continue;
+                }
                 _ => continue,
             };
             let slot = match stat {
@@ -196,15 +207,36 @@ pub fn experience_mult(experience: u8, r: &CombatRules) -> S {
 
 /// SIM-CMBT-015: `(charge_mult, charge_dmg_mult)`; both `1` outside the
 /// window or when a braced anti-cavalry defender negates the charge.
-pub fn charge_mults(charge_bonus: S, charging: bool, negated: bool, r: &CombatRules) -> (S, S) {
+/// `ground` is SIM-CMBT-019's `zone.charge_mult` of the ground the defender
+/// stands on: it scales the bonus, so 1 leaves the charge whole and 0
+/// leaves none of it.
+pub fn charge_mults(
+    charge_bonus: S,
+    charging: bool,
+    negated: bool,
+    ground: S,
+    r: &CombatRules,
+) -> (S, S) {
     if charging && !negated {
-        (
-            S::ONE + charge_bonus,
-            S::ONE + charge_bonus * r.charge_dmg_share,
-        )
+        let bonus = charge_bonus * ground;
+        (S::ONE + bonus, S::ONE + bonus * r.charge_dmg_share)
     } else {
         (S::ONE, S::ONE)
     }
+}
+
+/// SIM-CMBT-019 read off the map: the `charge_mult` of the zone type under
+/// `p_defender`, clamped to `[0, 1]`; 1 where the map has no zone there.
+/// The melee calls this for every attack of a charge, so a test of it
+/// covers the production path.
+pub fn charge_ground_at(
+    map: &crate::map::LoadedMap,
+    regs: &il_data::Registries,
+    p_defender: V2,
+) -> S {
+    map.zone_at(p_defender).map_or(S::ONE, |h| {
+        regs.zones.get(h).charge_mult.clamp(S::ZERO, S::ONE)
+    })
 }
 
 /// SIM-CMBT-015: a unit with an anti-cavalry bonus is braced when it is
@@ -652,9 +684,26 @@ mod tests {
     fn charge_is_negated_only_by_a_braced_defender() {
         let r = rules();
         let c = &r.combat;
-        assert_eq!(charge_mults(sf(0.8), true, false, c), (sf(1.8), sf(1.4)));
-        assert_eq!(charge_mults(sf(0.8), true, true, c), (S::ONE, S::ONE));
-        assert_eq!(charge_mults(sf(0.8), false, false, c), (S::ONE, S::ONE));
+        let one = S::ONE;
+        assert_eq!(
+            charge_mults(sf(0.8), true, false, one, c),
+            (sf(1.8), sf(1.4))
+        );
+        assert_eq!(charge_mults(sf(0.8), true, true, one, c), (S::ONE, S::ONE));
+        assert_eq!(
+            charge_mults(sf(0.8), false, false, one, c),
+            (S::ONE, S::ONE)
+        );
+        // SIM-CMBT-019: the ground scales the bonus; mire that takes all of
+        // it leaves an ordinary attack.
+        assert_eq!(
+            charge_mults(sf(0.8), true, false, sf(0.5), c),
+            (sf(1.4), sf(1.2))
+        );
+        assert_eq!(
+            charge_mults(sf(0.8), true, false, S::ZERO, c),
+            (S::ONE, S::ONE)
+        );
         // Braced: bonus, integrity, standing (Idle or engaged), frontal.
         assert!(braced(
             S::HALF,

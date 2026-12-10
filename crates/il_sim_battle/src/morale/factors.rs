@@ -36,7 +36,7 @@ pub struct MoraleInputs {
     /// Anchor height minus the nearest enemy anchor's height; `None`
     /// without an enemy (SIM-MOR-017).
     pub height_delta: Option<S>,
-    /// SIM-MOR-018: a `fear` status is active (false until T2-050).
+    /// SIM-MOR-018: a hostile `fear` status is active (T4-071).
     pub fear: bool,
     /// SIM-MOR-019: attacked through that arc within the last second;
     /// `surrounded` when all three arcs were.

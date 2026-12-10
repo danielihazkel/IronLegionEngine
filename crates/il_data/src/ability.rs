@@ -1,8 +1,8 @@
 //! `Ability` and `Effect` (Simulation Spec §10 SIM-ABIL-001..002, TDD §8.3,
 //! Modding SDK §4.4, `ability.schema.json`). Every effect kind parses; only
-//! `buff` and `debuff` are executable before the Phase 6 fantasy layer, and
-//! an ability using another kind is rejected at load with a diagnostic
-//! naming it (SIM-ABIL-002).
+//! `buff`, `debuff` and `fear` (T4-071) are executable before the Phase 6
+//! fantasy layer, and an ability using another kind is rejected at load
+//! with a diagnostic naming it (SIM-ABIL-002).
 
 use il_core::{S, StateHasher, impl_hashable_fieldless_enum};
 use serde::{Deserialize, Serialize};
@@ -147,9 +147,13 @@ impl Effect {
         }
     }
 
-    /// Whether the engine can execute this effect before Phase 6.
+    /// Whether the engine can execute this effect before Phase 6: `buff`,
+    /// `debuff` and, since T4-071, `fear` (SIM-MOR-018).
     pub fn is_executable(&self) -> bool {
-        matches!(self, Effect::Buff { .. } | Effect::Debuff { .. })
+        matches!(
+            self,
+            Effect::Buff { .. } | Effect::Debuff { .. } | Effect::Fear
+        )
     }
 
     fn hash_content(&self, h: &mut StateHasher) {
@@ -260,7 +264,8 @@ fn d_one_u8() -> u8 {
 }
 
 impl Ability {
-    /// Whether any effect is a buff or debuff (the only executable kinds).
+    /// Whether any effect is a buff, a debuff or a fear (the executable
+    /// kinds, each of which lasts as a status).
     pub fn has_status_effect(&self) -> bool {
         self.effects.iter().any(Effect::is_executable)
     }
@@ -274,8 +279,8 @@ impl ContentKind for Ability {
         &self.id
     }
 
-    /// SIM-ABIL-002: every effect kind other than buff and debuff is
-    /// rejected until Phase 6; a buff or debuff needs a duration.
+    /// SIM-ABIL-002: every effect kind other than buff, debuff and fear is
+    /// rejected until Phase 6; a buff, debuff or fear needs a duration.
     fn resolve(&mut self, _lookup: &Lookup, errors: &mut Vec<ResolveError>) {
         for (i, e) in self.effects.iter().enumerate() {
             if !e.is_executable() {
@@ -288,7 +293,7 @@ impl ContentKind for Ability {
                                 e.kind_name()
                             ),
                         )
-                        .with_expected("buff or debuff"),
+                        .with_expected("buff, debuff or fear"),
                 );
             }
         }
@@ -297,7 +302,7 @@ impl ContentKind for Ability {
                 ResolveError::new("duration_ticks", self.id.clone(), KindTag::Ability)
                     .with_message(
                         crate::codes::INCONSISTENT,
-                        "a buff or debuff needs duration_ticks of at least 1",
+                        "a buff, debuff or fear needs duration_ticks of at least 1",
                     )
                     .with_expected(">= 1"),
             );
@@ -370,6 +375,8 @@ mod tests {
             other => panic!("{other:?}"),
         }
         assert_eq!(a.effects[5], Effect::Fear);
+        // T4-071: a fear is executable; one nested in an `area` is not yet.
+        assert!(a.effects[5].is_executable());
         assert!(!a.effects[6].is_executable());
     }
 
@@ -406,8 +413,23 @@ mod tests {
             errors[0].message.as_deref(),
             Some("effect kind \"summon\" is not executable before Phase 6")
         );
-        assert_eq!(errors[0].expected.as_deref(), Some("buff or debuff"));
+        assert_eq!(errors[0].expected.as_deref(), Some("buff, debuff or fear"));
         assert_eq!(errors[1].field, "duration_ticks");
+    }
+
+    /// T4-071: a `fear` loads, and like a buff it needs a duration.
+    #[test]
+    fn a_fear_is_executable_and_needs_a_duration() {
+        let src = r#"{ id: "m:x", name_key: "m.x", targeting: "area", radius: 40, cooldown_ticks: 1,
+                       duration_ticks: 100, effects: [{ type: "fear" }] }"#;
+        let mut a = from_json5(src).unwrap();
+        let mut errors = Vec::new();
+        a.resolve(&Lookup::new(), &mut errors);
+        assert!(errors.is_empty(), "{errors:?}");
+        let mut a = from_json5(&src.replace("duration_ticks: 100,", "")).unwrap();
+        a.resolve(&Lookup::new(), &mut errors);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(errors[0].field, "duration_ticks");
     }
 
     #[test]

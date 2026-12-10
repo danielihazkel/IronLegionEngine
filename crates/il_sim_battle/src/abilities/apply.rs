@@ -18,8 +18,8 @@ use crate::spatial::Entry;
 /// against the targeting kind and range, then the conditions. On success
 /// the slot cooldown is set, the energy deducted, the status applied to
 /// every target regiment (plan decision 10: buffs reach same-side targets,
-/// enemies get the debuffs only; ascending regiment id for areas) and
-/// `AbilityUsed` is emitted.
+/// enemies get the debuffs and, since T4-071, the fear, which no friend
+/// takes; ascending regiment id for areas) and `AbilityUsed` is emitted.
 pub fn use_ability(
     world: &mut World,
     entity: Entity,
@@ -127,6 +127,8 @@ pub fn use_ability(
         .effects
         .iter()
         .any(|e| matches!(e, il_data::Effect::Debuff { .. }));
+    // SIM-MOR-018 (T4-071): a fear reaches enemies only.
+    let has_fear = a.effects.iter().any(|e| matches!(e, il_data::Effect::Fear));
     if let Some(mut c) = world.get_mut::<Cooldowns>(entity)
         && let Some(t) = c.0.get_mut(slot)
     {
@@ -138,8 +140,10 @@ pub fn use_ability(
     let mut applied: u8 = 0;
     for (te, t_side) in targets {
         let hostile = t_side != side;
-        // A friendly target takes every effect; an enemy only the debuffs.
-        if (hostile && !has_debuff) || (!hostile && !has_buff && !has_debuff) {
+        // A friendly target takes the buffs and the debuffs; an enemy the
+        // debuffs and the fear. A target none of the effects reaches gets
+        // no status.
+        if (hostile && !has_debuff && !has_fear) || (!hostile && !has_buff && !has_debuff) {
             continue;
         }
         if let Some(mut s) = world.get_mut::<Statuses>(te) {

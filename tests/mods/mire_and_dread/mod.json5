@@ -1,0 +1,11 @@
+// T4-071 test mod: the flagship with a marsh that takes the whole of a
+// charge made into it (SIM-CMBT-019) and a regiment of criers whose `dread`
+// is an ability with the `fear` effect (SIM-MOR-018). Read by
+// crates/il_sim_battle/tests/fear_and_mire.rs.
+{
+  id: "mire_and_dread",
+  name_key: "mire_and_dread.mod.name",
+  version: "0.1.0",
+  engine_version: "*",
+  dependencies: [{ id: "rome", version: ">=0.1.0" }],
+}

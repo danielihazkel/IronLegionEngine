@@ -67,7 +67,7 @@
         "allies_near": { "type": "number", "minimum": -100, "maximum": 100, "description": "Morale per second at a full allies_near factor, steady allies within ally_radius (SIM-MOR-015).", "x-unit": "morale/s" },
         "allies_routing": { "type": "number", "minimum": -100, "maximum": 100, "description": "Morale per second at a full allies_routing factor, routing allies within ally_radius (SIM-MOR-016).", "x-unit": "morale/s" },
         "high_ground": { "type": "number", "minimum": -100, "maximum": 100, "description": "Morale per second at full height advantage over the nearest enemy; the factor runs from -1 to 1 (SIM-MOR-017).", "x-unit": "morale/s" },
-        "fear": { "type": "number", "minimum": -100, "maximum": 100, "description": "Morale per second while a fear status is active; the factor is 0 until Phase 6 (SIM-MOR-018).", "x-unit": "morale/s" },
+        "fear": { "type": "number", "minimum": -100, "maximum": 100, "description": "Morale per second while a hostile status with a fear effect is active (SIM-MOR-018).", "x-unit": "morale/s" },
         "flanked": { "type": "number", "minimum": -100, "maximum": 100, "description": "Morale per second per unit of the flanked factor: 0.5 flank, 1 rear, 2 surrounded (SIM-MOR-019).", "x-unit": "morale/s" },
         "outnumbered": { "type": "number", "minimum": -100, "maximum": 100, "description": "Morale per second at a full outnumbered factor, enemy to own soldiers within outnumber_radius (SIM-MOR-020).", "x-unit": "morale/s" },
         "integrity": { "type": "number", "minimum": -100, "maximum": 100, "description": "Morale per second at a full integrity factor, formation integrity below formation.integrity_morale_threshold (SIM-MOR-021).", "x-unit": "morale/s" },

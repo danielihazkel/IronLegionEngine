@@ -39,6 +39,11 @@ pub struct ZoneType {
     /// `movement.ford_defence_mult` (SIM-MOVE-032, SIM-CMBT-016).
     #[serde(default)]
     pub ford: bool,
+    /// What is left of a charge made into the zone: the attacker's
+    /// `charge_bonus` is multiplied by it when the defender stands here
+    /// (SIM-CMBT-019). 1 leaves the charge whole, 0 takes all of it.
+    #[serde(deserialize_with = "de_s", default = "d_one")]
+    pub charge_mult: S,
     pub colour: Rgb,
     #[serde(default)]
     pub deprecated: Option<String>,
@@ -64,5 +69,6 @@ impl ContentKind for ZoneType {
         h.write(&self.crossing);
         h.write(&self.defence_mult);
         h.write(&self.ford);
+        h.write(&self.charge_mult);
     }
 }

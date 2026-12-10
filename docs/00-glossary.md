@@ -102,7 +102,7 @@ Terms are grouped by area. A term in *italics* inside a definition is itself def
 | **Rally** | Return from Routing to Shaken when morale recovers and no enemy is near. |
 | **Leadership Aura** | Radius around a General inside which allied Regiments receive morale and combat bonuses. |
 | **Fatigue** | A Soldier-level value accumulated by activity, mapped to Fresh, Active, Tired, Exhausted. Regiment fatigue is the mean. |
-| **Ability** | A data-defined effect a Regiment or General can trigger: buff, debuff, damage, heal, summon, fear, area, teleport. Antiquity uses buffs and debuffs only; the rest are the Phase 6 fantasy layer. |
+| **Ability** | A data-defined effect a Regiment or General can trigger: buff, debuff, damage, heal, summon, fear, area, teleport. The engine executes buffs, debuffs and, since T4-071, fear; the rest are the Phase 6 fantasy layer. |
 | **Status effect** | A time-limited modifier applied to a Regiment or Soldier by an Ability or terrain. |
 
 ## Battle flow and visibility

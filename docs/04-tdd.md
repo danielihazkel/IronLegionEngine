@@ -652,12 +652,13 @@ pub fn arc_mults(arc: Arc, r: &CombatRules) -> (S, S);                      // (
 pub fn fatigue_mults(f: S, r: &FatigueRules) -> FatigueMults;               // SIM-FAT-004
 pub fn morale_mults(state: MoraleState, r: &MoraleRules) -> &StateMults;    // SIM-MOR-004
 pub fn experience_mult(experience: u8, r: &CombatRules) -> S;               // SIM-CMBT-017
-pub fn charge_mults(charge_bonus: S, charging: bool, negated: bool, r: &CombatRules) -> (S, S);  // SIM-CMBT-015
+pub fn charge_mults(charge_bonus: S, charging: bool, negated: bool, ground: S, r: &CombatRules) -> (S, S);  // SIM-CMBT-015; `ground` scales the bonus (SIM-CMBT-019, T4-071)
+pub fn charge_ground_at(map: &LoadedMap, regs: &Registries, p_defender: V2) -> S;  // SIM-CMBT-019: the defender's zone `charge_mult`, clamped to [0, 1]; the melee calls it for every attack of a charge
 pub fn braced(anti_cavalry_bonus: S, integrity: S, order: OrderKind, engaged: bool, arc: Arc, r: &CombatRules) -> bool;
 pub fn terrain_defence_mult(zone_defence_mult: S, ford: bool, h_j: S, h_i: S, m: &MovementRules, r: &CombatRules) -> S;  // SIM-CMBT-016
 pub fn terrain_defence_at(map: &LoadedMap, regs: &Registries, p_attacker: V2, p_defender: V2) -> S;  // the map-reading step the melee calls (defender's zone `defence_mult` and `ford`, both heights); T3-042 tests it on the ford, the bank and the bridge
 pub fn cooldown_ticks(base: u16, fatigue_interval: S, morale_interval: S, status: S) -> u16;  // SIM-CMBT-010
-pub struct StatMults { pub attack: S, pub defence: S, pub armour_mult: S, pub armour_add: S, pub damage: S, pub speed: S, pub attack_interval: S, pub morale_per_s: S, pub fatigue_rate: S, pub los_radius: S, pub accuracy: S }  // SIM-ABIL-005 (T2-050); `armour(unit_armour) -> S`
+pub struct StatMults { pub attack: S, pub defence: S, pub armour_mult: S, pub armour_add: S, pub damage: S, pub speed: S, pub attack_interval: S, pub morale_per_s: S, pub fatigue_rate: S, pub los_radius: S, pub accuracy: S, pub fear: bool }  // SIM-ABIL-005 (T2-050); `armour(unit_armour) -> S`; `fear` is SIM-MOR-018's flag, set by a hostile status with a `fear` effect (T4-071)
 pub fn status_mults(statuses: &[StatusEffect], regs: &Registries) -> StatMults;  // SIM-ABIL-005: mults multiply, adds sum × stacks, hostile statuses contribute debuffs only
 pub fn aura_attack_mult(in_aura: bool, r: &GeneralRules) -> S;                  // SIM-GEN-002 (T2-043)
 pub struct AttackOutcome { attacker: SoldierId, target: SoldierId, hit: bool, damage: S, arc: Arc }

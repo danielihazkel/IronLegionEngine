@@ -1,0 +1,10 @@
+// Every enemy regiment within 60 m of the criers is afraid for ten seconds.
+{
+  id: "mire_and_dread:dread",
+  name_key: "mire_and_dread.abilities.dread.name",
+  targeting: "area",
+  radius: 60,
+  cooldown_ticks: 2000,
+  duration_ticks: 200,
+  effects: [{ type: "fear" }],
+}

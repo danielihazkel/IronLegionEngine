@@ -42,6 +42,8 @@ struct Row {
     arc_hit: [Tick; 3],
     /// SIM-MOR-027 (T2-050): morale per second from status effects.
     morale_per_s: S,
+    /// SIM-MOR-018 (T4-071): a hostile `fear` status is active.
+    fear: bool,
 }
 
 fn rows(world: &World) -> Vec<Row> {
@@ -76,6 +78,7 @@ fn rows(world: &World) -> Vec<Row> {
             morale_per_s: world
                 .get::<Statuses>(*entity)
                 .map_or(S::ZERO, |s| s.mults.morale_per_s),
+            fear: world.get::<Statuses>(*entity).is_some_and(|s| s.mults.fear),
         });
     }
     out
@@ -245,8 +248,8 @@ fn inputs(
         allies_steady,
         allies_routing,
         height_delta,
-        // SIM-MOR-018: no status effects until T2-050.
-        fear: false,
+        // SIM-MOR-018 (T4-071): the cached flag of the regiment's statuses.
+        fear: row.fear,
         hit_flank: hit(1),
         hit_rear: hit(2),
         surrounded: hit(0) && hit(1) && hit(2),

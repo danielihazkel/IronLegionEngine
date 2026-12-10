@@ -1,0 +1,6 @@
+// The flagship's marsh, with nothing left of a charge made into it.
+{
+  $override: "merge",
+  id: "rome:marsh",
+  charge_mult: 0,
+}
