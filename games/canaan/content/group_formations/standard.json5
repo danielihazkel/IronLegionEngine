@@ -1,0 +1,11 @@
+// From the flagship's game/content/group_formations/standard.json5, as `il_cli new game` found it: yours to change.
+// Group formations the drag gesture and the AI can request (SIM-FORM-040..042).
+// gap 0 means "use formation.group_gap from the rules".
+[
+  { id: "canaan:battle_line",   name_key: "canaan.group_formations.battle_line.name",   kind: "battle_line" },
+  { id: "canaan:double_line",   name_key: "canaan.group_formations.double_line.name",   kind: "double_line", lines: 2 },
+  { id: "canaan:echelon_left",  name_key: "canaan.group_formations.echelon_left.name",  kind: "echelon_left" },
+  { id: "canaan:echelon_right", name_key: "canaan.group_formations.echelon_right.name", kind: "echelon_right" },
+  { id: "canaan:refused_left",  name_key: "canaan.group_formations.refused_left.name",  kind: "refused_left" },
+  { id: "canaan:refused_right", name_key: "canaan.group_formations.refused_right.name", kind: "refused_right" },
+]

@@ -1,0 +1,14 @@
+// From the flagship's game/assets_src/sounds/general_died.json5, as `il_cli new game` found it: yours to change.
+// A general dies: a gong, five partials that are not in tune, the high
+// ones gone first.
+{
+  name: "general_died",
+  length_ms: 1500,
+  layers: [
+    { wave: "sine", freq_hz: 220, level: [[0, 0], [5, 1000], [600, 370], [1200, 135], [1500, 0]] },
+    { wave: "sine", freq_hz: 331, level: [[0, 0], [5, 1000], [300, 370], [600, 135], [900, 50], [1300, 0]] },
+    { wave: "sine", freq_hz: 498, level: [[0, 0], [5, 1000], [200, 370], [400, 135], [600, 50], [900, 0]] },
+    { wave: "sine", freq_hz: 720, level: [[0, 0], [5, 1000], [150, 370], [300, 135], [450, 50], [700, 0]] },
+    { wave: "sine", freq_hz: 1010, level: [[0, 0], [5, 1000], [120, 370], [240, 135], [360, 50], [560, 0]] },
+  ],
+}

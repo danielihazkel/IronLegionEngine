@@ -1,0 +1,28 @@
+// The northern archer: a soft cap, a tunic in the side's colour over dark
+// trousers, a bow and no shield (the unit has none).
+{
+  id: "canaan:sprites_north_archer",
+  kind: "figure",
+  palette: {
+    skin: "#c99a6b",
+    felt: "#e9dfc0",
+    trousers: "#3f3a4a",
+    horn: "#3f2c1c",
+    reed: "#8a6a3c",
+  },
+  figure: {
+    height_cm: 168,
+    build: "slim",
+    body: { skin: "skin", hair: "#2a1f16" },
+    clothing: { tunic: "team", legs: "trousers" },
+    helmet: { shape: "cap", colour: "felt" },
+    weapon: { kind: "bow", length_cm: 125, colour: "horn", shaft: "reed" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

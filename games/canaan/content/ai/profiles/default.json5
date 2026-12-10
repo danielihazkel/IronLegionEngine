@@ -1,0 +1,34 @@
+// From the flagship's game/content/ai/profiles/default.json5, as `il_cli new game` found it: yours to change.
+// The flagship battle-AI personality (Simulation Spec 13, 15.4; schema
+// docs/schemas/ai-profile.schema.json; T2-080). Every faction names it in
+// `ai_profile`; a scenario may override it per side. Every numeric field is
+// required, like a rules file; every value is *chosen* (15.4).
+{
+  id: "canaan:default_ai",
+  name_key: "canaan.ai.default.name",
+
+  aggression: 0.6,             // army input (SIM-AI-010)
+  general_aggression: 0.3,     // SIM-AI-022
+  reserve_fraction: 0.2,       // SIM-AI-014
+  stance_margin: 0.1,          // hysteresis (plan decision 10)
+
+  army_period_ticks: 40,       // SIM-AI-002
+  regiment_period_ticks: 20,
+
+  approach_distance: 100,      // m (SIM-AI-011; T3-010: from 150, so the rest before the charge sits just outside the missile screen's reach)
+  advance_step: 8,             // m per army period while the line's laggards are within twice line_tolerance
+  line_tolerance: 12,          // m
+  skirmish_range_frac: 0.9,    // SIM-AI-011
+  flank_offset: 40,            // m (tuned in T2-082 from 80: the wider hook fell into the test map's river)
+  charge_trigger_dist: 40,     // m: the line and the flank groups charge from here (T2-082: 40 to 60; T3-010: back to 40, a shorter run)
+  standoff_max_ticks: 2400,    // the line rests at approach_distance for at most 2 min, whatever the ammo (T3-010)
+  charge_max_fatigue: 0.15,    // the line rests until under this mean fatigue and runs its charge only under it (T3-010)
+  defend_search_radius: 200,   // m (SIM-AI-012)
+  counter_charge_dist: 30,     // m
+  screen_offset: 40,           // m (SIM-AI-013)
+  screen_gap: 80,              // m
+  reserve_offset: 60,          // m (SIM-AI-014)
+  commit_morale: 45,           // morale points
+
+  action_sets: ["canaan:army_default", "canaan:regiment_default"],
+}

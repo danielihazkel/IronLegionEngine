@@ -1,0 +1,44 @@
+// An outcome band (Simulation Spec §15.3): a statement about the game that
+// must stay true however a single battle falls out. This one: 120 southern
+// spearmen walk into 120 northern archers who shoot until contact; the
+// spearmen win at least four battles in five.
+//
+//   il_cli bands scenarios/bands --content-root . --jobs 8
+//
+// A band is a scenario with a `bands` block: the seeds to run, the tick
+// limit, and the assertions over them. Write one for every claim the brief
+// makes about balance, measure it, then pin it.
+//
+// RegimentIds: spearmen 0, archers 1.
+{
+  map_id: "canaan:first_field",
+  seed: 0,
+  determinism: { ticks: 1500, snapshot_at: 1000 },
+  sides: [
+    {
+      faction: "canaan:south", player: 0, deployment_zone: 0,
+      general: { unit_type: "canaan:south_captain", rank: 1, name_key: "canaan.generals.south" },
+      regiments: [
+        { id: 1, unit_type: "canaan:south_spearman", count: 120, formation: "canaan:line", position: [260, 110], facing_deg: 90 },
+      ],
+    },
+    {
+      faction: "canaan:north", player: 1, deployment_zone: 1,
+      general: { unit_type: "canaan:north_captain", rank: 1, name_key: "canaan.generals.north" },
+      regiments: [
+        { id: 2, unit_type: "canaan:north_archer", count: 120, formation: "canaan:loose", position: [260, 210], facing_deg: 270 },
+      ],
+    },
+  ],
+  commands: [
+    { tick: 1, player: 0, seq: 0, kind: { AttackRegiment: { regiments: [0], target: 1 } } },
+  ],
+  bands: {
+    seeds: 50,
+    seed_base: 1000,
+    tick_limit: 6000,
+    assertions: [
+      { name: "spearmen win", kind: "winner", side: 0, min_fraction: 0.80 },
+    ],
+  },
+}

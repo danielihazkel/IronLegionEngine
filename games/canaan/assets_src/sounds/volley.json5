@@ -1,0 +1,11 @@
+// From the flagship's game/assets_src/sounds/volley.json5, as `il_cli new game` found it: yours to change.
+// A volley: the whoosh of many arrows, rising and falling.
+{
+  name: "volley",
+  seed: 23,
+  length_ms: 500,
+  layers: [
+    { wave: "noise", level: [[0, 0], [125, 700], [250, 1000], [375, 700], [500, 0]],
+      filter: { kind: "lowpass", cutoff_hz: [[0, 300], [125, 2200], [250, 3000], [375, 2200], [500, 300]] } },
+  ],
+}

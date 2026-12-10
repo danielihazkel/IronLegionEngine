@@ -1,0 +1,17 @@
+// The game's capture list (Agent Interface Spec §7.1; schema
+// docs/schemas/shots.schema.json): pictures of battles drawn with no window.
+//
+//   il_app shot --list shots.json5 --out target/shots
+//
+// Every entry becomes <name>.png and <name>.json; the sidecar says what was
+// drawn and the command checks it against the simulation. Paths are
+// relative to this folder. Acceptance runs the list.
+{
+  size: [1280, 800],
+  shots: [
+    // The whole field before the armies meet: one block per regiment.
+    { name: "field", scenario: "scenarios/first_battle.json5", tick: 200, camera: { fit: "map" } },
+    // The two armies close up once they have met.
+    { name: "armies", scenario: "scenarios/first_battle.json5", tick: 2800, camera: { fit: "armies", max_zoom: 24 } },
+  ],
+}
