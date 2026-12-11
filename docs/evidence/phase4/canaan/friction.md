@@ -11,6 +11,7 @@ Every point of friction the proof recorded, with what was done about it: a chang
 - **F5** the guide's command table says `validate` takes more roots as more paths.
 - **F6** `morale_base` is described as what it is in `unit-type.schema.json` and the SDK §4.1 table.
 - **F7** `map.deployment_far_from_edge` names its limit in the message.
+- **F8** `il_cli accept` builds `il_app` before it uses it, so an application older than the sources never judges a game.
 
 **Changed before it:** **P1** `ci.yml` starts on a push to `game/**` (pull request 7, `0c75ac6`), with `a_push_of_a_games_branch_starts_ci`. **P2** the session reducer takes the home folder out of a project folder's dashed name (`T4-071: the proof's evidence`).
 
@@ -87,6 +88,7 @@ Every point of friction the proof recorded, with what was done about it: a chang
 |---|---|
 | The Windows account name survived once in the export, inside a project folder's dashed name | P2 |
 | The guard's bench step warns that the `Ai` stage is slower than the baseline (+184 % on `perf_10k` in the proof's clone) | not the proof's doing: the same warning stood at +297 % on `main` before it (`../guard_full.json`); the baseline was recorded on another machine (SAD T-21) |
+| `il_cli accept` used an `il_app` two days older than the sources because it stood beside the tool, and refused an accepted game on its captures and its application script (`capture.ui_unsupported`, an unknown `--script`) | changed in this pass: acceptance runs `cargo build -p il_app` first unless `--app` names one (`find_app`, Agent Interface Spec §10); found when the launching session ran the full acceptance in its own checkout, where a release `il_app` from 2026-12-09 lay. The proofs' clones were fresh and never met it |
 | A negative fetch refspec given to `git clone -c` does not keep a branch out of the clone | no change to the engine: the proof's page says how the clone was made |
 | A standing word for merging fix pull requests was not accepted by the app's own check | no change to the engine: the owner is asked for each merge |
 

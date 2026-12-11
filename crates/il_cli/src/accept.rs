@@ -960,7 +960,13 @@ fn app_beside() -> Option<PathBuf> {
 }
 
 /// The application that draws the captures: `--app`, else the one beside
-/// this program, else one built now with this program's profile.
+/// this program after `cargo build -p il_app` in this program's profile.
+///
+/// The build comes first even when an `il_app` is already there (T4-072):
+/// the one beside the tool may be older than the sources, and an old
+/// application gives a verdict about another engine. With nothing changed
+/// the build is a second's work. Only where `cargo` cannot be started at
+/// all (a tool unpacked without its sources) is the one beside it trusted.
 fn find_app(opts: &AcceptOptions) -> anyhow::Result<PathBuf> {
     if let Some(app) = &opts.app {
         if app.is_file() {
@@ -973,9 +979,6 @@ fn find_app(opts: &AcceptOptions) -> anyhow::Result<PathBuf> {
         )
         .file(app)
         .into());
-    }
-    if let Some(app) = app_beside() {
-        return Ok(app);
     }
     let release = std::env::current_exe().ok().is_some_and(|exe| {
         exe.parent()
@@ -990,11 +993,16 @@ fn find_app(opts: &AcceptOptions) -> anyhow::Result<PathBuf> {
     }
     // The build's words go to standard error: standard output may be the
     // one envelope of `--json`.
-    let status = build
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .status()
-        .context("starting `cargo build -p il_app` for the captures (give --app <il_app> to name a built one)")?;
+    let status = match build.stdin(Stdio::null()).stdout(Stdio::null()).status() {
+        Ok(status) => status,
+        Err(e) => {
+            return app_beside().ok_or_else(|| {
+                anyhow::anyhow!(
+                    "starting `cargo build -p il_app` for the captures: {e} (give --app <il_app> to name a built one)"
+                )
+            });
+        }
+    };
     anyhow::ensure!(
         status.success(),
         "`cargo build -p il_app` failed, so the captures cannot be drawn (give --app <il_app> to name a built one)"
