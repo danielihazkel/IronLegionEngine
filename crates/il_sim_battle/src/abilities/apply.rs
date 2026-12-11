@@ -2,7 +2,7 @@
 
 use bevy_ecs::prelude::*;
 use il_core::{RegimentId, S, Scalar, Tick, V2};
-use il_data::{ContentId, Targeting};
+use il_data::{ContentId, Effect, Targeting};
 
 use crate::abilities::status::{apply_status, refresh_mults, slots};
 use crate::command::{AbilityFail, AbilityTarget, RejectReason};
@@ -18,8 +18,9 @@ use crate::spatial::Entry;
 /// against the targeting kind and range, then the conditions. On success
 /// the slot cooldown is set, the energy deducted, the status applied to
 /// every target regiment (plan decision 10: buffs reach same-side targets,
-/// enemies get the debuffs only; ascending regiment id for areas) and
-/// `AbilityUsed` is emitted.
+/// enemies get the debuffs and the fear only, and fear reaches nobody of
+/// the user's side; ascending regiment id for areas) and `AbilityUsed` is
+/// emitted.
 pub fn use_ability(
     world: &mut World,
     entity: Entity,
@@ -119,14 +120,8 @@ pub fn use_ability(
     }
 
     // Apply.
-    let has_buff = a
-        .effects
-        .iter()
-        .any(|e| matches!(e, il_data::Effect::Buff { .. }));
-    let has_debuff = a
-        .effects
-        .iter()
-        .any(|e| matches!(e, il_data::Effect::Debuff { .. }));
+    // What an enemy takes: the debuffs and the fear (T4-071).
+    let harms = a.harms();
     if let Some(mut c) = world.get_mut::<Cooldowns>(entity)
         && let Some(t) = c.0.get_mut(slot)
     {
@@ -138,8 +133,16 @@ pub fn use_ability(
     let mut applied: u8 = 0;
     for (te, t_side) in targets {
         let hostile = t_side != side;
-        // A friendly target takes every effect; an enemy only the debuffs.
-        if (hostile && !has_debuff) || (!hostile && !has_buff && !has_debuff) {
+        // A friendly target takes every effect but fear; an enemy only the
+        // debuffs and the fear. A status that would do nothing is not laid.
+        let lays = if hostile {
+            harms
+        } else {
+            a.effects
+                .iter()
+                .any(|e| matches!(e, Effect::Buff { .. } | Effect::Debuff { .. }))
+        };
+        if !lays {
             continue;
         }
         if let Some(mut s) = world.get_mut::<Statuses>(te) {

@@ -660,7 +660,7 @@ Worked example:
 
 ### 4.4 Abilities — `content/abilities/`
 
-Satisfies REQ-ABIL-001..003 (Simulation Spec §10, T2-050; schema `ability.schema.json`). MVP effect types are `buff` and `debuff`; the others parse and validate but the loader rejects an ability that uses one with a diagnostic naming the kind (`effects[1]: effect kind "summon" is not executable before Phase 6 (expected buff or debuff)`) until Phase 6.
+Satisfies REQ-ABIL-001..003 (Simulation Spec §10, T2-050; schema `ability.schema.json`). The effect types the engine executes are `buff`, `debuff` and `fear` (T4-071); the others parse and validate but the loader rejects an ability that uses one with a diagnostic naming the kind (`effects[1]: effect kind "summon" is not executable before Phase 6 (expected buff, debuff or fear)`) until Phase 6.
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
@@ -671,9 +671,9 @@ Satisfies REQ-ABIL-001..003 (Simulation Spec §10, T2-050; schema `ability.schem
 | `range` | f | 0 | Metres from the user's anchor to the target anchor or point; 0 = unlimited |
 | `radius` | f | 0 | Metres, for `point` and `area` |
 | `cooldown_ticks` | i | required | |
-| `duration_ticks` | i | 0 | Status duration; a buff or debuff needs at least 1 |
+| `duration_ticks` | i | 0 | Status duration; a buff, a debuff or a fear needs at least 1 |
 | `energy_cost` | f | 0 | Phase 6 resource; 0 for antiquity |
-| `effects` | [object] | required | Each `{ type, ... }`: `buff` / `debuff { stat, mult (1), add (0) }` with `stat` ∈ attack, defence, armour, damage, speed, attack_interval, morale_per_s, fatigue_rate, los_radius, accuracy; `damage { amount, armour_penetration, per_tick }`, `heal { amount, per_tick }`, `summon { unit_type, count, formation }`, `fear`, `area { effects, radius, duration_ticks }`, `teleport { max_distance }` (Phase 6). Multipliers multiply; `add` joins the multiplier as `+ add`, except armour (points added to the armour value) and `morale_per_s` (morale per second). A friendly target takes every effect; an enemy target takes the debuffs only. |
+| `effects` | [object] | required | Each `{ type, ... }`: `buff` / `debuff { stat, mult (1), add (0) }` with `stat` ∈ attack, defence, armour, damage, speed, attack_interval, morale_per_s, fatigue_rate, los_radius, accuracy; `fear` (no fields: while the status lasts the target's morale drains at the rules' `morale.w.fear` per second, Simulation Spec SIM-MOR-018; to frighten every enemy near the user give the ability `targeting: "area"` and a `radius`); and, from Phase 6, `damage { amount, armour_penetration, per_tick }`, `heal { amount, per_tick }`, `summon { unit_type, count, formation }`, `area { effects, radius, duration_ticks }`, `teleport { max_distance }`. Multipliers multiply; `add` joins the multiplier as `+ add`, except armour (points added to the armour value) and `morale_per_s` (morale per second). A friendly target takes every buff and debuff and never the fear; an enemy target takes the debuffs and the fear only. The engine's AI uses an ability only through a `use_ability` action of the regiment action set (§4.9), and an area that only harms only with an enemy inside it. |
 | `stacking` | enum | `refresh` | How a second application combines with an active status of the same ability: `refresh` (reset the duration), `stack` (count up to `max_stacks`, additive parts scale with the count), `highest` (keep the longer duration and the higher count) |
 | `max_stacks` | i | 1 | Cap for `stack` |
 | `requires_not_engaged` | bool | false | Refused while the regiment is in melee |

@@ -1,0 +1,6 @@
+// Hastati who carry the horn and nothing else.
+{
+  id: "dread:hornblower",
+  $from: "rome:hastati",
+  abilities: ["dread:horn"],
+}

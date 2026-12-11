@@ -657,8 +657,8 @@ pub fn braced(anti_cavalry_bonus: S, integrity: S, order: OrderKind, engaged: bo
 pub fn terrain_defence_mult(zone_defence_mult: S, ford: bool, h_j: S, h_i: S, m: &MovementRules, r: &CombatRules) -> S;  // SIM-CMBT-016
 pub fn terrain_defence_at(map: &LoadedMap, regs: &Registries, p_attacker: V2, p_defender: V2) -> S;  // the map-reading step the melee calls (defender's zone `defence_mult` and `ford`, both heights); T3-042 tests it on the ford, the bank and the bridge
 pub fn cooldown_ticks(base: u16, fatigue_interval: S, morale_interval: S, status: S) -> u16;  // SIM-CMBT-010
-pub struct StatMults { pub attack: S, pub defence: S, pub armour_mult: S, pub armour_add: S, pub damage: S, pub speed: S, pub attack_interval: S, pub morale_per_s: S, pub fatigue_rate: S, pub los_radius: S, pub accuracy: S }  // SIM-ABIL-005 (T2-050); `armour(unit_armour) -> S`
-pub fn status_mults(statuses: &[StatusEffect], regs: &Registries) -> StatMults;  // SIM-ABIL-005: mults multiply, adds sum × stacks, hostile statuses contribute debuffs only
+pub struct StatMults { pub fear: bool /* SIM-MOR-018, T4-071: a hostile status with a `fear` effect is active */, pub attack: S, pub defence: S, pub armour_mult: S, pub armour_add: S, pub damage: S, pub speed: S, pub attack_interval: S, pub morale_per_s: S, pub fatigue_rate: S, pub los_radius: S, pub accuracy: S }  // SIM-ABIL-005 (T2-050); `armour(unit_armour) -> S`
+pub fn status_mults(statuses: &[StatusEffect], regs: &Registries) -> StatMults;  // SIM-ABIL-005: mults multiply, adds sum × stacks, hostile statuses contribute debuffs and `fear` only
 pub fn aura_attack_mult(in_aura: bool, r: &GeneralRules) -> S;                  // SIM-GEN-002 (T2-043)
 pub struct AttackOutcome { attacker: SoldierId, target: SoldierId, hit: bool, damage: S, arc: Arc }
 ```
@@ -724,7 +724,7 @@ pub struct VisibilityRules { pub period_ticks: u16, pub conceal_radius: S, pub h
 pub enum TimeoutWinner { Defender, MostSoldiers }
 pub struct BattleFlowRules { pub time_limit_ticks: u32, pub deploy_timeout_ticks: u32, pub pursuit_ticks: u32, pub fled_return_fraction: S, pub timeout_winner: TimeoutWinner, pub exp_per_kill: S, pub exp_survive: S, pub loot_per_enemy_killed: S }   // §12
 
-// As built (T2-050, `il_data::ability`): every effect kind parses; `Ability::resolve` rejects the non-executable kinds and a zero duration with a diagnostic (SIM-ABIL-002).
+// As built (T2-050, `il_data::ability`): every effect kind parses; `Ability::resolve` rejects the non-executable kinds and a zero duration with a diagnostic (SIM-ABIL-002). Executable: `Buff`, `Debuff` and, since T4-071, `Fear` (`Effect::is_executable`); `Effect::harms` / `Ability::harms` say what an enemy target takes (a debuff or a fear), `Ability::helps` whether it has a buff.
 pub struct Ability { pub id: ContentId, pub name_key: String, pub description_key: Option<String>, pub icon: Option<String>, pub targeting: Targeting, pub radius: S, pub range: S, pub cooldown_ticks: u16, pub duration_ticks: u16, pub energy_cost: S,
     pub effects: Vec<Effect>, pub stacking: Stacking, pub max_stacks: u8, pub requires_not_engaged: bool, pub requires_not_moving: bool, pub deprecated: Option<String> }
 pub enum Targeting { SelfTarget /* "self" */, RegimentAlly, RegimentEnemy, Point, Area }   pub enum Stacking { Refresh, Stack, Highest }

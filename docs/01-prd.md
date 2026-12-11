@@ -332,7 +332,7 @@ Simulation tick rate and render frame rate are independent. The simulation runs 
 | ID | Requirement | Priority | Phase |
 |---|---|---|---|
 | REQ-ABIL-001 | Abilities shall be data-defined with cooldown, duration, energy cost, targeting (self, regiment, area, point), and a list of effects. | M | 2 |
-| REQ-ABIL-002 | Effect types: buff, debuff, damage, heal, summon, fear, area, teleport. Buff and debuff are required for MVP (e.g. shield wall, testudo, war cry); the rest are Phase 6. | M / C | 2 / 6 |
+| REQ-ABIL-002 | Effect types: buff, debuff, damage, heal, summon, fear, area, teleport. Buff and debuff are required for MVP (e.g. shield wall, testudo, war cry); fear was brought forward for the proof game (T4-071); the rest are Phase 6. | M / C | 2 / 6 |
 | REQ-ABIL-003 | Status effects shall stack according to data-defined rules (refresh, stack count, highest wins). | S | 2 |
 | REQ-ABIL-004 | A magic and energy resource system shall be a Phase 6 layer on top of abilities, defined entirely in data. | C | 6 |
 
