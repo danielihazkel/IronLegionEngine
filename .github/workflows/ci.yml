@@ -20,11 +20,16 @@
 #
 # The checkout is whole (`fetch-depth: 0`): the docs rule compares with the
 # merge base with `origin/main`.
+#
+# A push to a game's branch starts the jobs as a push to `main` does: an agent
+# that builds a game pushes `game/<id>` and reads this run, and it may neither
+# open a pull request nor start a workflow by hand (Agent Interface Spec §11,
+# the agent guide §10; `tests/tests/docs_rules.rs` holds the guide to this).
 name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, "game/**"]
   pull_request:
   workflow_dispatch:
 
