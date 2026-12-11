@@ -281,6 +281,30 @@ pub fn terrain_defence_at(
     )
 }
 
+/// SIM-CMBT-019: the ground's multiplier on a charge bonus, the lesser of
+/// the `charge_mult` of the zone the attacker stands in and of the zone
+/// its target stands in, never below 0. A charge made into a mire, or out
+/// of one, is as weak as the worse ground.
+pub fn terrain_charge_mult(zone_attacker: S, zone_defender: S) -> S {
+    zone_attacker.min(zone_defender).max(S::ZERO)
+}
+
+/// SIM-CMBT-019 read off the map: both soldiers' zones through
+/// [`terrain_charge_mult`] (ground outside every zone type is firm). The
+/// melee calls this for every attack inside a charge window.
+pub fn terrain_charge_at(
+    map: &crate::map::LoadedMap,
+    regs: &il_data::Registries,
+    p_attacker: V2,
+    p_defender: V2,
+) -> S {
+    let at = |p: V2| {
+        map.zone_at(p)
+            .map_or(S::ONE, |h| regs.zones.get(h).charge_mult)
+    };
+    terrain_charge_mult(at(p_attacker), at(p_defender))
+}
+
 /// SIM-CMBT-010: the attack interval scaled by the fatigue, morale and
 /// status multipliers, rounded to the nearest tick, at least 2.
 pub fn cooldown_ticks(base: u16, fatigue_interval: S, morale_interval: S, status: S) -> u16 {

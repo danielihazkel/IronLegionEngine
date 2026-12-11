@@ -1,0 +1,7 @@
+// The flagship's marsh as a mire: nothing of a charge bonus is left to an
+// attack made from it or into it (SIM-CMBT-019).
+{
+  id: "rome:marsh",
+  $override: "merge",
+  charge_mult: 0,
+}

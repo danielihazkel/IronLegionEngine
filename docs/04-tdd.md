@@ -656,6 +656,8 @@ pub fn charge_mults(charge_bonus: S, charging: bool, negated: bool, r: &CombatRu
 pub fn braced(anti_cavalry_bonus: S, integrity: S, order: OrderKind, engaged: bool, arc: Arc, r: &CombatRules) -> bool;
 pub fn terrain_defence_mult(zone_defence_mult: S, ford: bool, h_j: S, h_i: S, m: &MovementRules, r: &CombatRules) -> S;  // SIM-CMBT-016
 pub fn terrain_defence_at(map: &LoadedMap, regs: &Registries, p_attacker: V2, p_defender: V2) -> S;  // the map-reading step the melee calls (defender's zone `defence_mult` and `ford`, both heights); T3-042 tests it on the ford, the bank and the bridge
+pub fn terrain_charge_mult(zone_attacker: S, zone_defender: S) -> S;  // SIM-CMBT-019 (T4-071): the lesser `charge_mult` of the two zones, never below 0
+pub fn terrain_charge_at(map: &LoadedMap, regs: &Registries, p_attacker: V2, p_defender: V2) -> S;  // the map-reading step: the melee multiplies `unit.charge_bonus` by it before `charge_mults`, inside a window no brace negates
 pub fn cooldown_ticks(base: u16, fatigue_interval: S, morale_interval: S, status: S) -> u16;  // SIM-CMBT-010
 pub struct StatMults { pub fear: bool /* SIM-MOR-018, T4-071: a hostile status with a `fear` effect is active */, pub attack: S, pub defence: S, pub armour_mult: S, pub armour_add: S, pub damage: S, pub speed: S, pub attack_interval: S, pub morale_per_s: S, pub fatigue_rate: S, pub los_radius: S, pub accuracy: S }  // SIM-ABIL-005 (T2-050); `armour(unit_armour) -> S`
 pub fn status_mults(statuses: &[StatusEffect], regs: &Registries) -> StatMults;  // SIM-ABIL-005: mults multiply, adds sum × stacks, hostile statuses contribute debuffs and `fear` only

@@ -29,6 +29,7 @@
     "crossing": { "type": "boolean", "default": false, "description": "River cells under a polygon of this type are passable (ford, bridge; SIM-MOVE-032)." },
     "defence_mult": { "type": "number", "minimum": 0, "maximum": 5, "default": 1.0, "description": "Melee defence multiplier for a defender standing in the zone (SIM-CMBT-016)." },
     "ford": { "type": "boolean", "default": false, "description": "A ford: defenders standing in it also take movement.ford_defence_mult (SIM-MOVE-032, SIM-CMBT-016)." },
+    "charge_mult": { "type": "number", "minimum": 0, "maximum": 5, "default": 1.0, "description": "Ground that hinders a charge: the multiplier on the charge bonus of an attack made from the zone or into it, the lesser of the attacker's zone and its target's (SIM-CMBT-019). 1 is firm ground; 0 is a mire in which no charge tells." },
     "colour": { "$ref": "#/$defs/colour", "description": "Terrain tint used by the renderer until zone textures exist." }
   }
 }

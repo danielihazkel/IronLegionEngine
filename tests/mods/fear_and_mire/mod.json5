@@ -1,6 +1,6 @@
 // T4-071 test mod: an ability with the `fear` effect on a copy of the
 // hastati, the AI action that uses it (SIM-MOR-018, SIM-AI-021), and a
-// marsh that takes three quarters of a charge (SIM-CMBT-019)
+// marsh in which no charge tells (SIM-CMBT-019)
 // (`crates/il_sim_battle/tests/fear.rs`, `tests/mire.rs`).
 {
   id: "dread",

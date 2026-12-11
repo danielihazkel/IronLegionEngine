@@ -39,6 +39,11 @@ pub struct ZoneType {
     /// `movement.ford_defence_mult` (SIM-MOVE-032, SIM-CMBT-016).
     #[serde(default)]
     pub ford: bool,
+    /// Ground that hinders a charge (SIM-CMBT-019, T4-071): the multiplier
+    /// on the charge bonus of an attack made from or into the zone. 1 is
+    /// firm ground, 0 a mire in which no charge tells.
+    #[serde(deserialize_with = "de_s", default = "d_one")]
+    pub charge_mult: S,
     pub colour: Rgb,
     #[serde(default)]
     pub deprecated: Option<String>,
@@ -64,5 +69,6 @@ impl ContentKind for ZoneType {
         h.write(&self.crossing);
         h.write(&self.defence_mult);
         h.write(&self.ford);
+        h.write(&self.charge_mult);
     }
 }
