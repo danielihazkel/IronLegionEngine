@@ -1,0 +1,9 @@
+// From the flagship's game/assets_src/sounds/rally.json5, as `il_cli new game` found it: yours to change.
+// A regiment rallies: one tone that rises.
+{
+  name: "rally",
+  length_ms: 500,
+  layers: [
+    { wave: "triangle", freq_hz: [[0, 300], [500, 700]], level: [[0, 0], [20, 1000], [320, 370], [500, 0]] },
+  ],
+}

@@ -1,0 +1,15 @@
+// From the flagship's game/assets_src/sounds/death.json5, as `il_cli new game` found it: yours to change.
+// A man falls: a falling cry under breath, twice, each its own.
+{
+  name: "death",
+  variations: 2,
+  seed: 25,
+  length_ms: 350,
+  layers: [
+    { wave: "triangle", freq_hz: [[0, 150], [350, 90]], level: [[0, 0], [30, 600], [205, 220], [350, 0]],
+      vary: { pitch_pct: 15, level_pct: 10 } },
+    { wave: "noise", level: [[0, 0], [30, 800], [205, 300], [350, 0]],
+      filter: { kind: "lowpass", cutoff_hz: 900 },
+      vary: { pitch_pct: 10 } },
+  ],
+}

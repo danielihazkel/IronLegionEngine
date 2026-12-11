@@ -1,0 +1,13 @@
+// From the flagship's game/assets_src/sounds/shatter.json5, as `il_cli new game` found it: yours to change.
+// A regiment shatters: a falling tone, then a cry.
+{
+  name: "shatter",
+  seed: 27,
+  length_ms: 700,
+  layers: [
+    { wave: "triangle", freq_hz: [[0, 500], [350, 300]], level: [[0, 0], [20, 1000], [230, 370], [350, 0]] },
+    { wave: "triangle", freq_hz: [[0, 300], [350, 120]], offset_ms: 350, level: [[0, 0], [30, 600], [205, 220], [350, 0]] },
+    { wave: "noise", offset_ms: 350, level: [[0, 0], [30, 800], [205, 300], [350, 0]],
+      filter: { kind: "lowpass", cutoff_hz: 900 } },
+  ],
+}

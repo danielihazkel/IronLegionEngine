@@ -1,0 +1,27 @@
+// canaan:first_field as a map script (Agent Interface Spec §8.4; schema
+// docs/schemas/map-script.schema.json): the operations of the map editor,
+// written down. `il_cli map apply maps_src/first_field.json5 --out .
+// --content-root .` (from the game's folder) makes
+// content/maps/first_field.json5 and its heightmap; `il_cli map plot` draws
+// it, `il_cli map check` prints what the editor would warn about.
+{
+  // A blank map has a deployment band per side: side 0 in the south, side 1
+  // in the north.
+  map: { new: { id: "canaan:first_field", size: [600, 400], height_cell: 4, base_zone: "canaan:open" } },
+  header: [
+    "Made by `il_cli map apply maps_src/first_field.json5`; change the script",
+    "and apply it again rather than editing this file.",
+    "600 x 400 m: rolling ground, a hill east of the middle, a wood in the",
+    "west and a road from west to east between the two deployment bands.",
+  ],
+  ops: [
+    // Rolling ground everywhere, then one hill worth holding.
+    { op: "noise", seed: 7, amplitude: 1.5, scale: 120 },
+    { op: "hill", at: [440, 200], radius: 110, height: 9 },
+    // A wood on the western flank.
+    { op: "polygon", zone: "canaan:forest", points: [[60, 160], [150, 150], [170, 220], [90, 250]] },
+    // The road, west edge to east edge.
+    { op: "road", zone: "canaan:road", width: 8, points: [[0, 196], [600, 204]] },
+    { op: "meta", tags: ["hills", "forest"] },
+  ],
+}

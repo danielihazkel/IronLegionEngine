@@ -1,0 +1,22 @@
+// What `il_cli accept` holds this game to (Agent Interface Spec §4, §10;
+// docs/schemas/accept.schema.json). Left out, a field takes its default:
+// scenarios from `scenarios/`, bands from `scenarios/bands/` over 50 seeds,
+// the captures of `shots.json5`, the scripts of `app_scripts/`. Raise the
+// minimums as the game grows; a brief's own minimums may ask for more,
+// never for less.
+{
+  // The brief's own minimums (docs/briefs/canaan.accept.json5): two factions,
+  // six unit types and a general's guard a side, the shofar blast with the
+  // `fear` effect, one map, the five outcome bands, four captures. The
+  // scaffold does not meet them yet; the game grows up to them.
+  minimums: {
+    factions: 2,
+    units: 8,
+    abilities: 1,
+    maps: 1,
+    scenarios: 2,
+    bands: 5,
+    shots: 4,
+    ability_effects: ["fear"],
+  },
+}

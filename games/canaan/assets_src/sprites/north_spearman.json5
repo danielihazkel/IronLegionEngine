@@ -1,0 +1,35 @@
+// A sprite recipe (Agent Interface Spec §8.2; schema
+// docs/schemas/sprite-recipe.schema.json): the northern spearman. `il_cli
+// assets gen` draws the sheet, its team mask and the unit card's icon from
+// it and writes the sprite set canaan:sprites_north_spearman. Change this
+// file and run it again; `il_cli assets lint` then says whether the figure
+// still reads on every ground, and `il_cli assets sheet` shows it.
+{
+  id: "canaan:sprites_north_spearman",
+  kind: "figure",
+  palette: {
+    skin: "#c99a6b",
+    linen: "#ece6d2",
+    bronze: "#a8842f",
+    iron: "#767d88",
+    ash: "#7a5a36",
+  },
+  figure: {
+    height_cm: 172,
+    build: "heavy",
+    body: { skin: "skin" },
+    // `team` takes the colour of the side the soldier fights for.
+    clothing: { tunic: "team" },
+    armour: { kind: "linen", colour: "linen", greaves: "bronze" },
+    helmet: { shape: "crested", colour: "bronze", crest: "team" },
+    shield: { shape: "round", colour: "bronze", rim: "team", boss: "team" },
+    weapon: { kind: "spear", length_cm: 220, colour: "iron", shaft: "ash" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

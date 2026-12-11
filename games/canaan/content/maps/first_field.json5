@@ -1,0 +1,29 @@
+// Made by `il_cli map apply maps_src/first_field.json5`; change the script
+// and apply it again rather than editing this file.
+// 600 x 400 m: rolling ground, a hill east of the middle, a wood in the
+// west and a road from west to east between the two deployment bands.
+{
+  id: "canaan:first_field",
+  name_key: "canaan.maps.first_field.name",
+  size: { w: 600, h: 400 },
+  campaign_terrain_tags: ["hills", "forest"],
+  weather_allowed: ["clear", "rain", "fog"],
+  heightmap: { cell: 4, path: "maps/first_field.hgt", scale: 0.01 },
+  base_zone: "canaan:open",
+  zones: [
+    { type: "canaan:forest", polygon: [[60, 160], [150, 150], [170, 220], [90, 250]] },
+    { type: "canaan:road", polygon: [[0.053328592, 192.00035], [600.05334, 200.00035], [599.94666, 207.99965], [-0.053328592, 199.99965]] },
+  ],
+  rivers: [],
+  deployment: [
+    { side: 0, polygon: [[40, 40], [560, 40], [560, 140], [40, 140]] },
+    { side: 1, polygon: [[40, 260], [560, 260], [560, 360], [40, 360]] },
+  ],
+  reinforcement_edges: [
+    { side: 0, edge: "south" },
+    { side: 1, edge: "north" },
+  ],
+  // Reserved for sieges (REQ-SIM-045).
+  structures: [],
+  siege_points: [],
+}

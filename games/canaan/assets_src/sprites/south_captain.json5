@@ -1,0 +1,31 @@
+// The southern captain: a plate cuirass, a crested helmet and a cloak in
+// the side's colour.
+{
+  id: "canaan:sprites_south_captain",
+  kind: "figure",
+  palette: {
+    skin: "#c99a6b",
+    steel: "#7f8b9c",
+    gold: "#c8a030",
+    white: "#f0ead8",
+    wood: "#5a3e24",
+  },
+  figure: {
+    height_cm: 176,
+    build: "heavy",
+    body: { skin: "skin" },
+    clothing: { tunic: "white" },
+    armour: { kind: "plate", colour: "steel", greaves: "steel" },
+    helmet: { shape: "crested", colour: "steel", crest: "team" },
+    shield: { shape: "oval", colour: "team", rim: "gold", boss: "gold" },
+    weapon: { kind: "sword", length_cm: 70, colour: "steel", shaft: "gold" },
+    cloak: { colour: "team" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}
