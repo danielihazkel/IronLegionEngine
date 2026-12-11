@@ -4,7 +4,7 @@
 |---|---|
 | **Version** | 0.1 |
 | **Status** | Draft for review |
-| **Upstream** | [PRD v0.2](01-prd.md) · [SAD](02-sad.md) · [Simulation Spec](03-simulation-spec.md) · [Glossary](00-glossary.md) |
+| **Upstream** | [PRD v0.3](01-prd.md) · [SAD](02-sad.md) · [Simulation Spec](03-simulation-spec.md) · [Glossary](00-glossary.md) |
 | **Siblings** | [Networking Spec](05-networking-spec.md) · [Modding SDK](06-modding-sdk-spec.md) |
 
 ## How to read this document

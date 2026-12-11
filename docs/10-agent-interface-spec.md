@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Version** | 0.1 |
-| **Status** | Draft. §1 to §8 and §12 are decided: the spec-first tasks completed §4 and §5.1 (T4-001), §6 (T4-002) and §7 (T4-003) on 2026-12-07 and §8 (T4-004) on 2026-12-08. §9 to §11 state the shape and are completed by their own tasks. |
+| **Version** | 1.0 (2026-12-11: as built; Phase 4 closed with the proof, §12) |
+| **Status** | As built. Every section describes what the code does: §4 and §5.1 (T4-001), §5.2 to §5.4 (T4-011, T4-013, T4-023), §6 (T4-002, T4-020..022), §7 (T4-003, T4-030..033), §8 (T4-004, T4-040..044), §9 (T4-051), §10 (T4-050), §11 (T4-060, T4-061) and §12, the proof and its result (T4-070..072). The campaign's half of the play protocol (§6, T5-028) and music (§8, T5-060) are Phase 5. |
 | **Upstream** | [PRD](01-prd.md) §1, §3, §4, §4.1 (REQ-VIS-007, 024, 025, 030..033, REQ-AGT-*), §5 (REQ-PLAT-006), §29 (REQ-TEST-007) |
 | **Tasks** | [Task list, Phase 4](09-tasks-phase-3-5.md#phase-4--agent-interface) |
 | **Glossary** | [00-glossary.md](00-glossary.md) |
@@ -32,7 +32,7 @@ Since PRD v0.3 the engine's primary user is an AI agent that builds a game from 
 | D-12 | Lua? | Dropped. Campaign events and missions are game Rust behind engine traits (REQ-MOD-012). |
 | D-13 | Phase numbers? | Agent interface is Phase 4; campaign 5 (MVP); fantasy and siege 6; modding and tooling 7; multiplayer and platforms 8. |
 | D-14 | Who plays the games? | Humans. Agents play through the protocol to test and balance, with a fair view and a debug view (REQ-VIS-033). |
-| D-15 | Does the proof include an engine change? | Yes, one small one, made under the guard. |
+| D-15 | Does the proof include an engine change? | Yes, one small one, made under the guard. *As run: two. The owner added a second to the brief on 2026-12-09, when a check showed that no content could hold the marsh band (§12).* |
 | D-16 | The proof game's setting? | Joshua and Israel's conquest of Canaan (`games/canaan/`, brief in `docs/briefs/canaan.md`). |
 
 ## 3. What is built, seen from the agent (review of 2026-12-07)
@@ -60,6 +60,8 @@ Phases 0 to 3 are complete. When this table was written Phase 3 was built except
 | Tests and CI (T0-051, nightly) | Windows runners | `cargo test --workspace` (about 8 minutes), clippy, fmt | No single command equal to what CI runs; no Linux | T4-014, T4-051 (built: `il_cli guard`, §9) |
 | Documents | the source of truth, kept in step with the code | Yes, for engine work | docs/08 was a set of walkthroughs for a person at a window; since T4-052 it is in two parts, the commands an agent runs (with a table, §1a, of every check and its command) and the walkthroughs as optional spot checks. Nothing describes the loop from a brief to an accepted game yet | T4-052 (built), T4-060 |
 | Done-criteria that needed the owner | T1-062 (the M4 check, never signed off), T2-090, T2-091, T2-100, T3-024, T3-025, T3-030, T3-031 ticked on the owner's observation; T3-032 and T3-064 still open | — | Each has its command twin, named beside its tick in docs/07 and docs/09 and, check by check, in docs/08 §1a; the ticks stand | T4-052 (built); T3-032 by T4-032, T3-064 by T4-030 |
+
+*State on 2026-12-11.* Every gap in the table is closed by the task its last column names, and each of those is built. The row of game-specific Rust is closed in the other sense: OQ-10 is decided (§4), and the proof's two engine changes were rules driven by data, so no trait and no registry was needed; they stay unbuilt until the first trait exists. What the proof's agents still had to guess, read source for or do by hand is in `docs/evidence/phase4/canaan/friction.md`, each item with its change or its task (T5-080 to T5-090).
 
 What needs no change: the determinism rules and the Command and Event boundary (ADR-005) are exactly what an agent needs, since every battle is reproducible from a file and a seed; the flagship-as-a-mod rule (ADR-011) is what makes a second game possible at all.
 
@@ -109,7 +111,7 @@ Worked examples for this section and for §5.1 are the files under `docs/schemas
 - One crate outside the `il_` prefix, `games_registry`, depends on every rules crate and holds a list, kept by hand, of manifest id and constructor. `il_cli` and `il_app` ask it for the rules of the content root's manifest `id`; a game without an entry gets the engine's defaults. No `il_*` manifest names a rules crate, so REQ-VIS-020 holds exactly as `dep_rules.rs` checks it; the registry is the one place where the engine's binaries and a game's code meet.
 - The manifest gains `rules_crate` (the crate's name) at the same time, so that acceptance fails a game whose manifest names a crate the registry does not hold.
 - Rejected: one launcher binary per game (it multiplies what the guard builds and gives each game its own `il_cli`), and a build script that scans `games/` (the build would depend on which folders exist, and a scaffold command can edit a list).
-- **Nothing of this is built yet.** No trait for a game to implement exists, so a registry would hold nothing. `il_cli new game` scaffolds data-only games (T4-012 has no `--rules`), and the proof game's engine change, the `fear` effect, is an engine rule driven by data, not a hook. The task that adds the first trait (the event and mission traits of Phase 7, REQ-MOD-012) adds `games_registry`, the manifest field, the `--rules` scaffold and the `games/*/rules` workspace members.
+- **Nothing of this is built yet.** No trait for a game to implement exists, so a registry would hold nothing. `il_cli new game` scaffolds data-only games (T4-012 has no `--rules`), and the proof game's engine changes, the `fear` effect and ground that hinders a charge, are engine rules driven by data, not hooks: the proof needed no rules crate. The task that adds the first trait (the event and mission traits of Phase 7, REQ-MOD-012) adds `games_registry`, the manifest field, the `--rules` scaffold and the `games/*/rules` workspace members.
 
 **Engine changes made for a game** (REQ-VIS-025) follow the repository's rules without exception: the rule text first in the Simulation Spec or TDD, the code, the determinism checklist (TDD §18), tests, documents in the same commit, the guard green (§9). The game's `BUILD_REPORT.md` lists each such commit. A change that moves a flagship hash golden or an outcome band is a rule change and says so in its commit.
 

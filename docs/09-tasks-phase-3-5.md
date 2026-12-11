@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.2 (2026-12-07: the agent-first revision; Phase 4 inserted, the campaign renumbered to Phase 5) |
+| **Version** | 0.3 (2026-12-07: the agent-first revision; Phase 4 inserted, the campaign renumbered to Phase 5. 2026-12-11: Phase 4 closed; the agent-tool tasks T5-080 to T5-090 filed in Phase 5 by the proof's friction pass) |
 | **Status** | Active |
 | **Upstream** | [PRD §30 roadmap](01-prd.md#30-roadmap) · [SAD](02-sad.md) · [Simulation Spec](03-simulation-spec.md) · [TDD](04-tdd.md) · [Modding SDK](06-modding-sdk-spec.md) · [Agent Interface Spec](10-agent-interface-spec.md) · [Phases 0–2](07-tasks-phase-0-2.md) |
 

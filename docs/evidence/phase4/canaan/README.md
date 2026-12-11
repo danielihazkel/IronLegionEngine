@@ -27,7 +27,7 @@ It was the second attempt. The first built the game too and could not reach one 
   - *A zone type's `charge_mult`* (SIM-CMBT-019), default 1: the charge bonus of a blow is scaled by the lesser of the attacker's and the defender's ground. `crates/il_sim_battle/tests/mire.rs` (three tests).
   - No flagship content uses either, and no hash golden moved: nothing was blessed.
 - **The game:** two factions, ten unit types (the brief asks eight), the shofar blast carried by the priests and blown by the engine's AI, the map from a script, two scenarios, six band files for the brief's five outcomes, six captures, the battle through the menus to its result screen, a play session with a snapshot and two branches.
-- **The five outcomes over 50 seeds**, by its build report: chariots beat unsupported tribal spearmen in the open 50 of 50 and in the marsh 0 of 50; slingers cost advancing city spearmen about a third before a javelin can answer and lose nobody; Israel's spearmen win 0 of 50 alone and 39 of 50 with the priests blowing; the engine's AI against itself gives Israel 27, Canaan 22 and one battle no winner.
+- **The five outcomes over 50 seeds**, as its build report states them and as the rerun below found them again (`bands.txt`): chariots beat unsupported tribal spearmen in the open 50 of 50 and in the marsh 0 of 50; slingers cost advancing city spearmen about a third before a javelin can answer and lose nobody; Israel's spearmen win 0 of 50 alone and 39 of 50 with the priests blowing; the engine's AI against itself gives Israel 27, Canaan 22 and one battle no winner.
 - **Its own checks:** the full acceptance with the brief's minimums and the full guard (9 steps, 1,773 s) on the machine of the run; then the push, CI and the nightly, read to their end.
 
 ## What was refused, and what failed
@@ -53,7 +53,7 @@ Run and read by the session that launched it, without touching the game.
 | CI started by its push of `3be1506` | run 48742890143: green in every job, the guard on Windows and on both Linux profiles |
 | CI started by its push of `24c3ea0` (the head) | run 48749153457: green in every job |
 | The nightly it dispatched on the branch | run 48742894113 on `3be1506`: green in its three jobs, the full acceptance on Windows and on Linux among them |
-| `il_cli accept games/canaan --brief-manifest docs/briefs/canaan.accept.json5`, run again in the clone | accepted, at `24c3ea0`: all eleven checks pass, 8 band assertions held over 50 seeds in 6 files, 6 of 6 captures, the brief's 8 minimums reached (532 s) |
+| `il_cli accept games/canaan --brief-manifest docs/briefs/canaan.accept.json5`, run again in the clone | accepted, at `24c3ea0`: all eleven checks pass, 8 band assertions held over 50 seeds in 6 files, 6 of 6 captures, the brief's 8 minimums reached (532 s). Its report is `accept.json` beside this page and its band table `bands.txt`; the detail files they name were written under `target/` and are not committed |
 | `il_cli guard`, run again in the clone | 9 steps passed in 1,410 s, the hash goldens unchanged; the bench step passed with its warning that the `Ai` stage of `perf_10k` was slower than a baseline recorded on another machine (0.44 ms against 0.16 ms; a row of the friction pass) |
 | `fear` is used by an ability a unit carries | `canaan:shofar_blast` (`effects: [{ type: "fear" }]`), carried by `canaan:priest` and named in the AI's actions |
 | `fear` is held by an engine test and a band | `crates/il_sim_battle/tests/fear.rs`; `spearmen_alone_lose` against `spearmen_win_with_the_shofar` |
