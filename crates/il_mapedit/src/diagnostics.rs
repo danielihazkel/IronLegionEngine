@@ -95,7 +95,7 @@ pub fn check(
                 codes::MAP_DEPLOYMENT_FAR_FROM_EDGE,
                 field,
                 format!(
-                    "side {}'s deployment zone stays {reach:.0} m from its {:?} edge",
+                    "side {}'s deployment zone stays {reach:.0} m from its {:?} edge (the limit is {EDGE_REACH_M:.0} m)",
                     e.side, e.edge
                 ),
             ));

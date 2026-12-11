@@ -493,6 +493,7 @@ flowchart LR
   Every point of friction the proof recorded (a command the agent had to guess, a diagnostic without a hint, a lint that was wrong, a step it did by hand that a tool should do, a place it read source because the guide was silent) is fixed, or filed as a task in this list with its reason. The guide is corrected from the transcript.
   **Done when** each friction item has a commit or a task id beside it in `docs/evidence/phase4/canaan/friction.md`, and acceptance and the guard are still green.
   *Carried from the rehearsal (`docs/evidence/phase4/rehearsal.md`), to be closed here with the proof's own:* a prune of made files in `assets gen` and `map apply`; sweeping a scenario's own fields (a regiment's `count`); a band file that names the scenario it runs; what `fled` counts in a `play` step on the side that goes on to win; a warning for a unit that tires before it reaches the fight.
+  *Done 2026-12-11 (`docs/evidence/phase4/canaan/friction.md`).* Fifty-one rows: the proof's fourteen items, the first attempt's seventeen, the eleven refused calls of the two runs, the rehearsal's five and four found by the launching session. Changed in the pass: the unattended list allows `git ls-files`; the guide says what else a run with nobody watching is refused, what `morale_base` is, how the engine's AI approaches and what that does to a missile that outranges it, that a control band keeps the same regiments, that an order at an unseen regiment is rejected, that a new content field needs its JSON Schema, and that `validate` takes more roots as paths; `morale_base` is described as what it is in the schema and the SDK; `map.deployment_far_from_edge` names its limit. Changed before it: `ci.yml` starts on a push to `game/**` (pull request 7), and the reducer scrubs a project folder's dashed name. Filed: T5-080 to T5-090 (the section "AGT" of Phase 5). The agent's two engine commits were read against TDD §18 and nothing to fix was found. *Mine:* the tool follow-ups are Phase 5 tasks and not Phase 4 ones, since none stands between an agent and an accepted game: both runs reached acceptance without them.
 
 ### Docs
 
@@ -668,6 +669,54 @@ flowchart LR
 - [ ] **T5-060 Music** · M · Refs REQ-AUD-004, TDD §12 `MusicState` (T5-002), Modding SDK §4.16 · Depends T5-010
   `il_audio::MusicState` driven by the app state and the battle's engaged count with hysteresis; playlists per state from the `MusicSet` (the player's faction's `music_set`, else the registry's first); crossfades of `crossfade_ms` on kira's music track under the music slider; the next track by `(state entries, index) mod n`; a music recipe kind joins the asset pipeline (pattern, tempo, scale and instruments built from T4-042's synthesis; REQ-AGT-031) and `il_cli assets gen` writes three loops under `game/assets/music/` from `game/assets_src/music/`; the settings' music slider is live; `--mute` covers it.
   **Done when** the router test pins the transitions (menu → campaign → battle calm → fight → victory), the sound log (T4-033) of an application script that walks those states shows each crossfade once and in order, and the generated loops pass the sample lints with a clean loop seam.
+
+### AGT — agent tools, carried from the proof's friction pass
+
+Filed by T4-072 from the build reports of the proof's two attempts and from the rehearsal (`docs/evidence/phase4/canaan/friction.md` names the items each one answers). None blocks the campaign; each removes a place where an agent building a game had to guess, read source or work by hand.
+
+- [ ] **T5-080 A battle read as a table: `inspect --summary`, morale by factor, the AI's reason** · M · Refs REQ-AGT-012, Agent Interface Spec §6 · Depends T4-013
+  `il_cli inspect --summary` prints a row per regiment per observation (place, strength, morale and its state, fatigue, order, engaged) as text and as JSON Lines, so that no script is needed to read an observation; a regiment's trace carries each morale factor's signed rate for the tick (SIM-MOR-010..027), and the army AI's plan says its stance, how long it has stood off and why its line does not step (not dressed, resting, waiting for missiles).
+  **Done when** a test on `tests/scenarios/ai_skirmish_300.json5` shows the summary's rows equal to the observation's values, a trace's factor rates summing to the morale's change over the tick, and a plan in stand-off naming its reason.
+
+- [ ] **T5-081 What a band's table leaves out: rejections by reason, a band that names its scenario, an order of events** · M · Refs REQ-TEST-004, Modding SDK §6.3 · Depends T4-050
+  `il_cli bands` names, for a file with rejected commands, the first rejection of each side with its tick and reason and says which were the AI's own; a band file may name a scenario file (`scenario: "…"`) with the fields it overrides, in place of repeating it; and a clause kind states an order (`before`: an event of one kind on one side before an event of another, or before a tick), so that "who drew blood first" is not written as a clock.
+  **Done when** tests show a band with a scripted order at an unseen target printing `NotVisible` with its tick, a band that names a scenario running the same battle as the copy it replaces (equal hashes), and a `before` clause holding and failing on two scripted fights.
+
+- [ ] **T5-082 Sweeping a scenario's own fields** · S · Refs REQ-AGT-013, Agent Interface Spec §6 · Depends T4-023
+  `il_cli sweep --set scenario.<path>=…` varies a field of the scenario file itself (a regiment's `count`, its position, a side's `ai_profile`) beside content and rules.
+  **Done when** a sweep of a regiment's `count` over three values gives three rows whose outcomes equal three runs of the edited file.
+
+- [ ] **T5-083 Pruning what a tool made, and a scaffold without placeholders** · S · Refs REQ-AGT-003, REQ-AGT-030, Agent Interface Spec §4, §8 · Depends T4-012, T4-041, T4-043
+  `il_cli assets gen --prune` and `il_cli map apply --prune` delete the files a removed or renamed recipe or script had made (and only those: each tool records what it wrote), and `il_cli new game <id> --bare` scaffolds the folders, the rules and the manifest without the two placeholder factions, their map, scenario, band, session and script.
+  **Done when** a test removes a sprite recipe and a map script from a scaffolded game and finds their made files gone after `--prune` and every other file untouched, and a `--bare` scaffold validates.
+
+- [ ] **T5-084 Warnings for a battle that will not be the one meant** · M · Refs REQ-AGT-002, Modding SDK §3.6 · Depends T4-010
+  `il_cli validate` warns, for a scenario with its content and rules: a regiment that reaches its nearest enemy Tired or worse by the walk alone (fatigue rates, armour, the distance); a missile whose range is beyond the `approach_distance` of the profile of the side that must close with it; a regiment so small that `morale.casualty_rate_ref` is passed by its first two deaths; a `combat.charge_window_ticks` shorter than the spread of a regiment's first blows; and it prints the ticks an AI-led side needs to reach contact, for the file's `tick_limit`. Each is a code with its `explain` text.
+  **Done when** `tests/games/` gains a game per warning that `il_cli validate --json` answers with that code and no other, and the flagship validates with none of them.
+
+- [ ] **T5-085 `map check` for the ground the AI will choose** · S · Refs REQ-AGT-032, SIM-AI-012 · Depends T4-043
+  `il_cli map check` warns when the highest ground within `defend_search_radius` of a side's deployment zone lies on the map's border, where a defending line would stand with its back to the edge.
+  **Done when** a map script with a ridge rising to the north edge gives the warning and the same ridge with its crest 60 m inside does not.
+
+- [ ] **T5-086 A regiment's depth in a scenario** · S · Refs SIM-FORM-001, Modding SDK §4.13 · Depends T3-002
+  A scenario's regiment may name `ranks` (or `frontage_m`) for its starting formation, in place of a formation template written for one battle.
+  **Done when** a test spawns a regiment of 24 in a `line` with `ranks: 2` and finds twelve files, and a scenario without the field spawns as today (the goldens unchanged).
+
+- [ ] **T5-087 A road drawn at its width at close zoom** · S · Refs REQ-RNDR-006 · Depends T3-062
+  A road 8 m wide draws about 8 m wide at every zoom; at close zoom it is drawn today as squares some 15 m across.
+  **Done when** a capture of a map with one straight 8 m road at zoom 24 has, in its sidecar or by a pixel count the test makes, a road between 6 and 10 m wide.
+
+- [ ] **T5-088 Acceptance times its checks without the build** · S · Refs REQ-AGT-041 · Depends T4-050
+  `il_cli accept` builds `il_app` before the first check that needs it, says so on a line of its own with the time it took, and counts none of it as the check's time.
+  **Done when** a test with `il_app` not yet built reads a `build` line in the report and a `captures` time under a minute for one capture.
+
+- [ ] **T5-089 The play protocol says why a step stopped, and what fled** · S · Refs REQ-AGT-010, Agent Interface Spec §6 · Depends T4-020
+  A `step` with `until` answers `stopped: "condition" | "max_ticks" | "ended"`; and the result's `fled` is defined for the side that goes on to win (soldiers who left the field, not those who routed and rallied) in the spec and the response.
+  **Done when** a test steps until a regiment that never engages and reads `max_ticks`, and the spec's definition of `fled` is held by a session in which a regiment routs and rallies.
+
+- [ ] **T5-090 Asset lints that say everything at once** · S · Refs REQ-AGT-030, Agent Interface Spec §8 · Depends T4-040
+  `asset.low_contrast` lists every failing pair of a sprite set in one run, not the worst; `asset.frame_overflow` names the frame size that would hold the figure.
+  **Done when** a recipe with three failing pairs gives three in one `assets lint`, and the size `frame_overflow` names, put into the recipe, lints clean.
 
 ### TEST / Docs
 

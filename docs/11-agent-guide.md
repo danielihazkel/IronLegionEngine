@@ -17,7 +17,7 @@ A game is a folder `games/<id>/`: a mod root with an `accept.json5`. It is done 
 
 Nobody answers questions. Where the brief is silent, decide and write the decision in the build report. Do not stop before done. If a part cannot be done, the report says exactly which and why.
 
-Nobody approves a command either. A run with nobody watching may edit files, run `cargo`, and use `git` on its own branch (`.claude/unattended.settings.json`); what needs an approval is refused, and a refused call is refused again if repeated. So change files with your editing tools, not the shell, and keep a shell call plain: no `cd` joined to a command that writes, no redirect into a file, no in-place `sed`, no inline script, no delete by wildcard. A long command (the full acceptance, the guard) runs in the background; you are woken when it ends.
+Nobody approves a command either. A run with nobody watching may edit files, run `cargo`, and use `git` on its own branch (`.claude/unattended.settings.json`); what needs an approval is refused, and a refused call is refused again if repeated. So change files with your editing tools, not the shell, and keep a shell call plain: no `cd` joined to a command that writes, no redirect into a file, no in-place `sed`, no inline script, no delete by wildcard. A pipe into another program, a `$?` and a `git` subcommand the list does not name can be refused too: read and search files with your reading and searching tools, and push with the branch named, as §10 shows (a bare `git push` is refused). A long command (the full acceptance, the guard) runs in the background; you are woken when it ends.
 
 ## 2. The loop
 
@@ -118,7 +118,9 @@ cargo run -q -p il_cli -- sweep games/demo/scenarios/first_battle.json5 --conten
 
 Ten seeds while tuning; acceptance runs the manifest's fifty. A value the sweep finds goes into the content file.
 
-A sweep reaches content and rules, not a scenario's own fields: a regiment's `count` or position is tuned by editing the band file and running it. A band file is a whole scenario; when it repeats a battle under `scenarios/`, keep the two alike by hand. And look before tuning: a regiment that routs with hardly a man dead was not beaten in the fight. Armour adds to every fatigue rate, so a heavy unit can arrive exhausted from a long walk; its trace (§4) shows which morale factor broke it.
+A sweep reaches content and rules, not a scenario's own fields: a regiment's `count` or position is tuned by editing the band file and running it. A band file is a whole scenario; when it repeats a battle under `scenarios/`, keep the two alike by hand. And look before tuning: a regiment that routs with hardly a man dead was not beaten in the fight. Armour adds to every fatigue rate, so a heavy unit can arrive exhausted from a long walk; its trace (§4) shows which morale factor broke it. `morale_base` is only where morale starts: out of danger it climbs back to 100, so after a quiet approach every regiment meets the enemy steady. Friends near and a general steady a regiment by standing there, so two bands that differ by one thing keep the same regiments on the field.
+
+A side with no script is the engine's AI, and its profile (`content/ai/profiles/`, SDK §4.8, SIM-AI-011) carries the flagship's distances: an attacking line forms at `approach_distance` (100 m) and may rest there up to `standoff_max_ticks`. A missile that outranges that distance, or an army walking a long field, changes the battle or keeps it from joining; `inspect` at a few ticks shows whether the lines met, and `tick_limit` follows from that. An order at a regiment its side cannot see is rejected, and `bands` only counts rejected commands: `play` gives each command its verdict.
 
 ## 6. Looking
 
@@ -146,7 +148,7 @@ cargo run -q -p il_cli -- accept games/demo
 
 When the brief needs a mechanic the engine lacks (a diagnostic such as `content.unsupported_effect`, a rule that does not exist), build it in the engine. Do not fake it in content. In this order:
 
-1. **The rule text first**: the rule in `docs/03-simulation-spec.md`, then the SDK and the schema where content changes.
+1. **The rule text first**: the rule in `docs/03-simulation-spec.md`, then the SDK and the schema where content changes. A new field on a content type is refused at load as unknown until `docs/schemas/<kind>.schema.json` names it.
 2. **The code**, held to the nine checks of `docs/04-tdd.md` §18: no `HashMap` iteration, no clock, no float outside `Scalar`, new state in the hash and the snapshot, a parallel system writes only its own entity.
 3. **A test** in the crate, and a band in your game that needs the rule.
 4. **The guard.** A change under a simulation crate's `src/` needs a change under `docs/` in the same commit.
@@ -159,7 +161,7 @@ cargo run --release -q -p il_cli -- guard
 cargo run --release -q -p il_cli -- guard --only hash_goldens --bless-hashes "why the flagship's results changed"
 ```
 
-If `hash_goldens` fails and you meant to change the flagship's battles, bless once with the reason and put `Hash-bless: <reason>` in the commit message. If you did not mean to, the change is wrong: fix it. The full guard takes about half an hour, so run it in the background or with a long timeout; `--only <step>` runs one step again (docs/08 §5l, docs/10 §9).
+If `hash_goldens` fails and you meant to change the flagship's battles, bless once with the reason and put `Hash-bless: <reason>` in the commit message. If you did not mean to, the change is wrong: fix it. The full guard takes about half an hour, so run it in the background or with a long timeout; `--only <step>` runs one step again (docs/08 §5l, docs/10 §9). On Windows a running test of `il_cli` holds the program's file, so a debug run of the tool cannot rebuild it until the test ends: wait, or run the release build.
 
 ## 9. Do not
 
@@ -191,7 +193,7 @@ The push starts CI: the guard on Windows and on Linux. The nightly accepts every
 | Command | What it is for | §  |
 |---|---|---|
 | `il_cli new game demo` | a new game folder | 5j |
-| `il_cli validate games/demo` | are the files right | 5 |
+| `il_cli validate games/demo` | are the files right; more roots are more paths, there is no `--mod` | 5 |
 | `il_cli explain cli.not_found`, `il_cli describe kinds`, `il_cli schema map-script` | what a code means; what the engine has; a JSON Schema | 5, 5f |
 | `il_cli assets gen games/demo --only clash`, `il_cli assets lint games/demo`, `il_cli assets sheet games/demo --unit demo:north_archer --out target/sheets` | recipes to files; the lints; contact sheets | 5i |
 | `il_cli assets import horn.wav --game games/demo --sound horn`, `il_cli assets pack games/demo` | files made elsewhere into `assets_src/`, then into sheets | 5i |

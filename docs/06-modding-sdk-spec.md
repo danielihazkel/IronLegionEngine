@@ -496,7 +496,7 @@ Schema: [`schemas/unit-type.schema.json`](schemas/unit-type.schema.json). Satisf
 | `ranged.damage` | f | | required | Projectile damage before armour |
 | `ranged.armour_penetration` | f | fraction | 0 | Fraction of the target's armour ignored (0.5 = half) |
 | `ranged.arc` | enum | | `direct` | `direct` (flat, blocked by friends) or `indirect` (lobbed, fires over friends) |
-| `morale_base` | f | 0..100 | 60 | Starting regiment morale contribution |
+| `morale_base` | f | 0..100 | 60 | Where a regiment's morale starts (SIM-MOR-001); out of danger it recovers toward 100 whatever this is (SIM-MOR-024) |
 | `fatigue_rate_mult` | f | | 1.0 | Multiplier on fatigue accumulation |
 | `los_radius` | f | wu | 80 | Line-of-sight radius on flat open ground |
 | `abilities` | [id] | | `[]` | Ability Content IDs (`content/abilities/`, §4.4); each must exist |
