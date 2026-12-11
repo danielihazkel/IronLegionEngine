@@ -17,7 +17,7 @@
   reach_slack: 0.5,            // m
 
   // Charges (SIM-CMBT-004, SIM-CMBT-015)
-  charge_window_ticks: 60,
+  charge_window_ticks: 200,    // 10 s (the flagship's is 3): a chariot charge rides on through the ranks
   charge_dmg_share: 0.5,
   charge_distance: 30,         // m
   charge_mass_mult: 2.0,       // collision mass of charging soldiers

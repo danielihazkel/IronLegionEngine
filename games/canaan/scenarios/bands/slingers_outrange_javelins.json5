@@ -1,0 +1,41 @@
+// Outcome 3 of the brief: slingers outrange javelins. 80 slingers stand
+// and shoot at 100 city spearmen who walk at them from 190 m. The band
+// stops the fight at tick 1,900, before the spearmen have come within a
+// javelin's 28 m (they walk 1.5 m a second and run only the last 30 m):
+// by then the slingers have hurt them, and not one slinger has fallen,
+// because nothing Canaan carries has been able to answer.
+//
+// RegimentIds: slingers 0, city spearmen 1.
+{
+  map_id: "canaan:waters_of_merom",
+  seed: 0,
+  determinism: { ticks: 1500, snapshot_at: 700 },
+  sides: [
+    {
+      faction: "canaan:israel", player: 0, deployment_zone: 0,
+      general: { unit_type: "canaan:joshua", rank: 4, name_key: "canaan.generals.joshua" },
+      regiments: [
+        { id: 1, unit_type: "canaan:slinger", count: 80, formation: "canaan:loose", position: [330, 280], facing_deg: 90 },
+      ],
+    },
+    {
+      faction: "canaan:canaan", player: 1, deployment_zone: 1,
+      general: { unit_type: "canaan:jabin", rank: 1, name_key: "canaan.generals.jabin" },
+      regiments: [
+        { id: 2, unit_type: "canaan:city_spearman", count: 100, formation: "canaan:line", position: [330, 470], facing_deg: 270 },
+      ],
+    },
+  ],
+  commands: [
+    { tick: 1, player: 1, seq: 0, kind: { Move: { regiments: [1], target: { x: 330, y: 300 }, facing: null, speed: "Walk" } } },
+  ],
+  bands: {
+    seeds: 50,
+    seed_base: 1000,
+    tick_limit: 2400,
+    assertions: [
+      { name: "the city spearmen are hurt before they can throw", kind: "casualties", side: 1, min_lost: 0.08, max_lost: 1.0, min_fraction: 0.90 },
+      { name: "no slinger has fallen: no javelin has answered", kind: "casualties", side: 0, min_lost: 0.0, max_lost: 0.0, min_fraction: 1.0 },
+    ],
+  },
+}

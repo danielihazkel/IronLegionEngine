@@ -15,6 +15,21 @@
     speed_mult: 1.0,
   },
   {
+    // Chariots drawn up to charge: two ranks deep and wide apart, so that
+    // most of the corps strikes in the first shock (a `line` of 24 would
+    // be six wide and four deep, and eighteen teams would strike nothing).
+    id: "canaan:chariot_line",
+    name_key: "canaan.formations.chariot_line.name",
+    layout: "line",
+    default_ranks: 2,
+    min_ranks: 1,
+    max_ranks: 4,
+    spacing_file: 1.4,
+    spacing_rank: 1.6,
+    morph_ticks: 60,
+    speed_mult: 1.0,
+  },
+  {
     id: "canaan:column",
     name_key: "canaan.formations.column.name",
     layout: "column",

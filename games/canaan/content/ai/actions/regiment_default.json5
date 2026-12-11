@@ -1,11 +1,10 @@
 // What a regiment of the engine's AI may decide for itself (Simulation Spec
 // SIM-AI-021, SIM-AI-022; schema docs/schemas/ai-action-set.schema.json):
-// the flagship's set without its abilities, since this game has none yet.
+// the flagship's set with this game's one ability, the shofar blast.
 // Actions compete inside their channel: movement (engage_nearest,
-// hold_position, fall_back, follow_centroid), formation (switch_formation)
-// and fire (fire_at_will, hold_fire). An ability gets a `use_ability`
-// action of its own here once a unit has one (game/content/ai/actions/
-// shows three). Distances are metres through each consideration's `scale`;
+// hold_position, fall_back, follow_centroid), formation (switch_formation),
+// fire (fire_at_will, hold_fire) and one channel per ability slot
+// (use_ability). Distances are metres through each consideration's `scale`;
 // morale and fatigue are fractions.
 {
   id: "canaan:regiment_default",
@@ -70,6 +69,16 @@
         // that decides the contact (T3-010).
         { input: "engaged", curve: { type: "linear", m: -1, b: 1 } },
       ],
+    },
+    // ---- abilities (one channel per slot) --------------------------------
+    // The shofar: the engine offers it only with a visible enemy regiment
+    // inside its 70 m (an area that only harms, SIM-AI-021); the priests
+    // wait until the nearest enemy is within 45 m of them, which behind
+    // their own line is when the lines have met, and then blow whenever
+    // the horn is ready.
+    {
+      name: "shofar_blast", kind: "use_ability", ability: "canaan:shofar_blast", base: 1.0, threshold: 0.5,
+      considerations: [ { input: "distance_to_nearest_enemy", scale: 90, curve: { type: "linear", m: -1, b: 1 } } ],
     },
   ],
 }

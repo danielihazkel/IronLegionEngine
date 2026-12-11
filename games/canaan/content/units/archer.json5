@@ -1,0 +1,58 @@
+// canaan:archer: the bowmen of the cities, who stand behind the line and
+// shoot over it (`arc: "indirect"`). Their bows reach 90 m: less than a
+// sling, more than a javelin. A padded coat and nothing for a melee.
+{
+  id: "canaan:archer",
+  name_key: "canaan.units.archer.name",
+  category: "ranged",
+
+  soldier_radius: 0.4,
+  mass: 70,
+  hp: 80,
+
+  speed_walk: 1.6,
+  speed_run: 4.0,
+  speed_march: 1.6,
+
+  attack: 18,
+  defence: 16,
+  armour: 3,
+  armour_penetration: 0,
+  damage: 18,
+  attack_interval_ticks: 32,
+  reach: 0.5,
+  charge_bonus: 0,
+  anti_cavalry_bonus: 0,
+  second_rank_attack: false,
+  shield: false,
+  frontal_arc_deg: 120,
+
+  ranged: {
+    range: 90,
+    min_range: 12,
+    accuracy: 0.4,
+    projectile_speed: 45,
+    reload_ticks: 100,
+    ammo: 24,
+    damage: 28,
+    armour_penetration: 0.2,
+    arc: "indirect",
+  },
+
+  morale_base: 55,
+  fatigue_rate_mult: 1.0,
+  los_radius: 250,
+
+  abilities: [],
+  formations: ["canaan:loose", "canaan:line", "canaan:column"],
+
+  sprite_set: "canaan:sprites_archer",
+  sounds: {},
+
+  cost: 350,
+  upkeep: 50,
+  recruit_turns: 1,
+  regiment_size: 60,
+  tier: 1,
+  experience_tiers: [],
+}

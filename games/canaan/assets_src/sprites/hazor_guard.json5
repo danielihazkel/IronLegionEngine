@@ -1,0 +1,31 @@
+// The king of Hazor's guard: a solid bronze cuirass and greaves, a
+// crested helmet with the crest in the side's colour, a round bronze
+// shield with a boss in the side's colour, and an axe.
+{
+  id: "canaan:sprites_hazor_guard",
+  kind: "figure",
+  palette: {
+    skin: "#b07f52",
+    bronze: "#c49a36",
+    darkbronze: "#8a6420",
+    dark: "#3a2f2a",
+    haft: "#5a3e24",
+  },
+  figure: {
+    height_cm: 176,
+    build: "heavy",
+    body: { skin: "skin" },
+    clothing: { tunic: "dark", legs: "dark" },
+    armour: { kind: "plate", colour: "bronze", greaves: "bronze" },
+    helmet: { shape: "crested", colour: "bronze", crest: "team" },
+    shield: { shape: "round", colour: "darkbronze", rim: "bronze", boss: "team" },
+    weapon: { kind: "axe", length_cm: 85, colour: "bronze", shaft: "haft" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

@@ -1,0 +1,20 @@
+// Canaan: the coalition of the city kings under Jabin of Hazor. Fewer
+// and better armed: bronze armour, bronze weapons, drilled city troops,
+// and the chariots (schema docs/schemas/faction.schema.json).
+{
+  id: "canaan:canaan",
+  name_key: "canaan.factions.canaan.name",
+  culture: "canaanite",
+  colour_primary: "#b0302c",
+  colour_secondary: "#d04a9c",
+  units: [
+    "canaan:city_spearman",
+    "canaan:archer",
+    "canaan:chariot",
+    "canaan:hazor_guard",
+    "canaan:jabin",
+  ],
+  ai_profile: "canaan:hazor_ai",
+  sound_set: "canaan:battle",
+  tech_tree: "canaan:canaan_tree",
+}

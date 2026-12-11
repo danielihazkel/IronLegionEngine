@@ -1,0 +1,19 @@
+// Made by `il_cli assets gen` from assets_src/sprites/slinger.json5; change the recipe and generate again rather than editing this file.
+{
+  id: "canaan:sprites_slinger",
+  atlas: "sprites/slinger.png",
+  mask: "sprites/slinger.mask.png",
+  icon: "sprites/icons/slinger.png",
+  icon_mask: "sprites/icons/slinger.mask.png",
+  frame_w: 96,
+  frame_h: 96,
+  facings: 8,
+  columns: 11,
+  origin: [48, 78],
+  anims: {
+    idle: { first: 0, count: 1, fps: 1 },
+    walk: { first: 1, count: 4, fps: 8 },
+    attack: { first: 5, count: 3, fps: 10 },
+    die: { first: 8, count: 3, fps: 8 },
+  },
+}

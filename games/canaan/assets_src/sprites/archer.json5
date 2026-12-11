@@ -1,0 +1,29 @@
+// The archer of Canaan: a padded coat of pale linen over dark leg
+// wraps, a soft cap in the side's colour, a long bow and no shield.
+{
+  id: "canaan:sprites_archer",
+  kind: "figure",
+  palette: {
+    skin: "#b07f52",
+    padding: "#e3d9b8",
+    wraps: "#4a3f38",
+    horn: "#3f2c1c",
+    reed: "#8a6a3c",
+  },
+  figure: {
+    height_cm: 168,
+    build: "slim",
+    body: { skin: "skin", hair: "#1c140e" },
+    clothing: { tunic: "team", legs: "wraps" },
+    armour: { kind: "linen", colour: "padding" },
+    helmet: { shape: "cap", colour: "team" },
+    weapon: { kind: "bow", length_cm: 130, colour: "horn", shaft: "reed" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

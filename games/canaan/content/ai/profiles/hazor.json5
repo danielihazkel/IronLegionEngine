@@ -1,0 +1,34 @@
+// How the kings of Canaan fight when the engine's AI commands them: the
+// default commander (profiles/default.json5) with less patience. The
+// default rests its line 100 m from the enemy for up to two minutes,
+// which is inside a sling's 120 m: an army with chariots does not stand
+// under stones, it comes on. Every other number is the default's.
+{
+  id: "canaan:hazor_ai",
+  name_key: "canaan.ai.hazor.name",
+
+  aggression: 0.9,
+  general_aggression: 0.3,
+  reserve_fraction: 0.2,
+  stance_margin: 0.1,
+
+  army_period_ticks: 40,
+  regiment_period_ticks: 20,
+
+  approach_distance: 100,
+  advance_step: 8,
+  line_tolerance: 30,
+  skirmish_range_frac: 0.9,
+  flank_offset: 40,
+  charge_trigger_dist: 60,
+  standoff_max_ticks: 200,     // the default's is 2400
+  charge_max_fatigue: 0.5,     // the default's is 0.15: the line does not wait to be fresh
+  defend_search_radius: 200,
+  counter_charge_dist: 30,
+  screen_offset: 40,
+  screen_gap: 80,
+  reserve_offset: 60,
+  commit_morale: 45,
+
+  action_sets: ["canaan:army_default", "canaan:regiment_default"],
+}

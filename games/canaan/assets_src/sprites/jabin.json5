@@ -1,0 +1,35 @@
+// Jabin king of Hazor: gilded scale, a plumed helmet with the plume in
+// the side's colour, a royal purple cloak and a sword.
+{
+  id: "canaan:sprites_jabin",
+  kind: "figure",
+  // Taller than the default 96 x 96: the plume of a fallen man lies below
+  // his feet, and the default frame cut it off (asset.frame_overflow).
+  frame: [96, 112],
+  origin: [48, 78],
+  palette: {
+    skin: "#b07f52",
+    gold: "#d8b040",
+    purple: "#6a2c8a",
+    dark: "#3a2f2a",
+    grip: "#3f2c1c",
+  },
+  figure: {
+    height_cm: 174,
+    build: "heavy",
+    body: { skin: "skin" },
+    clothing: { tunic: "purple", legs: "dark" },
+    armour: { kind: "scale", colour: "gold", greaves: "gold" },
+    helmet: { shape: "plumed", colour: "gold", crest: "team" },
+    shield: { shape: "round", colour: "team", rim: "gold", boss: "gold" },
+    weapon: { kind: "sword", length_cm: 70, colour: "gold", shaft: "grip" },
+    cloak: { colour: "purple" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

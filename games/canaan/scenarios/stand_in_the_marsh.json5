@@ -1,0 +1,46 @@
+// The stand in the marsh: a battle for a player. You command Israel
+// (player 0), drawn up inside the marsh by the waters with the ford at
+// your back; the engine's AI (player 255) brings the kings of Canaan
+// across the plain at you, chariots and all. In the marsh a chariot
+// charge is worth nothing (zones/terrain.json5): stay in it, sling at
+// what comes, and blow the shofar when the lines meet. March out onto
+// the plain and the chariots have you.
+//
+//   il_cli play --content-root games/canaan --script games/canaan/playtests/joshua_commands.jsonl --out target/play/canaan.jsonl
+//
+// Positions are metres from the map's south-west corner; facing 180
+// looks west, 0 east.
+//
+// RegimentIds: Israel 0-1 tribal spearmen, 2 slingers, 3 priests,
+// 4 Joshua's guard; Canaan 5-6 city spearmen, 7 archers, 8-9 chariots,
+// 10 the king's guard.
+{
+  map_id: "canaan:waters_of_merom",
+  seed: 7,
+  sides: [
+    {
+      faction: "canaan:israel", player: 0, deployment_zone: 0,
+      general: { unit_type: "canaan:joshua", rank: 4, name_key: "canaan.generals.joshua", bodyguard: 5 },
+      regiments: [
+        { id: 1, unit_type: "canaan:tribal_spearman", count: 160, formation: "canaan:line", position: [630, 425], facing_deg: 180 },
+        { id: 2, unit_type: "canaan:tribal_spearman", count: 160, formation: "canaan:line", position: [640, 375], facing_deg: 180 },
+        { id: 3, unit_type: "canaan:slinger", count: 60, formation: "canaan:loose", position: [652, 400], facing_deg: 180 },
+        { id: 4, unit_type: "canaan:priest", count: 20, formation: "canaan:line", position: [664, 425], facing_deg: 180 },
+        { id: 5, unit_type: "canaan:joshua_guard", count: 80, formation: "canaan:line", position: [676, 395], facing_deg: 180 },
+      ],
+    },
+    {
+      faction: "canaan:canaan", player: 255, deployment_zone: 1,
+      general: { unit_type: "canaan:jabin", rank: 1, name_key: "canaan.generals.jabin", bodyguard: 11 },
+      regiments: [
+        { id: 6, unit_type: "canaan:city_spearman", count: 100, formation: "canaan:line", position: [420, 430], facing_deg: 0 },
+        { id: 7, unit_type: "canaan:city_spearman", count: 100, formation: "canaan:line", position: [420, 370], facing_deg: 0 },
+        { id: 8, unit_type: "canaan:archer", count: 60, formation: "canaan:loose", position: [395, 400], facing_deg: 0 },
+        { id: 9, unit_type: "canaan:chariot", count: 24, formation: "canaan:chariot_line", position: [430, 490], facing_deg: 0 },
+        { id: 10, unit_type: "canaan:chariot", count: 24, formation: "canaan:chariot_line", position: [430, 310], facing_deg: 0 },
+        { id: 11, unit_type: "canaan:hazor_guard", count: 60, formation: "canaan:line", position: [365, 400], facing_deg: 0 },
+      ],
+    },
+  ],
+  determinism: { ticks: 2000, snapshot_at: 1000 },
+}

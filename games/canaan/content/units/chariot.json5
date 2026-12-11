@@ -1,0 +1,52 @@
+// canaan:chariot: the chariot corps. Category `cavalry` (the engine has
+// no other word for it): fast, very heavy in the charge (`charge_bonus`,
+// `mass`), and poor at standing and fighting once the charge is spent
+// (low `attack` and `defence`, a slow blow). One soldier is one chariot
+// with its team and crew, so its radius, mass and hit points are a
+// vehicle's. In the marsh the charge is lost (zones/terrain.json5).
+{
+  id: "canaan:chariot",
+  name_key: "canaan.units.chariot.name",
+  category: "cavalry",
+
+  soldier_radius: 0.9,
+  mass: 600,
+  hp: 240,
+
+  speed_walk: 3.5,
+  speed_run: 10.0,
+  speed_march: 3.5,
+
+  // The charge is the weapon: in its window a blow strikes at nine times
+  // the skill and five times the damage (1 + 8 x combat.charge_dmg_share),
+  // enough to kill an unarmoured man; out of it the same blow is feeble.
+  attack: 10,
+  defence: 14,
+  armour: 10,
+  armour_penetration: 0,
+  damage: 20,
+  attack_interval_ticks: 20,
+  reach: 1.5,
+  charge_bonus: 8,
+  anti_cavalry_bonus: 0,
+  second_rank_attack: false,
+  shield: false,
+  frontal_arc_deg: 120,
+
+  morale_base: 80,
+  fatigue_rate_mult: 1.0,
+  los_radius: 300,
+
+  abilities: [],
+  formations: ["canaan:chariot_line", "canaan:wedge", "canaan:column"],
+
+  sprite_set: "canaan:sprites_chariot",
+  sounds: { charge: "sounds/cavalry_charge.wav", die: "sounds/cavalry_death.wav" },
+
+  cost: 900,
+  upkeep: 140,
+  recruit_turns: 3,
+  regiment_size: 24,
+  tier: 3,
+  experience_tiers: [],
+}

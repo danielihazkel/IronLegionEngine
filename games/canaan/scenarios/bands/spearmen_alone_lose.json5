@@ -1,0 +1,37 @@
+// Outcome 4 of the brief, its first half: a fight Israel's spearmen lose
+// more often than not. 120 tribal spearmen with Joshua among them against
+// 100 city spearmen with their king, on the plain, the engine's AI
+// commanding both; Canaan wins more often than not.
+// spearmen_win_with_the_shofar.json5 is this fight with the priests
+// added: keep the two alike but for the priests.
+//
+// RegimentIds: tribal spearmen 0, city spearmen 1.
+{
+  map_id: "canaan:waters_of_merom",
+  seed: 0,
+  determinism: { ticks: 1500, snapshot_at: 700 },
+  sides: [
+    {
+      faction: "canaan:israel", player: 255, deployment_zone: 0,
+      general: { unit_type: "canaan:joshua", rank: 4, name_key: "canaan.generals.joshua", bodyguard: 1 },
+      regiments: [
+        { id: 1, unit_type: "canaan:tribal_spearman", count: 120, formation: "canaan:line", position: [330, 290], facing_deg: 90 },
+      ],
+    },
+    {
+      faction: "canaan:canaan", player: 255, deployment_zone: 1,
+      general: { unit_type: "canaan:jabin", rank: 1, name_key: "canaan.generals.jabin", bodyguard: 2 },
+      regiments: [
+        { id: 2, unit_type: "canaan:city_spearman", count: 100, formation: "canaan:line", position: [330, 430], facing_deg: 270 },
+      ],
+    },
+  ],
+  bands: {
+    seeds: 50,
+    seed_base: 1000,
+    tick_limit: 8000,
+    assertions: [
+      { name: "Israel's spearmen win", kind: "winner", side: 0, min_fraction: 0.0, max_fraction: 0.48 },
+    ],
+  },
+}

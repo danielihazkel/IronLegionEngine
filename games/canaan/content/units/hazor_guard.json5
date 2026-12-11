@@ -1,0 +1,46 @@
+// canaan:hazor_guard: the king of Hazor's household troops, the regiment
+// the Canaanite general stands in. Bronze from helmet to greave, axes,
+// and the steadiest men on the field.
+{
+  id: "canaan:hazor_guard",
+  name_key: "canaan.units.hazor_guard.name",
+  category: "infantry",
+
+  soldier_radius: 0.4,
+  mass: 90,
+  hp: 110,
+
+  speed_walk: 1.5,
+  speed_run: 3.8,
+  speed_march: 1.5,
+
+  attack: 38,
+  defence: 38,
+  armour: 14,
+  armour_penetration: 0.2,
+  damage: 32,
+  attack_interval_ticks: 28,
+  reach: 0.7,
+  charge_bonus: 0.2,
+  anti_cavalry_bonus: 0.3,
+  second_rank_attack: false,
+  shield: true,
+  frontal_arc_deg: 120,
+
+  morale_base: 75,
+  fatigue_rate_mult: 1.0,
+  los_radius: 250,
+
+  abilities: [],
+  formations: ["canaan:line", "canaan:column", "canaan:loose", "canaan:square"],
+
+  sprite_set: "canaan:sprites_hazor_guard",
+  sounds: {},
+
+  cost: 650,
+  upkeep: 90,
+  recruit_turns: 2,
+  regiment_size: 60,
+  tier: 2,
+  experience_tiers: [],
+}

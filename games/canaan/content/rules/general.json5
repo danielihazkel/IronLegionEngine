@@ -5,7 +5,7 @@
 {
   aura_radius: 60,             // m (SIM-GEN-002)
   aura_attack: 0.05,           // attack bonus inside the aura
-  aura_per_rank: 5,            // m of radius per general rank
+  aura_per_rank: 15,           // m of radius per general rank: Joshua (rank 4 in the scenarios) reaches 105 m, Jabin (rank 1) 60 m
   hp_mult: 3,                  // SIM-GEN-001
   wounded_hp: 0.3,             // hp fraction below which the fate is Wounded (SIM-GEN-004)
 }

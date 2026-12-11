@@ -1,0 +1,36 @@
+// The game played through the application a player uses, with no window
+// and no hand on it (Agent Interface Spec §7.2; schema
+// docs/schemas/app-script.schema.json): from the main menu to the battle
+// of the Waters of Merom, a picture of the armies meeting with the
+// battle's panels over it, the widget tree of that frame, and on to the
+// result screen.
+//
+//   il_app --content-root games/canaan --script games/canaan/app_scripts/waters_of_merom.json5 --out target/app_script/canaan --offscreen
+//
+// A step that cannot be done ends the run with exit code 1 and its index.
+// Widgets are named by their id or their locale key, as `<name>.tree.json`
+// lists them; a wait counts ticks or frames, never milliseconds, so a
+// second run is the same run. Acceptance plays every script of this folder.
+{
+  script_version: 1,
+  name: "waters_of_merom",
+  steps: [
+    // The menu lists the files of scenarios/; a row is named by its stem.
+    { op: "click", widget: { key: "il.menu.scenarios" } },
+    { op: "click", widget: { id: "scenarios.file.waters_of_merom" } },
+    { op: "wait", state: "battle" },
+    { op: "assert", phase: "Battle" },
+
+    // Both armies are the engine's: watch them meet.
+    { op: "wait", event: "Engaged" },
+    { op: "shot", name: "first_contact", camera: { fit: "armies", margin_m: 30 } },
+    { op: "tree", name: "first_contact" },
+
+    // To the end, and back to the menu by the result screen's button.
+    { op: "wait", phase: "Ended" },
+    { op: "assert", widget: { key: "il.result.back" }, exists: true, enabled: true },
+    { op: "shot", name: "result" },
+    { op: "click", widget: { key: "il.result.back" } },
+    { op: "wait", state: "main_menu" },
+  ],
+}

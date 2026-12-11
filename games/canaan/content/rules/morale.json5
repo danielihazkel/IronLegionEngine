@@ -24,7 +24,7 @@
   charged_penalty: 8,          // half of it from the front
 
   // Factor references (SIM-MOR-010..024)
-  casualty_rate_ref: 0.05,
+  casualty_rate_ref: 0.12,     // the flagship's is 0.05: of a corps of 24 chariots that is one team, and two stones routed it
   casualty_total_ref: 0.5,
   fatigue_start: 0.5,
   ally_radius: 40,             // m
@@ -41,11 +41,11 @@
     casualty_rate: -6,
     casualty_total: -2,
     fatigue: -1.5,
-    general_aura: 1,
+    general_aura: 1.5,         // the flagship's is 1: Israel leans on Joshua (the brief)
     allies_near: 1,
     allies_routing: -3,
     high_ground: 0.5,
-    fear: -4,
+    fear: -2.5,                // the shofar blast: 10 s of it takes 25 points, less than two states (SIM-MOR-018)
     flanked: -3,
     outnumbered: -2,
     integrity: -1.5,

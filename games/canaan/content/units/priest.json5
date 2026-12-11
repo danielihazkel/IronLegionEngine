@@ -1,0 +1,47 @@
+// canaan:priest: a small unarmoured band with rams' horns, no use in a
+// fight. They carry the shofar blast (abilities/shofar_blast.json5).
+// Category `ranged` with no `ranged` block: the engine's AI keeps them
+// behind the line as it keeps bowmen, and they shoot nothing.
+{
+  id: "canaan:priest",
+  name_key: "canaan.units.priest.name",
+  category: "ranged",
+
+  soldier_radius: 0.4,
+  mass: 70,
+  hp: 80,
+
+  speed_walk: 1.6,
+  speed_run: 3.8,
+  speed_march: 1.6,
+
+  attack: 6,
+  defence: 8,
+  armour: 0,
+  armour_penetration: 0,
+  damage: 8,
+  attack_interval_ticks: 40,
+  reach: 0.4,
+  charge_bonus: 0,
+  anti_cavalry_bonus: 0,
+  second_rank_attack: false,
+  shield: false,
+  frontal_arc_deg: 120,
+
+  morale_base: 75,
+  fatigue_rate_mult: 1.0,
+  los_radius: 200,
+
+  abilities: ["canaan:shofar_blast"],
+  formations: ["canaan:line", "canaan:column", "canaan:loose"],
+
+  sprite_set: "canaan:sprites_priest",
+  sounds: {},
+
+  cost: 300,
+  upkeep: 30,
+  recruit_turns: 2,
+  regiment_size: 20,
+  tier: 2,
+  experience_tiers: [],
+}

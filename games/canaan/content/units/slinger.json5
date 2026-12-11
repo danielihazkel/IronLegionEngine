@@ -1,0 +1,61 @@
+// canaan:slinger: Israel's missile men. Loose order, the longest reach on
+// the field (120 m against the archers' 90 and the javelin's 28), lobbed
+// over their own line (`arc: "indirect"`), and helpless in a melee.
+// Category `skirmisher`: the engine's AI stands them ahead of the line.
+{
+  id: "canaan:slinger",
+  name_key: "canaan.units.slinger.name",
+  category: "skirmisher",
+
+  soldier_radius: 0.4,
+  mass: 65,
+  hp: 80,
+
+  speed_walk: 1.8,
+  speed_run: 4.4,
+  speed_march: 1.8,
+
+  attack: 10,
+  defence: 8,
+  armour: 0,
+  armour_penetration: 0,
+  damage: 12,
+  attack_interval_ticks: 36,
+  reach: 0.4,
+  charge_bonus: 0,
+  anti_cavalry_bonus: 0,
+  second_rank_attack: false,
+  shield: false,
+  frontal_arc_deg: 120,
+
+  ranged: {
+    range: 120,
+    min_range: 10,
+    accuracy: 0.5,
+    projectile_speed: 45,
+    reload_ticks: 80,
+    ammo: 30,
+    // A sling stone stuns through a shield: four of them from the front
+    // fell a city spearman ((56 - 10 x 0.5) x combat.shield_mult a hit).
+    damage: 56,
+    armour_penetration: 0.5,
+    arc: "indirect",
+  },
+
+  morale_base: 45,
+  fatigue_rate_mult: 1.0,
+  los_radius: 250,
+
+  abilities: [],
+  formations: ["canaan:loose", "canaan:line", "canaan:column"],
+
+  sprite_set: "canaan:sprites_slinger",
+  sounds: {},
+
+  cost: 200,
+  upkeep: 30,
+  recruit_turns: 1,
+  regiment_size: 80,
+  tier: 1,
+  experience_tiers: [],
+}
