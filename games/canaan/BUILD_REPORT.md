@@ -96,8 +96,17 @@ The last run of each, with its date and its result:
   largest is the `Ai` stage of `perf_10k`, 0.51 ms against 0.16 ms, while the whole tick was 29% faster
   than the baseline. The fear commit adds a scan of visible enemies when the AI weighs an area ability
   that only harms; I did not measure whether that is part of the `Ai` figure.
-- CI on the branch `game/canaan` (the run's id): PENDING
-- The nightly workflow on the branch (the run's id): PENDING
+- CI on the branch `game/canaan`: run 48742890143, 2026-12-11, on commit `3be1506`: success in every job
+  (guard headless on Linux, guard graphics on Linux with the software adapter, guard on Windows, the
+  comparison of the Windows and Linux hash logs).
+- The nightly workflow dispatched on the branch: run 48742894113, 2026-12-11, on commit `3be1506`: success
+  in every job (scenario bands on Windows, acceptance on Windows and on Linux).
+
+The commit after `3be1506` changes only these two lines of this report; its push starts one more CI run,
+whose id this file cannot hold.
+
+Not done here: the box of T4-071 in `docs/09-tasks-phase-3-5.md` is not ticked. Its Done when also asks
+for the exported session under `docs/evidence/phase4/canaan/`, which is the owner's to export.
 
 ## Engine changes made for this game
 
