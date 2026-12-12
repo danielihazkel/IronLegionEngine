@@ -1,0 +1,46 @@
+// canaan:jabin: Jabin king of Hazor, Canaan's general (category
+// `general`): one soldier who stands in the regiment a scenario names as
+// his bodyguard (Simulation Spec SIM-GEN-001).
+{
+  id: "canaan:jabin",
+  name_key: "canaan.units.jabin.name",
+  category: "general",
+
+  soldier_radius: 0.4,
+  mass: 90,
+  hp: 120,
+
+  speed_walk: 1.5,
+  speed_run: 3.8,
+  speed_march: 1.5,
+
+  attack: 40,
+  defence: 38,
+  armour: 14,
+  armour_penetration: 0,
+  damage: 30,
+  attack_interval_ticks: 24,
+  reach: 0.7,
+  charge_bonus: 0.2,
+  anti_cavalry_bonus: 0,
+  second_rank_attack: false,
+  shield: true,
+  frontal_arc_deg: 120,
+
+  morale_base: 80,
+  fatigue_rate_mult: 1.0,
+  los_radius: 250,
+
+  abilities: [],
+  formations: ["canaan:line", "canaan:column", "canaan:loose"],
+
+  sprite_set: "canaan:sprites_jabin",
+  sounds: {},
+
+  cost: 1000,
+  upkeep: 100,
+  recruit_turns: 4,
+  regiment_size: 1,
+  tier: 3,
+  experience_tiers: [],
+}

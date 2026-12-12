@@ -229,7 +229,11 @@ fn assistant(e: &Value) -> Value {
 
 /// A home folder becomes `~` (`C:\Users\name`, `C:/Users/name`,
 /// `/c/Users/name`, `/mnt/c/Users/name`, `/home/name`), and an e-mail
-/// address that is not a placeholder becomes `<email>`.
+/// address that is not a placeholder becomes `<email>`. So does the home
+/// folder inside the name Claude Code gives a project's folder, a path with
+/// its separators as dashes (`C--Users-name-projects-x`): the name there
+/// ends at the next dash (seen in the proof run of 2026-12-11, where the
+/// agent read a result file of its own session).
 pub fn scrub(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let chars: Vec<char> = text.chars().collect();
@@ -250,6 +254,22 @@ pub fn scrub(text: &str) -> String {
     ];
     let mut i = 0;
     while i < chars.len() {
+        // `C--Users-name-…`: a drive letter that starts a word.
+        if chars[i].is_ascii_alphabetic()
+            && (i == 0 || !chars[i - 1].is_alphanumeric())
+            && starts(i + 1, "--users-")
+        {
+            let name_from = i + 1 + "--users-".len();
+            let mut at = name_from;
+            while at < chars.len() && (chars[at].is_alphanumeric() || chars[at] == '_') {
+                at += 1;
+            }
+            if at > name_from {
+                out.push('~');
+                i = at;
+                continue;
+            }
+        }
         let mut matched = None;
         for home in homes {
             // A drive's path starts one letter before its colon.

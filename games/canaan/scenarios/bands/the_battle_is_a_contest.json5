@@ -1,0 +1,54 @@
+// Outcome 5 of the brief: the battle is a contest. The whole battle of
+// scenarios/waters_of_merom.json5, the engine's AI (player 255)
+// commanding both sides, fought to a conclusion: each side wins at least
+// one battle in five.
+//
+// Keep the armies and their places the same as the scenario's.
+//
+// RegimentIds: Israel 0-2 tribal spearmen, 3-4 slingers, 5 priests,
+// 6 Joshua's guard; Canaan 7-10 city spearmen, 11-12 archers,
+// 13-14 chariots, 15 the king's guard.
+{
+  map_id: "canaan:waters_of_merom",
+  seed: 0,
+  determinism: { ticks: 1500, snapshot_at: 700 },
+  sides: [
+    {
+      faction: "canaan:israel", player: 255, deployment_zone: 0,
+      general: { unit_type: "canaan:joshua", rank: 4, name_key: "canaan.generals.joshua", bodyguard: 7 },
+      regiments: [
+        { id: 1, unit_type: "canaan:tribal_spearman", count: 160, formation: "canaan:line", position: [285, 220], facing_deg: 90 },
+        { id: 2, unit_type: "canaan:tribal_spearman", count: 160, formation: "canaan:line", position: [375, 220], facing_deg: 90 },
+        { id: 3, unit_type: "canaan:tribal_spearman", count: 160, formation: "canaan:line", position: [465, 220], facing_deg: 90 },
+        { id: 4, unit_type: "canaan:slinger", count: 60, formation: "canaan:loose", position: [330, 238], facing_deg: 90 },
+        { id: 5, unit_type: "canaan:slinger", count: 60, formation: "canaan:loose", position: [420, 238], facing_deg: 90 },
+        { id: 6, unit_type: "canaan:priest", count: 20, formation: "canaan:line", position: [375, 196], facing_deg: 90 },
+        { id: 7, unit_type: "canaan:joshua_guard", count: 80, formation: "canaan:line", position: [375, 168], facing_deg: 90 },
+      ],
+    },
+    {
+      faction: "canaan:canaan", player: 255, deployment_zone: 1,
+      general: { unit_type: "canaan:jabin", rank: 1, name_key: "canaan.generals.jabin", bodyguard: 16 },
+      regiments: [
+        { id: 8, unit_type: "canaan:city_spearman", count: 100, formation: "canaan:line", position: [270, 490], facing_deg: 270 },
+        { id: 9, unit_type: "canaan:city_spearman", count: 100, formation: "canaan:line", position: [340, 490], facing_deg: 270 },
+        { id: 10, unit_type: "canaan:city_spearman", count: 100, formation: "canaan:line", position: [410, 490], facing_deg: 270 },
+        { id: 11, unit_type: "canaan:city_spearman", count: 100, formation: "canaan:line", position: [480, 490], facing_deg: 270 },
+        { id: 12, unit_type: "canaan:archer", count: 60, formation: "canaan:loose", position: [320, 515], facing_deg: 270 },
+        { id: 13, unit_type: "canaan:archer", count: 60, formation: "canaan:loose", position: [430, 515], facing_deg: 270 },
+        { id: 14, unit_type: "canaan:chariot", count: 24, formation: "canaan:chariot_line", position: [190, 495], facing_deg: 270 },
+        { id: 15, unit_type: "canaan:chariot", count: 24, formation: "canaan:chariot_line", position: [560, 495], facing_deg: 270 },
+        { id: 16, unit_type: "canaan:hazor_guard", count: 90, formation: "canaan:line", position: [375, 550], facing_deg: 270 },
+      ],
+    },
+  ],
+  bands: {
+    seeds: 50,
+    seed_base: 1000,
+    tick_limit: 16000,
+    assertions: [
+      { name: "Israel wins", kind: "winner", side: 0, min_fraction: 0.20 },
+      { name: "Canaan wins", kind: "winner", side: 1, min_fraction: 0.20 },
+    ],
+  },
+}

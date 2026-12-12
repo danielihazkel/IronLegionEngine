@@ -1,0 +1,36 @@
+// Joshua: a white tunic under a leather corselet, a plumed bronze helmet
+// with the plume in the side's colour, a long cloak in the side's colour
+// and a sword, so the general stands out among his guard.
+{
+  id: "canaan:sprites_joshua",
+  kind: "figure",
+  // Taller than the default 96 x 96: the plume of a fallen man lies below
+  // his feet, and the default frame cut it off (asset.frame_overflow).
+  frame: [96, 112],
+  origin: [48, 78],
+  palette: {
+    skin: "#b98a5e",
+    white: "#f2eee0",
+    leather: "#7a5230",
+    bronze: "#c09a3a",
+    grip: "#3f2c1c",
+  },
+  figure: {
+    height_cm: 174,
+    build: "heavy",
+    body: { skin: "skin" },
+    clothing: { tunic: "white" },
+    armour: { kind: "linen", colour: "leather", greaves: "bronze" },
+    helmet: { shape: "plumed", colour: "bronze", crest: "team" },
+    shield: { shape: "round", colour: "white", rim: "bronze", boss: "team" },
+    weapon: { kind: "sword", length_cm: 70, colour: "bronze", shaft: "grip" },
+    cloak: { colour: "team" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

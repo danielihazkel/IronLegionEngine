@@ -193,6 +193,11 @@ fn a_home_folder_becomes_a_tilde() {
         ("cd \"C:/Users/D E/x\"", "cd \"~ E/x\""),
         ("no path here: users/x", "no path here: users/x"),
         (
+            "~\\.claude\\projects\\C--Users-DANIEL-projects-x\\s.jsonl",
+            "~\\.claude\\projects\\~-projects-x\\s.jsonl",
+        ),
+        ("abC--Users-x", "abC--Users-x"),
+        (
             "Co-Authored-By: Claude <noreply@anthropic.com>",
             "Co-Authored-By: Claude <noreply@anthropic.com>",
         ),

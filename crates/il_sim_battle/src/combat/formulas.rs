@@ -101,9 +101,12 @@ pub fn morale_mults(state: MoraleState, r: &MoraleRules) -> &StateMults {
 /// multiplier as `+ add` except for armour (`unit.armour × armour_mult +
 /// armour_add`, in points) and `morale_per_s` (purely additive, morale per
 /// second). A hostile status (applied by an enemy) contributes its debuff
-/// effects only.
+/// effects only, and its `fear` (SIM-MOR-018, T4-071), which a status of
+/// the regiment's own side never does.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StatMults {
+    /// SIM-MOR-018: a hostile status with a `fear` effect is active.
+    pub fear: bool,
     pub attack: S,
     pub defence: S,
     pub armour_mult: S,
@@ -120,6 +123,7 @@ pub struct StatMults {
 impl Default for StatMults {
     fn default() -> Self {
         Self {
+            fear: false,
             attack: S::ONE,
             defence: S::ONE,
             armour_mult: S::ONE,
@@ -152,6 +156,11 @@ pub fn status_mults(statuses: &[StatusEffect], regs: &Registries) -> StatMults {
             let (stat, mult, add) = match e {
                 Effect::Buff { stat, mult, add } if !s.hostile => (*stat, *mult, *add * stacks),
                 Effect::Debuff { stat, mult, add } => (*stat, *mult, *add * stacks),
+                // SIM-MOR-018: fear is an enemy's doing or nobody's.
+                Effect::Fear => {
+                    m.fear |= s.hostile;
+                    continue;
+                }
                 _ => continue,
             };
             let slot = match stat {
@@ -270,6 +279,30 @@ pub fn terrain_defence_at(
         &regs.rules.movement,
         &regs.rules.combat,
     )
+}
+
+/// SIM-CMBT-019: the ground's multiplier on a charge bonus, the lesser of
+/// the `charge_mult` of the zone the attacker stands in and of the zone
+/// its target stands in, never below 0. A charge made into a mire, or out
+/// of one, is as weak as the worse ground.
+pub fn terrain_charge_mult(zone_attacker: S, zone_defender: S) -> S {
+    zone_attacker.min(zone_defender).max(S::ZERO)
+}
+
+/// SIM-CMBT-019 read off the map: both soldiers' zones through
+/// [`terrain_charge_mult`] (ground outside every zone type is firm). The
+/// melee calls this for every attack inside a charge window.
+pub fn terrain_charge_at(
+    map: &crate::map::LoadedMap,
+    regs: &il_data::Registries,
+    p_attacker: V2,
+    p_defender: V2,
+) -> S {
+    let at = |p: V2| {
+        map.zone_at(p)
+            .map_or(S::ONE, |h| regs.zones.get(h).charge_mult)
+    };
+    terrain_charge_mult(at(p_attacker), at(p_defender))
 }
 
 /// SIM-CMBT-010: the attack interval scaled by the fatigue, morale and

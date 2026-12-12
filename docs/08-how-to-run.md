@@ -283,23 +283,23 @@ A lint that is wrong for your game is waived in the recipe that makes the file, 
 ### 5j. A new game (`il_cli new game`, T4-012)
 
 ```
-cargo run -q -p il_cli -- new game canaan                      # writes games/canaan/
-cargo run -q -p il_cli -- new game canaan --namespace cn       # content ids start with cn:
+cargo run -q -p il_cli -- new game demo                      # writes games/demo/
+cargo run -q -p il_cli -- new game demo --namespace dm       # content ids start with dm:
 cargo run -q -p il_cli -- new game trial --out target/trial    # somewhere else
 ```
 
 The command writes a whole game folder (Agent Interface Spec §4) and refuses a folder that exists. What it writes works at once: two placeholder factions (north and south) with a spearman, an archer and a captain each, drawn from sprite recipes and heard through sound recipes; the rules, zones, formations and key bindings, copied from the flagship as they stand; a small map made from a map script; one scenario, one outcome band, a capture list of two pictures, the acceptance manifest, and three documents to fill in (`BRIEF.md`, `BUILD_REPORT.md`, `CLAUDE.md`, which lists the commands below with the game's own paths).
 
 ```
-cargo run -q -p il_cli -- validate games/canaan --deny-warnings
-cargo run -q -p il_cli -- assets lint games/canaan
-cargo run -q -p il_cli -- run games/canaan/scenarios/first_battle.json5 --content-root games/canaan --ticks 3000 --hash-every 500
-cargo run -q -p il_cli -- bands --content-root games/canaan --jobs 8
-cargo run -q -p il_app -- shot --list games/canaan/shots.json5 --out target/shots/canaan
-cargo run -p il_app -- --content-root games/canaan             # the window, with the game's own scenarios in the menu
+cargo run -q -p il_cli -- validate games/demo --deny-warnings
+cargo run -q -p il_cli -- assets lint games/demo
+cargo run -q -p il_cli -- run games/demo/scenarios/first_battle.json5 --content-root games/demo --ticks 3000 --hash-every 500
+cargo run -q -p il_cli -- bands --content-root games/demo --jobs 8
+cargo run -q -p il_app -- shot --list games/demo/shots.json5 --out target/shots/demo
+cargo run -p il_app -- --content-root games/demo             # the window, with the game's own scenarios in the menu
 ```
 
-**Building a game from a brief is `docs/11-agent-guide.md`**: the whole path with its commands, of which this section and the ones after it are the detail. A scaffold's `playtests/first_session.jsonl` is a worked play session (§5c): `il_cli play --content-root games/canaan --script games/canaan/playtests/first_session.jsonl --out target/play/canaan.jsonl`.
+**Building a game from a brief is `docs/11-agent-guide.md`**: the whole path with its commands, of which this section and the ones after it are the detail. A scaffold's `playtests/first_session.jsonl` is a worked play session (§5c): `il_cli play --content-root games/demo --script games/demo/playtests/first_session.jsonl --out target/play/canaan.jsonl`. The game an agent built this way is `games/canaan/` (the proof, Agent Interface Spec §12): its own page `games/canaan/CLAUDE.md` lists its lines, and `cargo run -p il_app -- --content-root games/canaan` opens it in a window with its two battles in the menu.
 
 Every `il_cli` subcommand reads another game through `--content-root <folder>` (the asset commands and `validate` take the folder itself). Work on the game by changing its sources and running their tool again: a recipe under `assets_src/` then `assets gen`, the script under `maps_src/` then `map apply`; the files those tools write (`assets/`, `content/sprites/`, `content/maps/`) are overwritten the next time.
 
@@ -315,7 +315,7 @@ cargo run -q -p il_cli -- accept game --quick                  # the flagship, w
 
 The command reads the game's `accept.json5` and runs, in this order and each to its end: `validate` (warnings denied), `assets` (the lints, warnings denied), `scenarios` (every scenario and band file fits the schema and sets up a battle), `determinism` (each of them twice on one thread, on eight and through a restore, to equal hashes), `bands` (the outcome bands over the manifest's seeds), `result` (every result adds up), `strings` (no locale key without a string), `captures` (the capture list drawn and checked) and `minimums` (the game holds what its manifest asks for). It prints a line a check as each finishes and writes `report.json`, `report.md` and a detail file a check; read `report.md` first, it lists every failure with its file and a hint. Exit code 0 means every check that ran passed; a game is accepted only by a full run (not `--quick`, nothing left out).
 
-The captures are drawn by `il_app`, which the command starts itself: the one beside `il_cli` under `target/`, built first when it is not there, or the file `--app` names. On a machine with no graphics adapter the command exits 3; `--allow-no-adapter` records the captures as skipped instead, and `--adapter software` draws on WARP or lavapipe. A fresh scaffold takes about a minute in full, nearly all of it the band's fifty seeds; `--quick` a few seconds. Agent Interface Spec §10 has every check's exact rule and the report's fields.
+The captures are drawn by `il_app`, which the command starts itself: the one beside `il_cli` under `target/`, always built first so that it is never older than the sources, or the file `--app` names. On a machine with no graphics adapter the command exits 3; `--allow-no-adapter` records the captures as skipped instead, and `--adapter software` draws on WARP or lavapipe. A fresh scaffold takes about a minute in full, nearly all of it the band's fifty seeds; `--quick` a few seconds. Agent Interface Spec §10 has every check's exact rule and the report's fields.
 
 ### 5l. Is the engine still whole? (`il_cli guard`, T4-051)
 

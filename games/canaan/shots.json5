@@ -1,0 +1,31 @@
+// The game's capture list (Agent Interface Spec §7.1; schema
+// docs/schemas/shots.schema.json): pictures of battles drawn with no window.
+//
+//   il_app shot --list games/canaan/shots.json5 --out target/shots/canaan
+//
+// Every entry becomes <name>.png and <name>.json; the sidecar says what was
+// drawn and the command checks it against the simulation. Paths are
+// relative to this folder. Acceptance runs the list. The four the brief
+// asks for come first, in its order.
+{
+  size: [1280, 800],
+  shots: [
+    // 1. The field with both armies drawn up: Israel at the foot of the
+    // ridge (south, the bottom), Canaan by the waters.
+    { name: "drawn_up", scenario: "scenarios/waters_of_merom.json5", tick: 1, camera: { fit: "armies", margin_m: 40 } },
+    // 2. Chariots charging on the plain: the corps a second after it
+    // struck the tribal spearmen (contact is tick 716).
+    { name: "chariots_charge", scenario: "scenarios/bands/chariots_break_spearmen_in_the_open.json5", tick: 740, camera: { center: { x: 330, y: 306 }, zoom: 22 } },
+    // 3. Spearmen holding in the marsh: the same charge eight seconds
+    // after it arrived (contact is tick 995), the line unbroken.
+    { name: "spearmen_hold_in_the_marsh", scenario: "scenarios/bands/chariots_fail_in_the_marsh.json5", tick: 1150, camera: { center: { x: 644, y: 400 }, zoom: 20 } },
+    // 4. The moment after a shofar blast (blown at tick 1002), with the
+    // morale overlay: the city spearmen under the fear.
+    { name: "after_the_shofar", scenario: "scenarios/bands/spearmen_win_with_the_shofar.json5", tick: 1200, camera: { fit: "armies", margin_m: 20, max_zoom: 24 }, overlays: ["morale"] },
+    // The whole map: the ridge and its road in the south, the stream, its
+    // ford and the marsh in the east.
+    { name: "the_waters_of_merom", scenario: "scenarios/waters_of_merom.json5", tick: 1, camera: { fit: "map" } },
+    // The player's battle as the player sees it, the panels drawn.
+    { name: "stand_in_the_marsh", scenario: "scenarios/stand_in_the_marsh.json5", tick: 1, camera: { fit: "armies", margin_m: 40 }, ui: true },
+  ],
+}

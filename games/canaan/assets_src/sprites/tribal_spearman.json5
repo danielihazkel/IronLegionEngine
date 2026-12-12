@@ -1,0 +1,32 @@
+// A sprite recipe (Agent Interface Spec §8.2): the tribal spearman of
+// Israel. No armour and no helmet: a headcloth, a tunic in the side's
+// colour, a tall wicker shield and a spear. `il_cli assets gen` draws the
+// sheet, its team mask, the card icon and canaan:sprites_tribal_spearman.
+{
+  id: "canaan:sprites_tribal_spearman",
+  kind: "figure",
+  palette: {
+    skin: "#b98a5e",
+    cloth: "#e6dcc0",
+    wicker: "#b8935a",
+    hide: "#6e4a2a",
+    bronze: "#a8842f",
+    ash: "#7a5a36",
+  },
+  figure: {
+    height_cm: 170,
+    build: "slim",
+    body: { skin: "skin", hair: "#231a12" },
+    clothing: { tunic: "team" },
+    helmet: { shape: "hood", colour: "cloth" },
+    shield: { shape: "oval", colour: "wicker", rim: "hide", boss: "team" },
+    weapon: { kind: "spear", length_cm: 210, colour: "bronze", shaft: "ash" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

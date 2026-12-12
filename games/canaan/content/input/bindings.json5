@@ -1,0 +1,92 @@
+// From the flagship's game/content/input/bindings.json5, as `il_cli new game` found it: yours to change.
+// Default key bindings (TDD 11, REQ-INP-004, REQ-INP-005). Chords are
+// "[Ctrl+][Shift+][Alt+]Key" (Modding SDK 4 "Input bindings"); a later
+// mod's entry for the same action replaces this one.
+{
+  bindings: [
+    { action: "camera_pan_up", keys: ["W", "ArrowUp"] },
+    { action: "camera_pan_down", keys: ["S", "ArrowDown"] },
+    { action: "camera_pan_left", keys: ["A", "ArrowLeft"] },
+    { action: "camera_pan_right", keys: ["D", "ArrowRight"] },
+    { action: "camera_rotate_left", keys: ["Q"] },
+    { action: "camera_rotate_right", keys: ["E"] },
+    { action: "camera_zoom_in", keys: ["MouseWheelUp", "Equal"] },
+    { action: "camera_zoom_out", keys: ["MouseWheelDown", "Minus"] },
+    { action: "camera_drag", keys: ["MiddleDrag"] },
+    { action: "select", keys: ["LeftClick"] },
+    { action: "select_add", keys: ["Shift+LeftClick"] },
+    { action: "box_select", keys: ["LeftDrag"] },
+    { action: "box_select_add", keys: ["Shift+LeftDrag"] },
+    { action: "select_type", keys: ["DoubleLeftClick"] },
+    { action: "select_all", keys: ["Ctrl+A"] },
+    { action: "group_set_0", keys: ["Ctrl+0"] },
+    { action: "group_set_1", keys: ["Ctrl+1"] },
+    { action: "group_set_2", keys: ["Ctrl+2"] },
+    { action: "group_set_3", keys: ["Ctrl+3"] },
+    { action: "group_set_4", keys: ["Ctrl+4"] },
+    { action: "group_set_5", keys: ["Ctrl+5"] },
+    { action: "group_set_6", keys: ["Ctrl+6"] },
+    { action: "group_set_7", keys: ["Ctrl+7"] },
+    { action: "group_set_8", keys: ["Ctrl+8"] },
+    { action: "group_set_9", keys: ["Ctrl+9"] },
+    { action: "group_recall_0", keys: ["0"] },
+    { action: "group_recall_1", keys: ["1"] },
+    { action: "group_recall_2", keys: ["2"] },
+    { action: "group_recall_3", keys: ["3"] },
+    { action: "group_recall_4", keys: ["4"] },
+    { action: "group_recall_5", keys: ["5"] },
+    { action: "group_recall_6", keys: ["6"] },
+    { action: "group_recall_7", keys: ["7"] },
+    { action: "group_recall_8", keys: ["8"] },
+    { action: "group_recall_9", keys: ["9"] },
+    { action: "order_move", keys: ["RightClick"] },
+    { action: "order_drag_formation", keys: ["RightDrag"] },
+    { action: "order_flip_facing", keys: ["Alt"] },
+    { action: "order_halt", keys: ["H"] },
+    // T2-090: T arms the attack-move cursor (the next left-click on the
+    // ground attack-moves; Escape or a right-click cancels), Shift+H withdraws.
+    { action: "order_attack_move", keys: ["T"] },
+    { action: "order_withdraw", keys: ["Shift+H"] },
+    { action: "toggle_run", keys: ["R"] },
+    { action: "toggle_fire", keys: ["F"] },
+    // Ability slots (T2-050): the unit's abilities, then its general's.
+    { action: "ability_1", keys: ["Z"] },
+    { action: "ability_2", keys: ["X"] },
+    { action: "ability_3", keys: ["C"] },
+    // Deployment (T2-070): right-click places, Enter confirms.
+    { action: "confirm_deployment", keys: ["Enter"] },
+    { action: "formation_1", keys: ["F1"] },
+    { action: "formation_2", keys: ["F2"] },
+    { action: "formation_3", keys: ["F3"] },
+    { action: "formation_4", keys: ["F4"] },
+    { action: "pause", keys: ["Space"] },
+    { action: "speed_up", keys: ["Ctrl+Equal", "NumpadAdd"] },
+    { action: "speed_down", keys: ["Ctrl+Minus", "NumpadSubtract"] },
+    // T2-090: Escape opens the pause menu (resume, surrender, settings, quit).
+    { action: "pause_menu", keys: ["Escape"] },
+    // T2-101: battle quick save and load.
+    { action: "quick_save", keys: ["Ctrl+S"] },
+    { action: "quick_load", keys: ["Ctrl+L"] },
+    // The map editor (T3-060): the primary gesture paints or places, the
+    // secondary finishes a polyline or deletes a vertex; Ctrl+S saves
+    // (quick_save), Escape opens the editor menu (pause_menu), F5 shows the
+    // nav preview (debug_nav_grid).
+    { action: "editor_paint", keys: ["LeftClick", "LeftDrag"] },
+    { action: "editor_alt", keys: ["RightClick"] },
+    { action: "editor_undo", keys: ["Ctrl+Z"] },
+    { action: "editor_redo", keys: ["Ctrl+Y", "Ctrl+Shift+Z"] },
+    { action: "editor_brush_grow", keys: ["BracketRight"] },
+    { action: "editor_brush_shrink", keys: ["BracketLeft"] },
+    // Developer tooling (`dev` builds only).
+    { action: "toggle_profiler", keys: ["F12"] },
+    { action: "debug_nav_grid", keys: ["F5"] },
+    { action: "debug_slots", keys: ["F6"] },
+    { action: "debug_paths", keys: ["F7"] },
+    { action: "debug_anchors", keys: ["F8"] },
+    { action: "debug_spatial", keys: ["F9"] },
+    { action: "debug_morale", keys: ["F10"] },
+    { action: "debug_flow", keys: ["F11"] },
+    { action: "debug_los", keys: ["Ctrl+F5"] },
+    { action: "debug_ai", keys: ["Ctrl+F6"] },
+  ],
+}

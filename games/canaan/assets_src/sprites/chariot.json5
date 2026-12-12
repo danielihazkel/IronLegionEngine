@@ -1,0 +1,48 @@
+// The chariot of Canaan: a light two-wheeled car with a rail in the
+// side's colour, a team of two grey horses abreast, a driver and a
+// warrior in bronze scale with a javelin.
+{
+  id: "canaan:sprites_chariot",
+  kind: "vehicle",
+  palette: {
+    skin: "#b07f52",
+    wood: "#c9a66a",
+    wheel: "#4a321c",
+    bay: "#d9d2c2",
+    mane: "#8c8478",
+    bronze: "#e0b84a",
+    ash: "#6a4a2a",
+  },
+  vehicle: {
+    kind: "chariot",
+    body: "wood",
+    trim: "team",
+    wheels: "wheel",
+    team: {
+      count: 2,
+      mount: { kind: "horse", coat: "bay", mane: "mane", trappings: "team" },
+    },
+    crew: [
+      {
+        build: "slim",
+        body: { skin: "skin", hair: "#1c140e" },
+        clothing: { tunic: "team" },
+      },
+      {
+        build: "heavy",
+        body: { skin: "skin" },
+        clothing: { tunic: "team" },
+        armour: { kind: "scale", colour: "bronze" },
+        helmet: { shape: "conical", colour: "bronze" },
+        weapon: { kind: "javelin", length_cm: 150, colour: "bronze", shaft: "ash" },
+      },
+    ],
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 10 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

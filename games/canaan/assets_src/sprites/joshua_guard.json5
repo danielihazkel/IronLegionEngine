@@ -1,0 +1,30 @@
+// Joshua's guard: a leather corselet over a tunic of the side's colour, a
+// low bronze cap, a round shield in the side's colour with a bronze boss,
+// and a sword.
+{
+  id: "canaan:sprites_joshua_guard",
+  kind: "figure",
+  palette: {
+    skin: "#b98a5e",
+    leather: "#2e2a33",
+    bronze: "#b08a34",
+    grip: "#3f2c1c",
+  },
+  figure: {
+    height_cm: 174,
+    build: "medium",
+    body: { skin: "skin" },
+    clothing: { tunic: "team" },
+    armour: { kind: "linen", colour: "leather" },
+    helmet: { shape: "cap", colour: "bronze" },
+    shield: { shape: "round", colour: "team", rim: "leather", boss: "bronze" },
+    weapon: { kind: "sword", length_cm: 60, colour: "bronze", shaft: "grip" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

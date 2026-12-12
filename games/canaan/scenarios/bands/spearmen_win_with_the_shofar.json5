@@ -1,0 +1,40 @@
+// Outcome 4 of the brief, its second half: the shofar blast matters. The
+// fight of spearmen_alone_lose.json5 with 20 priests standing behind
+// Israel's spearmen. The engine's AI commands both sides, so it is the AI
+// that blows the horn (the `shofar_blast` action of
+// content/ai/actions/regiment_default.json5); Israel wins more often than
+// not.
+//
+// The rule that holds it is the engine's `fear` effect (SIM-MOR-018).
+//
+// RegimentIds: tribal spearmen 0, priests 1, city spearmen 2.
+{
+  map_id: "canaan:waters_of_merom",
+  seed: 0,
+  determinism: { ticks: 1500, snapshot_at: 700 },
+  sides: [
+    {
+      faction: "canaan:israel", player: 255, deployment_zone: 0,
+      general: { unit_type: "canaan:joshua", rank: 4, name_key: "canaan.generals.joshua", bodyguard: 1 },
+      regiments: [
+        { id: 1, unit_type: "canaan:tribal_spearman", count: 120, formation: "canaan:line", position: [330, 290], facing_deg: 90 },
+        { id: 3, unit_type: "canaan:priest", count: 20, formation: "canaan:line", position: [330, 262], facing_deg: 90 },
+      ],
+    },
+    {
+      faction: "canaan:canaan", player: 255, deployment_zone: 1,
+      general: { unit_type: "canaan:jabin", rank: 1, name_key: "canaan.generals.jabin", bodyguard: 2 },
+      regiments: [
+        { id: 2, unit_type: "canaan:city_spearman", count: 100, formation: "canaan:line", position: [330, 430], facing_deg: 270 },
+      ],
+    },
+  ],
+  bands: {
+    seeds: 50,
+    seed_base: 1000,
+    tick_limit: 8000,
+    assertions: [
+      { name: "Israel's spearmen win with the priests blowing", kind: "winner", side: 0, min_fraction: 0.52 },
+    ],
+  },
+}

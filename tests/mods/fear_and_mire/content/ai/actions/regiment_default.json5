@@ -1,0 +1,12 @@
+// The engine AI blows the horn whenever it may: the applicability rule
+// (an enemy inside the area, SIM-AI-021) is what the test watches.
+{
+  id: "rome:regiment_default",
+  $override: "merge",
+  actions: { $append: [
+    {
+      name: "horn", kind: "use_ability", ability: "dread:horn", base: 1.0, threshold: 0.5,
+      considerations: [ { input: "constant", curve: { type: "step", threshold: 0.5 } } ],
+    },
+  ] },
+}

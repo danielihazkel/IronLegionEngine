@@ -1,0 +1,32 @@
+// Made by `il_cli map apply maps_src/waters_of_merom.json5`; change the
+// script and apply it again rather than editing this file.
+// 900 x 700 m, the Waters of Merom (Joshua 11): a ridge along the south
+// with the road by which Israel comes down; a spring-fed plain 600 m wide
+// in the west and the middle, where chariots can run; in the east the
+// stream from the springs, fordable at one place, and a marsh a hundred
+// metres wide along its near bank.
+{
+  id: "canaan:waters_of_merom",
+  name_key: "canaan.maps.waters_of_merom.name",
+  size: { w: 900, h: 700 },
+  campaign_terrain_tags: ["plains", "marsh", "river", "hills"],
+  weather_allowed: ["clear", "rain", "fog"],
+  heightmap: { cell: 4, path: "maps/waters_of_merom.hgt", scale: 0.01 },
+  base_zone: "canaan:open",
+  zones: [
+    { type: "canaan:marsh", polygon: [[560, 620], [688, 620], [688, 560], [716, 430], [754, 300], [770, 250], [660, 250], [600, 340], [570, 470]] },
+    { type: "canaan:road", polygon: [[433.98016, -0.3980149], [441.98016, 79.60198], [454, 199.80049], [454, 340], [446, 340], [446, 200.19951], [434.01984, 80.39802], [426.01984, 0.3980149]] },
+    { type: "canaan:ford", polygon: [[698, 410], [746, 410], [746, 452], [698, 452]] },
+  ],
+  rivers: [
+    { width: 10, points: [[700, 700], [690, 560], [720, 430], [760, 300], [820, 230], [900, 210]] },
+  ],
+  deployment: [
+    { side: 0, polygon: [[120, 120], [780, 120], [780, 240], [120, 240]] },
+    { side: 1, polygon: [[120, 470], [640, 470], [640, 640], [120, 640]] },
+  ],
+  reinforcement_edges: [],
+  // Reserved for sieges (REQ-SIM-045).
+  structures: [],
+  siege_points: [],
+}

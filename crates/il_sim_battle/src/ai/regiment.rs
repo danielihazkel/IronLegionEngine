@@ -355,7 +355,17 @@ pub fn decide(
         }
         let in_range = |p: V2| ability.range <= S::ZERO || me.anchor.distance(p) <= ability.range;
         let target = match ability.targeting {
-            Targeting::SelfTarget | Targeting::Area => Some(AbilityTarget::SelfTarget),
+            Targeting::SelfTarget => Some(AbilityTarget::SelfTarget),
+            // T4-071: an area that only harms (debuffs, fear) is worth its
+            // cooldown only with a visible enemy inside it.
+            Targeting::Area => (ability.helps()
+                || !ability.harms()
+                || snap
+                    .nearest_enemy_where(me.anchor, |e| {
+                        e.anchor.distance(me.anchor) <= ability.radius
+                    })
+                    .is_some())
+            .then_some(AbilityTarget::SelfTarget),
             Targeting::RegimentEnemy => snap
                 .nearest_enemy_where(me.anchor, |e| in_range(e.anchor))
                 .map(|e| AbilityTarget::Regiment(e.id)),

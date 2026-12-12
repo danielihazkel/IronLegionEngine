@@ -1,0 +1,51 @@
+// Outcome 1 of the brief: chariots break unsupported tribal spearmen in
+// the open. 24 chariots charge 160 tribal spearmen who stand on the plain
+// of canaan:waters_of_merom; the chariots win at least four battles in
+// five.
+//
+//   il_cli bands games/canaan/scenarios/bands --content-root games/canaan --jobs 8
+//
+// "Unsupported": no other regiment is near, and neither general. Each
+// side must have one, so each stands with a few guards far from the fight
+// (Joshua 250 m off, well outside his aura); they take no part, and a
+// side's surviving fraction counts them, which changes no winner: the
+// regiment that breaks leaves the field.
+// chariots_fail_in_the_marsh.json5 is this fight moved into the marsh:
+// keep the two alike but for the positions.
+//
+// RegimentIds: tribal spearmen 0, Joshua's guard 1, chariots 2, the king's
+// guard 3.
+{
+  map_id: "canaan:waters_of_merom",
+  seed: 0,
+  determinism: { ticks: 1500, snapshot_at: 700 },
+  sides: [
+    {
+      faction: "canaan:israel", player: 0, deployment_zone: 0,
+      general: { unit_type: "canaan:joshua", rank: 4, name_key: "canaan.generals.joshua", bodyguard: 2 },
+      regiments: [
+        { id: 1, unit_type: "canaan:tribal_spearman", count: 160, formation: "canaan:line", position: [330, 300], facing_deg: 90 },
+        { id: 2, unit_type: "canaan:joshua_guard", count: 20, formation: "canaan:line", position: [130, 140], facing_deg: 90 },
+      ],
+    },
+    {
+      faction: "canaan:canaan", player: 1, deployment_zone: 1,
+      general: { unit_type: "canaan:jabin", rank: 1, name_key: "canaan.generals.jabin", bodyguard: 4 },
+      regiments: [
+        { id: 3, unit_type: "canaan:chariot", count: 24, formation: "canaan:chariot_line", position: [330, 440], facing_deg: 270 },
+        { id: 4, unit_type: "canaan:hazor_guard", count: 20, formation: "canaan:line", position: [130, 640], facing_deg: 270 },
+      ],
+    },
+  ],
+  commands: [
+    { tick: 1, player: 1, seq: 0, kind: { AttackRegiment: { regiments: [2], target: 0 } } },
+  ],
+  bands: {
+    seeds: 50,
+    seed_base: 1000,
+    tick_limit: 4000,
+    assertions: [
+      { name: "the chariots win", kind: "winner", side: 1, min_fraction: 0.80 },
+    ],
+  },
+}

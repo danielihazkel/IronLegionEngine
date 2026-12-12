@@ -1,0 +1,12 @@
+// From the flagship's game/assets_src/sounds/phase.json5, as `il_cli new game` found it: yours to change.
+// The battle's phase changes: one drum.
+{
+  name: "phase",
+  seed: 28,
+  length_ms: 400,
+  layers: [
+    { wave: "sine", freq_hz: [[0, 80], [400, 48]], level: [[0, 0], [2, 650], [142, 240], [282, 90], [400, 0]] },
+    { wave: "noise", level: [[0, 1000], [20, 370], [40, 135], [70, 0]],
+      filter: { kind: "lowpass", cutoff_hz: 1500 } },
+  ],
+}

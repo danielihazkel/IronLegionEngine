@@ -1,0 +1,29 @@
+// The priest of Israel: a tall figure all in white linen to the ankle, a
+// white hood, a cloak of the side's colour, and the ram's horn in his
+// hand (drawn as a short pale club: the generator has no horn).
+{
+  id: "canaan:sprites_priest",
+  kind: "figure",
+  palette: {
+    skin: "#b98a5e",
+    linen: "#f4f1e6",
+    horn: "#d8c49a",
+    hornbase: "#8a6a3c",
+  },
+  figure: {
+    height_cm: 178,
+    build: "medium",
+    body: { skin: "skin" },
+    clothing: { tunic: "linen", legs: "linen" },
+    helmet: { shape: "hood", colour: "linen" },
+    weapon: { kind: "club", length_cm: 55, colour: "horn", shaft: "hornbase" },
+    cloak: { colour: "team" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

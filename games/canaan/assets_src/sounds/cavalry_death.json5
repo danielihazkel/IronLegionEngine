@@ -1,0 +1,13 @@
+// From the flagship's game/assets_src/sounds/cavalry_death.json5, as `il_cli new game` found it: yours to change.
+// A horse goes down: a high cry that falls an octave.
+{
+  name: "cavalry_death",
+  seed: 26,
+  length_ms: 500,
+  layers: [
+    { wave: "triangle", freq_hz: [[0, 500], [90, 520], [180, 440], [270, 400], [360, 320], [500, 250]],
+      level: [[0, 0], [30, 600], [280, 220], [500, 0]] },
+    { wave: "noise", level: [[0, 0], [30, 800], [280, 300], [500, 0]],
+      filter: { kind: "lowpass", cutoff_hz: 900 } },
+  ],
+}

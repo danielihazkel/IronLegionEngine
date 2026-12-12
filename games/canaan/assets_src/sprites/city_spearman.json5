@@ -1,0 +1,30 @@
+// The city spearman of Canaan: bronze scale over a tunic of the side's
+// colour, a tall conical bronze helmet, a kite shield in the side's
+// colour rimmed in bronze, and a spear.
+{
+  id: "canaan:sprites_city_spearman",
+  kind: "figure",
+  palette: {
+    skin: "#b07f52",
+    bronze: "#e0b84a",
+    darkbronze: "#c09a3a",
+    ash: "#6a4a2a",
+  },
+  figure: {
+    height_cm: 172,
+    build: "heavy",
+    body: { skin: "skin" },
+    clothing: { tunic: "team" },
+    armour: { kind: "scale", colour: "bronze", greaves: "darkbronze" },
+    helmet: { shape: "conical", colour: "bronze" },
+    shield: { shape: "kite", colour: "team", rim: "bronze", boss: "bronze" },
+    weapon: { kind: "spear", length_cm: 220, colour: "bronze", shaft: "ash" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

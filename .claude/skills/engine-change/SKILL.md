@@ -9,7 +9,7 @@ The guide's §8 in `docs/11-agent-guide.md` owns this; the detail is docs/08 §5
 
 A mechanic the brief asks for and the engine lacks is built in the engine. It is not faked in content and not left out. In this order:
 
-1. **The rule text first**: the rule in `docs/03-simulation-spec.md`, then the SDK and the schema where content changes.
+1. **The rule text first**: the rule in `docs/03-simulation-spec.md`, then the SDK and the schema where content changes (a new field is refused at load until `docs/schemas/<kind>.schema.json` names it).
 2. **The code**, held to the nine checks of `docs/04-tdd.md` §18.
 3. **A test** in the crate, and a band in the game that needs the rule.
 4. **The guard.** A change under a simulation crate's `src/` needs a change under `docs/` in the same commit.

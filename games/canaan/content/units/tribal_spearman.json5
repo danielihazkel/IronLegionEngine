@@ -1,0 +1,49 @@
+// canaan:tribal_spearman: the mass of Israel's army. Spear and shield, no
+// armour, many to a regiment. Undrilled: they do not brace against a
+// charge (`anti_cavalry_bonus` 0), so chariots break them on open ground;
+// in the marsh the ground does what drill would (zones/terrain.json5,
+// `charge_mult`). Their morale starts lower than a city spearman's and
+// leans on Joshua's aura (rules/morale.json5, rules/general.json5).
+{
+  id: "canaan:tribal_spearman",
+  name_key: "canaan.units.tribal_spearman.name",
+  category: "infantry",
+
+  soldier_radius: 0.4,
+  mass: 75,
+  hp: 100,
+
+  speed_walk: 1.6,
+  speed_run: 4.0,
+  speed_march: 1.6,
+
+  attack: 28,
+  defence: 28,
+  armour: 0,
+  armour_penetration: 0,
+  damage: 26,
+  attack_interval_ticks: 32,
+  reach: 1.2,
+  charge_bonus: 0.2,
+  anti_cavalry_bonus: 0,
+  second_rank_attack: true,
+  shield: true,
+  frontal_arc_deg: 120,
+
+  morale_base: 55,
+  fatigue_rate_mult: 1.0,
+  los_radius: 200,
+
+  abilities: [],
+  formations: ["canaan:line", "canaan:column", "canaan:loose", "canaan:square"],
+
+  sprite_set: "canaan:sprites_tribal_spearman",
+  sounds: {},
+
+  cost: 250,
+  upkeep: 40,
+  recruit_turns: 1,
+  regiment_size: 160,
+  tier: 1,
+  experience_tiers: [],
+}

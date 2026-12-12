@@ -16,7 +16,7 @@ use il_data::{Layout, UnitCategory};
 
 use crate::combat::formulas::{
     Arc, arc_mults, attack_arc, aura_attack_mult, braced, charge_mults, cooldown_ticks,
-    experience_mult, fatigue_mults, hit_probability, melee_damage, morale_mults,
+    experience_mult, fatigue_mults, hit_probability, melee_damage, morale_mults, terrain_charge_at,
     terrain_defence_at,
 };
 use crate::components::{
@@ -181,8 +181,14 @@ impl Ctx<'_, '_, '_> {
             c,
         );
         let negated = braced_j && soldier.category == UnitCategory::Cavalry;
-        let (charge_mult, charge_dmg_mult) =
-            charge_mults(unit_i.charge_bonus, charging, negated, c);
+        // SIM-CMBT-019 (T4-071): the ground under the two soldiers scales
+        // the bonus; read only inside a window that is not negated.
+        let charge_bonus = if charging && !negated {
+            unit_i.charge_bonus * terrain_charge_at(self.map, self.regs, p_i, p_j)
+        } else {
+            unit_i.charge_bonus
+        };
+        let (charge_mult, charge_dmg_mult) = charge_mults(charge_bonus, charging, negated, c);
         let arc_i = attack_arc(facing.theta, p_j - p_i, unit_i.frontal_arc_deg);
         let anti_cav_i = if other.category == UnitCategory::Cavalry
             && braced(

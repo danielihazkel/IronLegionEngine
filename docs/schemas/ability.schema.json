@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ironlegion.dev/schemas/ability.schema.json",
   "title": "Iron Legion ability",
-  "description": "An ability (content/abilities/*.json5) a unit type lists in its `abilities` (Simulation Spec SIM-ABIL-001..004, Modding SDK 4.4). Every effect kind validates; before Phase 6 the loader rejects abilities using a kind other than buff or debuff with a diagnostic.",
+  "description": "An ability (content/abilities/*.json5) a unit type lists in its `abilities` (Simulation Spec SIM-ABIL-001..004, Modding SDK 4.4). Every effect kind validates; before Phase 6 the loader rejects abilities using a kind other than buff, debuff or fear with a diagnostic.",
   "x-schema-version": 1,
   "$defs": {
     "contentId": { "type": "string", "pattern": "^[a-z0-9_]+:[a-z0-9_]+$" },
@@ -62,7 +62,7 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["type"],
-          "properties": { "type": { "const": "fear", "description": "Sets the fear morale factor of the target while the status lasts (SIM-MOR-018; Phase 6, rejected at load before then)." } }
+          "properties": { "type": { "const": "fear", "description": "Sets the fear morale factor of an enemy target while the status lasts: its morale drains at the rules' morale.w.fear per second (SIM-MOR-018). Executed since T4-071; reaches enemy targets only, never the user's side." } }
         },
         {
           "type": "object",
@@ -115,7 +115,7 @@
     "radius": { "type": "number", "minimum": 0, "maximum": 1000, "default": 0, "description": "Metres, for point and area targeting." },
     "range": { "type": "number", "minimum": 0, "maximum": 5000, "default": 0, "description": "Metres from the user's anchor to the target anchor or point." },
     "cooldown_ticks": { "type": "integer", "minimum": 0, "maximum": 65535, "description": "Ticks before the ability can be used again; the slot counts down at Stage 12 (SIM-ABIL-003, SIM-ABIL-004)." },
-    "duration_ticks": { "type": "integer", "minimum": 0, "maximum": 65535, "default": 0, "description": "Status duration; a buff or debuff needs at least 1." },
+    "duration_ticks": { "type": "integer", "minimum": 0, "maximum": 65535, "default": 0, "description": "Status duration; a buff, a debuff or a fear needs at least 1." },
     "energy_cost": { "type": "number", "minimum": 0, "maximum": 10000, "default": 0, "description": "Phase 6 resource (SIM-ABIL-006); antiquity content uses 0." },
     "effects": {
       "oneOf": [

@@ -1,0 +1,47 @@
+// canaan:joshua_guard: the picked men who stand with Joshua, the
+// regiment the general rides in (a scenario names it as his `bodyguard`).
+// Israel's best infantry: leather and a bronze-bossed shield, sickle
+// swords, steadier than the tribes.
+{
+  id: "canaan:joshua_guard",
+  name_key: "canaan.units.joshua_guard.name",
+  category: "infantry",
+
+  soldier_radius: 0.4,
+  mass: 80,
+  hp: 110,
+
+  speed_walk: 1.6,
+  speed_run: 4.0,
+  speed_march: 1.6,
+
+  attack: 36,
+  defence: 34,
+  armour: 4,
+  armour_penetration: 0,
+  damage: 30,
+  attack_interval_ticks: 28,
+  reach: 0.7,
+  charge_bonus: 0.3,
+  anti_cavalry_bonus: 0,
+  second_rank_attack: false,
+  shield: true,
+  frontal_arc_deg: 120,
+
+  morale_base: 75,
+  fatigue_rate_mult: 1.0,
+  los_radius: 250,
+
+  abilities: [],
+  formations: ["canaan:line", "canaan:column", "canaan:loose", "canaan:square"],
+
+  sprite_set: "canaan:sprites_joshua_guard",
+  sounds: {},
+
+  cost: 500,
+  upkeep: 70,
+  recruit_turns: 2,
+  regiment_size: 80,
+  tier: 2,
+  experience_tiers: [],
+}

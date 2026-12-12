@@ -1,0 +1,51 @@
+// canaan:waters_of_merom as a map script (Agent Interface Spec §8.4;
+// schema docs/schemas/map-script.schema.json). From the repository's
+// root:
+//
+//   il_cli map apply games/canaan/maps_src/waters_of_merom.json5 --out games/canaan --content-root games/canaan
+//
+// makes content/maps/waters_of_merom.json5 and its heightmap; `il_cli map
+// plot` draws it, `il_cli map check` prints what the editor would warn
+// about. x is east, y north, metres from the south-west corner.
+{
+  // A blank map has a deployment band per side: side 0 (Israel) in the
+  // south, side 1 (Canaan) in the north; both are redrawn below.
+  map: { new: { id: "canaan:waters_of_merom", size: [900, 700], height_cell: 4, base_zone: "canaan:open" } },
+  header: [
+    "Made by `il_cli map apply maps_src/waters_of_merom.json5`; change the",
+    "script and apply it again rather than editing this file.",
+    "900 x 700 m, the Waters of Merom (Joshua 11): a ridge along the south",
+    "with the road by which Israel comes down; a spring-fed plain 600 m wide",
+    "in the west and the middle, where chariots can run; in the east the",
+    "stream from the springs, fordable at one place, and a marsh a hundred",
+    "metres wide along its near bank.",
+  ],
+  ops: [
+    // Lift the whole map so rolling ground and the stream bed can go down.
+    { op: "hill", at: [450, 350], radius: 5000, height: 4, falloff: "constant" },
+    { op: "noise", seed: 11, amplitude: 1.0, scale: 160 },
+    // The ridge Israel comes down from, along the southern edge.
+    { op: "ridge", points: [[0, 60], [450, 75], [900, 60]], radius: 150, height: 22 },
+    // The low ground the water lies in, east of the plain.
+    { op: "ridge", points: [[690, 700], [690, 560], [720, 430], [760, 300], [820, 230], [900, 210]], radius: 110, height: -2.5 },
+    // The stream from the springs in the north-east, out by the east edge.
+    { op: "river", width: 10, points: [[700, 700], [690, 560], [720, 430], [760, 300], [820, 230], [900, 210]] },
+    // The marsh along its near (western) bank.
+    {
+      op: "polygon", zone: "canaan:marsh",
+      points: [[560, 620], [688, 620], [688, 560], [716, 430], [754, 300], [770, 250], [660, 250], [600, 340], [570, 470]],
+    },
+    // The ford, a crossing zone laid over the stream.
+    { op: "polygon", zone: "canaan:ford", points: [[698, 410], [746, 410], [746, 452], [698, 452]] },
+    // The ridge road, from the southern edge down onto the plain.
+    { op: "road", zone: "canaan:road", width: 8, points: [[430, 0], [438, 80], [450, 200], [450, 340]] },
+    // Israel at the foot of the ridge, Canaan by the waters in the north.
+    { op: "deployment", side: 0, points: [[120, 120], [780, 120], [780, 240], [120, 240]] },
+    { op: "deployment", side: 1, points: [[120, 470], [640, 470], [640, 640], [120, 640]] },
+    // Nobody is reinforced here: both armies are on the field from the
+    // start, drawn up well inside the map.
+    { op: "edge", side: 0, edge: "south", on: false },
+    { op: "edge", side: 1, edge: "north", on: false },
+    { op: "meta", name_key: "canaan.maps.waters_of_merom.name", tags: ["plains", "marsh", "river", "hills"] },
+  ],
+}

@@ -1,0 +1,28 @@
+// The slinger of Israel: bare-headed and bare-legged, a short undyed
+// tunic, a sash of the side's colour as a cloak over one shoulder, a
+// sling and no shield.
+{
+  id: "canaan:sprites_slinger",
+  kind: "figure",
+  palette: {
+    skin: "#b98a5e",
+    wool: "#d9cfae",
+    cord: "#4a3a26",
+    stone: "#8c8c84",
+  },
+  figure: {
+    height_cm: 166,
+    build: "slim",
+    body: { skin: "skin", hair: "#231a12" },
+    clothing: { tunic: "wool" },
+    weapon: { kind: "sling", length_cm: 70, colour: "stone", shaft: "cord" },
+    cloak: { colour: "team" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

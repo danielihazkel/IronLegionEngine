@@ -1,0 +1,14 @@
+{"id": 1, "request": "load", "setup": {"map_id": "canaan:waters_of_merom", "seed": 7, "sides": [{"faction": "canaan:israel", "player": 0, "deployment_zone": 0, "general": {"unit_type": "canaan:joshua", "rank": 4, "name_key": "canaan.generals.joshua", "bodyguard": 5}, "regiments": [{"id": 1, "unit_type": "canaan:tribal_spearman", "count": 160, "formation": "canaan:line", "position": [630, 425], "facing_deg": 180}, {"id": 2, "unit_type": "canaan:tribal_spearman", "count": 160, "formation": "canaan:line", "position": [640, 375], "facing_deg": 180}, {"id": 3, "unit_type": "canaan:slinger", "count": 60, "formation": "canaan:loose", "position": [652, 400], "facing_deg": 180}, {"id": 4, "unit_type": "canaan:priest", "count": 20, "formation": "canaan:line", "position": [664, 425], "facing_deg": 180}, {"id": 5, "unit_type": "canaan:joshua_guard", "count": 80, "formation": "canaan:line", "position": [676, 395], "facing_deg": 180}]}, {"faction": "canaan:canaan", "player": 255, "deployment_zone": 1, "general": {"unit_type": "canaan:jabin", "rank": 1, "name_key": "canaan.generals.jabin", "bodyguard": 11}, "regiments": [{"id": 6, "unit_type": "canaan:city_spearman", "count": 100, "formation": "canaan:line", "position": [420, 430], "facing_deg": 0}, {"id": 7, "unit_type": "canaan:city_spearman", "count": 100, "formation": "canaan:line", "position": [420, 370], "facing_deg": 0}, {"id": 8, "unit_type": "canaan:archer", "count": 60, "formation": "canaan:loose", "position": [395, 400], "facing_deg": 0}, {"id": 9, "unit_type": "canaan:chariot", "count": 24, "formation": "canaan:chariot_line", "position": [430, 490], "facing_deg": 0}, {"id": 10, "unit_type": "canaan:chariot", "count": 24, "formation": "canaan:chariot_line", "position": [430, 310], "facing_deg": 0}, {"id": 11, "unit_type": "canaan:hazor_guard", "count": 60, "formation": "canaan:line", "position": [365, 400], "facing_deg": 0}]}]}}
+{"id": 2, "request": "observe", "as": 0}
+{"id": 3, "request": "step", "until": {"event": "Engaged"}, "max_ticks": 12000}
+{"id": 4, "request": "snapshot", "name": "contact"}
+{"id": 5, "request": "step", "until": {"phase": "Ended"}, "max_ticks": 16000}
+{"id": 6, "request": "result"}
+{"id": 7, "request": "restore", "name": "contact"}
+{"id": 8, "request": "command", "player": 0, "kind": {"AttackRegiment": {"regiments": [0, 1, 4], "target": 5}}}
+{"id": 9, "request": "command", "player": 0, "kind": {"Move": {"regiments": [3], "target": {"x": 630, "y": 400}, "facing": null, "speed": "Run"}}}
+{"id": 10, "request": "step", "ticks": 200}
+{"id": 11, "request": "command", "player": 0, "kind": {"UseAbility": {"regiment": 3, "ability": "canaan:shofar_blast", "target": "SelfTarget"}}}
+{"id": 12, "request": "step", "until": {"phase": "Ended"}, "max_ticks": 16000}
+{"id": 13, "request": "result"}
+{"id": 14, "request": "quit"}

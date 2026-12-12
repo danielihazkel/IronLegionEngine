@@ -1,0 +1,21 @@
+// Israel: numerous, light and stubborn, with no horses and no chariots
+// (schema docs/schemas/faction.schema.json). Its colours tint its
+// soldiers; `units` is the roster a custom battle may field and the asset
+// lints judge.
+{
+  id: "canaan:israel",
+  name_key: "canaan.factions.israel.name",
+  culture: "hebrew",
+  colour_primary: "#2f62b5",
+  colour_secondary: "#e9e4d0",
+  units: [
+    "canaan:tribal_spearman",
+    "canaan:slinger",
+    "canaan:priest",
+    "canaan:joshua_guard",
+    "canaan:joshua",
+  ],
+  ai_profile: "canaan:default_ai",
+  sound_set: "canaan:battle",
+  tech_tree: "canaan:israel_tree",
+}

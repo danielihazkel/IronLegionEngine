@@ -1,0 +1,11 @@
+// A horn blown at every enemy regiment within 60 m: ten seconds of the
+// `fear` morale factor (SIM-MOR-018), and nothing for the blower's side.
+{
+  id: "dread:horn",
+  name_key: "dread.abilities.horn.name",
+  targeting: "area",
+  radius: 60,
+  cooldown_ticks: 1200,
+  duration_ticks: 200,
+  effects: [{ type: "fear" }],
+}

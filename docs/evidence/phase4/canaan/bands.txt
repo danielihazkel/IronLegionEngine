@@ -1,0 +1,16 @@
+scenario                           assertion                                   held need         result
+chariots_break_spearmen_in_the_open.json5 the chariots win                          50/50  >= 0.80      pass
+                                     50 seeds, mean end tick 4000, mean survivors side 0: 21.0/181, side 1: 29.3/45
+chariots_fail_in_the_marsh.json5   the chariots win                           0/50  0.00..0.20   pass
+                                     50 seeds, mean end tick 4000, mean survivors side 0: 176.9/181, side 1: 21.0/45
+slingers_outrange_javelins.json5   the city spearmen are hurt before they can throw  50/50  >= 0.90      pass
+slingers_outrange_javelins.json5   no slinger has fallen: no javelin has answered  50/50  >= 1.00      pass
+                                     50 seeds, mean end tick 2400, mean survivors side 0: 81.0/81, side 1: 67.5/101
+spearmen_alone_lose.json5          Israel's spearmen win                      0/50  0.00..0.48   pass
+                                     50 seeds, mean end tick 2211, mean survivors side 0: 41.5/121, side 1: 81.2/101, 4 rejected commands
+spearmen_win_with_the_shofar.json5 Israel's spearmen win with the priests blowing  39/50  >= 0.52      pass
+                                     50 seeds, mean end tick 3679, mean survivors side 0: 73.5/141, side 1: 17.6/101, 3 rejected commands
+the_battle_is_a_contest.json5      Israel wins                               27/50  >= 0.20      pass
+the_battle_is_a_contest.json5      Canaan wins                               22/50  >= 0.20      pass
+                                     50 seeds, mean end tick 7868, mean survivors side 0: 139.0/701, side 1: 66.9/659, 5 rejected commands
+bands: 8 pass, 0 FAIL, 0 skip, 12 rejected commands

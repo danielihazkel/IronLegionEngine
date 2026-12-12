@@ -1,0 +1,76 @@
+// From the flagship's game/content/formations/basic.json5, as `il_cli new game` found it: yours to change.
+// The formation templates every Phase 1 unit can use (SIM-FORM-003, 004, 008).
+// Spacing values are multiples of the soldier diameter (SIM-FORM-002).
+[
+  {
+    id: "canaan:line",
+    name_key: "canaan.formations.line.name",
+    layout: "line",
+    default_ranks: 4,
+    min_ranks: 1,
+    max_ranks: 16,
+    spacing_file: 1.0,
+    spacing_rank: 1.2,
+    morph_ticks: 60,
+    speed_mult: 1.0,
+  },
+  {
+    // Chariots drawn up to charge: two ranks deep and wide apart, so that
+    // most of the corps strikes in the first shock (a `line` of 24 would
+    // be six wide and four deep, and eighteen teams would strike nothing).
+    id: "canaan:chariot_line",
+    name_key: "canaan.formations.chariot_line.name",
+    layout: "line",
+    default_ranks: 2,
+    min_ranks: 1,
+    max_ranks: 4,
+    spacing_file: 1.4,
+    spacing_rank: 1.6,
+    morph_ticks: 60,
+    speed_mult: 1.0,
+  },
+  {
+    id: "canaan:column",
+    name_key: "canaan.formations.column.name",
+    layout: "column",
+    default_ranks: 30,
+    min_ranks: 1,
+    max_ranks: 64,
+    spacing_file: 1.0,
+    spacing_rank: 1.2,
+    default_files_column: 4,
+    morph_ticks: 60,
+    speed_mult: 1.0,
+  },
+  {
+    // SIM-FORM-011/013 (T3-040): a mixed cohort, skirmishers in the front
+    // rank and infantry behind. Ranks in role_zones are 1-based.
+    id: "canaan:cohort",
+    name_key: "canaan.formations.cohort.name",
+    layout: "line",
+    default_ranks: 4,
+    min_ranks: 2,
+    max_ranks: 8,
+    spacing_file: 1.0,
+    spacing_rank: 1.2,
+    role_zones: [
+      { unit_category: "skirmisher", ranks_from: 1, ranks_to: 1 },
+      { unit_category: "infantry", ranks_from: 2, ranks_to: 8 },
+    ],
+    morph_ticks: 60,
+    speed_mult: 1.0,
+  },
+  {
+    id: "canaan:loose",
+    name_key: "canaan.formations.loose.name",
+    layout: "loose",
+    default_ranks: 3,
+    min_ranks: 1,
+    max_ranks: 8,
+    spacing_file: 1.0,
+    spacing_rank: 1.2,
+    loose_mult: 2.0,
+    morph_ticks: 40,
+    speed_mult: 1.0,
+  },
+]

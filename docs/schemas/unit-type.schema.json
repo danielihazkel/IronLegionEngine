@@ -302,7 +302,7 @@
       "minimum": 0,
       "maximum": 100,
       "default": 60,
-      "description": "Starting regiment morale contribution."
+      "description": "Where a regiment's morale starts, before experience (SIM-MOR-001). It is not a resting level: out of danger morale recovers toward 100 whatever this is (SIM-MOR-024), so it matters to a regiment that fights at once and hardly to one that walks to its fight."
     },
     "fatigue_rate_mult": {
       "type": "number",
