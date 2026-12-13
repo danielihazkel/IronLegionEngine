@@ -56,7 +56,7 @@ The original LaTeX PRD (`../iron_legion_engine_prd.tex`) is v0.1 and is kept for
 | Abilities | ABIL | §5 | §10 | §8 | — | §4 |
 | Morale | MOR | §5 | §7 | §8 | — | §4 |
 | Fatigue | FAT | §5 | §8 | §8 | — | §4 |
-| Campaign | CAMP | §5, §6.3 | §14 | §9 | §6 | §4 |
+| Campaign | CAMP | §5, §6.3 | §14 | §9 | §6 | §4.3, §4.5, §4.6, §4.15 (`campaign-map.schema.json`) |
 | AI | AI | §5 | §13, §14 | §8, §9 | — | §4 |
 | Rendering | RNDR | §5, §6.1 | — | §10 | — | — |
 | UI | UI | §5 | — | §11 | — | §1.2 |

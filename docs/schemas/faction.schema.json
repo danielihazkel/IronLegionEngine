@@ -47,7 +47,7 @@
         { "$ref": "#/$defs/listOp" }
       ],
       "default": [],
-      "description": "Campaign province ids owned at the start of a new campaign."
+      "description": "Campaign province ids owned at the start of a new campaign. Read only for a faction the campaign map's `start` block leaves out; that block is authoritative (Modding SDK 4.15)."
     },
     "ai_profile": { "$ref": "#/$defs/contentId", "description": "AI profile content id under content/ai/." },
     "diplomacy_personality": {
@@ -62,7 +62,7 @@
         "expansionism": { "$ref": "#/$defs/unitInterval", "default": 0.5, "description": "Desire for more provinces." }
       }
     },
-    "tech_tree": { "$ref": "#/$defs/contentId", "description": "Technology tree content id." },
+    "tech_tree": { "$ref": "#/$defs/contentId", "description": "The name of the faction's technology tree: a tag that technologies carry in `tree` (Modding SDK 4.5). It has the form of a content id and names no file." },
     "sound_set": { "$ref": "#/$defs/contentId", "description": "Battle sound set (content/sounds/) this faction's player hears; the app falls back to the registry's first set when absent (T2-100)." }
   }
 }

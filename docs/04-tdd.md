@@ -267,6 +267,7 @@ pub struct Registries {
     pub units: Registry<UnitType>, pub formations: Registry<FormationTemplate>, pub group_formations: Registry<GroupFormationTemplate>,
     pub factions: Registry<Faction>, pub zones: Registry<ZoneType>, pub maps: Registry<MapDef>, pub sprite_sets: Registry<SpriteSet>, pub sound_sets: Registry<SoundSet> /* T2-100, audio only */,
     pub abilities: Registry<Ability>, pub ai_action_sets: Registry<AiActionSet>, pub ai_profiles: Registry<AiProfile>,   // T2-050, T2-080; `Faction.ai_profile_handle` resolves to a profile
+    pub campaign_maps: Registry<CampaignMap>,   // planned (T5-001 specifies, T5-010 builds): `content/campaign/*.json5`, Modding SDK §4.15; hashed only when the game has one, so a game of battles keeps its content hash
     pub rules: Rules,                         // `Rules { movement, formation, combat, morale, fatigue, general, visibility, battle_flow }`, one struct per `content/rules/*.json5`, every field required (§3.3 step 6); `il_sim_battle::Rules` re-exports it
     pub input: InputBindings, pub locale: Locale, pub mods: Vec<ModInfo>,
     pub mod_list_hash: u64,                   // xxh3 over (id, version) pairs in load order
@@ -812,6 +813,8 @@ pub enum CampaignCommand { MoveArmy { army: ArmyId, path: Vec<ProvinceId> }, Rec
 pub enum CampaignEvent { TurnStarted, TurnEnded, BattleRequested { id: BattleId, setup: Box<BattleSetup> }, ProvinceCaptured { province, by }, FactionDestroyed(FactionId),
     TreatySigned { a, b, kind }, WarDeclared { a, b }, TechResearched { faction, tech }, BuildingCompleted { province, building }, ArmyCreated(ArmyId), GeneralDied { faction, army }, RebellionSpawned(ProvinceId) }
 ```
+
+A campaign begins from a `CampaignStart` (T5-001): `pub struct CampaignStart { pub map: ContentId, pub seed: u64, pub humans: Vec<ContentId> }`. `map` is a campaign map of `Registries.campaign_maps`, whose `start` block (Modding SDK §4.15) gives the factions in their order, their provinces, treasuries, armies and relations; `seed` seeds the campaign's own RNG streams and every `hash_draw` it makes; `humans` lists the factions a person or an agent plays (none for `il_cli campaign run`, one in the window, any number in the play protocol), every other faction of the block being the engine's. `CampaignWorld::new` refuses a start whose map is unknown, whose `humans` are not factions of the block or are the rebels, with a `SetupError` that names which. Faction numbers (`FactionId`) follow the block's order with the rebels last, and province numbers (`ProvinceId`) the map's order, so "ascending id" below is the order of the file.
 
 Entities: `Faction { id, treasury: i64, research: Option<(Handle<Technology>, u16)>, known_techs: BitSet, personality: Handle<AiProfile>, player: Option<PlayerId> }`, `Province { id, owner, terrain: Handle<ZoneType>, resources, population: u32, tax_level: u8, public_order: i16, buildings: Vec<Handle<Building>>, construction: Option<(Handle<Building>, u16)>, recruiting: Vec<(Handle<UnitType>, u16)>, neighbours: Vec<Edge> }`, `Army { id, faction, province, general: Option<General>, regiments: Vec<CampaignRegiment>, movement_left: u16, path: Vec<ProvinceId>, state: ArmyState }`, `CampaignRegiment { id: u32, unit: Handle<UnitType>, count: u16, experience: u8, fatigue: S }`, `Relations { matrix: Vec<Relation> /* n×n */, attitude: Vec<S> }`.
 

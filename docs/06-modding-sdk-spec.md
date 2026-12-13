@@ -85,6 +85,7 @@ mymod/
     ai/profiles/*.json5         AI profiles (AiProfile, T2-080)
     technologies/*.json5        (Phase 5)
     buildings/*.json5           (Phase 5)
+    campaign/*.json5            campaign maps (CampaignMap, §4.15; Phase 5, T5-010)
   locale/
     en.json5
     de.json5
@@ -635,10 +636,10 @@ Schema: [`schemas/faction.schema.json`](schemas/faction.schema.json). Satisfies 
 | `colour_primary` | `#rrggbb` | required | Map and sprite tint |
 | `colour_secondary` | `#rrggbb` | required | |
 | `units` | [id] | required | Unit types this faction may recruit (subject to buildings and tier) |
-| `starting_provinces` | [string] | `[]` | Province ids on the campaign map owned at start |
+| `starting_provinces` | [string] | `[]` | Province ids on the campaign map owned at start. Read only when the map's `start` block leaves the faction out: that block is authoritative (§4.15) |
 | `ai_profile` | id | required | Content ID of an AI profile under `content/ai/profiles/` (§4.8); resolved at load, the engine AI decides with it (T2-080) |
 | `diplomacy_personality` | object | see schema | `aggression`, `loyalty`, `greed`, `expansionism` in 0..1 |
-| `tech_tree` | id | required | Content ID of a technology tree definition |
+| `tech_tree` | id | required | The name of the faction's technology tree: a tag that technologies carry in `tree` (§4.5). It has the form of a Content ID and names no file; a campaign needs at least one technology in every tree a playing faction names (T5-001, checked from T5-010) |
 | `sound_set` | id | none | Battle sound set (`content/sounds/`, §4.14) this faction's player hears; without it the app takes the registry's first set (T2-100) |
 
 Worked example:
@@ -825,9 +826,145 @@ Schema: [`schemas/sound-set.schema.json`](schemas/sound-set.schema.json). Satisf
 
 The flagship ships `rome:battle` (`game/content/sounds/battle.json5`) with eighteen samples under `game/assets/sounds/`, which `il_cli assets gen game` renders from the sound recipes under `game/assets_src/sounds/` (§4.17, T4-042); every faction names it through `sound_set`. Units override `charge` and `death` for themselves through their `sounds` field (§4.1): `persia:cavalry` points at the hoof and horse samples. Missing files are warnings at battle start, not load errors.
 
+### 4.15 Campaign maps — `content/campaign/`
+
+Schema: [`schemas/campaign-map.schema.json`](schemas/campaign-map.schema.json). Satisfies REQ-CAMP-010 (Simulation Spec SIM-CAMP-010, 011, 013; TDD §9 `CampaignStart`; specified in T5-001, loaded from T5-010). A campaign map is the board a campaign is played on and the state it starts from: the provinces with their outlines, settlements and goods, the edges of the province graph, and a `start` block. `il_cli campaign map apply` writes this file from a campaign map script (Agent Interface Spec §8, T5-013), and it may be written by hand; this section describes the file.
+
+Coordinates are **map units**, nominally kilometres, from the map's south-west corner: x east, y north, as a battle map's metres run. What no province's outline covers is sea.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id`, `name_key` | id, key | required | |
+| `size` | `{ w, h }` | required | The extent in map units; every outline lies inside it |
+| `goods[]` | object | `[]` | `{ kind, name_key }`: the goods this map's provinces may hold, each named once (`grain`, `iron`). Goods are names with a value, not a content kind |
+| `provinces[]` | object | required | 2 to 500, in the order that numbers them in the simulation |
+| `provinces[].id` | string | required | Lower-case letters, digits and `_`; unique within the map. Commands, edges and the start block name a province by it |
+| `provinces[].name_key` | key | required | |
+| `provinces[].polygon` | [[x, y]] | required | One closed outline; outlines of two provinces do not overlap |
+| `provinces[].terrain` | tag | required | A terrain tag (`plains`, `hills`, `forest`, `river`…): a battle here is fought on a battle map whose `campaign_terrain_tags` holds it (SIM-CAMP-013) |
+| `provinces[].resources[]` | object | `[]` | `{ kind, value }`: a good of the map's `goods` and the gold a turn it is worth (SIM-CAMP-020) |
+| `provinces[].settlement` | object | required | `{ tier (1..3), name_key, at: [x, y], buildings ([]) }`: the province's one settlement. `tier` caps how far a building chain goes here (§4.6) and sizes its garrison (SIM-CAMP-015); `at` is where it stands and where its armies are drawn; `buildings` stand at the start |
+| `provinces[].population` | i | required | People at the start |
+| `provinces[].neighbours[]` | object | required | `{ province, cost, kind, road (false) }`: an edge of the province graph. `kind` is `land`, `river_crossing`, `mountain_pass` or `sea`; `cost` is the movement points the edge takes on a road, before the multipliers of its kind and of having no road (SIM-CAMP-011): for a land edge the distance between the two settlements |
+| `start.turn`, `start.year` | i | 0, required | Turn 0 is the first season of `year` (negative before the common era) |
+| `start.rebels` | id | required | The faction that owns every province no entry of `start.factions` lists, and that rebellions fight for: at war with all, no treaties, never the winner |
+| `start.factions[]` | object | required | `{ faction, provinces, treasury, armies ([]) }`, in the order that numbers the factions in the simulation |
+| `start.factions[].armies[]` | object | `[]` | `{ province, general, general_rank (1), general_name_key, regiments: [{ unit_type, count (the unit's `regiment_size`), experience (0) }] }`; the general rides with the first regiment |
+| `start.relations[]` | object | `[]` | `{ a, b, state: war \| trade \| alliance }`: what is not peace at turn 0 |
+
+**A sea edge is an edge.** Two coastal provinces that share no border may be joined by an edge of kind `sea`, with the cost its author writes. An army crosses it as it crosses any edge, and lands into a field battle if a hostile army or the garrison is there; there are no fleets (decision of 2026-12-13). Trade routes run over the same edges (SIM-CAMP-020). Two provinces are *next to* each other, for what a faction sees (SIM-CAMP-004) as for movement, when an edge of any kind joins them.
+
+**What the loader checks** (T5-010), each a diagnostic with its position and a code of the area `campaign`:
+
+- Province ids are unique; every edge names a province of the map, never its own; an edge is written on both of its provinces with the same `cost`, `kind` and `road`; a `sea` edge has no road. Every province can be reached from every other.
+- A settlement's `at` lies inside its province's outline; outlines lie inside `size`.
+- Every `resources[].kind` is one of the map's `goods`.
+- Every `terrain` tag is carried by at least one loaded battle map that has no `settlement_tier_*` tag and lists a reinforcement edge for both sides (SIM-CAMP-013, SIM-FLOW-016). No map with a `settlement_tier_*` tag is asked for in Phase 5: an assault is a field battle until sieges (Phase 6).
+- In `start`: every faction, unit type and building exists; a faction is listed once and is not the rebels; every province named exists and is owned by one faction; an army stands in a province of its own faction; its `general` is of category `general` and its regiments' unit types are among the faction's `units`; a settlement's starting buildings hold at most one of a chain and none above the settlement's tier.
+- The game ships `content/rules/campaign.json5`, `diplomacy.json5` and `weather.json5` (§4.9): a campaign map is what makes them required.
+
+**The start block is authoritative.** A faction's own `starting_provinces` (§4.3) is read only for a faction the block leaves out, which then joins after the listed ones with those provinces, no army and the treasury of the rules' `default_treasury`. A mod that adds a faction to an existing map therefore need not override the map.
+
+Worked example (`docs/schemas/examples/campaign-map.two_shores.json5`, which `tests/tests/content.rs` holds to the schema): two shores of two provinces each, a river between the western pair, a sea edge between the southern ports. Rome holds the west and Greece one province of the east; `naxos`, which no faction lists, begins with the rebels.
+
+```json5
+{
+  id: "rome:two_shores",
+  name_key: "rome.campaign.two_shores.name",
+  size: { w: 400, h: 300 },
+  goods: [
+    { kind: "grain", name_key: "rome.goods.grain" },
+    { kind: "marble", name_key: "rome.goods.marble" },
+  ],
+  provinces: [
+    {
+      id: "ostia",
+      name_key: "rome.provinces.ostia.name",
+      polygon: [[20, 20], [160, 20], [160, 150], [20, 150]],
+      terrain: "plains",
+      resources: [{ kind: "grain", value: 40 }],
+      settlement: { tier: 2, name_key: "rome.settlements.ostia.name", at: [90, 80], buildings: ["rome:barracks_1"] },
+      population: 12000,
+      neighbours: [
+        { province: "veii", cost: 140, kind: "river_crossing", road: true },
+        { province: "delos", cost: 400, kind: "sea" },
+      ],
+    },
+    {
+      id: "veii",
+      name_key: "rome.provinces.veii.name",
+      polygon: [[20, 150], [160, 150], [160, 280], [20, 280]],
+      terrain: "hills",
+      settlement: { tier: 1, name_key: "rome.settlements.veii.name", at: [90, 220] },
+      population: 5000,
+      neighbours: [
+        { province: "ostia", cost: 140, kind: "river_crossing", road: true },
+      ],
+    },
+    {
+      id: "delos",
+      name_key: "rome.provinces.delos.name",
+      polygon: [[260, 20], [380, 20], [380, 150], [260, 150]],
+      terrain: "plains",
+      resources: [{ kind: "marble", value: 60 }],
+      settlement: { tier: 2, name_key: "rome.settlements.delos.name", at: [320, 80] },
+      population: 9000,
+      neighbours: [
+        { province: "naxos", cost: 140, kind: "land" },
+        { province: "ostia", cost: 400, kind: "sea" },
+      ],
+    },
+    {
+      id: "naxos",
+      name_key: "rome.provinces.naxos.name",
+      polygon: [[260, 150], [380, 150], [380, 280], [260, 280]],
+      terrain: "forest",
+      settlement: { tier: 1, name_key: "rome.settlements.naxos.name", at: [320, 220] },
+      population: 4000,
+      neighbours: [
+        { province: "delos", cost: 140, kind: "land" },
+      ],
+    },
+  ],
+  start: {
+    year: -280,
+    rebels: "rome:rebels",
+    factions: [
+      {
+        faction: "rome:rome",
+        provinces: ["ostia", "veii"],
+        treasury: 2000,
+        armies: [
+          {
+            province: "ostia",
+            general: "rome:general",
+            regiments: [
+              { unit_type: "rome:hastati" },
+              { unit_type: "rome:hastati", experience: 1 },
+              { unit_type: "rome:velites", count: 80 },
+            ],
+          },
+        ],
+      },
+      {
+        faction: "greece:greece",
+        provinces: ["delos"],
+        treasury: 1500,
+        armies: [
+          { province: "delos", general: "greece:general", regiments: [{ unit_type: "greece:hoplite" }] },
+        ],
+      },
+    ],
+    relations: [
+      { a: "rome:rome", b: "greece:greece", state: "trade" },
+    ],
+  },
+}
+```
+
 ### 4.17 Asset sources and recipes — `assets_src/`
 
-(§4.15 "Campaign maps" and §4.16 "Music sets" are written with Phase 5, T5-001 and T5-002; the numbers are kept for them.)
+(§4.16 "Music sets" is written with Phase 5, T5-002; the number is kept for it.)
 
 Not content: nothing here is loaded by the engine or counted in the content hash. `assets_src/` holds what the files under `assets/` and the sprite sets under `content/sprites/` are *made from* (Agent Interface Spec §8, REQ-AGT-030, 031; specified in T4-004, built in T4-040..042). A mod may ship its sprites and sounds without sources, as files made in any tool; it ships sources when it wants them remade by a command, checked by the lints, and the same bytes on every machine.
 

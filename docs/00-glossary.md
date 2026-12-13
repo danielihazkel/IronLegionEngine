@@ -134,8 +134,9 @@ Terms are grouped by area. A term in *italics* inside a definition is itself def
 
 | Term | Definition |
 |---|---|
-| **Province** | A polygonal region of the campaign map with one owner Faction, terrain type, resources, and a *Settlement*. Nodes of the *Province graph*. |
-| **Province graph** | Adjacency graph of Provinces; campaign pathfinding runs on it. |
+| **Campaign map** | The board a campaign is played on and the state it starts from: a content file under `content/campaign/` with the *Provinces*, the edges of the *Province graph* and a start block (Modding SDK §4.15). Measured in map units, nominally kilometres. Made from a campaign map script or by hand. |
+| **Province** | A polygonal region of the *Campaign map* with one owner Faction, a terrain tag, goods, and one *Settlement*. Nodes of the *Province graph*. |
+| **Province graph** | Adjacency graph of Provinces; campaign pathfinding runs on it. An edge is land, a river crossing, a mountain pass or a sea crossing, and has a cost in movement points. |
 | **Settlement** | The Province's town: buildings, garrison, recruitment. |
 | **Agent** | A campaign character other than a General (diplomat, spy). Post-MVP. |
 | **Interception** | An Army moving into a Province containing a hostile Army triggers a battle. |

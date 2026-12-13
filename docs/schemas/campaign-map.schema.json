@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/campaign-map.schema.json",
+  "title": "Iron Legion campaign map",
+  "description": "A campaign map (content/campaign/*.json5, Modding SDK 4.15, Simulation Spec SIM-CAMP-010): the provinces with their outlines, settlements, goods and neighbour edges, and the state a new campaign starts from. Coordinates are map units, nominally kilometres, from the map's south-west corner: x east, y north. The file is what `il_cli campaign map apply` writes from a campaign map script, and may be written by hand.",
+  "x-schema-version": 1,
+  "$defs": {
+    "contentId": { "type": "string", "pattern": "^[a-z0-9_]+:[a-z0-9_]+$" },
+    "locKey": { "type": "string", "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)+$" },
+    "provinceId": { "type": "string", "pattern": "^[a-z0-9_]+$", "maxLength": 48 },
+    "tag": { "type": "string", "pattern": "^[a-z0-9_]+$", "maxLength": 48 },
+    "point": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } },
+    "polygon": { "type": "array", "minItems": 3, "items": { "$ref": "#/$defs/point" } }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name_key", "size", "provinces", "start"],
+  "properties": {
+    "id": { "$ref": "#/$defs/contentId", "description": "Content id of the map." },
+    "name_key": { "$ref": "#/$defs/locKey", "description": "Display name key." },
+    "size": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["w", "h"],
+      "description": "The extent of the map; every province outline lies inside it, and what no province covers is sea.",
+      "properties": {
+        "w": { "type": "number", "exclusiveMinimum": 0, "maximum": 65535, "description": "Width in map units, along x (east)." },
+        "h": { "type": "number", "exclusiveMinimum": 0, "maximum": 65535, "description": "Height in map units, along y (north)." }
+      }
+    },
+    "goods": {
+      "type": "array",
+      "default": [],
+      "description": "The goods provinces of this map may hold, each named once. A province's `resources` may name only these.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "name_key"],
+        "properties": {
+          "kind": { "$ref": "#/$defs/tag", "description": "The good's name in files, unique within the map (`grain`, `iron`)." },
+          "name_key": { "$ref": "#/$defs/locKey", "description": "Display name key of the good." }
+        }
+      }
+    },
+    "provinces": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 500,
+      "description": "The provinces, in the order that gives each its number in the simulation (the first is province 0). SIM-CAMP-010.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name_key", "polygon", "terrain", "settlement", "population", "neighbours"],
+        "properties": {
+          "id": { "$ref": "#/$defs/provinceId", "description": "The province's id, unique within the map; what `neighbours`, the start block and commands name it by." },
+          "name_key": { "$ref": "#/$defs/locKey", "description": "Display name key of the province." },
+          "polygon": { "$ref": "#/$defs/polygon", "description": "The province's outline: one closed polygon, vertices in order, no repeated last vertex. Outlines of two provinces do not overlap." },
+          "terrain": { "$ref": "#/$defs/tag", "description": "A terrain tag. A battle in this province is fought on a battle map whose `campaign_terrain_tags` holds it (SIM-CAMP-013); at least one loaded battle map must." },
+          "resources": {
+            "type": "array",
+            "default": [],
+            "description": "The goods the province yields each turn (SIM-CAMP-020): they add to its income and are what a trade agreement pays for.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "value"],
+              "properties": {
+                "kind": { "$ref": "#/$defs/tag", "description": "One of the map's `goods`." },
+                "value": { "type": "integer", "minimum": 0, "maximum": 100000, "description": "Gold a turn the good is worth before building effects." }
+              }
+            }
+          },
+          "settlement": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["tier", "name_key", "at"],
+            "description": "The province's one settlement (REQ-CAMP-010): where it builds and recruits, where its armies stand on the map, and what its garrison defends.",
+            "properties": {
+              "tier": { "type": "integer", "minimum": 1, "maximum": 3, "description": "Size of the settlement: 1 a town, 3 a great city. It caps how far a building chain may be built here and sizes the garrison (SIM-CAMP-015, written by T5-002)." },
+              "name_key": { "$ref": "#/$defs/locKey", "description": "Display name key of the settlement." },
+              "at": { "$ref": "#/$defs/point", "description": "Where the settlement stands, inside the province's outline. Edge costs are distances between settlements." },
+              "buildings": { "type": "array", "default": [], "items": { "$ref": "#/$defs/contentId" }, "description": "Buildings standing at the start (content/buildings/), at most one of a chain." }
+            }
+          },
+          "population": { "type": "integer", "minimum": 0, "maximum": 10000000, "description": "People at the start; taxed each turn and grown at turn end (SIM-CAMP-020)." },
+          "neighbours": {
+            "type": "array",
+            "description": "The edges of the province graph that leave this province. Every edge is written on both of its provinces, with the same cost, kind and road.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["province", "cost", "kind"],
+              "properties": {
+                "province": { "$ref": "#/$defs/provinceId", "description": "The province at the other end." },
+                "cost": { "type": "number", "exclusiveMinimum": 0, "maximum": 65535, "description": "Movement points to cross the edge on a road, before the multipliers of its kind and of having no road (SIM-CAMP-011): for a land edge the distance between the two settlements in map units." },
+                "kind": { "enum": ["land", "river_crossing", "mountain_pass", "sea"], "description": "What is crossed. A `sea` edge joins two coastal provinces that share no border; an army crosses it like any other edge, at its cost." },
+                "road": { "type": "boolean", "default": false, "description": "A road runs along the edge. Never true of a `sea` edge." }
+              }
+            }
+          }
+        }
+      }
+    },
+    "start": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["year", "rebels", "factions"],
+      "description": "The state a new campaign starts from. It is authoritative: `Faction.starting_provinces` is read only for a faction this block leaves out.",
+      "properties": {
+        "turn": { "type": "integer", "minimum": 0, "default": 0, "description": "The first turn's number. Turn 0 is the first season of `year`." },
+        "year": { "type": "integer", "minimum": -10000, "maximum": 10000, "description": "The calendar year of turn 0, negative before the common era; for display." },
+        "rebels": { "$ref": "#/$defs/contentId", "description": "The faction that owns every province no entry of `factions` lists and that rebellions fight for. It is at war with all, makes no treaties and cannot win." },
+        "factions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "description": "The playing factions, in the order that gives each its number in the simulation.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["faction", "provinces", "treasury"],
+            "properties": {
+              "faction": { "$ref": "#/$defs/contentId", "description": "The faction (content/factions/), listed once." },
+              "provinces": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/provinceId" }, "description": "The provinces it owns at the start. A province is owned by one faction." },
+              "treasury": { "type": "integer", "minimum": -1000000, "maximum": 100000000, "description": "Gold at the start." },
+              "armies": {
+                "type": "array",
+                "default": [],
+                "description": "Its armies at the start, each in one of its provinces.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["province", "general", "regiments"],
+                  "properties": {
+                    "province": { "$ref": "#/$defs/provinceId", "description": "Where the army stands; one of the faction's provinces." },
+                    "general": { "$ref": "#/$defs/contentId", "description": "The general's unit type, of category `general`." },
+                    "general_rank": { "type": "integer", "minimum": 0, "maximum": 10, "default": 1, "description": "The general's rank (Simulation Spec §9)." },
+                    "general_name_key": { "$ref": "#/$defs/locKey", "description": "Display name key of the general; without it the unit type's name is shown." },
+                    "regiments": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 40,
+                      "description": "The regiments, the first of which the general rides with.",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["unit_type"],
+                        "properties": {
+                          "unit_type": { "$ref": "#/$defs/contentId", "description": "The regiment's unit type, one of the faction's `units`." },
+                          "count": { "type": "integer", "minimum": 1, "maximum": 2000, "description": "Soldiers; the unit type's `regiment_size` when left out." },
+                          "experience": { "type": "integer", "minimum": 0, "maximum": 9, "default": 0, "description": "Experience level (SIM-CAMP-042)." }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "relations": {
+          "type": "array",
+          "default": [],
+          "description": "Relations that are not peace at the start, between two of `factions`. The rebels need no entry.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["a", "b", "state"],
+            "properties": {
+              "a": { "$ref": "#/$defs/contentId", "description": "One faction." },
+              "b": { "$ref": "#/$defs/contentId", "description": "The other." },
+              "state": { "enum": ["war", "trade", "alliance"], "description": "What stands between them at turn 0 (SIM-CAMP-030)." }
+            }
+          }
+        }
+      }
+    }
+  }
+}
