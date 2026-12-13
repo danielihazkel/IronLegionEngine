@@ -187,6 +187,12 @@ struct NewGameArgs {
     /// The folder to write instead of `games/<id>`; it must not exist.
     #[arg(long, value_name = "DIR")]
     out: Option<PathBuf>,
+    /// Leave out the two placeholder factions and what names them (their
+    /// units and sprites, the map, the scenario, the band, the play
+    /// session, the application script): the rules, the terrain, the
+    /// formations, the sounds and the manifest only.
+    #[arg(long)]
+    bare: bool,
 }
 
 #[derive(Args)]
@@ -281,6 +287,10 @@ struct AssetsGenArgs {
     /// repeat).
     #[arg(long, value_name = "NAME")]
     only: Vec<String>,
+    /// Delete the files a recipe that is gone, or changed, had made: those
+    /// on the record `assets_src/made.json`, and no other.
+    #[arg(long)]
+    prune: bool,
 }
 
 #[derive(Args)]
@@ -351,6 +361,11 @@ struct MapApplyArgs {
     /// and `assets/maps/<item>.hgt` under it.
     #[arg(long, value_name = "MOD DIR")]
     out: PathBuf,
+    /// Delete the files a script that is gone, or that now makes another
+    /// map, had made: those on the record `maps_src/made.json`, and no
+    /// other.
+    #[arg(long)]
+    prune: bool,
     #[command(flatten)]
     content: ContentArgs,
 }
@@ -1444,7 +1459,7 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
                         source: source(m.script.to_string_lossy().into_owned(), m.content)?,
                         out: m.out,
                     };
-                    crate::map::apply(&opts, out)
+                    crate::map::apply_with(&opts, m.prune, out)
                 }
                 MapWhat::Check(m) => {
                     require_dirs(&m.target)?;
@@ -1495,7 +1510,12 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
             }
             AssetsWhat::Gen(g) => {
                 require_dirs([&g.game])?;
-                crate::assets::generate(&g.game, &g.only, out)
+                let opts = crate::assets::GenOptions {
+                    game: g.game,
+                    only: g.only,
+                    prune: g.prune,
+                };
+                crate::assets::generate_with(&opts, out)
             }
             AssetsWhat::Pack(p) => {
                 require_dirs([&p.game])?;
@@ -1530,7 +1550,11 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
                     namespace: g.namespace,
                     out: g.out,
                 };
-                crate::newgame::new_game(&opts, out)
+                if g.bare {
+                    crate::newgame::new_bare_game(&opts, out)
+                } else {
+                    crate::newgame::new_game(&opts, out)
+                }
             }
         },
         Command::Accept(a) => {

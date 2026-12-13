@@ -26,6 +26,10 @@ pub struct Generated {
     pub faults: Vec<Fault>,
     /// The `frames` recipes, which `assets pack` packs.
     pub left_to_pack: Vec<String>,
+    /// The recipes that were rendered to the end, by their path under the
+    /// game folder (T5-083): what such a recipe made before and does not
+    /// make now is stale.
+    pub sources: Vec<String>,
 }
 
 /// The sound recipes of a game, by file name: `(name, path under the
@@ -155,6 +159,7 @@ pub fn generate(game: &Path, only: &[String]) -> Result<Generated, String> {
         match recipe {
             Err(fault) => out.faults.push(fault),
             Ok(recipe) => {
+                out.sources.push(shown.clone());
                 for (n, stem) in recipe.stems().into_iter().enumerate() {
                     let pcm = synth::render(&recipe, n as u32 + 1);
                     out.made.push(Made {
@@ -175,7 +180,10 @@ pub fn generate(game: &Path, only: &[String]) -> Result<Generated, String> {
             Err(fault) => out.faults.push(fault),
             Ok(recipe) if recipe.kind == Kind::Frames => out.left_to_pack.push(shown),
             Ok(recipe) => match sprite_files(&name, &shown, &recipe) {
-                Ok(made) => out.made.extend(made),
+                Ok(made) => {
+                    out.sources.push(shown.clone());
+                    out.made.extend(made);
+                }
                 Err(fault) => out.faults.push(fault),
             },
         }

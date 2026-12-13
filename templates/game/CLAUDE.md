@@ -46,5 +46,7 @@ green in CI, the nightly dispatched on it too; `BUILD_REPORT.md` is true. Do not
 - A band that fails is a fact about the game: change the game or, with a reason written in the band file,
   the band.
 - Change a recipe or a map script and run its tool again; a generated file edited by hand is overwritten.
+  Remove or rename one and run its tool with `--prune`: it deletes what the old one had made. The tools'
+  records are `assets_src/made.json` and `maps_src/made.json`; commit them and leave them alone.
 - A mechanic the engine lacks is built in the engine (the guide's §8), under the repository's own
   `CLAUDE.md`, and listed in `BUILD_REPORT.md`.

@@ -28,7 +28,7 @@ cargo run -q -p il_cli -- validate games/demo --deny-warnings
 
 The scaffold is a small complete game: it validates, fights, draws and passes acceptance as it is. Its `CLAUDE.md` maps the folder. Put the brief in `BRIEF.md`, raise `accept.json5` to what the brief asks, then grow the game a step and a commit at a time, with the quick acceptance (§7) green between steps.
 
-The scaffold's two factions and its map are placeholders to replace. The tools write and never prune: when you remove or rename a recipe, a unit or a map script, delete what it had made, each file by its exact path. For a sprite recipe that is its sheet, mask and icon under `assets/sprites/` and its sprite set under `content/sprites/`; for a map, `content/maps/<name>.json5` and `assets/maps/<name>.hgt`.
+The scaffold's two factions and its map are placeholders to replace; `new game demo --bare` starts without them. `assets gen` and `map apply` record what they made (`assets_src/made.json`, `maps_src/made.json`): when you remove or rename a recipe or a map script, run the tool with `--prune` and it deletes what the old one had made, and nothing else. A unit, a faction or a scenario you remove is a file you delete yourself.
 
 **Content** is JSON5 under `content/` (SDK §4). Ask the engine instead of guessing:
 

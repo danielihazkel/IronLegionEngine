@@ -1,0 +1,7 @@
+{
+  "by": "il_cli map apply",
+  "files": {
+    "assets/maps/valley_crossing.hgt": "maps_src/valley_crossing.json5",
+    "content/maps/valley_crossing.json5": "maps_src/valley_crossing.json5"
+  }
+}

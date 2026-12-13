@@ -47,6 +47,15 @@ macro_rules! template {
     };
 }
 
+macro_rules! bare {
+    ($path:literal) => {
+        (
+            $path,
+            include_str!(concat!("../../../templates/bare/", $path)),
+        )
+    };
+}
+
 macro_rules! flagship {
     ($path:literal) => {
         ($path, include_str!(concat!("../../../game/", $path)))
@@ -84,6 +93,31 @@ pub const TEMPLATES: &[(&str, &str)] = &[
     template!("scenarios/bands/spearmen_break_archers.json5"),
     template!("playtests/first_session.jsonl"),
 ];
+
+/// What a bare scaffold writes in place of the template of the same path:
+/// the files that would otherwise name the placeholders. A test holds this
+/// list equal to `templates/bare/`.
+pub const BARE: &[(&str, &str)] = &[
+    bare!("CLAUDE.md"),
+    bare!("shots.json5"),
+    bare!("locale/en.json5"),
+];
+
+/// Whether a template belongs to the two placeholder factions: them, their
+/// units and sprites, their map, their battle and what plays it.
+fn placeholder(path: &str) -> bool {
+    [
+        "content/factions/",
+        "content/units/",
+        "assets_src/sprites/",
+        "maps_src/",
+        "scenarios/",
+        "playtests/",
+        "app_scripts/",
+    ]
+    .iter()
+    .any(|dir| path.starts_with(dir))
+}
 
 /// The flagship's files a new game starts with, its namespace changed.
 pub const FLAGSHIP: &[(&str, &str)] = &[
@@ -208,10 +242,23 @@ fn engine_strings() -> String {
 /// Every text file of a new game, in the order it is written: path in the
 /// game folder and content.
 pub fn files(id: &str, ns: &str) -> Vec<(String, String)> {
+    files_of(id, ns, false)
+}
+
+/// [`files`], or those of a bare scaffold: the templates without the
+/// placeholders, [`BARE`]'s files in place of the ones of the same path.
+pub fn files_of(id: &str, ns: &str, bare: bool) -> Vec<(String, String)> {
     let il = engine_strings();
     let mut all: Vec<(String, String)> = TEMPLATES
         .iter()
-        .map(|(path, text)| ((*path).to_string(), fill(text, id, ns, &il)))
+        .filter(|(path, _)| !(bare && placeholder(path)))
+        .map(|(path, text)| {
+            let text = BARE
+                .iter()
+                .find(|(replaced, _)| bare && replaced == path)
+                .map_or(*text, |(_, text)| *text);
+            ((*path).to_string(), fill(text, id, ns, &il))
+        })
         .collect();
     all.extend(
         FLAGSHIP
@@ -232,6 +279,16 @@ fn lines_written(text: &str) -> Vec<PathBuf> {
 
 /// Scaffolds the game and reports what was written.
 pub fn new_game(opts: &NewGameOptions, out: &mut dyn Write) -> anyhow::Result<Outcome> {
+    scaffold(opts, false, out)
+}
+
+/// [`new_game`] without the two placeholder factions and what names them
+/// (`new game --bare`, T5-083).
+pub fn new_bare_game(opts: &NewGameOptions, out: &mut dyn Write) -> anyhow::Result<Outcome> {
+    scaffold(opts, true, out)
+}
+
+fn scaffold(opts: &NewGameOptions, bare: bool, out: &mut dyn Write) -> anyhow::Result<Outcome> {
     let id = opts.id.as_str();
     let ns = opts.namespace.as_deref().unwrap_or(id);
     check_name("the game id", id)?;
@@ -254,7 +311,7 @@ pub fn new_game(opts: &NewGameOptions, out: &mut dyn Write) -> anyhow::Result<Ou
     }
 
     let mut written: Vec<PathBuf> = Vec::new();
-    for (path, text) in files(id, ns) {
+    for (path, text) in files_of(id, ns, bare) {
         let file = dir.join(&path);
         if let Some(parent) = file.parent() {
             std::fs::create_dir_all(parent)
@@ -268,15 +325,17 @@ pub fn new_game(opts: &NewGameOptions, out: &mut dyn Write) -> anyhow::Result<Ou
     // samples, then the map script to the map.
     let mut text = Vec::new();
     crate::assets::generate(&dir, &[], &mut text)?;
-    let apply = crate::map::ApplyOptions {
-        source: crate::map::Source {
-            what: dir.join(MAP_SCRIPT).to_string_lossy().into_owned(),
-            content_root: dir.clone(),
-            mods: Vec::new(),
-        },
-        out: dir.clone(),
-    };
-    crate::map::apply(&apply, &mut text)?;
+    if !bare {
+        let apply = crate::map::ApplyOptions {
+            source: crate::map::Source {
+                what: dir.join(MAP_SCRIPT).to_string_lossy().into_owned(),
+                content_root: dir.clone(),
+                mods: Vec::new(),
+            },
+            out: dir.clone(),
+        };
+        crate::map::apply(&apply, &mut text)?;
+    }
     written.extend(lines_written(&String::from_utf8_lossy(&text)));
 
     let root = display_path(&dir);
@@ -286,8 +345,13 @@ pub fn new_game(opts: &NewGameOptions, out: &mut dyn Write) -> anyhow::Result<Ou
     }
     writeln!(
         out,
-        "{root}: game `{id}` (namespace `{ns}`), {} files",
-        written.len()
+        "{root}: game `{id}` (namespace `{ns}`), {} files{}",
+        written.len(),
+        if bare {
+            ", bare: no faction, unit, map or battle yet"
+        } else {
+            ""
+        }
     )?;
     writeln!(out, "next: il_cli validate {root} --deny-warnings")?;
     let listed: Vec<serde_json::Value> = written
@@ -303,6 +367,7 @@ pub fn new_game(opts: &NewGameOptions, out: &mut dyn Write) -> anyhow::Result<Ou
         "game": root,
         "id": id,
         "namespace": ns,
+        "bare": bare,
         "written": listed,
     })))
 }

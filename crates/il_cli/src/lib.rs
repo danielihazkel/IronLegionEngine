@@ -20,6 +20,7 @@ pub mod gensound;
 pub mod guard;
 pub mod guide;
 pub mod inspect;
+pub mod made;
 pub mod map;
 pub mod newgame;
 pub mod observe;

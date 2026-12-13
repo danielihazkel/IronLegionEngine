@@ -1213,3 +1213,34 @@ fn low_contrast_lists_every_failing_pairing() {
     assert!(said.iter().any(|m| m.contains("on lintgame:forest")));
     assert!(said.iter().any(|m| m.contains("on lintgame:marsh")));
 }
+
+/// T5-083: the records the flagship and the proof game commit are what
+/// their recipes make today, so `assets gen --prune` on either deletes
+/// nothing, and what their map records list is there.
+#[test]
+fn the_committed_records_are_what_the_recipes_make() {
+    for game in ["game", "games/canaan"] {
+        let dir = root().join(game);
+        let generated = il_assets::generate::generate(&dir, &[]).expect("the recipes read");
+        assert!(
+            generated.faults.is_empty(),
+            "{game}: {:?}",
+            generated.faults
+        );
+        let made: std::collections::BTreeMap<String, String> = generated
+            .made
+            .iter()
+            .map(|m| (m.path.clone(), m.source.clone()))
+            .collect();
+        let record = il_cli::made::read(&dir, il_cli::made::ASSETS_RECORD);
+        assert_eq!(record.by, "il_cli assets gen", "{game}");
+        assert_eq!(record.files, made, "{game}: run `il_cli assets gen {game}`");
+        let maps = il_cli::made::read(&dir, il_cli::made::MAPS_RECORD);
+        assert_eq!(maps.by, "il_cli map apply", "{game}");
+        assert_eq!(maps.files.len(), 2, "{game}: a map and its heightmap");
+        for (file, script) in &maps.files {
+            assert!(dir.join(file).is_file(), "{game}: {file}");
+            assert!(dir.join(script).is_file(), "{game}: {script}");
+        }
+    }
+}

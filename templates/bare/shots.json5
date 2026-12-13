@@ -1,0 +1,15 @@
+// The game's capture list (Agent Interface Spec §7.1; schema
+// docs/schemas/shots.schema.json): pictures of battles drawn with no window.
+//
+//   il_app shot --list shots.json5 --out target/shots
+//
+// Every entry becomes <name>.png and <name>.json; the sidecar says what was
+// drawn and the command checks it against the simulation. Paths are
+// relative to this folder. Acceptance runs the list. A bare scaffold has no
+// scenario yet, so the list is empty: add an entry per picture, as in
+//
+//   { name: "field", scenario: "scenarios/<battle>.json5", tick: 200, camera: { fit: "map" } },
+{
+  size: [1280, 800],
+  shots: [],
+}
