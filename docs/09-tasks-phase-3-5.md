@@ -738,9 +738,10 @@ Filed by T4-072 from the build reports of the proof's two attempts and from the 
   A road 8 m wide draws about 8 m wide at every zoom; at close zoom it is drawn today as squares some 15 m across.
   **Done when** a capture of a map with one straight 8 m road at zoom 24 has, in its sidecar or by a pixel count the test makes, a road between 6 and 10 m wide.
 
-- [ ] **T5-088 Acceptance times its checks without the build** · S · Refs REQ-AGT-041 · Depends T4-050
+- [x] **T5-088 Acceptance times its checks without the build** · S · Refs REQ-AGT-041 · Depends T4-050
   `il_cli accept` builds `il_app` before the first check that needs it, says so on a line of its own with the time it took, and counts none of it as the check's time.
   **Done when** a test with `il_app` not yet built reads a `build` line in the report and a `captures` time under a minute for one capture.
+  Done 2026-12-13. *How it was checked:* `crates/il_app/tests/accept.rs` (`the_build_has_a_line_of_its_own_and_is_no_part_of_a_checks_time`) runs the quick captures and scripts of a scaffold with a stand-in for `cargo` that takes two seconds (`AcceptOptions.cargo`; the real build would write over the application the tests beside it are running): one `build` line before `captures`, at two seconds or more, the build's and the two checks' seconds together no more than the run's, the capture under a minute. The line is in the text report; `report.json` holds no time, so that a second run writes the same file, and the build has no row there.
 
 - [ ] **T5-089 The play protocol says what fled, and which condition was never met** · S · Refs REQ-AGT-010, Agent Interface Spec §6 · Depends T4-020
   A `step` with `until` already answers `stopped` (`ticks`, `tick`, `phase`, `event`, `ended`, `max_ticks`: found when the list was revised on 2026-12-13, so the first half of this task as filed was built). A step that ran to `max_ticks` now also names the condition it waited for and says it was not met, and the guide says to read `stopped`. The result's `fled` is defined for the side that goes on to win (soldiers who left the field, not those who routed and rallied) in the spec and the response.

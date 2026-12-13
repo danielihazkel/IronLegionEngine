@@ -10,13 +10,14 @@
 //! the band harness, and the capture list drawn by `il_app shot --list`,
 //! started as a process so that no GPU crate enters `il_cli`.
 
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use il_data::json5::{FileId, parse_json5};
@@ -57,6 +58,10 @@ pub const QUICK_TICKS: u32 = 200;
 pub const RESULT_TICKS: u32 = 3_000;
 
 const MANIFEST: &str = "accept.json5";
+/// What the `build` line says: the application was built before the first
+/// check that draws with it, and its time is not that check's (T5-088).
+const BUILD_DONE: &str = "`cargo build -p il_app`: the application is as new as the sources";
+const BUILD_FAILED: &str = "`cargo build -p il_app` failed: the check below says what follows";
 const REPORT_VERSION: u32 = 1;
 
 /// Options of `il_cli accept`.
@@ -82,6 +87,10 @@ pub struct AcceptOptions {
     /// The `il_app` to draw the captures and play the scripts with, instead
     /// of the one beside this program (built when it is not there).
     pub app: Option<PathBuf>,
+    /// The `cargo` that builds the application when `app` names none,
+    /// instead of the `CARGO` variable's or the one on the path (a test
+    /// gives a stand-in of a known duration).
+    pub cargo: Option<PathBuf>,
     /// `il_app shot`'s `--adapter`: `auto`, `gpu` or `software`.
     pub adapter: Option<String>,
     /// Files and seeds run side by side.
@@ -102,6 +111,7 @@ impl AcceptOptions {
             skip: Vec::new(),
             out: None,
             app: None,
+            cargo: None,
             adapter: None,
             jobs: std::thread::available_parallelism().map_or(1, usize::from),
             app_env: Vec::new(),
@@ -458,6 +468,13 @@ struct Run<'a> {
     /// The files `scenarios` found usable, each with the content it runs
     /// with (a band file may add mods).
     corpus: Vec<(Entry, Arc<Registries>)>,
+    /// The application, found once for the run by the first check that
+    /// draws with it ([`Run::app`]).
+    app: RefCell<Option<PathBuf>>,
+    /// How long the application's build took and whether it succeeded,
+    /// until the run's loop has printed it on a line of its own and taken
+    /// it off the check's time (T5-088).
+    build: Cell<Option<(Duration, bool)>>,
 }
 
 impl Run<'_> {
@@ -467,6 +484,18 @@ impl Run<'_> {
 
     fn mods(&self) -> &[PathBuf] {
         &self.roots[1..]
+    }
+
+    /// The application that draws the captures and plays the scripts. The
+    /// first check that asks has it built ([`find_app`]); the time of that
+    /// build is kept apart, since it says nothing about the check.
+    fn app(&self) -> anyhow::Result<PathBuf> {
+        if let Some(app) = self.app.borrow().as_ref() {
+            return Ok(app.clone());
+        }
+        let app = find_app(self.opts, &self.build)?;
+        *self.app.borrow_mut() = Some(app.clone());
+        Ok(app)
     }
 }
 
@@ -967,7 +996,13 @@ fn app_beside() -> Option<PathBuf> {
 /// application gives a verdict about another engine. With nothing changed
 /// the build is a second's work. Only where `cargo` cannot be started at
 /// all (a tool unpacked without its sources) is the one beside it trusted.
-fn find_app(opts: &AcceptOptions) -> anyhow::Result<PathBuf> {
+///
+/// When `cargo build` ran, `build` receives how long it took and whether it
+/// succeeded.
+fn find_app(
+    opts: &AcceptOptions,
+    build_time: &Cell<Option<(Duration, bool)>>,
+) -> anyhow::Result<PathBuf> {
     if let Some(app) = &opts.app {
         if app.is_file() {
             return Ok(app.clone());
@@ -985,7 +1020,14 @@ fn find_app(opts: &AcceptOptions) -> anyhow::Result<PathBuf> {
             .and_then(Path::file_name)
             .is_some_and(|d| d == "release")
     });
-    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
+    let cargo = opts.cargo.clone().unwrap_or_else(|| {
+        std::env::var_os("CARGO")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("cargo"))
+    });
+    // The wall clock, for the `build` line only.
+    #[allow(clippy::disallowed_methods)]
+    let started = Instant::now();
     let mut build = Command::new(cargo);
     build.args(["build", "-q", "-p", "il_app"]);
     if release {
@@ -1003,6 +1045,7 @@ fn find_app(opts: &AcceptOptions) -> anyhow::Result<PathBuf> {
             });
         }
     };
+    build_time.set(Some((started.elapsed(), status.success())));
     anyhow::ensure!(
         status.success(),
         "`cargo build -p il_app` failed, so the captures cannot be drawn (give --app <il_app> to name a built one)"
@@ -1052,7 +1095,7 @@ fn check_captures(run: &Run<'_>) -> Done {
         Ok(names) => names,
         Err(e) => return Done::stopped(&e, list),
     };
-    let app = match find_app(run.opts) {
+    let app = match run.app() {
         Ok(app) => app,
         Err(e) => return Done::stopped(&e, list),
     };
@@ -1189,7 +1232,7 @@ fn check_app_scripts(run: &Run<'_>) -> Done {
         )
         .count("scripts", 0);
     }
-    let app = match find_app(run.opts) {
+    let app = match run.app() {
         Ok(app) => app,
         Err(e) => return Done::stopped(&e, &scripts[0]),
     };
@@ -1510,8 +1553,8 @@ fn check_brief(run: &Run<'_>, brief_path: &Path) -> Done {
     done
 }
 
-fn tenths(started: Instant) -> String {
-    let ms = started.elapsed().as_millis();
+fn tenths(took: Duration) -> String {
+    let ms = took.as_millis();
     format!("{}.{} s", ms / 1000, (ms % 1000) / 100)
 }
 
@@ -1651,6 +1694,8 @@ pub fn accept(opts: &AcceptOptions, out: &mut dyn Write) -> anyhow::Result<Outco
         out_dir,
         regs,
         corpus: Vec::new(),
+        app: RefCell::new(None),
+        build: Cell::new(None),
     };
     let partial = !opts.only.is_empty() || !opts.skip.is_empty();
     writeln!(
@@ -1695,6 +1740,23 @@ pub fn accept(opts: &AcceptOptions, out: &mut dyn Write) -> anyhow::Result<Outco
                 _ => check_brief(&run, opts.brief_manifest.as_deref().expect("checked above")),
             }
         };
+        // The application's build is no part of the check that asked for
+        // it: it has a line of its own, and the check's time is what is left
+        // (T5-088).
+        let build = run.build.take();
+        let took = started
+            .elapsed()
+            .saturating_sub(build.map_or(Duration::ZERO, |(took, _)| took));
+        if let Some((build, built)) = build {
+            writeln!(
+                out,
+                "  {:<12} {:<8} {} ({})",
+                "build",
+                if built { "done" } else { "failed" },
+                if built { BUILD_DONE } else { BUILD_FAILED },
+                tenths(build)
+            )?;
+        }
         no_adapter += usize::from(done.no_adapter);
         // A failed row always says why: the envelope of a failed command
         // carries an error.
@@ -1729,7 +1791,7 @@ pub fn accept(opts: &AcceptOptions, out: &mut dyn Write) -> anyhow::Result<Outco
             row.id,
             row.status,
             row.summary,
-            tenths(started)
+            tenths(took)
         )?;
         for d in row.diagnostics.iter().filter(|d| d.severity == "error") {
             writeln!(out, "      {}: {}", d.code, one_line(&d.message))?;
