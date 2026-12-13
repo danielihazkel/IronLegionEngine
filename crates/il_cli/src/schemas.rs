@@ -19,7 +19,7 @@ macro_rules! embedded {
 }
 
 /// The schemas that describe no content kind, by file name.
-const OTHER: [(&str, &str); 19] = embedded![
+const OTHER: [(&str, &str); 20] = embedded![
     "accept-report.schema.json",
     "accept.schema.json",
     "app-script.schema.json",
@@ -31,6 +31,8 @@ const OTHER: [(&str, &str); 19] = embedded![
     "contact-sheet.schema.json",
     "map-plot.schema.json",
     "map-script.schema.json",
+    // The music set's schema is here until its kind is built (T5-010).
+    "music-set.schema.json",
     "observation.schema.json",
     "perf-report.schema.json",
     "play.schema.json",

@@ -48,20 +48,20 @@ The original LaTeX PRD (`../iron_legion_engine_prd.tex`) is v0.1 and is kept for
 | Performance | PERF | §2, §10 | §1 | every section's budget | — | — |
 | Technology | TECH | §5, §11 | — | §1 | — | — |
 | Determinism, sim core | SIM 001–009 | §3, §8, §9 | §2 | §2, §4 | §5, §9 | — |
-| World, battle flow, terrain, visibility | SIM 020–053 | §6 | §1, §5, §11, §12 | §4, §6 | — | §4 (maps) |
-| Campaign ↔ battle | SIM 060–064 | §6.4 | §12, §14 | §4, §9 | §6 | — |
+| World, battle flow, terrain, visibility, weather | SIM 020–053 | §6 | §1, §5, §11, §11a (SIM-WTH), §12, §15.1 (`weather.json5`) | §4, §6 | — | §4 (maps), §4.9 |
+| Campaign ↔ battle | SIM 060–064 | §6.3, §6.4, §11 (ADR-016) | §12, §14.5 (SIM-CAMP-044, 045) | §4, §9 | §6 | — |
 | Formations | FORM | §5 | §4 (mixed regiments: §4.1 SIM-FORM-011..015) | §4.2, §4.3, §7 | — | §4.2, §4.13 (`scenario.schema.json`) |
 | Pathfinding, spatial | PATH | §5 | §5 | §5, §6 | — | — |
 | Combat, commanders | CMBT | §5 | §6, §9 | §8 | — | §4 |
 | Abilities | ABIL | §5 | §10 | §8 | — | §4 |
 | Morale | MOR | §5 | §7 | §8 | — | §4 |
 | Fatigue | FAT | §5 | §8 | §8 | — | §4 |
-| Campaign | CAMP | §5, §6.3 | §14 | §9 | §6 | §4.3, §4.5, §4.6, §4.15 (`campaign-map.schema.json`) |
+| Campaign | CAMP | §5, §6.3 | §14, §15.1 (`campaign.json5`, `diplomacy.json5`) | §9 | §6 | §4.3, §4.5, §4.6, §4.9, §4.15 (`campaign-map.schema.json`) |
 | AI | AI | §5 | §13, §14 | §8, §9 | — | §4 |
 | Rendering | RNDR | §5, §6.1 | — | §10 | — | — |
 | UI | UI | §5 | — | §11 | — | §1.2 |
 | Input | INP | §6.1 | §3 | §11 | — | — |
-| Audio | AUD | §5 | — | §12 | — | §4 |
+| Audio | AUD | §5 | — | §12 | — | §4.14, §4.16 (`music-set.schema.json`) |
 | Localisation | LOC | §7 | — | §3 | — | §7 |
 | Modding | MOD | §7 | — | §3, §13 | §4 | all |
 | Saves | SAVE | §7 | §2 | §14 | §5 | §8 |

@@ -137,12 +137,17 @@ Terms are grouped by area. A term in *italics* inside a definition is itself def
 | **Campaign map** | The board a campaign is played on and the state it starts from: a content file under `content/campaign/` with the *Provinces*, the edges of the *Province graph* and a start block (Modding SDK §4.15). Measured in map units, nominally kilometres. Made from a campaign map script or by hand. |
 | **Province** | A polygonal region of the *Campaign map* with one owner Faction, a terrain tag, goods, and one *Settlement*. Nodes of the *Province graph*. |
 | **Province graph** | Adjacency graph of Provinces; campaign pathfinding runs on it. An edge is land, a river crossing, a mountain pass or a sea crossing, and has a cost in movement points. |
-| **Settlement** | The Province's town: buildings, garrison, recruitment. |
+| **Settlement** | The Province's one town, of tier 1 to 3: buildings, garrison, recruitment. |
+| **Garrison** | The militia that defends a Settlement in the battle fought for it, and only there: regiments by the settlement's tier and its walls, of the owner's cheapest unit (Simulation Spec SIM-CAMP-015). For public order, the regiments stationed in the Province plus the walls' number. |
+| **Season** | One campaign turn; `turns_per_year` of them make a year and the last is winter. |
+| **Movement points** | What an Army spends to cross edges of the *Province graph* when the turn ends; given anew each turn. |
+| **Goods** | Named things a Province yields (`grain`, `iron`), each with a value in gold a turn; they add to income, and a trade agreement pays for the goods a partner has and one lacks. |
+| **Captain** | A General of rank 0 who leads an Army that has no other: a new Army, a split Army, an Army whose General died, a Garrison. |
 | **Agent** | A campaign character other than a General (diplomat, spy). Post-MVP. |
-| **Interception** | An Army moving into a Province containing a hostile Army triggers a battle. |
-| **Auto-resolve** | Resolving a battle without playing it. Model to be decided (see PRD open questions). |
+| **Interception** | An Army moving into a Province containing a hostile Army triggers a battle; moving into a hostile Province with none, a battle against its *Garrison*. |
+| **Auto-resolve** | Resolving a battle without playing it. Statistical by default: a formula over the two armies' strength, experience, generals and the ground (Simulation Spec SIM-CAMP-045, SAD ADR-016). The simulated resolver, the battle stepped with the engine's AI on both sides, is the player's other choice. |
 | **Technology** | A data-defined research item with prerequisites and effects. |
-| **Recruitment pool** | Unit Types available at a Settlement given its buildings and Faction. |
+| **Recruitment pool** | Unit Types available at a Settlement: the Faction's units whose `tier` is at most the Settlement's recruit tier, which its buildings raise. |
 
 ## Data, saves, modding
 

@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/music-set.schema.json",
+  "title": "Iron Legion music set",
+  "description": "Which tracks play in which state of the game (content/music/*.json5, Modding SDK 4.16, TDD 12 MusicState, REQ-AUD-004). Audio only: never read by the simulation and not part of the content hash. A faction names its set through music_set.",
+  "x-schema-version": 1,
+  "$defs": {
+    "contentId": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+:[a-z0-9_]+$"
+    },
+    "assetPath": {
+      "type": "string",
+      "pattern": "^(?!\\.\\.)(?!/)[^\\\\]*$"
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "states"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/contentId",
+      "description": "Content id."
+    },
+    "states": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The tracks of each state, WAV paths under assets_root, played in the order written and then again from the first. A state left out or empty is silence.",
+      "properties": {
+        "menu": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/assetPath"
+          },
+          "description": "Played in the menus."
+        },
+        "campaign": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/assetPath"
+          },
+          "description": "Played on the campaign map."
+        },
+        "battle_calm": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/assetPath"
+          },
+          "description": "Played in a battle while few soldiers are engaged: deployment, the approach, the pursuit."
+        },
+        "battle_fight": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/assetPath"
+          },
+          "description": "Played in a battle while at least `fight_on` soldiers are engaged."
+        },
+        "victory": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/assetPath"
+          },
+          "description": "Played when a battle ends and the player's side has won."
+        },
+        "defeat": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/assetPath"
+          },
+          "description": "Played when a battle ends and the player's side has not won."
+        }
+      }
+    },
+    "crossfade_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 20000,
+      "default": 2000,
+      "description": "Milliseconds over which a change of state fades the old track out and the new one in."
+    },
+    "fight_on": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535,
+      "default": 200,
+      "description": "Engaged soldiers at which a calm battle turns to the fight state."
+    },
+    "fight_off": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65535,
+      "default": 50,
+      "description": "Engaged soldiers at or below which the fight state may turn calm again; below `fight_on`."
+    },
+    "calm_hold_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 120000,
+      "default": 8000,
+      "description": "Milliseconds the engaged count must stay at or below `fight_off` before the music turns calm."
+    },
+    "gain": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 4,
+      "default": 1.0,
+      "description": "Linear gain of every track of the set, before the music volume of the settings."
+    }
+  }
+}

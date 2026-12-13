@@ -279,14 +279,17 @@ The exact system list per stage is owned by the TDD; this ordering is architectu
 ### 6.3 Campaign turn
 
 ```
-PlayerPhase        player issues campaign Commands (move, recruit, build, diplomacy, research, end turn)
-AIPhase            for each AI faction in fixed order: utility AI -> campaign Commands
-Resolution         movement (province graph), interceptions -> battles (each yields BattleResult, applied immediately),
-                   economy, research, recruitment, replenishment, diplomacy attitude update, events (the game's event and mission traits, Phase 7; TDD §13)
-EndTurn            hash, autosave, advance turn counter
+TurnStart          movement points, the turn's events
+PlayerPhase        each played faction issues campaign Commands (move, recruit, build, tax, diplomacy, research), then EndTurn
+AiPhase            for each engine faction in ascending id: utility AI -> the same Commands
+Resolution         diplomacy actions, then movement along the province graph in army id order; an interception
+                   or an assault -> a battle (its BattleResult applied before the next army moves)
+TurnEnd            economy, population, public order, construction, research, recruitment, replenishment, winter,
+                   attitudes, destruction and victory, events (the game's event and mission traits, Phase 7; TDD §13),
+                   advance the turn counter, hash, autosave
 ```
 
-Battles inside `Resolution` are run by the app: the campaign emits a `BattleRequested(BattleSetup)` event, the app switches to the Battle state, and when a `BattleResult` arrives the app feeds it to the campaign as a Command (`ApplyBattleResult`). This keeps the campaign sim headless and makes auto-resolve just another producer of `BattleResult`.
+Orders are given during a faction's phase and armies move when the turn ends (Simulation Spec SIM-CAMP-001, decision of 2026-12-13). The campaign simulation steps no battle. A battle in which a played faction fights is handed out as a `BattleRequested(BattleSetup)` event: the app (or the play session) either fights it, switching to the Battle state and feeding the `BattleResult` back as a Command (`ApplyBattleResult`), or asks for it to be auto-resolved. Auto-resolve is statistical by default (ADR-016): a pure function of the two armies inside the campaign simulation, which is also how every battle between engine factions is decided, within the same end of turn. The simulated resolver, the battle stepped headless with the engine's AI on both sides, is the other choice of the same command and is run by the caller. Both produce the one `BattleResult`, so the campaign stays headless and does not know which it was given.
 
 ### 6.4 Campaign ↔ battle contract
 
@@ -397,7 +400,7 @@ Determinism rules for parallelism inside the sim (REQ-SIM-007, 008):
 | ADR-013 | Uniform spatial grid over quadtree | Predictable cost, trivially deterministic, cache-friendly for uniform soldier density. Consequence: memory proportional to map area. |
 | ADR-014 | Utility AI with data-defined considerations | Deterministic, cheap, moddable through weights. Consequence: emergent but sometimes opaque behaviour; needs debug visualisation. |
 | ADR-015 | Isometric fixed-pitch with snap rotation | Sprite art with 8 facings is tractable; free rotation is not. Consequence: PRD "smooth rotation" removed. |
-| ADR-016 | *Reserved for T5-002* (statistical auto-resolve as the campaign default) | |
+| ADR-016 | Statistical auto-resolve as the campaign default (2026-12-13, T5-002; closes PRD OQ-3) | A campaign turn with thirty factions must end in under 5 s (REQ-PERF-009), and a turn may hold a dozen battles nobody watches; stepping each as a real battle costs seconds apiece and makes `il_sim_campaign` drive a `BattleWorld`. A closed formula over strength, experience, the general and the ground costs nothing, is exact on every system (integers, `Scalar` and one square root; no logarithm) and keeps the campaign a pure function of its commands. The simulated resolver stays as the player's other choice for a battle of their own (`AutoResolve { mode: simulated }`), run by the tools. Consequence: a second balance surface, the `autoresolve` block of `campaign.json5`, held to the real battle by one band (T5-025) and not by construction.
 | ADR-017 | The primary user is an AI agent; every creator capability is headless first (2026-12-07) | A coding agent can write files and run commands but cannot judge a window by eye, and the project has one human. Consequence: tools print one JSON envelope with stable codes; battles and campaigns are playable through a protocol; frames, UI flows, frame rates and sound are checkable by command; done-criteria never wait for the owner (REQ-TEST-007); agent-made games live in `games/` and the agent may change the engine under one guard command that CI also runs. Tools made only for humans are Could. Crate level (T4-001): `il_cli` is the one front door, and `il_app` is used only where a real frame or a UI flow is under test; the diagnostic code tables sit with the crate that raises the problem (`il_data::codes`, `il_sim_battle::codes`, `il_cli::codes`, TDD §3.5), so the sim crates gain no dependency; game Rust reaches the binaries only through `games_registry`, built with the first hook. |
 | ADR-018 | No embedded scripting language: campaign events and missions are game Rust behind engine traits (2026-12-07, supersedes ADR-010) | Lua existed for modders who could not write Rust; the primary user can. Consequence: one language, compile-time checks, event code under the determinism checklist with its state in the campaign snapshot; no sandbox and no hot reload for event logic; `il_script` and `mlua` are never added. |
 

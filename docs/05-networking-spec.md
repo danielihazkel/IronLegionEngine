@@ -422,7 +422,7 @@ Rule: **at most one battle is fought at a time**, in the order the campaign Reso
 |---|---|
 | Both humans on opposing sides | Fought as a normal 2-player lockstep battle (§2–5). Its `BattleResult` is fed to both campaigns as `ApplyBattleResult`, identical because the battle is deterministic. |
 | One human vs AI | The human chooses fight or auto-resolve. If fought, the other human either spectates (§7.2) or, by lobby option, the battle is auto-resolved instead to save time. The `BattleResult` is transmitted from the fighting peer and applied as a Command on both. |
-| AI vs AI | Auto-resolved deterministically on both peers (OQ-3 model); no traffic. |
+| AI vs AI | Auto-resolved deterministically on both peers by the statistical model (Simulation Spec SIM-CAMP-045); no traffic. |
 
 Because `BattleResult` is applied through the same `ApplyBattleResult` Command on both peers, the campaign state stays identical whatever produced the result.
 

@@ -80,11 +80,15 @@ mymod/
       general.json5
       visibility.json5
       battle_flow.json5
+      campaign.json5            required only of a game with a campaign map (§4.9; Phase 5, T5-010)
+      diplomacy.json5           likewise
+      weather.json5             required of a game with a campaign map, or whose battles name rain or fog
     abilities/*.json5           (T2-050)
     ai/actions/*.json5          AI action sets (AiActionSet, T2-080)
     ai/profiles/*.json5         AI profiles (AiProfile, T2-080)
-    technologies/*.json5        (Phase 5)
-    buildings/*.json5           (Phase 5)
+    technologies/*.json5        technologies (Technology, §4.5; Phase 5, T5-010)
+    buildings/*.json5           buildings (Building, §4.6; Phase 5, T5-010)
+    music/*.json5               music sets (MusicSet, §4.16; Phase 5, T5-010)
     campaign/*.json5            campaign maps (CampaignMap, §4.15; Phase 5, T5-010)
   locale/
     en.json5
@@ -93,7 +97,7 @@ mymod/
     sprites/                    PNG sheets referenced by content/sprites/*.json5
     maps/*.hgt                  16-bit heightmaps referenced by content/maps/*.json5
     sounds/                     WAV samples referenced by content/sounds/*.json5 and unit `sounds` (Phase 2)
-    music/                      (Phase 5)
+    music/                      WAV tracks referenced by content/music/*.json5 (Phase 5, T5-060)
 ```
 
 Folders marked with a phase are reserved for that phase; since T2-010 the loader reads `units`, `factions`, `formations`, `group_formations`, `zones`, `maps`, `sprites`, `sounds` (T2-100), `abilities` (T2-050), `ai/actions` and `ai/profiles` (T2-080), `input`, the eight `rules/*.json5` files (`movement`, `formation`, `combat`, `morale`, `fatigue`, `general`, `visibility`, `battle_flow`) and `locale/`, and the flagship game at `game/` ships exactly those (with `assets/sprites/*.png`, `assets/sounds/*.wav` and `assets/maps/test_field.hgt`). Schemas for every folder read are in `docs/schemas/` (`unit-type`, `faction`, `formation-template`, `group-formation`, `zone-type`, `map-def`, `sprite-set`, `sound-set`, `ability`, `ai-action-set`, `ai-profile`, `input-bindings`, `rules-movement`, `rules-formation`, `rules-combat`, `rules-morale`, `rules-fatigue`, `rules-general`, `rules-visibility`, `rules-battle_flow`, `mod-manifest`).
@@ -517,8 +521,9 @@ Schema: [`schemas/unit-type.schema.json`](schemas/unit-type.schema.json). Satisf
 | `upkeep` | i | gold/turn | required | Per-turn upkeep |
 | `recruit_turns` | i | turns | 1 | Turns to recruit |
 | `regiment_size` | i | | 120 | Default soldiers per regiment when recruited or auto-generated |
-| `tier` | i | 1..5 | 1 | Recruitment tier (building requirement) |
-| `experience_tiers` | [object] | | `[]` | `{xp, attack, defence, morale}` per tier; additive bonuses |
+| `tier` | i | 1..5 | 1 | Recruitment tier: a settlement recruits the faction's units whose tier is at most its recruit tier, which buildings raise (§4.6, SIM-CAMP-041) |
+| `experience_tiers` | [object] | | `[]` | `{xp, attack, defence, morale}` per tier; additive bonuses. `xp` is the experience level (0..9) from which the tier applies; the entry with the greatest `xp` not above the regiment's level counts (SIM-CAMP-042; applied from T5-030) |
+| `campaign_speed_mult` | f | > 0 | 1.0 | An army moves on the campaign map at the pace of its slowest unit: its movement points are multiplied by the least of these (SIM-CAMP-011; from T5-010) |
 
 Worked example: a Thracian peltast derived from the flagship Velites by merge.
 
@@ -641,6 +646,7 @@ Schema: [`schemas/faction.schema.json`](schemas/faction.schema.json). Satisfies 
 | `diplomacy_personality` | object | see schema | `aggression`, `loyalty`, `greed`, `expansionism` in 0..1 |
 | `tech_tree` | id | required | The name of the faction's technology tree: a tag that technologies carry in `tree` (§4.5). It has the form of a Content ID and names no file; a campaign needs at least one technology in every tree a playing faction names (T5-001, checked from T5-010) |
 | `sound_set` | id | none | Battle sound set (`content/sounds/`, §4.14) this faction's player hears; without it the app takes the registry's first set (T2-100) |
+| `music_set` | id | none | Music set (`content/music/`, §4.16) this faction's player hears; without it the first set by Content ID, and silence in a game with none (from T5-010) |
 
 Worked example:
 
@@ -691,30 +697,33 @@ A unit lists the abilities it may use in `abilities`; a general unit's abilities
 
 ### 4.5 Technologies — `content/technologies/`
 
-Satisfies REQ-CAMP-040.
+Satisfies REQ-CAMP-040 (Simulation Spec SIM-CAMP-040; specified in T5-002, loaded from T5-010). Schema: `schemas/technology.schema.json`, which arrives with the kind.
 
-| Field | Type | Meaning |
-|---|---|---|
-| `id`, `name_key`, `description_key` | | |
-| `tree` | id | Tree this node belongs to |
-| `category` | string | Data-defined (`military`, `economic`, `political`; `magic` in Phase 6) |
-| `prerequisites` | [id] | |
-| `cost_turns` | i | |
-| `effects` | [object] | `{kind: unlock_unit \| unlock_building \| modifier, target, value}` |
-| `cultures` | [string] | Cultures that may research it; empty = all |
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id`, `name_key`, `description_key` | id, key, key | required | |
+| `tree` | id | required | The tree the technology belongs to: a tag. A faction researches the technologies whose `tree` is its `tech_tree` (§4.3) |
+| `category` | string | required | Data-defined (`military`, `economic`, `political`; `magic` in Phase 6); the campaign AI weighs research by it |
+| `prerequisites` | [id] | `[]` | Technologies of the same tree that must be known first; no cycles |
+| `cost_turns` | i | required | Research points it takes; a faction earns `campaign.research_base` a turn plus its buildings' `research` |
+| `effects` | [object] | `[]` | See below |
+| `cultures` | [string] | `[]` | Cultures that may research it; empty = all |
+
+An effect is one of `{ kind: "unlock_unit", target: <unit id> }`, `{ kind: "unlock_building", target: <building id> }` and `{ kind: "modifier", stat, value }`. A unit type or building that some technology of a faction's tree unlocks cannot be recruited or built by that faction until one that unlocks it is known; what no technology names is available from the start. A modifier's `stat` is `tax_mult`, `production`, `movement` or `upkeep` (multiplied in), or `growth`, `public_order`, `research`, `morale` or `recruit_experience` (added), and holds for the whole faction.
 
 ### 4.6 Buildings — `content/buildings/`
 
-Satisfies REQ-CAMP-022.
+Satisfies REQ-CAMP-022 (Simulation Spec SIM-CAMP-022; specified in T5-002, loaded from T5-010). Schema: `schemas/building.schema.json`, which arrives with the kind.
 
-| Field | Type | Meaning |
-|---|---|---|
-| `id`, `name_key`, `description_key` | | |
-| `cost`, `build_turns`, `maintenance` | i | |
-| `prerequisites` | [id] | Buildings and technologies |
-| `chain` | string | Upgrade chain name; one building per chain per settlement |
-| `effects` | [object] | `{kind: recruit_tier \| tax_mult \| production \| growth \| garrison, value}` |
-| `cultures` | [string] | |
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id`, `name_key`, `description_key` | id, key, key | required | |
+| `chain` | string | required | The chain the building belongs to (`barracks`, `market`): a settlement holds one building of a chain |
+| `level` | i | 1 | Its place in the chain, 1 to 3. Level `n` needs a settlement of tier at least `n` and replaces the chain's level `n − 1`, which must stand there |
+| `cost`, `build_turns`, `maintenance` | i | required | Gold when ordered, turns to build, gold a turn while it stands |
+| `prerequisites` | [id] | `[]` | Buildings that must stand in the settlement and technologies the faction must know |
+| `effects` | [object] | `[]` | `{ kind, value }`: `recruit_tier` (units of `tier` up to the value may be recruited here; the greatest counts), `recruit_slots` (more recruitments at once), `tax_mult`, `production` (multiplied into the province's tax and goods), `growth`, `public_order`, `garrison` (regiments), `research` (points a turn) |
+| `cultures` | [string] | `[]` | Cultures that may build it; empty = all |
 
 ### 4.7 Maps — `content/maps/`
 
@@ -745,7 +754,7 @@ An **AI action set** lists the candidate actions of one `scope` (`regiment` or `
 
 ### 4.9 Engine rule tunables — `content/rules/`
 
-Each file is one object of named tunables for one system. The Simulation Spec owns the names and defaults; this SDK only fixes the mechanism: a later mod's `rules/morale.json5` merges over earlier ones field by field. `il_cli describe rules` lists every tunable with the value in force, its unit (the schema's `x-unit`) and the rules that read it (T4-011). Example:
+Each file is one object of named tunables for one system. The Simulation Spec owns the names and defaults (§15.1); this SDK only fixes the mechanism: a later mod's `rules/morale.json5` merges over earlier ones field by field. `il_cli describe rules` lists every tunable with the value in force, its unit (the schema's `x-unit`) and the rules that read it (T4-011). Example:
 
 ```json5
 // mymod/content/rules/morale.json5
@@ -755,6 +764,13 @@ Each file is one object of named tunables for one system. The Simulation Spec ow
   rout_shock_radius: 45.0,
 }
 ```
+
+**Files a game needs only when it uses them** (decisions of 2026-12-13; T5-010). Eight files are required of every game: `movement`, `formation`, `combat`, `morale`, `fatigue`, `general`, `visibility`, `battle_flow`. Three more are required by what the game contains, so that a game of battles carries no campaign numbers and there is still no value the engine supplies in silence:
+
+- `campaign.json5` and `diplomacy.json5` are required exactly when the loaded content has a campaign map (§4.15).
+- `weather.json5` is required when the loaded content has a campaign map (the campaign draws each battle's weather by season). A game without the file fights in clear weather, and a battle setup that names `rain` or `fog` in it is refused, with a message that names the file to add. A battle map's `weather_allowed` asks for nothing.
+
+A file that is present is checked in full whether or not anything requires it, and is part of the content hash; one that is absent is not, so adding the campaign kinds to the engine moved no existing game's hash.
 
 ### 4.10 Locale — `locale/<lang>.json5`
 
@@ -962,9 +978,39 @@ Worked example (`docs/schemas/examples/campaign-map.two_shores.json5`, which `te
 }
 ```
 
-### 4.17 Asset sources and recipes — `assets_src/`
+### 4.16 Music sets — `content/music/`
 
-(§4.16 "Music sets" is written with Phase 5, T5-002; the number is kept for it.)
+Schema: [`schemas/music-set.schema.json`](schemas/music-set.schema.json). Satisfies REQ-AUD-004 (TDD §12 `MusicState`; specified in T5-002, loaded from T5-010, played from T5-060). Audio only, like a sound set: never read by the simulation, not part of the content hash.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id` | id | required | |
+| `states` | object | required | A list of tracks for each of `menu`, `campaign`, `battle_calm`, `battle_fight`, `victory`, `defeat`: WAV paths under `assets_root` (by convention `music/`). A state left out is silence |
+| `crossfade_ms` | i | 2000 | The fade between two states' tracks |
+| `fight_on` / `fight_off` | i | 200 / 50 | Engaged soldiers at which a battle's music turns to `battle_fight`, and at or below which it may turn back |
+| `calm_hold_ms` | i | 8000 | How long the count must stay at or below `fight_off` before it does |
+| `gain` | f | 1.0 | Linear gain of the set |
+
+A state's tracks play in the order written and then again from the first; nothing is drawn at random, so a scripted run's sound log is the same every time. A faction names its set through `music_set` (§4.3); the player hears their own faction's, or the first set by Content ID when the faction names none, and a game with no music set is silent. Tracks are rendered from music recipes by `il_cli assets gen` (§4.17, from T5-060) or brought in as WAV files. A missing file is a warning when the music starts, not a load error.
+
+```json5
+{
+  id: "rome:score",
+  states: {
+    campaign: ["music/campaign_1.wav", "music/campaign_2.wav"],
+    battle_calm: ["music/battle_calm.wav"],
+    battle_fight: ["music/battle_fight.wav"],
+    victory: ["music/victory.wav"],
+    defeat: ["music/defeat.wav"],
+  },
+  crossfade_ms: 2500,
+  fight_on: 200,
+  fight_off: 50,
+  calm_hold_ms: 8000,
+}
+```
+
+### 4.17 Asset sources and recipes — `assets_src/`
 
 Not content: nothing here is loaded by the engine or counted in the content hash. `assets_src/` holds what the files under `assets/` and the sprite sets under `content/sprites/` are *made from* (Agent Interface Spec §8, REQ-AGT-030, 031; specified in T4-004, built in T4-040..042). A mod may ship its sprites and sounds without sources, as files made in any tool; it ships sources when it wants them remade by a command, checked by the lints, and the same bytes on every machine.
 
