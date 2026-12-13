@@ -93,7 +93,7 @@ cargo run -q -p il_cli -- describe diagnostics
 cargo run -q -p il_cli -- play --content-root games/demo --script games/demo/playtests/first_session.jsonl --out target/play/demo.jsonl
 ```
 
-It loads the first battle with the south in the agent's hand, observes, orders an attack, steps until the spearmen are engaged and takes a `snapshot`. It plays to the end and reads the `result`, then `restore`s the snapshot, gives a different order and reads the other result. Two branches from one moment is how to answer "what if". Observing as a player is the fair view, what that player may know; `"debug"` sees everything and marks the session unfair.
+It loads the first battle with the south in the agent's hand, observes, orders an attack, steps until the spearmen are engaged and takes a `snapshot`. It plays to the end and reads the `result`, then `restore`s the snapshot, gives a different order and reads the other result. Two branches from one moment is how to answer "what if". Read `stopped` in every `step` answer: with `unmet` beside it, the condition never came. Observing as a player is the fair view, what that player may know; `"debug"` sees everything and marks the session unfair.
 
 ```sh
 cargo run -q -p il_cli -- describe commands

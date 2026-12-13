@@ -39,7 +39,7 @@
           "own": { "type": "boolean", "description": "Whether the side belongs to the player in `as`. Always false in the debug view." },
           "alive": { "type": "integer", "minimum": 0, "description": "Soldiers on the field." },
           "killed": { "type": "integer", "minimum": 0, "description": "Soldiers dead." },
-          "fled": { "type": "integer", "minimum": 0, "description": "Soldiers who left the field routing or withdrawing." }
+          "fled": { "type": "integer", "minimum": 0, "description": "Soldiers who left the field, routing or withdrawing (the casualties line of the HUD). A man who routed and rallied is still `alive` and is not counted here." }
         }
       }
     },

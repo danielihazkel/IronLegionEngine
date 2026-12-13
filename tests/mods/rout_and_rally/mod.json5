@@ -1,0 +1,12 @@
+// T5-089 test mod: a regiment that routs and rallies with no blow struck
+// (`crates/il_cli/tests/play.rs`). Hastati one fright from breaking, and
+// an ally whose call steadies them: a routing regiment recovers no morale
+// of its own (SIM-MOR-024), so a rally needs a friend. The fright is the
+// horn of `tests/mods/fear_and_mire`, loaded before this mod.
+{
+  id: "levy",
+  name_key: "levy.mod.name",
+  version: "0.1.0",
+  engine_version: "*",
+  dependencies: [{ id: "rome", version: ">=0.1.0" }],
+}

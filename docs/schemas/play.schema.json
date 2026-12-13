@@ -187,7 +187,19 @@
         },
         "warnings": { "type": "array", "items": { "type": "string" }, "description": "`load`: the setup check's soft findings." },
         "stepped": { "type": "integer", "minimum": 0, "description": "`step`: ticks stepped by this request." },
-        "stopped": { "enum": ["ticks", "tick", "phase", "event", "ended", "max_ticks"], "description": "`step`: why it stopped: the count was reached, the `until` condition came, the battle ended, or `max_ticks` ran out first." },
+        "stopped": { "enum": ["ticks", "tick", "phase", "event", "ended", "max_ticks"], "description": "`step`: why it stopped: the count was reached, the `until` condition came, the battle ended, or `max_ticks` ran out first. With `ended` or `max_ticks` after an `until`, `unmet` names the condition that never came." },
+        "unmet": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "`step`: the `until` condition as it was asked, present exactly when the step stopped for `max_ticks` or because the battle `ended` before the condition came. It was not met: what follows the step is not the moment that was waited for.",
+          "properties": {
+            "tick": { "type": "integer", "minimum": 1, "description": "The tick that was waited for." },
+            "phase": { "enum": ["Deployment", "Battle", "Pursuit", "Ended"], "description": "The phase that was waited for." },
+            "event": { "type": "string", "description": "The event that was waited for, by name." },
+            "regiment": { "type": "integer", "minimum": 0, "description": "The regiment the event was asked of." },
+            "side": { "type": "integer", "minimum": 0, "maximum": 255, "description": "The side the event was asked of." }
+          }
+        },
         "events": {
           "type": "array",
           "description": "`step`: the events of the stepped ticks in order, as the `as` view may know them.",
@@ -217,7 +229,7 @@
                 "properties": {
                   "regiment": { "type": "integer", "minimum": 0, "description": "RegimentId." },
                   "died": { "type": "integer", "minimum": 0, "description": "Soldiers killed." },
-                  "fled": { "type": "integer", "minimum": 0, "description": "Soldiers who ran off the field." },
+                  "fled": { "type": "integer", "minimum": 0, "description": "Soldiers who left the field routing: each reached his side's escape edge, or was still routing when the pursuit ended. A man who routed and rallied is not among them." },
                   "withdrew": { "type": "integer", "minimum": 0, "description": "Soldiers who left the field in order." }
                 }
               }

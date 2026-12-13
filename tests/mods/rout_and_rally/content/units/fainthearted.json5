@@ -1,0 +1,7 @@
+// Hastati one fright from breaking: `morale_base` 30 is the Broken band
+// (SIM-MOR-003), so ten seconds of fear rout them unhurt.
+{
+  id: "levy:fainthearted",
+  $from: "rome:hastati",
+  morale_base: 30,
+}
