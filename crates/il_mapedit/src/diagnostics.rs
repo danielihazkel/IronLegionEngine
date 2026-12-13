@@ -19,6 +19,12 @@ pub const DOCUMENT_FILE: &str = "<editor>";
 /// A reinforcement edge's side zone must come this close to that edge
 /// (the `genmap` band margin).
 pub const EDGE_REACH_M: f32 = 40.0;
+/// A defending line needs this much room behind it: high ground nearer the
+/// map's edge than this has the line standing with its back to the edge.
+pub const HIGH_GROUND_EDGE_M: f32 = 40.0;
+/// `defend_search_radius` when the content has no AI profile (the schema's
+/// default).
+const DEFEND_SEARCH_RADIUS_M: i32 = 200;
 
 fn error(code: Code, field: impl Into<String>, message: impl Into<String>) -> Diagnostic {
     Diagnostic::new(code, DOCUMENT_FILE, message).field(field)
@@ -134,8 +140,80 @@ pub fn check(
             ));
         }
     }
+    if let Ok(loaded) = baked.to_loaded(regs) {
+        high_ground(&baked, &loaded, regs, &mut out);
+    }
     out.sort_by_key(|d| std::cmp::Reverse(d.severity));
     out
+}
+
+/// T5-085: the ground a defending AI would take, per side. The line forms
+/// on the highest heightmap sample within the profile's
+/// `defend_search_radius` of the army (SIM-AI-012, the sim's own
+/// `highest_ground`); the army is taken to stand at the centre of its
+/// deployment zone, where it is placed. A side whose high ground is at the
+/// map's edge gets one warning, for the smallest radius a loaded profile
+/// has that finds it there. Flat ground is no high ground: the place must
+/// be higher than the zone's centre.
+fn high_ground(
+    doc: &MapDocument,
+    loaded: &il_sim_battle::LoadedMap,
+    regs: &Registries,
+    out: &mut Vec<Diagnostic>,
+) {
+    let mut radii: Vec<(il_core::S, String)> = regs
+        .ai_profiles
+        .iter()
+        .map(|(_, p)| (p.defend_search_radius, p.id.as_str().to_string()))
+        .collect();
+    radii.sort_by(|a, b| {
+        a.0.partial_cmp(&b.0)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.1.cmp(&b.1))
+    });
+    radii.dedup_by(|b, a| a.0 == b.0);
+    if radii.is_empty() {
+        radii.push((
+            il_core::S::from_i32(DEFEND_SEARCH_RADIUS_M),
+            "the default".to_string(),
+        ));
+    }
+    let (w, h) = (loaded.width.to_f32_render(), loaded.height.to_f32_render());
+    for (i, zone) in doc.def.deployment.iter().enumerate() {
+        let centre = il_sim_battle::flow_battle::zone_centre(loaded, zone.side);
+        let stands_at = loaded.height_at(centre);
+        for (radius, profile) in &radii {
+            let top = il_sim_battle::ai::army::highest_ground(loaded, centre, *radius);
+            let height = loaded.height_at(top);
+            if height <= stands_at {
+                continue;
+            }
+            let (x, y) = (top.x.to_f32_render(), top.y.to_f32_render());
+            let (to_edge, edge) = [
+                (y, MapEdge::South),
+                (h - y, MapEdge::North),
+                (x, MapEdge::West),
+                (w - x, MapEdge::East),
+            ]
+            .into_iter()
+            .fold((f32::MAX, MapEdge::South), |best, e| {
+                if e.0 < best.0 { e } else { best }
+            });
+            if to_edge < HIGH_GROUND_EDGE_M {
+                out.push(warning(
+                    codes::MAP_HIGH_GROUND_ON_EDGE,
+                    format!("deployment[{i}]"),
+                    format!(
+                        "the highest ground within {:.0} m of side {}'s deployment zone is at [{x:.0}, {y:.0}] ({:.1} m high), {to_edge:.0} m from the map's {edge:?} edge: an army that defends (`defend_search_radius` of {profile}) forms its line there, its back to the edge (the limit is {HIGH_GROUND_EDGE_M:.0} m)",
+                        radius.to_f32_render(),
+                        zone.side,
+                        height.to_f32_render(),
+                    ),
+                ));
+                break;
+            }
+        }
+    }
 }
 
 /// Whether an error stands among `diags`.

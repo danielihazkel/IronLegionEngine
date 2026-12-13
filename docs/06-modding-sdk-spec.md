@@ -399,6 +399,7 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `guard.tests` | A failing test |
 | `locale.wrong_value` | A locale entry that is not text |
 | `map.deployment_far_from_edge` | A deployment zone far from its reinforcement edge |
+| `map.high_ground_on_edge` | The ground a defending army takes lies on the map's edge |
 | `map.invalid_zones` | Zone polygons the map cannot hold |
 | `map.no_deployment_zone` | A side with a reinforcement edge and no deployment polygon |
 | `map.river_without_crossing` | A river with no ford and no bridge |

@@ -218,6 +218,51 @@ fn check_reports_a_missing_deployment_side() {
     }
 }
 
+/// T5-085's Done when: a ridge that rises to the north edge is where an
+/// army the engine plays would defend, its back to the edge, and `map
+/// check` says so; the same ridge with its crest 60 m inside is fine.
+#[test]
+fn check_warns_of_high_ground_at_the_edge() {
+    let dir = scratch_mod("high_ground");
+    let ridge = |name: &str, y: u32| {
+        script(
+            &dir,
+            name,
+            &format!(
+                "    {{ op: \"ridge\", points: [[100, {y}], [300, {y}]], radius: 120, height: 20 }},"
+            ),
+        )
+    };
+    let at_the_edge = ridge("edge.json5", 300);
+    let e = envelope(&["map", "check", &at_the_edge], 0);
+    let warned = ("warning".to_string(), "map.high_ground_on_edge".to_string());
+    assert_eq!(codes(&e), [warned.clone(), warned.clone()]);
+    for (n, d) in e["diagnostics"].as_array().unwrap().iter().enumerate() {
+        assert_eq!(d["field"], format!("deployment[{n}]"));
+        let message = d["message"].as_str().unwrap();
+        // The radius, the edge and the limit are in the message.
+        for part in ["within 200 m", "North edge", "the limit is 40 m"] {
+            assert!(message.contains(part), "{message}");
+        }
+        assert!(!d["hint"].as_str().unwrap_or("").is_empty(), "{d}");
+    }
+    assert_eq!(e["data"]["warnings"], 2);
+    envelope(&["map", "check", &at_the_edge, "--deny-warnings"], 1);
+
+    // Sixty metres inside, the line has room behind it.
+    let inside = ridge("inside.json5", 240);
+    let e = envelope(&["map", "check", &inside, "--deny-warnings"], 0);
+    assert!(e["diagnostics"].as_array().unwrap().is_empty(), "{e}");
+    // Thirty is too near.
+    let near = ridge("near.json5", 270);
+    let e = envelope(&["map", "check", &near], 0);
+    assert_eq!(codes(&e), [warned.clone(), warned]);
+    // Flat ground has no high ground: the map as `new` makes it is clean.
+    let flat = script(&dir, "flat.json5", "");
+    let e = envelope(&["map", "check", &flat, "--deny-warnings"], 0);
+    assert!(e["diagnostics"].as_array().unwrap().is_empty(), "{e}");
+}
+
 /// A script's fault is a fault of the game's files: exit code 1, the code,
 /// the file and the line of the operation; an unknown map or a missing file
 /// is the invocation's, exit code 2.

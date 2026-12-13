@@ -234,6 +234,9 @@ codes! {
     MAP_RIVER_WITHOUT_CROSSING = "map.river_without_crossing", "A river with no ford and no bridge",
         "Nothing crosses this river, so the two banks are connected only around its ends, if at all. This is a warning.",
         "Add a ford or a bridge, or shorten the river so that it can be walked around.";
+    MAP_HIGH_GROUND_ON_EDGE = "map.high_ground_on_edge", "The ground a defending army takes lies on the map's edge",
+        "An army the engine plays, when it defends, forms its line on the highest ground within its AI profile's `defend_search_radius` of where it stands (SIM-AI-012). Measured from the centre of this side's deployment zone, that ground is within 40 m of the map's edge: the line would stand with its back to the edge, with no room behind it, and the battle is not the one the map was drawn for. This is a warning.",
+        "Move the crest 40 m or more inside the map, or raise ground further in so that it is the highest within the radius; the message gives the place, its height and the radius. A ridge meant to run off the map can be lowered over its last metres.";
     MAP_SCRIPT_INVALID = "map.script_invalid", "A map script the schema refuses",
         "The file is JSON5, but it is not a map script: an unknown operation, a field an operation does not have, a missing field, or a value outside its range. Nothing was applied.",
         "Compare the script with `il_cli schema map-script` and the worked example `docs/schemas/examples/map-script.valley_crossing.json5`; the message names each place the schema refuses.";

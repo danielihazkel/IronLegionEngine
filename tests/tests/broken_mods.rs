@@ -45,6 +45,10 @@ const NOT_FILE_REACHABLE: &[(&str, &str)] = &[
         "raised by the map editor's checks on a document, not by the loader (tests/tests/editor.rs)",
     ),
     (
+        "map.high_ground_on_edge",
+        "raised by the map editor's checks on a document, not by the loader (crates/il_cli/tests/map.rs)",
+    ),
+    (
         "map.script_invalid",
         "raised by `il_cli map` on a map script, which the loader never reads (tests/tests/map_script.rs)",
     ),
