@@ -518,6 +518,10 @@ struct InspectArgs {
     /// Follow a regiment tick by tick: `--trace regiment 3` (repeatable).
     #[arg(long, num_args = 2, value_names = ["KIND", "ID"], action = clap::ArgAction::Append)]
     trace: Vec<String>,
+    /// Print a row per regiment per observation (place, strength, morale,
+    /// fatigue, order, engaged) and write the rows to `summary.jsonl`.
+    #[arg(long)]
+    summary: bool,
     /// The folder written into (default `target/inspect/<scenario stem>`).
     #[arg(long, value_name = "DIR")]
     out: Option<PathBuf>,
@@ -1370,7 +1374,7 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
                 content_root: a.content_root,
                 mods: a.mods,
             };
-            let report = crate::inspect::inspect(&opts, out)?;
+            let report = crate::inspect::inspect_with(&opts, a.summary, out)?;
             Ok(Outcome::ok(crate::inspect::data(&opts, &report)))
         }
         Command::Plot(a) => {

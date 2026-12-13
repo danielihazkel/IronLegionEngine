@@ -62,7 +62,9 @@ pub struct FrameDetail {
     pub paths: bool,
     /// The soldier grid's cells.
     pub spatial: bool,
-    /// The engine's army plans.
+    /// The engine's army plans, with the notes of T5-080: why each
+    /// attacking line stepped or stood, and what the tick did to each
+    /// regiment's morale.
     pub ai: bool,
 }
 
@@ -111,6 +113,9 @@ pub struct BattleFrame {
     visible: Vec<bool>,
     seen: Vec<Option<Seen>>,
     ai_plans: Vec<Option<ArmyPlan>>,
+    /// Captured with the plans (T5-080).
+    ai_notes: Vec<Option<crate::ai::LineNote>>,
+    morale_notes: Vec<crate::morale::MoraleNote>,
     spatial: Option<SpatialGrid<SoldierId>>,
 }
 
@@ -132,6 +137,8 @@ impl BattleFrame {
             visible: Vec::new(),
             seen: Vec::new(),
             ai_plans: Vec::new(),
+            ai_notes: Vec::new(),
+            morale_notes: Vec::new(),
             spatial: None,
         }
     }
@@ -212,9 +219,14 @@ impl BattleFrame {
             }
         }
         self.ai_plans.clear();
+        self.ai_notes.clear();
+        self.morale_notes.clear();
         if detail.ai {
             self.ai_plans
                 .extend((0..sides as u8).map(|s| view.ai_plan(s).cloned()));
+            self.ai_notes
+                .extend((0..sides as u8).map(|s| view.ai_line_note(s)));
+            self.morale_notes.extend_from_slice(view.morale_notes());
         }
         match (detail.spatial, &mut self.spatial) {
             (true, Some(grid)) => grid.clone_from(view.spatial_grid()),
@@ -366,6 +378,18 @@ impl BattleFrame {
     /// `FrameDetail::ai`.
     pub fn ai_plan(&self, side: u8) -> Option<&ArmyPlan> {
         self.ai_plans.get(usize::from(side))?.as_ref()
+    }
+
+    /// Why the side's attacking line stepped or stood (T5-080); `None`
+    /// unless captured with `FrameDetail::ai`, and for a side with no note.
+    pub fn ai_line_note(&self, side: u8) -> Option<crate::ai::LineNote> {
+        self.ai_notes.get(usize::from(side)).copied().flatten()
+    }
+
+    /// What Stage 14 did to the regiment's morale in the frame's tick
+    /// (T5-080); `None` unless captured with `FrameDetail::ai`.
+    pub fn morale_note(&self, id: RegimentId) -> Option<&crate::morale::MoraleNote> {
+        self.morale_notes.iter().find(|n| n.regiment == id)
     }
 
     /// The soldier grid; `None` unless captured with `FrameDetail::spatial`.

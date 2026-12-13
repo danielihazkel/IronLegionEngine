@@ -32,7 +32,7 @@ pub mod view;
 pub mod visibility;
 pub mod world;
 
-pub use ai::{AiEnabled, AiState, ArmyPlan, Assignment, Role, Stance};
+pub use ai::{AiEnabled, AiState, ArmyPlan, Assignment, LineNote, Role, Stance};
 pub use command::{
     AbilityFail, AbilityTarget, Command, CommandKind, FireMode, RejectReason, SpeedMode,
 };

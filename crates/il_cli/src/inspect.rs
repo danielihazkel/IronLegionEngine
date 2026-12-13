@@ -20,7 +20,7 @@ use il_sim_battle::{BattleFrame, FrameStatics, NoopObserver};
 use serde_json::{Value, json};
 
 use crate::autoresolve::AiPlayers;
-use crate::observe::{Detail, View, frame_detail, observe};
+use crate::observe::{Detail, View, frame_detail, morale_trace, observe, summary_rows};
 use crate::output::{bad_argument, display_path};
 use crate::session::SessionCore;
 
@@ -62,6 +62,8 @@ pub struct Inspected {
     /// `il_cli autoresolve` prints for a battle that ended there.
     pub result: il_sim_battle::BattleResult,
     pub written: Vec<PathBuf>,
+    /// Rows written to `summary.jsonl`, with `--summary` (T5-080).
+    pub summary: Option<u64>,
 }
 
 /// A scenario file opened as a recorded session, with the name its files
@@ -136,6 +138,42 @@ impl Lines {
 /// and writes what was asked for. The text on `out` names each observation
 /// and each file.
 pub fn inspect(opts: &InspectOptions, out: &mut dyn Write) -> anyhow::Result<Inspected> {
+    inspect_with(opts, false, out)
+}
+
+/// One regiment's line of the summary table.
+fn summary_line(row: &Value) -> String {
+    let number = |v: &Value, places: usize| format!("{:.places$}", v.as_f64().unwrap_or(0.0));
+    let text = |v: &Value| v.as_str().unwrap_or("").to_string();
+    format!(
+        "{:>4} {:>4}  {:<28} {:>8} {:>8} {:>11} {:>6}  {:<9} {:>7}  {:<9} {:<14} {}",
+        row["id"].to_string(),
+        row["side"].to_string(),
+        text(&row["unit"]),
+        number(&row["pos"][0], 1),
+        number(&row["pos"][1], 1),
+        format!("{}/{}", row["strength"], row["initial"]),
+        number(&row["morale"], 1),
+        text(&row["morale_state"]),
+        number(&row["fatigue"], 2),
+        text(&row["fatigue_state"]),
+        text(&row["order"]),
+        if row["engaged"] == true {
+            "engaged"
+        } else {
+            "-"
+        },
+    )
+}
+
+/// [`inspect`]; with `summary` it also writes `summary.jsonl`, a row per
+/// regiment per observation, and prints the rows as a table (T5-080), so
+/// that reading an observation needs no script.
+pub fn inspect_with(
+    opts: &InspectOptions,
+    summary: bool,
+    out: &mut dyn Write,
+) -> anyhow::Result<Inspected> {
     let ticks = schedule(opts.at_tick, opts.every)?;
     let regs = crate::load_registries_with_mods(&opts.content_root, &opts.mods)?;
     let (mut core, stem) = open(&opts.scenario, regs.clone(), opts.threads, &opts.ai)?;
@@ -166,6 +204,12 @@ pub fn inspect(opts: &InspectOptions, out: &mut dyn Write) -> anyhow::Result<Ins
             Lines::create(&dir, &format!("trace_regiment_{id}.jsonl"))?,
         ));
     }
+    let mut summaries = match summary {
+        true => Some(Lines::create(&dir, "summary.jsonl")?),
+        false => None,
+    };
+    // The table's lines, printed after the list of observations.
+    let mut table: Vec<String> = Vec::new();
 
     let statics = Arc::new(FrameStatics::of(&core.world));
     let mut frame = BattleFrame::new(regs, statics.clone());
@@ -189,7 +233,8 @@ pub fn inspect(opts: &InspectOptions, out: &mut dyn Write) -> anyhow::Result<Ins
             observations.push(&o)?;
             seen.push((tick, hash));
         }
-        if !traces.is_empty() {
+        let wants_rows = !traces.is_empty() || (observe_it && summaries.is_some());
+        if wants_rows {
             let rows = observe(&frame, hash, View::Debug, Detail::Regiments, 0);
             for (id, lines) in traces.iter_mut() {
                 let row = rows["regiments"]
@@ -197,7 +242,37 @@ pub fn inspect(opts: &InspectOptions, out: &mut dyn Write) -> anyhow::Result<Ins
                     .and_then(|all| all.iter().find(|r| r["id"] == *id))
                     .cloned()
                     .unwrap_or(Value::Null);
-                lines.push(&json!({ "tick": tick, "hash": hash.to_string(), "regiment": row }))?;
+                lines.push(&json!({
+                    "tick": tick,
+                    "hash": hash.to_string(),
+                    "regiment": row,
+                    "morale": morale_trace(&frame, RegimentId(*id)),
+                }))?;
+            }
+            if observe_it && let Some(lines) = summaries.as_mut() {
+                table.push(format!(
+                    "tick {tick} ({})",
+                    rows["phase"].as_str().unwrap_or("")
+                ));
+                table.push(format!(
+                    "{:>4} {:>4}  {:<28} {:>8} {:>8} {:>11} {:>6}  {:<9} {:>7}  {:<9} {:<14} {}",
+                    "id",
+                    "side",
+                    "unit",
+                    "x",
+                    "y",
+                    "men",
+                    "morale",
+                    "state",
+                    "fatigue",
+                    "state",
+                    "order",
+                    "engaged"
+                ));
+                for row in summary_rows(&rows) {
+                    table.push(summary_line(&row));
+                    lines.push(&row)?;
+                }
             }
         }
         Ok(())
@@ -229,6 +304,9 @@ pub fn inspect(opts: &InspectOptions, out: &mut dyn Write) -> anyhow::Result<Ins
     for (tick, hash) in &seen {
         writeln!(out, "{tick},{hash}")?;
     }
+    for line in &table {
+        writeln!(out, "{}", line.trim_end())?;
+    }
     if ended && last_tick < opts.at_tick {
         writeln!(
             out,
@@ -244,6 +322,10 @@ pub fn inspect(opts: &InspectOptions, out: &mut dyn Write) -> anyhow::Result<Ins
     for (_, lines) in traces {
         written.push(lines.finish()?);
     }
+    let summary_rows = summaries.as_ref().map(|lines| lines.count);
+    if let Some(lines) = summaries {
+        written.push(lines.finish()?);
+    }
     for path in &written {
         let bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
         writeln!(out, "wrote {} ({bytes} bytes)", display_path(path))?;
@@ -256,6 +338,7 @@ pub fn inspect(opts: &InspectOptions, out: &mut dyn Write) -> anyhow::Result<Ins
         events: event_count,
         result: core.world.result(),
         written,
+        summary: summary_rows,
     })
 }
 
@@ -274,6 +357,7 @@ pub fn data(opts: &InspectOptions, report: &Inspected) -> Value {
             .collect::<Vec<_>>(),
         "events": report.events,
         "traces": opts.trace,
+        "summary": report.summary,
         "written": report.written.iter().map(|p| display_path(p)).collect::<Vec<_>>(),
     })
 }

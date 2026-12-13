@@ -34,15 +34,23 @@
       "decided_at": 1041,
       "formed": false,
       "line": {
+        "advance": "charging",
         "anchor": [
           443.62,
           143.426
         ],
         "facing": 3.009,
+        "fatigue": 0.2012,
+        "goal": 10.0,
+        "holding_for": [],
+        "lag": 22.918,
+        "lag_limit": 24.0,
+        "to_strike": 38.03,
         "width": 18.8
       },
       "side": 1,
       "stance": "Attack",
+      "standoff": null,
       "target": [
         416.62,
         150.0

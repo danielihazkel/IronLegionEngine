@@ -465,6 +465,24 @@ impl<'w> BattleView<'w> {
         self.world.resource::<crate::ai::AiState>().plan(side)
     }
 
+    /// Why the side's attacking line stepped or stood at its last army
+    /// decision (T5-080); `None` for a side with no such note.
+    pub fn ai_line_note(&self, side: u8) -> Option<crate::ai::LineNote> {
+        self.world
+            .resource::<crate::ai::AiNotes>()
+            .0
+            .get(usize::from(side))
+            .copied()
+            .flatten()
+    }
+
+    /// What Stage 14 did to each regiment's morale in the last tick,
+    /// ascending regiment id (T5-080); empty before the first tick and
+    /// after a restore.
+    pub fn morale_notes(&self) -> &'w [crate::morale::MoraleNote] {
+        &self.world.resource::<crate::resources::MoraleNotes>().0
+    }
+
     /// The commands the AI queued for the next tick (SIM-CMD-005).
     pub fn ai_outbox(&self) -> &'w [crate::command::Command] {
         &self.world.resource::<crate::ai::AiState>().outbox

@@ -13,6 +13,75 @@ use crate::resources::ShockKind;
 /// `MoraleWeights` field order.
 pub const FACTORS: usize = 14;
 
+/// The factors' names, in `MoraleWeights` field order: what a trace calls
+/// each (T5-080).
+pub const FACTOR_NAMES: [&str; FACTORS] = [
+    "casualty_rate",
+    "casualty_total",
+    "fatigue",
+    "general_aura",
+    "allies_near",
+    "allies_routing",
+    "high_ground",
+    "fear",
+    "flanked",
+    "outnumbered",
+    "integrity",
+    "engaged_duration",
+    "winning",
+    "recovery",
+];
+
+/// What Stage 14 did to one regiment's morale this tick (T5-080): a note
+/// for whoever looks at the battle. The notes are never hashed, never
+/// snapshotted and never read by a system; a world restored from a
+/// snapshot has none until its next tick.
+///
+/// `after = clamp(before − shocks + (Σ rates + status_per_s) × dt, 0, 100)`,
+/// where the rates are [`factor_rates`] of `x`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MoraleNote {
+    pub regiment: il_core::RegimentId,
+    pub before: S,
+    pub after: S,
+    /// Morale taken at once by this tick's shocks (SIM-MOR-014, 025, 026,
+    /// 033), as a positive number.
+    pub shocks: S,
+    /// SIM-MOR-027: morale per second from status effects.
+    pub status_per_s: S,
+    /// Each factor's activation, as [`morale_factors`] returned it.
+    pub x: [S; FACTORS],
+    /// The sum left `[0, 100]` and was cut to it.
+    pub clamped: bool,
+}
+
+/// Each factor's signed morale per second, `w_f × x_f`, in
+/// [`FACTOR_NAMES`] order (T5-080). [`morale_delta`] is their sum times
+/// `dt`.
+pub fn factor_rates(x: &[S; FACTORS], w: &MoraleWeights) -> [S; FACTORS] {
+    let weights = [
+        w.casualty_rate,
+        w.casualty_total,
+        w.fatigue,
+        w.general_aura,
+        w.allies_near,
+        w.allies_routing,
+        w.high_ground,
+        w.fear,
+        w.flanked,
+        w.outnumbered,
+        w.integrity,
+        w.engaged_duration,
+        w.winning,
+        w.recovery,
+    ];
+    let mut rates = [S::ZERO; FACTORS];
+    for ((rate, xf), wf) in rates.iter_mut().zip(x).zip(weights) {
+        *rate = wf * *xf;
+    }
+    rates
+}
+
 /// What one regiment's factors are computed from, gathered at the start
 /// of Stage 14 (plan G25: every state below is as it stood before the pass).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -253,6 +322,53 @@ pub fn morale_state(m: S, current: MoraleState, r: &MoraleRules) -> MoraleState 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T5-080: the rates a trace prints are the terms `morale_delta` sums,
+    /// factor for factor, and the names are in the weights' order.
+    #[test]
+    fn factor_rates_are_the_terms_of_the_delta() {
+        let mut rules = il_data::Rules::zeroed();
+        {
+            // Every weight its own value, some of them negative.
+            let w = &mut rules.morale.w;
+            let each = [
+                &mut w.casualty_rate,
+                &mut w.casualty_total,
+                &mut w.fatigue,
+                &mut w.general_aura,
+                &mut w.allies_near,
+                &mut w.allies_routing,
+                &mut w.high_ground,
+                &mut w.fear,
+                &mut w.flanked,
+                &mut w.outnumbered,
+                &mut w.integrity,
+                &mut w.engaged_duration,
+                &mut w.winning,
+                &mut w.recovery,
+            ];
+            for (i, weight) in each.into_iter().enumerate() {
+                *weight = S::from_i32(i as i32 - 6);
+            }
+        }
+        let w = &rules.morale.w;
+        let mut x = [S::ZERO; FACTORS];
+        for (i, xf) in x.iter_mut().enumerate() {
+            *xf = S::from_i32(i as i32 + 1) / S::from_i32(16);
+        }
+        let rates = factor_rates(&x, w);
+        let mut sum = S::ZERO;
+        for r in rates {
+            sum = sum + r;
+        }
+        let dt = S::ONE / S::from_i32(20);
+        assert_eq!(sum * dt, morale_delta(&x, w, dt));
+        assert_eq!(FACTOR_NAMES.len(), FACTORS);
+        assert_eq!(FACTOR_NAMES[0], "casualty_rate");
+        assert_eq!(rates[0], w.casualty_rate * x[0]);
+        assert_eq!(FACTOR_NAMES[13], "recovery");
+        assert_eq!(rates[13], w.recovery * x[13]);
+    }
 
     fn rules() -> il_data::Rules {
         let mut r = il_data::Rules::zeroed();

@@ -248,7 +248,7 @@
     "plan": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["side", "stance", "decided_at", "target", "line", "formed", "charging", "assignments"],
+      "required": ["side", "stance", "decided_at", "target", "line", "standoff", "formed", "charging", "assignments"],
       "description": "An engine side's army plan (SIM-AI-010..013).",
       "properties": {
         "side": { "type": "integer", "minimum": 0, "description": "The side the plan is for." },
@@ -258,12 +258,30 @@
         "line": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["anchor", "facing", "width"],
-          "description": "The battle line the plan dresses the army on.",
+          "required": ["anchor", "facing", "width", "advance", "holding_for", "to_strike", "goal", "lag", "lag_limit", "fatigue"],
+          "description": "The battle line the plan dresses the army on, and (T5-080) what an attacking line did at the side's last army decision and why. The values from `advance` on come from a note the AI leaves beside its plan: they are null (and `holding_for` empty) for a stance other than Attack, at the first decision of a stance, and in a battle restored from a snapshot until the side next decides.",
           "properties": {
             "anchor": { "$ref": "#/$defs/vec2", "description": "The line's centre." },
             "facing": { "$ref": "#/$defs/angle", "description": "The direction the line faces." },
-            "width": { "type": "number", "minimum": 0, "description": "The line's width in metres." }
+            "width": { "type": "number", "minimum": 0, "description": "The line's width in metres." },
+            "advance": { "enum": ["stepping", "holding", "arrived", "charging", null], "description": "`stepping`: the anchor moved a step toward the strike point. `holding`: it did not, for the reasons in `holding_for`. `arrived`: it stands at its goal with nothing to wait for. `charging`: the plan is charging (the line's regiments attack; the anchor no longer matters)." },
+            "holding_for": { "type": "array", "items": { "enum": ["not_dressed", "waiting_for_missiles", "resting"] }, "description": "Why a holding line does not step. `not_dressed`: its regiments lag their slots by more than `lag_limit`, so it waits for them short of its goal. `waiting_for_missiles`: it stands at the approach distance while its missile units, ahead of it with ammunition left, shoot (SIM-AI-011). `resting`: it stands there because its mean fatigue is over the profile's `charge_max_fatigue`. The last two end when `standoff.ticks` reaches `standoff.max_ticks`." },
+            "to_strike": { "type": ["number", "null"], "minimum": 0, "description": "Metres from the line's anchor to the point it strikes at." },
+            "goal": { "type": ["number", "null"], "minimum": 0, "description": "The distance to the strike point the line closes to: the profile's `approach_distance` while it waits or rests, 10 m once it does not." },
+            "lag": { "type": ["number", "null"], "minimum": 0, "description": "How far, in metres, the line's regiments lag their slots along its forward axis." },
+            "lag_limit": { "type": ["number", "null"], "minimum": 0, "description": "The lag under which the line steps: twice the profile's `line_tolerance`." },
+            "fatigue": { "type": ["number", "null"], "minimum": 0, "maximum": 1, "description": "The line regiments' mean fatigue." }
+          }
+        },
+        "standoff": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["since", "ticks", "max_ticks"],
+          "description": "The stand-off of an attacking line (SIM-AI-011, T5-080): null until the line has reached its approach distance while waiting or resting. It is kept while the stance lasts.",
+          "properties": {
+            "since": { "type": "integer", "minimum": 0, "description": "The tick the stand-off began." },
+            "ticks": { "type": "integer", "minimum": 0, "description": "How long it has lasted at this observation." },
+            "max_ticks": { "type": ["integer", "null"], "minimum": 0, "description": "The profile's `standoff_max_ticks`, after which the line closes whatever the ammunition or the fatigue; null when the side has no note (see `line`)." }
           }
         },
         "formed": { "type": "boolean", "description": "Whether the line counts as dressed: its mean slot error is under the profile's `line_tolerance`." },

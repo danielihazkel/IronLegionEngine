@@ -103,9 +103,11 @@ cargo run -q -p il_cli -- describe ai-inputs
 To look inside a battle without playing it (docs/08 §5d):
 
 ```sh
-cargo run -q -p il_cli -- inspect games/demo/scenarios/first_battle.json5 --content-root games/demo --at-tick 1200 --every 400 --events --trace regiment 0 --out target/inspect/demo
+cargo run -q -p il_cli -- inspect games/demo/scenarios/first_battle.json5 --content-root games/demo --at-tick 1200 --every 400 --summary --events --trace regiment 0 --out target/inspect/demo
 cargo run -q -p il_cli -- plot games/demo/scenarios/first_battle.json5 --content-root games/demo --at-tick 1200 --out target/plot/demo.png
 ```
+
+`--summary` prints a row per regiment per observation: place, strength, morale, fatigue, order. A trace line's `morale` gives each factor's signed rate that tick, and an AI plan's `line` says whether it steps or holds, and for what.
 
 ## 5. Tuning
 
@@ -120,7 +122,7 @@ cargo run -q -p il_cli -- sweep games/demo/scenarios/first_battle.json5 --conten
 
 A band about a battle under `scenarios/` names it, `scenario: "../first_battle.json5"`, and writes only its `bands` block and the fields it changes. Under a file with rejected commands the table names each side's first, with its tick and reason: a scripted order refused is a band that tests another battle. And look before tuning: a regiment that routs with hardly a man dead was not beaten in the fight. Armour adds to every fatigue rate, so a heavy unit can arrive exhausted from a long walk; its trace (§4) shows which morale factor broke it. `morale_base` is only where morale starts: out of danger it climbs back to 100, so after a quiet approach every regiment meets the enemy steady. Friends near and a general steady a regiment by standing there, so two bands that differ by one thing keep the same regiments on the field.
 
-A side with no script is the engine's AI, and its profile (`content/ai/profiles/`, SDK §4.8, SIM-AI-011) carries the flagship's distances: an attacking line forms at `approach_distance` (100 m) and may rest there up to `standoff_max_ticks`. A missile that outranges that distance, or an army walking a long field, changes the battle or keeps it from joining; `inspect` at a few ticks shows whether the lines met, and `tick_limit` follows from that. An order at a regiment its side cannot see is rejected, and `bands` only counts rejected commands: `play` gives each command its verdict.
+A side with no script is the engine's AI, and its profile (`content/ai/profiles/`, SDK §4.8, SIM-AI-011) carries the flagship's distances: an attacking line forms at `approach_distance` (100 m) and may rest there up to `standoff_max_ticks`. A missile that outranges that distance, or an army walking a long field, changes the battle or keeps it from joining; `inspect` at a few ticks shows whether the lines met, and `tick_limit` follows from that. An order at a regiment its side cannot see is rejected: `play` gives each command its verdict.
 
 ## 6. Looking
 

@@ -367,7 +367,39 @@ pub fn build_plan(
     tick: Tick,
     out: &mut Decisions,
 ) -> ArmyPlan {
+    plan_and_note(
+        regs,
+        map,
+        nav,
+        snap,
+        profile,
+        stance,
+        stance_score,
+        prev,
+        tick,
+        out,
+    )
+    .0
+}
+
+/// [`build_plan`], with the note of why the attacking line stepped or
+/// stood (T5-080). The note is computed from what the plan was decided on
+/// and changes nothing in it.
+#[allow(clippy::too_many_arguments)]
+fn plan_and_note(
+    regs: &Registries,
+    map: &LoadedMap,
+    nav: &crate::nav::NavGrid,
+    snap: &SideSnapshot,
+    profile: &AiProfile,
+    stance: Stance,
+    stance_score: S,
+    prev: Option<&ArmyPlan>,
+    tick: Tick,
+    out: &mut Decisions,
+) -> (ArmyPlan, Option<crate::ai::LineNote>) {
     let same_stance = prev.is_some_and(|p| p.stance == stance);
+    let mut line_note = None;
 
     // ---- partition (plan I13, I20) --------------------------------------
     let standing: Vec<&RegRow> = snap.standing().collect();
@@ -635,6 +667,20 @@ pub fn build_plan(
                 } else {
                     S::from_i32(10)
                 };
+                let lag_limit = profile.line_tolerance * S::from_i32(2);
+                line_note = Some(crate::ai::LineNote {
+                    decided_at: tick,
+                    to_strike: d,
+                    goal,
+                    lag,
+                    lag_limit,
+                    fatigue: line_fatigue,
+                    skirmishing,
+                    tired,
+                    expired,
+                    standoff_max_ticks: profile.standoff_max_ticks,
+                    stepped: d > goal && lag <= lag_limit,
+                });
                 if d > goal && lag <= profile.line_tolerance * S::from_i32(2) {
                     let step = profile.advance_step.min(d - goal);
                     let dir = (strike - p.line_anchor).normalized_or_zero();
@@ -967,20 +1013,23 @@ pub fn build_plan(
 
     assignments.sort_by_key(|a| a.regiment);
     assignments.dedup_by_key(|a| a.regiment);
-    ArmyPlan {
-        stance,
-        stance_score,
-        decided_at: tick,
-        target,
-        line_anchor,
-        line_facing,
-        line_width,
-        formed,
-        assignments,
-        charging,
-        standoff_since,
-        run_in,
-    }
+    (
+        ArmyPlan {
+            stance,
+            stance_score,
+            decided_at: tick,
+            target,
+            line_anchor,
+            line_facing,
+            line_width,
+            formed,
+            assignments,
+            charging,
+            standoff_since,
+            run_in,
+        },
+        line_note,
+    )
 }
 
 /// SIM-AI-010 (T2-082): the side's army decision this period.
@@ -993,6 +1042,19 @@ pub fn decide(
     rng: &mut RngStream,
     out: &mut Decisions,
 ) -> Option<ArmyPlan> {
+    decide_noted(world, snap, side, profile, tick, rng, out).map(|(plan, _)| plan)
+}
+
+/// [`decide`], with the line's note (T5-080).
+pub fn decide_noted(
+    world: &bevy_ecs::world::World,
+    snap: &SideSnapshot,
+    side: u8,
+    profile: &AiProfile,
+    tick: Tick,
+    rng: &mut RngStream,
+    out: &mut Decisions,
+) -> Option<(ArmyPlan, Option<crate::ai::LineNote>)> {
     use crate::resources::{BattleFlow, MapRes, NavGridRes, Regs, SetupRes};
     let regs = world.resource::<Regs>().0.clone();
     let set = regs.ai_action_sets.get(profile.army_set?);
@@ -1023,7 +1085,7 @@ pub fn decide(
         profile.stance_margin,
         rng,
     );
-    Some(build_plan(
+    Some(plan_and_note(
         &regs,
         &map,
         nav,

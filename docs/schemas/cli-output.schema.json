@@ -434,7 +434,7 @@
     "inspect": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["scenario", "at_tick", "last_tick", "hash", "ended", "observations", "events", "traces", "written"],
+      "required": ["scenario", "at_tick", "last_tick", "hash", "ended", "observations", "events", "traces", "summary", "written"],
       "description": "Result of `il_cli inspect`: which ticks were observed and which files hold what. `observations.jsonl` has one debug observation (observation.schema.json) per line.",
       "properties": {
         "scenario": { "$ref": "#/$defs/path", "description": "The scenario file that was stepped." },
@@ -444,7 +444,8 @@
         "ended": { "type": "boolean", "description": "The battle ended at or before `at_tick`." },
         "observations": { "type": "array", "items": { "$ref": "#/$defs/tick_hash" }, "description": "The observations written, in order: the multiples of --every and the last tick." },
         "events": { "type": ["integer", "null"], "minimum": 0, "description": "Events written to `events.jsonl` (--events); null without the flag." },
-        "traces": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "description": "The regiments followed tick by tick (--trace regiment R), each in `trace_regiment_<R>.jsonl`." },
+        "traces": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "description": "The regiments followed tick by tick (--trace regiment R), each in `trace_regiment_<R>.jsonl`: a line a tick, `{ tick, hash, regiment, morale }`, the regiment's debug row and what the tick did to its morale (`before`, `after`, `shocks`, `status`, `clamped`, and `factors`, each factor's signed morale per second; `after = before - shocks + (sum of factors + status) / 20` unless `clamped`)." },
+        "summary": { "type": ["integer", "null"], "minimum": 0, "description": "Rows written to `summary.jsonl` (--summary): one per regiment per observation, `{ tick, id, side, unit, pos, strength, initial, morale, morale_state, fatigue, fatigue_state, order, engaged }`, each value the observation's own. Null without the flag." },
         "written": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "The files written." }
       }
     },

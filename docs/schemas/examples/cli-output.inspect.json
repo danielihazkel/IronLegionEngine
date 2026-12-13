@@ -23,6 +23,7 @@
     "traces": [
       0
     ],
+    "summary": null,
     "written": [
       "target/inspect/valley_crossing_skirmish/observations.jsonl",
       "target/inspect/valley_crossing_skirmish/events.jsonl",
