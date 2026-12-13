@@ -582,7 +582,7 @@ Phases have exit criteria, not dates. A phase is complete when every exit criter
 
 ### Phase 5 — Campaign layer
 
-**Deliverables:** Province map and graph, turn engine, economy, diplomacy (war, peace, trade, alliance), research, recruitment, experience and replenishment, campaign AI, campaign UI, campaign↔battle transitions, auto-resolve (per OQ-3), saves with migration, autosaves, weather. The campaign in the play protocol (REQ-AGT-011), campaign captures, and a procedural music generator.
+**Deliverables:** Province map and graph, turn engine, economy, diplomacy (war, peace, trade, alliance), research, recruitment, experience and replenishment, campaign AI, campaign UI, campaign↔battle transitions, auto-resolve (per OQ-3), saves with migration, autosaves, weather. The campaign in the play protocol (REQ-AGT-011), campaign captures, and a procedural music generator. Added when the phase was planned for the agent tools (2026-12-13): campaign map scripts with a check and a picture that needs no GPU, campaign bands and sweeps, the campaign in acceptance, a campaign guide and a `new campaign` scaffold.
 
 **Exit criteria:** A 30-faction campaign runs 100 turns with AI only in under 5 s per turn; a player campaign can be saved mid-battle, loaded, and continued with identical hashes; battles launched from the campaign apply results correctly; an agent plays campaign turns and a campaign battle through the play protocol; an agent extends the proof game with a campaign that passes acceptance. **This completes MVP.**
 
