@@ -7,7 +7,9 @@
 //
 // A band is a scenario with a `bands` block: the seeds to run, the tick
 // limit, and the assertions over them. Write one for every claim the brief
-// makes about balance, measure it, then pin it.
+// makes about balance, measure it, then pin it. A band about a battle that
+// has its own file names it (`scenario: "../first_battle.json5"`) and
+// writes only `bands` and the fields it changes.
 //
 // RegimentIds: spearmen 0, archers 1.
 {

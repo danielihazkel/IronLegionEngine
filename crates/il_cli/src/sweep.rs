@@ -458,7 +458,7 @@ fn write_overlay(
 fn read(path: &Path) -> anyhow::Result<Value> {
     let text = std::fs::read_to_string(path)
         .with_context(|| format!("reading the scenario {}", path.display()))?;
-    parse_json5(&text, FileId(0))
+    let json = parse_json5(&text, FileId(0))
         .map(|v| v.to_json())
         .map_err(|e| {
             anyhow::Error::from(
@@ -467,7 +467,9 @@ fn read(path: &Path) -> anyhow::Result<Value> {
                     .file(path),
             )
         })
-        .with_context(|| format!("parsing scenario {}", path.display()))
+        .with_context(|| format!("parsing scenario {}", path.display()))?;
+    // A band file that names its scenario is swept as the whole battle.
+    crate::resolve_scenario_reference(json, path)
 }
 
 /// What `path` holds (`json`, or that with fields changed): a band file (it

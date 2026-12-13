@@ -611,7 +611,8 @@ fn usable(
     run: &Run<'_>,
     regs: &Arc<Registries>,
 ) -> anyhow::Result<(Entry, Arc<Registries>)> {
-    let value = parse_file(path)?;
+    // A band file that names its scenario is checked as the whole battle.
+    let value = crate::resolve_scenario_reference(parse_file(path)?, path)?;
     let schema = crate::schemas::text("scenario.schema.json").unwrap_or("{}");
     let problems = il_data::schema::validate_free(schema, &value);
     if !problems.is_empty() {

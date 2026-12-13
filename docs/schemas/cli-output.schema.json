@@ -182,7 +182,7 @@
       "required": ["files", "passed", "failed", "skipped"],
       "description": "Result of `il_cli bands`: the band report, the same object --report writes.",
       "properties": {
-        "files": { "type": "array", "items": { "type": "object" }, "description": "One entry per band file with its seeds' outcomes and its assertions." },
+        "files": { "type": "array", "items": { "type": "object" }, "description": "One entry per band file with its seeds' outcomes and its assertions. An outcome with rejected commands carries `first_rejections`: per side, `{ side, tick, command, reason, ai }` of the first command the sim rejected in that seed, `ai` true for the engine AI's own (T5-081)." },
         "passed": { "type": "integer", "minimum": 0, "description": "Assertions that held." },
         "failed": { "type": "integer", "minimum": 0, "description": "Assertions that did not hold; any makes exit_code 1." },
         "skipped": { "type": "integer", "minimum": 0, "description": "Assertions not evaluated (a shortened run)." }
