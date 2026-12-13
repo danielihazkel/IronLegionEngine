@@ -116,7 +116,7 @@ cargo run -q -p il_cli -- bands games/demo/scenarios/bands --content-root games/
 cargo run -q -p il_cli -- sweep games/demo/scenarios/first_battle.json5 --content-root games/demo --seeds 3 --jobs 8 --max-ticks 6000 --set demo:north_spearman.speed_walk=1.4,1.8 --set rules.combat.projectile_cap=0,100
 ```
 
-Ten seeds while tuning; acceptance runs the manifest's fifty. A value the sweep finds goes into the content file.
+`--set scenario.sides.0.regiments.1.count=40,80` sweeps a field of the scenario file itself. Ten seeds while tuning; acceptance runs the manifest's fifty. A value the sweep finds goes into the content file.
 
 A sweep reaches content and rules, not a scenario's own fields: a regiment's `count` or position is tuned by editing the band file and running it. A band file is a whole scenario; when it repeats a battle under `scenarios/`, keep the two alike by hand. And look before tuning: a regiment that routs with hardly a man dead was not beaten in the fight. Armour adds to every fatigue rate, so a heavy unit can arrive exhausted from a long walk; its trace (§4) shows which morale factor broke it. `morale_base` is only where morale starts: out of danger it climbs back to 100, so after a quiet approach every regiment meets the enemy steady. Friends near and a general steady a regiment by standing there, so two bands that differ by one thing keep the same regiments on the field.
 

@@ -457,14 +457,6 @@ pub fn ai_driven(scenario: &Scenario) -> bool {
 
 /// Parses a band file into its scenario and `bands` block.
 pub fn load_band_file(path: &Path) -> anyhow::Result<(Scenario, Bands)> {
-    let (scenario, mut bands) = parse_band_file(path)?;
-    // `mods` are written relative to the band file.
-    let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
-    bands.mods = bands.mods.iter().map(|m| dir.join(m)).collect();
-    Ok((scenario, bands))
-}
-
-fn parse_band_file(path: &Path) -> anyhow::Result<(Scenario, Bands)> {
     let text = std::fs::read_to_string(path)
         .with_context(|| format!("reading band file {}", path.display()))?;
     let value = parse_json5(&text, FileId(0))
@@ -476,7 +468,23 @@ fn parse_band_file(path: &Path) -> anyhow::Result<(Scenario, Bands)> {
             )
         })
         .with_context(|| format!("parsing band file {}", path.display()))?;
-    let json = value.to_json();
+    band_file_from_value(value.to_json(), path)
+}
+
+/// [`load_band_file`] on a file already read: `json` is what `path` holds,
+/// or that with fields changed (`il_cli sweep --set scenario.…`, T5-082).
+pub fn band_file_from_value(
+    json: serde_json::Value,
+    path: &Path,
+) -> anyhow::Result<(Scenario, Bands)> {
+    let (scenario, mut bands) = parse_band_file(json, path)?;
+    // `mods` are written relative to the band file.
+    let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+    bands.mods = bands.mods.iter().map(|m| dir.join(m)).collect();
+    Ok((scenario, bands))
+}
+
+fn parse_band_file(json: serde_json::Value, path: &Path) -> anyhow::Result<(Scenario, Bands)> {
     let bands_value = json.get("bands").cloned().ok_or_else(|| {
         file_fault(
             il_data::codes::MISSING_FIELD,

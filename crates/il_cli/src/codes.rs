@@ -82,8 +82,8 @@ il_data::codes! {
         "The file is no save file at all, a replay or another kind of save, or a battle save written with another save format version.",
         "Give a `.ilsv` file written by this build: the application's quick save, or the `path` of a play session's `snapshot`.";
     UNKNOWN_OVERRIDE = "cli.unknown_override", "An override of a field or an item that does not exist",
-        "`il_cli sweep --set` names a content item the loaded content does not have, a rules file that does not exist, or a field the kind's schema does not have. Nothing was run.",
-        "Check the spelling against `il_cli describe` (or the kind's schema under `docs/schemas/`): `<content id>.<field>` for an item, `rules.<file>.<field>` for a rules file.";
+        "`il_cli sweep --set` names a content item the loaded content does not have, a rules file that does not exist, a field the kind's schema does not have, or a path that is not in the scenario file. Nothing was run.",
+        "Check the spelling against `il_cli describe` (or the kind's schema under `docs/schemas/`): `<content id>.<field>` for an item, `rules.<file>.<field>` for a rules file. `scenario.<path>` is the scenario file's own fields, an element of a list by its position from 0: `scenario.sides.0.regiments.1.count`.";
     TARGET_EXISTS = "cli.target_exists", "A folder the command would have to overwrite",
         "The command makes something new (`il_cli new game`) and the folder it would write is already there. It overwrites nothing, so that no work is lost to a repeated command.",
         "Choose another id or `--out`, or remove the folder if it is a scaffold you no longer want.";

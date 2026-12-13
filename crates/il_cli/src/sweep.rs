@@ -4,6 +4,10 @@
 //! one row. It answers "what happens to this fight if the hastati walk
 //! faster", which is most of balance work.
 //!
+//! A field of the scenario file itself is swept too (`--set
+//! scenario.<path>=…`, T5-082): the file is read as JSON, the field is set
+//! in a copy of it, and the copy is what the combination runs.
+//!
 //! A combination is a generated overlay mod, loaded after the game and the
 //! `--mod` folders exactly as a hand-written one is (`tests/mods/` holds
 //! such mods): an override file per content item, a rules file per rules
@@ -26,7 +30,9 @@ use il_data::{ContentId, Registries};
 use il_sim_battle::{BattleWorld, Scenario};
 use serde_json::{Map, Value, json};
 
-use crate::bands::{BandOptions, Bands, SeedOutcome, load_band_file, registries_for, run_file};
+use crate::bands::{
+    BandOptions, Bands, SeedOutcome, band_file_from_value, registries_for, run_file,
+};
 use crate::codes;
 use crate::output::{CliError, ExitClass, bad_argument, display_path};
 
@@ -62,8 +68,8 @@ pub struct SweepOptions {
     pub seeds: Option<u32>,
     /// The first seed; the band file's, or the scenario's own, without it.
     pub seed_base: Option<u64>,
-    /// `<content id>.<field path>=v1,v2,…` or `rules.<file>.<field
-    /// path>=v1,v2,…`, as written.
+    /// `<content id>.<field path>=v1,v2,…`, `rules.<file>.<field
+    /// path>=v1,v2,…` or `scenario.<path>=v1,v2,…`, as written.
     pub sets: Vec<String>,
     /// Seeds run in parallel on this many OS threads.
     pub jobs: usize,
@@ -82,6 +88,9 @@ enum Target {
     Rules { file: &'static str },
     /// A field of a content item, in the folder of its kind.
     Item { dir: &'static str, id: ContentId },
+    /// A field of the scenario file itself; a list's element is named by
+    /// its position (`sides.0.regiments.1.count`).
+    Scenario,
 }
 
 /// One `--set`: a field and the values to try for it.
@@ -117,13 +126,134 @@ fn has(regs: &Registries, dir: &str, id: &ContentId) -> bool {
 }
 
 /// A value as written on the command line: a number, `true`, `false`, a
-/// quoted string, or anything else as the string it is.
+/// quoted string, a list in square brackets, or anything else as the
+/// string it is.
 fn value_of(text: &str) -> Value {
     parse_json5(text, FileId(0))
         .map(|v| v.to_json())
         .ok()
-        .filter(|v| !v.is_object() && !v.is_array())
+        .filter(|v| !v.is_object())
         .unwrap_or_else(|| Value::String(text.to_string()))
+}
+
+/// The values of one `--set`, as written after its `=`: separated by
+/// commas, a list in square brackets being one value (`[300,150],[300,200]`
+/// is two positions).
+fn values_of(text: &str) -> Vec<Value> {
+    let mut parts = Vec::new();
+    let (mut depth, mut from) = (0usize, 0);
+    for (i, c) in text.char_indices() {
+        match c {
+            '[' => depth += 1,
+            ']' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                parts.push(&text[from..i]);
+                from = i + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&text[from..]);
+    parts.into_iter().map(|v| value_of(v.trim())).collect()
+}
+
+/// Sets `value` at `path` in a scenario file's JSON. An object on the way
+/// is entered by its key and a list by a position; everything but the
+/// field itself must be there. `Ok(true)` when the field was already
+/// written in the file; `Err` says which part of the path is not there.
+fn set_in_scenario(root: &mut Value, path: &[String], value: Value) -> Result<bool, String> {
+    let Some((field, parents)) = path.split_last() else {
+        return Err(String::new());
+    };
+    let mut at = root;
+    for (i, seg) in parents.iter().enumerate() {
+        let here = || format!("`{}`", path[..=i].join("."));
+        at = match at {
+            Value::Array(list) => {
+                let len = list.len();
+                seg.parse::<usize>()
+                    .ok()
+                    .and_then(|n| list.get_mut(n))
+                    .ok_or_else(|| format!("{} (the list has {len} of them)", here()))?
+            }
+            Value::Object(map) => map.get_mut(seg).ok_or_else(here)?,
+            _ => return Err(here()),
+        };
+    }
+    match at {
+        Value::Array(list) => {
+            let len = list.len();
+            let slot = field
+                .parse::<usize>()
+                .ok()
+                .and_then(|n| list.get_mut(n))
+                .ok_or_else(|| format!("`{}` (the list has {len} of them)", path.join(".")))?;
+            *slot = value;
+            Ok(true)
+        }
+        Value::Object(map) => Ok(map.insert(field.clone(), value).is_some()),
+        _ => Err(format!("`{}`", path.join("."))),
+    }
+}
+
+/// Reads one `--set scenario.<path>=<values>` and checks it against the
+/// scenario file (`scenario`, as JSON) and the scenario schema: the path is
+/// in the file, and with each value in turn the file is still a scenario. A
+/// path that is not there, or a field the schema does not have, is
+/// `cli.unknown_override`; a value the schema refuses is `cli.bad_argument`.
+pub fn parse_scenario_override(spec: &str, scenario: &Value) -> anyhow::Result<Override> {
+    let shape = || {
+        bad_argument(format!(
+            "--set {spec}: write `scenario.<path>=<v1,v2,…>`, a list's element by its position, as in `scenario.sides.0.regiments.1.count=40,80`"
+        ))
+    };
+    let (field, values) = spec.split_once('=').ok_or_else(shape)?;
+    let path: Vec<String> = field
+        .strip_prefix("scenario.")
+        .ok_or_else(shape)?
+        .split('.')
+        .map(str::to_string)
+        .collect();
+    let values = values_of(values);
+    if path.iter().any(String::is_empty) || values.iter().any(|v| v.as_str() == Some("")) {
+        return Err(shape());
+    }
+    if path[0] == "bands" {
+        return Err(bad_argument(format!(
+            "--set {spec}: the `bands` block is the harness's, not the battle's; `--seeds`, `--seed-base` and `--max-ticks` change how a sweep runs"
+        )));
+    }
+    let schema = crate::schemas::text("scenario.schema.json").unwrap_or("{}");
+    let before = il_data::schema::validate_free(schema, scenario);
+    for value in &values {
+        let mut edited = scenario.clone();
+        let written = set_in_scenario(&mut edited, &path, value.clone()).map_err(|missing| {
+            unknown(format!(
+                "--set {spec}: the scenario has no {missing}; a path is the file's own fields, a list's element by its position from 0"
+            ))
+        })?;
+        // What the schema says of the edited file and did not say before.
+        let new: Vec<String> = il_data::schema::validate_free(schema, &edited)
+            .into_iter()
+            .filter(|problem| !before.contains(problem))
+            .collect();
+        if let Some(first) = new.first() {
+            let message = format!("--set {spec}: with {value} the file is no scenario: {first}");
+            // A field the file did not have and the schema refuses is a
+            // field that does not exist; anything else is a bad value.
+            return Err(if written {
+                bad_argument(message)
+            } else {
+                unknown(message)
+            });
+        }
+    }
+    Ok(Override {
+        label: field.to_string(),
+        target: Target::Scenario,
+        path,
+        values,
+    })
 }
 
 /// Reads one `--set` and checks it against the loaded content and the
@@ -133,11 +263,11 @@ fn value_of(text: &str) -> Value {
 pub fn parse_override(spec: &str, regs: &Registries) -> anyhow::Result<Override> {
     let shape = || {
         bad_argument(format!(
-            "--set {spec}: write `<content id>.<field>=<v1,v2,…>` or `rules.<file>.<field>=<v1,v2,…>`"
+            "--set {spec}: write `<content id>.<field>=<v1,v2,…>`, `rules.<file>.<field>=<v1,v2,…>` or `scenario.<path>=<v1,v2,…>`"
         ))
     };
     let (field, values) = spec.split_once('=').ok_or_else(shape)?;
-    let values: Vec<Value> = values.split(',').map(|v| value_of(v.trim())).collect();
+    let values = values_of(values);
     if values.iter().any(|v| v.as_str() == Some("")) {
         return Err(shape());
     }
@@ -273,6 +403,8 @@ fn write_overlay(
     let mut files: BTreeMap<PathBuf, Map<String, Value>> = BTreeMap::new();
     for (o, i) in overrides.iter().zip(chosen) {
         let (file, head) = match &o.target {
+            // The scenario is no content: `sweep` edits it itself.
+            Target::Scenario => continue,
             Target::Rules { file } => (
                 Path::new("content/rules").join(format!("{file}.json5")),
                 Map::new(),
@@ -322,17 +454,36 @@ fn write_overlay(
     Ok(())
 }
 
-/// A file that is a band file (it has a `bands` block) or a plain scenario.
-fn load(path: &Path, regs: &Arc<Registries>) -> anyhow::Result<(Scenario, Bands)> {
+/// The scenario file as JSON.
+fn read(path: &Path) -> anyhow::Result<Value> {
     let text = std::fs::read_to_string(path)
         .with_context(|| format!("reading the scenario {}", path.display()))?;
-    let banded = parse_json5(&text, FileId(0))
-        .map(|v| v.to_json().get("bands").is_some())
-        .unwrap_or(false);
-    if banded {
-        return load_band_file(path);
+    parse_json5(&text, FileId(0))
+        .map(|v| v.to_json())
+        .map_err(|e| {
+            anyhow::Error::from(
+                CliError::new(ExitClass::GameFault, il_data::codes::SYNTAX, e.to_string())
+                    .at(e.span.line, e.span.col)
+                    .file(path),
+            )
+        })
+        .with_context(|| format!("parsing scenario {}", path.display()))
+}
+
+/// What `path` holds (`json`, or that with fields changed): a band file (it
+/// has a `bands` block) or a plain scenario.
+fn load(json: Value, path: &Path, regs: &Arc<Registries>) -> anyhow::Result<(Scenario, Bands)> {
+    if json.get("bands").is_some() {
+        return band_file_from_value(json, path);
     }
-    let scenario = crate::load_scenario(path)?;
+    let scenario: Scenario = serde_json::from_value(json)
+        .map_err(|e| {
+            crate::output::in_file(
+                crate::output::game_fault(il_data::codes::INVALID_VALUE, e.to_string()),
+                path,
+            )
+        })
+        .with_context(|| format!("parsing scenario {}", path.display()))?;
     // A plain scenario runs as `autoresolve` would let it: to its own time
     // limit with the deployment and the pursuit.
     let world = BattleWorld::new(&scenario.setup, regs.clone())
@@ -459,10 +610,20 @@ pub struct SweepReport {
 /// prints one row per combination.
 pub fn sweep(opts: &SweepOptions, out: &mut dyn Write) -> anyhow::Result<SweepReport> {
     let base = crate::load_registries_with_mods(&opts.content_root, &opts.mods)?;
+    // The file is read once: a `--set scenario.…` is checked against it.
+    let file = opts
+        .sets
+        .iter()
+        .any(|spec| spec.starts_with("scenario."))
+        .then(|| read(&opts.scenario))
+        .transpose()?;
     let overrides = opts
         .sets
         .iter()
-        .map(|spec| parse_override(spec, &base))
+        .map(|spec| match &file {
+            Some(file) if spec.starts_with("scenario.") => parse_scenario_override(spec, file),
+            _ => parse_override(spec, &base),
+        })
         .collect::<anyhow::Result<Vec<_>>>()?;
     let combos = combinations(&overrides);
     if combos.len() > COMBINATION_CAP {
@@ -474,9 +635,31 @@ pub fn sweep(opts: &SweepOptions, out: &mut dyn Write) -> anyhow::Result<SweepRe
     if opts.seeds == Some(0) {
         return Err(bad_argument("--seeds takes at least 1"));
     }
-    let (scenario, mut bands) = load(&opts.scenario, &base)?;
+    let file = match file {
+        Some(file) => file,
+        None => read(&opts.scenario)?,
+    };
+    // The file as written: its seeds and limits head the report, and it is
+    // what a combination that changes no field of it runs.
+    let (scenario, mut bands) = load(file.clone(), &opts.scenario, &base)?;
     if let Some(seed_base) = opts.seed_base {
         bands.seed_base = seed_base;
+    }
+    let content = overrides.iter().any(|o| o.target != Target::Scenario);
+    let edits = overrides.iter().any(|o| o.target == Target::Scenario);
+    // Each value of a scenario field must give a battle that can be set
+    // up (a unit that exists, a position on the map), and it is found out
+    // here, before the first seed of the first combination runs.
+    for o in overrides.iter().filter(|o| o.target == Target::Scenario) {
+        for value in &o.values {
+            let mut edited = file.clone();
+            let _ = set_in_scenario(&mut edited, &o.path, value.clone());
+            let what = || format!("--set {}={value}", o.label);
+            let (edited, _) = load(edited, &opts.scenario, &base).with_context(what)?;
+            BattleWorld::new(&edited.setup, base.clone())
+                .map_err(|e| crate::output::in_file(anyhow::Error::new(e), &opts.scenario))
+                .with_context(what)?;
+        }
     }
     let run = BandOptions {
         dir: opts.scenario.clone(),
@@ -521,7 +704,7 @@ pub fn sweep(opts: &SweepOptions, out: &mut dyn Write) -> anyhow::Result<SweepRe
                 .map(|(o, i)| (o.label.clone(), o.values[*i].clone()))
                 .collect();
             let mut extra = bands.mods.clone();
-            if !overrides.is_empty() {
+            if content {
                 let name = format!("sweep_{stem}_{n}");
                 let dir = overlays.join(&name);
                 let _ = std::fs::remove_dir_all(&dir);
@@ -536,7 +719,29 @@ pub fn sweep(opts: &SweepOptions, out: &mut dyn Write) -> anyhow::Result<SweepRe
                 &opts.scenario,
                 "the mods of this combination",
             )?;
-            let outcomes = run_file(&scenario, &bands, &run, &regs)?;
+            let outcomes = if edits {
+                // The file with this combination's fields set. Its limits
+                // are read again (a longer `time_limit_ticks` runs longer);
+                // `--seed-base` holds as for the file as written.
+                let mut edited = file.clone();
+                for (o, i) in overrides.iter().zip(chosen) {
+                    if o.target == Target::Scenario {
+                        set_in_scenario(&mut edited, &o.path, o.values[*i].clone()).map_err(
+                            |missing| {
+                                unknown(format!("--set {}: the scenario has no {missing}", o.label))
+                            },
+                        )?;
+                    }
+                }
+                let (scenario, mut bands) = load(edited, &opts.scenario, &regs)
+                    .with_context(|| format!("the combination {label}"))?;
+                if let Some(seed_base) = opts.seed_base {
+                    bands.seed_base = seed_base;
+                }
+                run_file(&scenario, &bands, &run, &regs)?
+            } else {
+                run_file(&scenario, &bands, &run, &regs)?
+            };
             let row = row(
                 &label,
                 regs.content_registry_hash,
@@ -596,6 +801,94 @@ mod tests {
         assert_eq!(value_of("\"Run\""), json!("Run"));
         assert_eq!(value_of("Run"), json!("Run"));
         assert_eq!(value_of("rome:line"), json!("rome:line"));
+    }
+
+    #[test]
+    fn a_list_in_brackets_is_one_value() {
+        assert_eq!(values_of("40, 80,120"), [json!(40), json!(80), json!(120)]);
+        assert_eq!(
+            values_of("[300,150],[300, 200]"),
+            [json!([300, 150]), json!([300, 200])]
+        );
+        assert_eq!(
+            values_of("rome:line,Run"),
+            [json!("rome:line"), json!("Run")]
+        );
+        assert_eq!(values_of("1,,2")[1], json!(""));
+    }
+
+    #[test]
+    fn a_scenario_field_is_set_by_keys_and_positions() {
+        let file = json!({
+            "seed": 3,
+            "sides": [
+                { "regiments": [{ "count": 80 }, { "count": 60, "position": [1, 2] }] },
+                { "regiments": [] },
+            ],
+        });
+        let path = |text: &str| -> Vec<String> { text.split('.').map(str::to_string).collect() };
+        let mut edited = file.clone();
+        assert_eq!(
+            set_in_scenario(&mut edited, &path("sides.0.regiments.1.count"), json!(40)),
+            Ok(true)
+        );
+        assert_eq!(edited["sides"][0]["regiments"][1]["count"], 40);
+        assert_eq!(edited["sides"][0]["regiments"][0]["count"], 80);
+        // A field the file does not write yet is added; a whole list or an
+        // element of one is replaced.
+        assert_eq!(
+            set_in_scenario(
+                &mut edited,
+                &path("sides.1.ai_profile"),
+                json!("rome:cautious")
+            ),
+            Ok(false)
+        );
+        assert_eq!(
+            set_in_scenario(
+                &mut edited,
+                &path("sides.0.regiments.1.position"),
+                json!([5, 6])
+            ),
+            Ok(true)
+        );
+        assert_eq!(
+            set_in_scenario(
+                &mut edited,
+                &path("sides.0.regiments.1.position.0"),
+                json!(9)
+            ),
+            Ok(true)
+        );
+        assert_eq!(
+            edited["sides"][0]["regiments"][1]["position"],
+            json!([9, 6])
+        );
+        // What is not there is named as far as the path was followed.
+        let mut same = file.clone();
+        for (text, missing) in [
+            (
+                "sides.2.regiments.0.count",
+                "`sides.2` (the list has 2 of them)",
+            ),
+            (
+                "sides.first.regiments",
+                "`sides.first` (the list has 2 of them)",
+            ),
+            (
+                "sides.1.regiments.0",
+                "`sides.1.regiments.0` (the list has 0 of them)",
+            ),
+            ("sides.0.general.rank", "`sides.0.general`"),
+            ("seed.low", "`seed.low`"),
+        ] {
+            assert_eq!(
+                set_in_scenario(&mut same, &path(text), json!(1)),
+                Err(missing.to_string()),
+                "{text}"
+            );
+        }
+        assert_eq!(same, file);
     }
 
     #[test]
