@@ -39,7 +39,7 @@ il_data::codes! {
     // ------------------------------------------------------------ perceptual
     LOW_CONTRAST = "asset.low_contrast", "A soldier that is hard to see on a ground he can stand on",
         "Under one of the colours his side can take, fewer than half of the idle frame's opaque pixels stand apart from one of the game's ground colours (a zone's or the water's) by a colour distance of 100 or more. The distance of two colours is the sum of the differences of their red, green and blue.",
-        "Give the figure a dark outline and lighter or darker clothing; the message names the side colour and the ground. A faction's colours are content the simulation hashes, so change the sprite, not the colour.";
+        "Give the figure a dark outline and lighter or darker clothing. Every pairing of a side colour and a ground that fails is a finding of its own, each naming its pairing, so one run lists all there is to correct. A faction's colours are content the simulation hashes, so change the sprite, not the colour.";
     SILHOUETTE_SMALL = "asset.silhouette_small", "A soldier too small to make out",
         "The idle frame's opaque box, scaled from the sheet's 30 pixels a metre to the zoom, is under 16 pixels tall or 6 wide at zoom 24, or under 6 tall or 2 wide at zoom 8; or the block sheet's frame is less than half opaque.",
         "Draw the figure larger in its frame. A standing man of 170 cm is 51 pixels tall at the sheet's scale.";
@@ -51,7 +51,7 @@ il_data::codes! {
         "Give each unit its own sprite set with a shape of its own: another shield, helmet or weapon reads at a distance, a colour alone does not.";
     FRAME_OVERFLOW = "asset.frame_overflow", "A figure cut by the edge of its frame",
         "An opaque pixel lies on the outermost row or column of a frame: the figure reaches the edge and was probably cut there.",
-        "Make the frame larger, or the figure smaller, so that a clear pixel surrounds it. The message names the side of the frame that cuts the first such frame: in a sprite recipe a figure cut at the top or a side carries a weapon too long for its frame, one cut at the top and the bottom is too tall.";
+        "Make the frame larger, or the figure smaller, so that a clear pixel surrounds it. For a set a sprite recipe draws, the message gives the `frame` and the `origin` to write into the recipe: the recipe's own, grown just far enough to hold every frame. It also names the side of the frame that cuts the first such frame: a figure cut at the top or a side carries a weapon too long for its frame, one cut at the top and the bottom is too tall.";
     SAMPLE_CLIPPED = "asset.sample_clipped", "A sample flattened against the rail",
         "Three or more samples in a row are at full scale: the wave was louder than the format holds and its top was cut, which is heard as a crackle.",
         "Lower the level before the export, or the recipe's `peak`.";

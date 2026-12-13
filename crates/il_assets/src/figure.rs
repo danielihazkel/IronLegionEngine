@@ -1027,6 +1027,88 @@ fn emblem(
     hi.finish(outline)
 }
 
+/// The frame and the origin that hold every frame of a drawn recipe with a
+/// clear pixel on every side: the recipe's own, grown where the figure
+/// reaches further and never shrunk. It is what `asset.frame_overflow`
+/// tells the author to write (T5-090).
+///
+/// `None` for a kind that is not drawn frame by frame (blocks, an emblem,
+/// packed frames), for a recipe that draws nothing, and for a figure that
+/// reaches further from its ground position than eight frames.
+pub fn fitting_frame(recipe: &SpriteRecipe) -> Option<([u32; 2], [u32; 2])> {
+    if !matches!(recipe.kind, Kind::Figure | Kind::Mounted | Kind::Vehicle) {
+        return None;
+    }
+    let pal = recipe.colours();
+    let size = recipe.frame_size();
+    let origin = recipe.origin_px();
+    let rows = recipe.facings();
+    // Drawn again on a canvas with room around the frame: the frame only
+    // crops, so what the canvas holds is the whole figure.
+    let mut pad = size[0].max(size[1]);
+    for _ in 0..4 {
+        let canvas = [size[0] + 2 * pad, size[1] + 2 * pad];
+        let ground = [origin[0] + pad, origin[1] + pad];
+        let mut reach: Option<[u32; 4]> = None;
+        let mut touched = false;
+        for (state, anim) in recipe.states() {
+            for n in 0..anim.frames {
+                let m = Moment {
+                    state,
+                    frame: n,
+                    of: anim.frames,
+                };
+                for row in 0..rows {
+                    let (image, _, _) = frame(
+                        recipe,
+                        &pal,
+                        m,
+                        row,
+                        canvas,
+                        ground.map(|v| v as i32),
+                        SHEET,
+                    );
+                    touched |= !image.edges_touched().is_empty();
+                    if let Some(b) = image.opaque_box() {
+                        reach = Some(match reach {
+                            None => b,
+                            Some(r) => [
+                                r[0].min(b[0]),
+                                r[1].min(b[1]),
+                                r[2].max(b[2]),
+                                r[3].max(b[3]),
+                            ],
+                        });
+                    }
+                }
+            }
+        }
+        if touched {
+            pad *= 2;
+            continue;
+        }
+        let b = reach?;
+        // What the figure needs before and after its ground position, a
+        // clear pixel included; a figure that stays on one side of the
+        // position needs nothing on the other.
+        let need = |ground: u32, low: u32, high: u32| {
+            (
+                (i64::from(ground) - i64::from(low) + 1).max(0) as u32,
+                (i64::from(high) - i64::from(ground) + 2).max(0) as u32,
+            )
+        };
+        let (left, right) = need(ground[0], b[0], b[2]);
+        let (top, bottom) = need(ground[1], b[1], b[3]);
+        let at = [origin[0].max(left), origin[1].max(top)];
+        let fits = [
+            at[0] + size[0].saturating_sub(origin[0]).max(right),
+            at[1] + size[1].saturating_sub(origin[1]).max(bottom),
+        ];
+        return Some((fits, at));
+    }
+    None
+}
+
 /// What a recipe draws: the sheet, its team mask when a layer takes the
 /// side's colour, and the card icon with its own.
 #[derive(Debug, Clone, PartialEq, Eq)]
