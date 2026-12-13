@@ -50,7 +50,11 @@ use crate::world::{BattleWorld, InstallMapError};
 /// 9: the battle AI's state (T2-080): the command outbox for the next tick
 ///    and one optional army plan per side.
 /// 10: the army plan carries `standoff_since` and `run_in` (T3-010).
-pub const SNAPSHOT_VERSION: u32 = 11;
+/// 11: mixed regiments (T3-040): the unit groups of a regiment and of its
+///     snapshot, and each soldier's group.
+/// 12: `RegimentSetup.ranks` (T5-086): the setup a snapshot carries has a
+///     field more. No state changed.
+pub const SNAPSHOT_VERSION: u32 = 12;
 
 /// A ranged regiment's `Fire` component.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

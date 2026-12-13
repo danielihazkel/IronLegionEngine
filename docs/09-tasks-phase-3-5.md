@@ -731,9 +731,10 @@ Filed by T4-072 from the build reports of the proof's two attempts and from the 
   `il_cli map check` warns when the highest ground within `defend_search_radius` of a side's deployment zone lies on the map's border, where a defending line would stand with its back to the edge.
   **Done when** a map script with a ridge rising to the north edge gives the warning and the same ridge with its crest 60 m inside does not.
 
-- [ ] **T5-086 A regiment's depth in a scenario** · S · Refs SIM-FORM-001, Modding SDK §4.13 · Depends T3-002
+- [x] **T5-086 A regiment's depth in a scenario** · S · Refs SIM-FORM-001, Modding SDK §4.13 · Depends T3-002
   A scenario's regiment may name `ranks` (or `frontage_m`) for its starting formation, in place of a formation template written for one battle.
   **Done when** a test spawns a regiment of 24 in a `line` with `ranks: 2` and finds twelve files, and a scenario without the field spawns as today (the goldens unchanged).
+  Done 2026-12-13. *How it was checked:* `crates/il_sim_battle/tests/ranks.rs` reads a scenario's text: 24 hastati in `rome:line` with `ranks: 2` spawn two deep and twelve files wide; the same regiment without the field spawns four deep and six wide, as the template says; `ranks: 40` is clamped to the line's 16 and `ranks: 8` for three men to three; the depth holds over 40 ticks, a snapshot carries it and restores to the same hash, and a setup without it is written without the field. `il_cli guard --only hash_goldens` passes with no golden re-recorded. *Mine (say no to any):* `ranks` only, no `frontage_m` (a frontage is `ceil(n / ranks)` files, and one field keeps one rule); the request is clamped as an order's is, not refused; a reinforcement's `ranks` applies to the column it arrives in; `SNAPSHOT_VERSION` is 12 and `REPLAY_VERSION` 2, since both carry the setup in a binary form that has a field more, so a quick save or a replay of an older build is refused by its version (the repository commits neither).
 
 - [ ] **T5-087 A road drawn at its width at close zoom** · S · Refs REQ-RNDR-006 · Depends T3-062
   A road 8 m wide draws about 8 m wide at every zoom; at close zoom it is drawn today as squares some 15 m across.

@@ -145,6 +145,12 @@ pub struct RegimentSetup {
     /// Anchor facing in degrees, counter-clockwise from +x, for a
     /// pre-deployed regiment (default 0).
     pub facing_deg: Option<f32>,
+    /// The depth the regiment spawns in (T5-086, SIM-FORM-001): a request
+    /// like `SetFormation`'s, clamped to the template's `[min_ranks,
+    /// max_ranks]` and to the soldier count. `None` is the template's
+    /// `default_ranks`. It holds until an order or a deployment sets
+    /// another depth.
+    pub ranks: Option<u8>,
 }
 
 /// The human-readable form (JSON5 files): the unset form is left out.
@@ -167,6 +173,8 @@ struct RegimentSetupWire {
     position: Option<[f32; 2]>,
     #[serde(default)]
     facing_deg: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ranks: Option<u8>,
 }
 
 /// The binary form (postcard): every field, always.
@@ -181,6 +189,7 @@ struct RegimentSetupFull {
     formation: Option<ContentId>,
     position: Option<[f32; 2]>,
     facing_deg: Option<f32>,
+    ranks: Option<u8>,
 }
 
 macro_rules! setup_forms {
@@ -197,6 +206,7 @@ macro_rules! setup_forms {
                     formation: r.formation.clone(),
                     position: r.position,
                     facing_deg: r.facing_deg,
+                    ranks: r.ranks,
                 }
             }
         }
@@ -212,6 +222,7 @@ macro_rules! setup_forms {
                     formation: w.formation,
                     position: w.position,
                     facing_deg: w.facing_deg,
+                    ranks: w.ranks,
                 }
             }
         }
@@ -254,6 +265,7 @@ impl RegimentSetup {
             formation: None,
             position: None,
             facing_deg: None,
+            ranks: None,
         }
     }
 

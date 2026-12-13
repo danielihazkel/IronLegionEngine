@@ -314,7 +314,7 @@ pub(crate) fn spawn_regiment(
             .and_then(|id| regs.0.formations.lookup(id))
             .unwrap_or_else(|| u0.default_formation());
         let t = regs.0.formations.get(template);
-        let ranks = effective_ranks(t, count, None);
+        let ranks = effective_ranks(t, count, setup.ranks);
         let mut slots = Vec::with_capacity(usize::from(count));
         layout_slots(t, count, ranks, radius, &mut slots);
         // Category counts of the spawn: the groups as set up (group 0
