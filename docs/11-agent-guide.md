@@ -28,7 +28,7 @@ cargo run -q -p il_cli -- validate games/demo --deny-warnings
 
 The scaffold is a small complete game: it validates, fights, draws and passes acceptance as it is. Its `CLAUDE.md` maps the folder. Put the brief in `BRIEF.md`, raise `accept.json5` to what the brief asks, then grow the game a step and a commit at a time, with the quick acceptance (§7) green between steps.
 
-The scaffold's two factions and its map are placeholders to replace. The tools write and never prune: when you remove or rename a recipe, a unit or a map script, delete what it had made, each file by its exact path. For a sprite recipe that is its sheet, mask and icon under `assets/sprites/` and its sprite set under `content/sprites/`; for a map, `content/maps/<name>.json5` and `assets/maps/<name>.hgt`.
+The scaffold's two factions and its map are placeholders to replace; `new game demo --bare` starts without them. `assets gen` and `map apply` record what they made (`assets_src/made.json`, `maps_src/made.json`): when you remove or rename a recipe or a map script, run the tool with `--prune` and it deletes what the old one had made, and nothing else. A unit, a faction or a scenario you remove is a file you delete yourself.
 
 **Content** is JSON5 under `content/` (SDK §4). Ask the engine instead of guessing:
 
@@ -85,6 +85,8 @@ cargo run -q -p il_cli -- explain --list
 cargo run -q -p il_cli -- describe diagnostics
 ```
 
+`validate` also reads the game's scenarios and warns, before anything runs, of a battle that will not be the one meant: a regiment tired by its walk, a line the AI rests within a missile's reach, a regiment two deaths break (docs/10 §5.5). Fix the numbers, or state the intent in the scenario's `lint_allow: [{ code, reason }]`.
+
 ## 4. Playtesting
 
 `play` is a battle played by lines: a JSON request in, a response out (docs/10 §6, docs/08 §5c). The scaffold ships a worked session:
@@ -93,7 +95,7 @@ cargo run -q -p il_cli -- describe diagnostics
 cargo run -q -p il_cli -- play --content-root games/demo --script games/demo/playtests/first_session.jsonl --out target/play/demo.jsonl
 ```
 
-It loads the first battle with the south in the agent's hand, observes, orders an attack, steps until the spearmen are engaged and takes a `snapshot`. It plays to the end and reads the `result`, then `restore`s the snapshot, gives a different order and reads the other result. Two branches from one moment is how to answer "what if". Observing as a player is the fair view, what that player may know; `"debug"` sees everything and marks the session unfair.
+It loads the first battle with the south in the agent's hand, observes, orders an attack, steps until the spearmen are engaged and takes a `snapshot`. It plays to the end and reads the `result`, then `restore`s the snapshot, gives a different order and reads the other result. Two branches from one moment is how to answer "what if". Read `stopped` in every `step` answer: with `unmet` beside it, the condition never came. Observing as a player is the fair view, what that player may know; `"debug"` sees everything and marks the session unfair.
 
 ```sh
 cargo run -q -p il_cli -- describe commands
@@ -103,24 +105,26 @@ cargo run -q -p il_cli -- describe ai-inputs
 To look inside a battle without playing it (docs/08 §5d):
 
 ```sh
-cargo run -q -p il_cli -- inspect games/demo/scenarios/first_battle.json5 --content-root games/demo --at-tick 1200 --every 400 --events --trace regiment 0 --out target/inspect/demo
+cargo run -q -p il_cli -- inspect games/demo/scenarios/first_battle.json5 --content-root games/demo --at-tick 1200 --every 400 --summary --events --trace regiment 0 --out target/inspect/demo
 cargo run -q -p il_cli -- plot games/demo/scenarios/first_battle.json5 --content-root games/demo --at-tick 1200 --out target/plot/demo.png
 ```
 
+`--summary` prints a row per regiment per observation: place, strength, morale, fatigue, order. A trace line's `morale` gives each factor's signed rate that tick, and an AI plan's `line` says whether it steps or holds, and for what.
+
 ## 5. Tuning
 
-A band file under `scenarios/bands/` states an outcome that must hold over many seeds: who wins, who routs first, how many fall, each with a `min_fraction` and a `max_fraction` (the clause kinds are in the scaffold's band file and SDK §6.3). Write the bands the brief asks for first, as they should be. Then find the numbers with a sweep, which runs a scenario over seeds and combinations of overrides:
+A band file under `scenarios/bands/` states an outcome that must hold over many seeds: who wins, who routs first, how many fall, each with a `min_fraction` and a `max_fraction` (the clause kinds are in Simulation Spec §15.3; `before` states an order, such as who bleeds first, with no clock). Write the bands the brief asks for first, as they should be. Then find the numbers with a sweep, which runs a scenario over seeds and combinations of overrides:
 
 ```sh
 cargo run -q -p il_cli -- bands games/demo/scenarios/bands --content-root games/demo --seeds 10 --jobs 8
 cargo run -q -p il_cli -- sweep games/demo/scenarios/first_battle.json5 --content-root games/demo --seeds 3 --jobs 8 --max-ticks 6000 --set demo:north_spearman.speed_walk=1.4,1.8 --set rules.combat.projectile_cap=0,100
 ```
 
-Ten seeds while tuning; acceptance runs the manifest's fifty. A value the sweep finds goes into the content file.
+`--set scenario.sides.0.regiments.1.count=40,80` sweeps a field of the scenario file itself. Ten seeds while tuning; acceptance runs the manifest's fifty. A value the sweep finds goes into the content file.
 
-A sweep reaches content and rules, not a scenario's own fields: a regiment's `count` or position is tuned by editing the band file and running it. A band file is a whole scenario; when it repeats a battle under `scenarios/`, keep the two alike by hand. And look before tuning: a regiment that routs with hardly a man dead was not beaten in the fight. Armour adds to every fatigue rate, so a heavy unit can arrive exhausted from a long walk; its trace (§4) shows which morale factor broke it. `morale_base` is only where morale starts: out of danger it climbs back to 100, so after a quiet approach every regiment meets the enemy steady. Friends near and a general steady a regiment by standing there, so two bands that differ by one thing keep the same regiments on the field.
+A band about a battle under `scenarios/` names it, `scenario: "../first_battle.json5"`, and writes only its `bands` block and the fields it changes. Under a file with rejected commands the table names each side's first, with its tick and reason: a scripted order refused is a band that tests another battle. And look before tuning: a regiment that routs with hardly a man dead was not beaten in the fight. Armour adds to every fatigue rate, so a heavy unit can arrive exhausted from a long walk; its trace (§4) shows which morale factor broke it. `morale_base` is only where morale starts: out of danger it climbs back to 100, so after a quiet approach every regiment meets the enemy steady. Friends near and a general steady a regiment by standing there, so two bands that differ by one thing keep the same regiments on the field.
 
-A side with no script is the engine's AI, and its profile (`content/ai/profiles/`, SDK §4.8, SIM-AI-011) carries the flagship's distances: an attacking line forms at `approach_distance` (100 m) and may rest there up to `standoff_max_ticks`. A missile that outranges that distance, or an army walking a long field, changes the battle or keeps it from joining; `inspect` at a few ticks shows whether the lines met, and `tick_limit` follows from that. An order at a regiment its side cannot see is rejected, and `bands` only counts rejected commands: `play` gives each command its verdict.
+A side with no script is the engine's AI, and its profile (`content/ai/profiles/`, SDK §4.8, SIM-AI-011) carries the flagship's distances: an attacking line forms at `approach_distance` (100 m) and may rest there up to `standoff_max_ticks`. A missile that outranges that distance, or an army walking a long field, changes the battle or keeps it from joining; `inspect` at a few ticks shows whether the lines met, and `tick_limit` follows from that. An order at a regiment its side cannot see is rejected: `play` gives each command its verdict.
 
 ## 6. Looking
 

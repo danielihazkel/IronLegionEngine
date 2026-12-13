@@ -7,6 +7,10 @@
 //
 // RegimentIds: slingers 0, city spearmen 1.
 {
+  // What `il_cli validate` would warn of in this battle, and why the file means it (T5-084).
+  lint_allow: [
+    { code: "scenario.tired_on_arrival", reason: "The band is that walk: city spearmen cross 190 m under the slings before a javelin can answer, and arrive worn (the brief's third outcome)." },
+  ],
   map_id: "canaan:waters_of_merom",
   seed: 0,
   determinism: { ticks: 1500, snapshot_at: 700 },

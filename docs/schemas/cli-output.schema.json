@@ -163,6 +163,8 @@
         "mods": { "type": "array", "items": { "type": "string" }, "description": "The mod ids in resolved load order." },
         "errors": { "type": "integer", "minimum": 0, "description": "Diagnostics of severity error." },
         "warnings": { "type": "integer", "minimum": 0, "description": "Diagnostics of severity warning." },
+        "scenarios": { "type": "integer", "minimum": 0, "description": "Scenario and band files read for the scenario warnings (T5-084): those the root's `accept.json5` names, else its `scenarios/` and `scenarios/bands/`. Zero when the content did not load." },
+        "notes": { "type": "integer", "minimum": 0, "description": "Scenario findings their own file allows in `lint_allow`, each reported among the diagnostics with the severity `note` and the file's reason; they are counted as neither errors nor warnings." },
         "content_hash": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hash" }], "description": "The content registry hash when the load succeeded." },
         "mod_list_hash": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hash" }], "description": "The mod list hash when the load succeeded." },
         "counts": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 }, "description": "Loaded items per registry; empty when the load failed." }
@@ -182,7 +184,7 @@
       "required": ["files", "passed", "failed", "skipped"],
       "description": "Result of `il_cli bands`: the band report, the same object --report writes.",
       "properties": {
-        "files": { "type": "array", "items": { "type": "object" }, "description": "One entry per band file with its seeds' outcomes and its assertions." },
+        "files": { "type": "array", "items": { "type": "object" }, "description": "One entry per band file with its seeds' outcomes and its assertions. An outcome with rejected commands carries `first_rejections`: per side, `{ side, tick, command, reason, ai }` of the first command the sim rejected in that seed, `ai` true for the engine AI's own (T5-081)." },
         "passed": { "type": "integer", "minimum": 0, "description": "Assertions that held." },
         "failed": { "type": "integer", "minimum": 0, "description": "Assertions that did not hold; any makes exit_code 1." },
         "skipped": { "type": "integer", "minimum": 0, "description": "Assertions not evaluated (a shortened run)." }
@@ -281,15 +283,16 @@
     "new_game": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["game", "id", "namespace", "written"],
+      "required": ["game", "id", "namespace", "bare", "written"],
       "description": "Result of `new game`: the scaffolded folder and every file in it.",
       "properties": {
+        "bare": { "type": "boolean", "description": "Whether `--bare` was given: no placeholder factions, units, map, scenario, band, play session or application script (T5-083)." },
         "game": { "$ref": "#/$defs/path", "description": "The game folder written: what `--content-root` and `il_cli accept` take." },
         "id": { "type": "string", "description": "The game's id, its manifest's `id`." },
         "namespace": { "type": "string", "description": "The namespace of the game's content ids." },
         "written": {
           "type": "array",
-          "description": "The files written, in the order written: the templates, what is taken from the flagship, then what the asset pipeline and the map script made.",
+          "description": "The files written, in the order written: the templates, what is taken from the flagship, then what the asset pipeline and the map script made, the two records of what they made last of each (`assets_src/made.json`, `maps_src/made.json`).",
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -433,7 +436,7 @@
     "inspect": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["scenario", "at_tick", "last_tick", "hash", "ended", "observations", "events", "traces", "written"],
+      "required": ["scenario", "at_tick", "last_tick", "hash", "ended", "observations", "events", "traces", "summary", "written"],
       "description": "Result of `il_cli inspect`: which ticks were observed and which files hold what. `observations.jsonl` has one debug observation (observation.schema.json) per line.",
       "properties": {
         "scenario": { "$ref": "#/$defs/path", "description": "The scenario file that was stepped." },
@@ -443,7 +446,8 @@
         "ended": { "type": "boolean", "description": "The battle ended at or before `at_tick`." },
         "observations": { "type": "array", "items": { "$ref": "#/$defs/tick_hash" }, "description": "The observations written, in order: the multiples of --every and the last tick." },
         "events": { "type": ["integer", "null"], "minimum": 0, "description": "Events written to `events.jsonl` (--events); null without the flag." },
-        "traces": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "description": "The regiments followed tick by tick (--trace regiment R), each in `trace_regiment_<R>.jsonl`." },
+        "traces": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "description": "The regiments followed tick by tick (--trace regiment R), each in `trace_regiment_<R>.jsonl`: a line a tick, `{ tick, hash, regiment, morale }`, the regiment's debug row and what the tick did to its morale (`before`, `after`, `shocks`, `status`, `clamped`, and `factors`, each factor's signed morale per second; `after = before - shocks + (sum of factors + status) / 20` unless `clamped`)." },
+        "summary": { "type": ["integer", "null"], "minimum": 0, "description": "Rows written to `summary.jsonl` (--summary): one per regiment per observation, `{ tick, id, side, unit, pos, strength, initial, morale, morale_state, fatigue, fatigue_state, order, engaged }`, each value the observation's own. Null without the flag." },
         "written": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "The files written." }
       }
     },
@@ -721,7 +725,7 @@
     "map_apply": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["map", "script", "operations", "size_mm", "zones", "rivers", "deployment", "errors", "warnings", "out", "files"],
+      "required": ["map", "script", "operations", "size_mm", "zones", "rivers", "deployment", "errors", "warnings", "out", "files", "record", "stale", "pruned"],
       "description": "Result of `il_cli map apply`: the map a script makes, saved as the editor's Save writes it. With an error among the diagnostics nothing is saved and `files` is empty.",
       "properties": {
         "map": { "type": "string", "pattern": "^[a-z0-9_]+:[a-z0-9_]+$", "description": "The map's Content ID after the last operation." },
@@ -734,7 +738,10 @@
         "errors": { "type": "integer", "minimum": 0, "description": "The editor's diagnostics that are errors: each blocks a save." },
         "warnings": { "type": "integer", "minimum": 0, "description": "The editor's diagnostics that are warnings." },
         "out": { "$ref": "#/$defs/path", "description": "The mod folder the map was saved into (--out)." },
-        "files": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "The files written: the map (`content/maps/<item>.json5`) and its heightmap (`assets/maps/<item>.hgt`)." }
+        "files": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "The files written: the map (`content/maps/<item>.json5`) and its heightmap (`assets/maps/<item>.hgt`)." },
+        "record": { "$ref": "#/$defs/path", "description": "The record of what `map apply` made in the mod folder, `maps_src/made.json`: each made file and the script it came from. Only a script inside the mod folder is recorded." },
+        "stale": { "type": "array", "description": "The files on the record whose script is gone or no longer makes them (T5-083). With `pruned` they were deleted; without it they are still there and still on the record.", "items": { "type": "object", "additionalProperties": false, "required": ["path", "source"], "properties": { "path": { "$ref": "#/$defs/path", "description": "The made file." }, "source": { "$ref": "#/$defs/path", "description": "What it was made from." } } } },
+        "pruned": { "type": "boolean", "description": "Whether `--prune` was given: the stale files were deleted." }
       }
     },
     "map_check": {
@@ -816,7 +823,7 @@
     "assets_gen": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["game", "files", "left_to_pack"],
+      "required": ["game", "files", "left_to_pack", "record", "stale", "pruned"],
       "description": "Result of `il_cli assets gen`: what the recipes under `assets_src/` made. Today the sound recipes (`assets_src/sounds/*.json5`), a sample for each variation; the drawn sprite kinds arrive with T4-041. A recipe with a fault (a diagnostic) makes no file.",
       "properties": {
         "game": { "$ref": "#/$defs/path", "description": "The game folder." },
@@ -835,7 +842,10 @@
             }
           }
         },
-        "left_to_pack": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "Recipes of the kind `frames`, which `il_cli assets pack` packs and `gen` leaves alone." }
+        "left_to_pack": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "Recipes of the kind `frames`, which `il_cli assets pack` packs and `gen` leaves alone." },
+        "record": { "$ref": "#/$defs/path", "description": "The record of what `assets gen` made, `assets_src/made.json`: each made file and the recipe it came from." },
+        "stale": { "type": "array", "description": "The files on the record whose recipe is gone or no longer makes them (T5-083). With `pruned` they were deleted; without it they are still there and still on the record.", "items": { "type": "object", "additionalProperties": false, "required": ["path", "source"], "properties": { "path": { "$ref": "#/$defs/path", "description": "The made file." }, "source": { "$ref": "#/$defs/path", "description": "What it was made from." } } } },
+        "pruned": { "type": "boolean", "description": "Whether `--prune` was given: the stale files were deleted." }
       }
     },
     "assets_lint": {

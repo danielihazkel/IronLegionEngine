@@ -242,6 +242,9 @@ fn each_broken_game_fails_on_exactly_its_check() {
         .map(|e| e.unwrap().path())
         .filter(|p| p.is_dir())
         .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+        // `warnings/` holds the games `il_cli validate` warns of (T5-084,
+        // `tests/scenario_lint.rs`); acceptance refuses none of them for it.
+        .filter(|name| name != "warnings")
         .collect();
     assert_eq!(listed.len(), corpus.len(), "{listed:?}");
     for (name, check, code, full) in corpus {

@@ -4,6 +4,14 @@
 // shader looks the zone index up in an R8 raster and colours it from a
 // palette, times the per-vertex slope shade, with faint contour lines so
 // elevation reads under the fixed pitch.
+//
+// The raster holds one zone a cell (2 m in the flagship). Read as the cell
+// a fragment lies in, a zone's slanted edge is a staircase of cell-sized
+// squares: 48 px each at 24 px/m, which is how a diagonal road came to be
+// seen as "blocks" (T5-087). The fragment instead weighs the four cells
+// whose centres surround it as a bilinear filter would and takes the zone
+// with the most weight (`zone_index`): an edge then runs straight between
+// the cell centres, and no edge moves by more than half a cell.
 
 struct Globals {
     screen: vec2<f32>,
@@ -57,11 +65,48 @@ fn vs_main(v: Vertex) -> VsOut {
     return out;
 }
 
+fn zone_cell_index(cell: vec2<i32>) -> u32 {
+    let dims = vec2<i32>(globals.zone_dims);
+    return textureLoad(zone_tex, clamp(cell, vec2<i32>(0, 0), dims - vec2<i32>(1, 1)), 0).r;
+}
+
+// The zone drawn at a world point: of the four cells whose centres surround
+// it, the zone that holds the most bilinear weight (ties to the first read).
+fn zone_index(world: vec2<f32>) -> u32 {
+    let p = world / globals.zone_cell - vec2<f32>(0.5, 0.5);
+    let base = floor(p);
+    let t = p - base;
+    let b = vec2<i32>(base);
+    let z = array<u32, 4>(
+        zone_cell_index(b),
+        zone_cell_index(b + vec2<i32>(1, 0)),
+        zone_cell_index(b + vec2<i32>(0, 1)),
+        zone_cell_index(b + vec2<i32>(1, 1)),
+    );
+    let w = array<f32, 4>(
+        (1.0 - t.x) * (1.0 - t.y),
+        t.x * (1.0 - t.y),
+        (1.0 - t.x) * t.y,
+        t.x * t.y,
+    );
+    var best = z[0];
+    var best_weight = -1.0;
+    for (var i = 0; i < 4; i++) {
+        var total = 0.0;
+        for (var j = 0; j < 4; j++) {
+            total += select(0.0, w[j], z[j] == z[i]);
+        }
+        if (total > best_weight) {
+            best = z[i];
+            best_weight = total;
+        }
+    }
+    return best;
+}
+
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
-    let dims = vec2<i32>(globals.zone_dims);
-    let cell = clamp(vec2<i32>(floor(in.world / globals.zone_cell)), vec2<i32>(0, 0), dims - vec2<i32>(1, 1));
-    let idx = textureLoad(zone_tex, cell, 0).r;
+    let idx = zone_index(in.world);
     var colour = palette.colours[idx].rgb * in.shade;
     // Contour lines every `contour` metres, about 1.5 px wide.
     let level = in.height / globals.contour;

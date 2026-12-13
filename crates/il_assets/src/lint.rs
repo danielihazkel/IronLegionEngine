@@ -16,11 +16,12 @@ use il_data::codes::Code;
 use il_data::{Registries, SpriteSet};
 
 use crate::codes;
+use crate::figure;
 use crate::measure::{self, Fault as SampleFault, Measurements, Use};
 use crate::pack::{self, SAMPLE_RATE};
 use crate::png_io;
 use crate::raster::Rgb;
-use crate::recipe::{self, Allow, FACINGS, PORTRAIT_ROW};
+use crate::recipe::{self, Allow, FACINGS, PORTRAIT_ROW, SpriteRecipe};
 use crate::rgba::{self, Image};
 use crate::wav::Wav;
 
@@ -125,6 +126,10 @@ struct Lint<'a> {
     report: Report,
     /// By sprite set id.
     sprite_waivers: BTreeMap<String, Waivers>,
+    /// The recipe that draws a sprite set, with its file under the game
+    /// folder, by sprite set id (T5-090: `frame_overflow` names the frame
+    /// that would hold what the recipe draws).
+    recipes: BTreeMap<String, (String, SpriteRecipe)>,
     /// By sample file stem.
     sound_waivers: BTreeMap<String, usize>,
     sound_sources: Vec<Waivers>,
@@ -454,12 +459,26 @@ impl Lint<'_> {
         }
         if used {
             if let Some(first) = cut.first() {
+                // Where a recipe draws the set, the frame that would hold
+                // the whole figure is known: say it (T5-090).
+                let fits = self
+                    .recipes
+                    .get(&id)
+                    .and_then(|(source, recipe)| {
+                        figure::fitting_frame(recipe).map(|(frame, origin)| {
+                            format!(
+                                "; `frame: [{}, {}], origin: [{}, {}]` in {source} holds every frame with a clear pixel around it",
+                                frame[0], frame[1], origin[0], origin[1]
+                            )
+                        })
+                    })
+                    .unwrap_or_default();
                 self.perceptual_sprite(
                     codes::FRAME_OVERFLOW,
                     &[&id],
                     &file,
                     format!(
-                        "{} frame(s) of {id} have an opaque pixel on the frame's edge, the first {first}",
+                        "{} frame(s) of {id} have an opaque pixel on the frame's edge, the first {first}{fits}",
                         cut.len()
                     ),
                 );
@@ -525,7 +544,10 @@ impl Lint<'_> {
                 .map(|(i, p)| ([p[0], p[1], p[2]], idle_mask.as_ref().map_or(255, |m| m[i])))
                 .collect();
             let grounds = self.grounds();
-            let mut failing = 0;
+            // Every pairing of a side colour and a ground that fails, in
+            // the order they are tried: each is a finding of its own, so
+            // that one run says all there is to correct (T5-090).
+            let mut failing: Vec<(u32, String, String, Rgb)> = Vec::new();
             for (side_name, side) in self.side_colours(&units) {
                 for (ground_name, ground) in &grounds {
                     let apart = pixels
@@ -537,23 +559,23 @@ impl Lint<'_> {
                         .count() as u32;
                     let share = apart * 1000 / (pixels.len() as u32).max(1);
                     if share < CONTRAST_SHARE_PER_MILLE {
-                        failing += 1;
+                        failing.push((share, side_name.clone(), ground_name.clone(), *ground));
                     }
                     if measure.contrast.as_ref().is_none_or(|c| share < c.0) {
                         measure.contrast = Some((share, side_name.clone(), ground_name.clone()));
                     }
                 }
             }
-            if failing > 0
-                && let Some((share, side, ground)) = measure.contrast.clone()
-            {
+            let of = failing.len();
+            for (n, (share, side, ground, colour)) in failing.into_iter().enumerate() {
                 self.perceptual_sprite(
                     codes::LOW_CONTRAST,
                     &[&id],
                     &file,
                     format!(
-                        "under {side} on {ground} ({}), {share} per mille of the idle figure of {id} stand apart from the ground: under {CONTRAST_SHARE_PER_MILLE}; {failing} pairing(s) of a side colour and a ground fail",
-                        hex(grounds.iter().find(|g| g.0 == ground).map_or(WATER, |g| g.1))
+                        "under {side} on {ground} ({}), {share} per mille of the idle figure of {id} stand apart from the ground: under {CONTRAST_SHARE_PER_MILLE} (pairing {} of the {of} of a side colour and a ground that fail)",
+                        hex(colour),
+                        n + 1
                     ),
                 );
             }
@@ -792,11 +814,12 @@ impl Lint<'_> {
                     self.sprite_waivers.insert(
                         recipe.id.clone(),
                         Waivers {
-                            file: shown,
-                            allow: recipe.lint_allow,
+                            file: shown.clone(),
+                            allow: recipe.lint_allow.clone(),
                             used: BTreeSet::new(),
                         },
                     );
+                    self.recipes.insert(recipe.id.clone(), (shown, recipe));
                 }
                 Err(fault) => self.error(fault.code, &fault.file, fault.message),
             }
@@ -874,6 +897,7 @@ pub fn lint(game: &Path, regs: &Registries) -> Report {
         regs,
         report: Report::default(),
         sprite_waivers: BTreeMap::new(),
+        recipes: BTreeMap::new(),
         sound_waivers: BTreeMap::new(),
         sound_sources: Vec::new(),
     };

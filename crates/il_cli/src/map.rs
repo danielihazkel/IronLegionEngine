@@ -190,6 +190,18 @@ pub struct ApplyOptions {
 /// the editor's Save writes it. An error among the diagnostics saves
 /// nothing (exit code 1), as it blocks the editor's Save.
 pub fn apply(opts: &ApplyOptions, out: &mut dyn Write) -> anyhow::Result<Outcome> {
+    apply_with(opts, false, out)
+}
+
+/// [`apply`], which keeps the record of what it made ([`crate::made`]).
+/// With `prune` it also deletes the files a script of the mod folder had
+/// made when that script is gone or now makes another map (T5-083): those
+/// on the record `maps_src/made.json`, and no other.
+pub fn apply_with(
+    opts: &ApplyOptions,
+    prune: bool,
+    out: &mut dyn Write,
+) -> anyhow::Result<Outcome> {
     if opts.source.script_path().is_none() {
         return Err(bad_argument(format!(
             "map apply takes a map script file; `{}` is a Content ID (use `map check` or `map plot` for a map of the content)",
@@ -205,6 +217,9 @@ pub fn apply(opts: &ApplyOptions, out: &mut dyn Write) -> anyhow::Result<Outcome
     let mut data = summary(&opened);
     data["out"] = json!(display_path(&opts.out));
     data["files"] = json!([]);
+    data["record"] = json!(display_path(&opts.out.join(crate::made::MAPS_RECORD)));
+    data["stale"] = json!([]);
+    data["pruned"] = json!(prune);
     if errors > 0 {
         writeln!(out, "{errors} errors: nothing saved")?;
         return Ok(Outcome {
@@ -225,12 +240,52 @@ pub fn apply(opts: &ApplyOptions, out: &mut dyn Write) -> anyhow::Result<Outcome
         writeln!(out, "wrote {} ({bytes} bytes)", display_path(path))?;
         files.push(display_path(path));
     }
+    // The record (T5-083): what this script made, when the script is one
+    // of the folder's own. A script kept elsewhere is not recorded, since
+    // nothing in the folder says whether it is still there.
+    let own = opened
+        .script
+        .as_deref()
+        .and_then(|script| crate::made::under(&opts.out, script));
+    let made: Vec<(String, String)> = own
+        .iter()
+        .flat_map(|source| {
+            [&saved.json5, &saved.hgt]
+                .into_iter()
+                .filter_map(|file| crate::made::under(&opts.out, file))
+                .map(move |file| (file, source.clone()))
+        })
+        .collect();
+    let sources: Vec<String> = own.into_iter().collect();
+    let kept = crate::made::update(
+        &opts.out,
+        &crate::made::Run {
+            by: "il_cli map apply",
+            record: crate::made::MAPS_RECORD,
+            within: &["content/maps/", "assets/maps/"],
+            sources: &sources,
+            made: &made,
+            prune,
+        },
+    )
+    .map_err(|e| {
+        CliError::new(ExitClass::Stopped, codes::UNREADABLE, e.to_string()).file(&opts.out)
+    })?;
+    crate::made::print(
+        &opts.out,
+        crate::made::MAPS_RECORD,
+        &kept,
+        prune,
+        "map script",
+        out,
+    )?;
     writeln!(
         out,
         "{}: {} operations applied",
         opened.session.doc.def.id, opened.operations
     )?;
     data["files"] = json!(files);
+    data["stale"] = crate::made::stale_json(&opts.out, &kept);
     Ok(Outcome::ok(data).with(found))
 }
 

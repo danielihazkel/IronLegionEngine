@@ -35,6 +35,11 @@ pub struct ValidateReport {
     pub mod_list_hash: Option<u64>,
     /// Loaded items per registry, when the load succeeded.
     pub counts: BTreeMap<&'static str, usize>,
+    /// Scenario and band files read for the scenario warnings (T5-084).
+    pub scenarios: usize,
+    /// Scenario findings their own file allows (`lint_allow`), each with
+    /// the file's reason: reported as notes, counted as nothing.
+    pub notes: Vec<il_data::Diagnostic>,
 }
 
 impl ValidateReport {
@@ -42,6 +47,18 @@ impl ValidateReport {
     pub fn ok(&self, deny_warnings: bool) -> bool {
         self.errors == 0 && (!deny_warnings || self.warnings == 0)
     }
+}
+
+/// A scenario file as JSON (its `scenario` reference followed) and parsed;
+/// `None` for a file that does not read, which `il_cli accept` reports.
+fn read_scenario(path: &std::path::Path) -> Option<(serde_json::Value, il_sim_battle::Scenario)> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let json = il_data::json5::parse_json5(&text, il_data::json5::FileId(0))
+        .ok()?
+        .to_json();
+    let json = crate::resolve_scenario_reference(json, path).ok()?;
+    let scenario = serde_json::from_value(json.clone()).ok()?;
+    Some((json, scenario))
 }
 
 fn print_all(diags: &Diagnostics, out: &mut dyn Write) -> std::io::Result<()> {
@@ -106,7 +123,40 @@ pub fn validate(opts: &ValidateOptions, out: &mut dyn Write) -> anyhow::Result<V
     for w in &set.warnings {
         writeln!(out, "warning: {w}")?;
     }
-    let report = load_report(&set);
+    let mut report = load_report(&set);
+    // T5-084: the scenarios of each root, read with the content loaded. A
+    // file that does not read is left to `il_cli accept`.
+    let mut scenarios = 0;
+    let mut notes = Vec::new();
+    let mut approaches = Vec::new();
+    if let Some(regs) = &report.registries {
+        for root in &opts.roots {
+            for path in crate::accept::scenario_files(root) {
+                let Some((json, scenario)) = read_scenario(&path) else {
+                    continue;
+                };
+                scenarios += 1;
+                let limit = json["bands"]["tick_limit"].as_u64().map(|t| t as u32);
+                let findings = crate::scenario_lint::lint(&scenario, limit, regs);
+                let read = crate::scenario_lint::read(&path, &json, &findings);
+                for d in read.warnings {
+                    report.diagnostics.push(d);
+                }
+                notes.extend(read.notes);
+                for a in crate::scenario_lint::approaches(&scenario, regs) {
+                    approaches.push(format!(
+                        "{}: side {}, led by the AI, needs at least {} ticks to reach its enemy ({:.0} m) and may stand up to {} more; the limit is {}",
+                        crate::output::display_path(&path),
+                        a.side,
+                        a.least_ticks,
+                        a.metres,
+                        a.standoff_ticks,
+                        limit.unwrap_or(scenario.setup.time_limit_ticks),
+                    ));
+                }
+            }
+        }
+    }
     print_all(&report.diagnostics, out)?;
     let errors = report.diagnostics.errors().count();
     let warnings = report.diagnostics.warnings().count() + set.warnings.len();
@@ -117,6 +167,26 @@ pub fn validate(opts: &ValidateOptions, out: &mut dyn Write) -> anyhow::Result<V
         if mods.len() == 1 { "" } else { "s" },
         mods.join(", ")
     )?;
+    if opts.verbose {
+        for d in &notes {
+            let text = d.to_string();
+            writeln!(
+                out,
+                "note: {}",
+                text.strip_prefix("warning: ").unwrap_or(&text)
+            )?;
+        }
+        for line in &approaches {
+            writeln!(out, "{line}")?;
+        }
+        if report.registries.is_some() {
+            writeln!(
+                out,
+                "{scenarios} scenario files read, {} findings allowed by their files",
+                notes.len()
+            )?;
+        }
+    }
     if opts.verbose
         && let Some(regs) = &report.registries
     {
@@ -165,5 +235,7 @@ pub fn validate(opts: &ValidateOptions, out: &mut dyn Write) -> anyhow::Result<V
         counts,
         diagnostics: report.diagnostics,
         mod_warnings: set.warnings.clone(),
+        scenarios,
+        notes,
     })
 }

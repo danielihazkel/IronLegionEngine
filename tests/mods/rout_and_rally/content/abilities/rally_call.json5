@@ -1,0 +1,11 @@
+// A call that steadies an ally: morale per second while it lasts
+// (SIM-MOR-027), enough to carry a routing regiment past the rally line.
+{
+  id: "levy:rally_call",
+  name_key: "levy.abilities.rally_call.name",
+  targeting: "regiment_ally",
+  range: 200,
+  cooldown_ticks: 200,
+  duration_ticks: 200,
+  effects: [{ type: "buff", stat: "morale_per_s", add: 12 }],
+}

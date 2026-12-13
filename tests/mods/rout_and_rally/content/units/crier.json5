@@ -1,0 +1,6 @@
+// Hastati who carry the call.
+{
+  id: "levy:crier",
+  $from: "rome:hastati",
+  abilities: ["levy:rally_call"],
+}

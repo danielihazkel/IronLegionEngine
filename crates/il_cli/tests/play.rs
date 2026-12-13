@@ -33,9 +33,15 @@ struct Played {
 /// Runs `il_cli play` from the workspace root with `input` on standard
 /// input, and parses every line it answered.
 fn play(input: &[u8]) -> Played {
+    play_with(&[], input)
+}
+
+/// [`play`] with more arguments (`--mod <dir>`).
+fn play_with(args: &[&str], input: &[u8]) -> Played {
     let mut child = Command::new(env!("CARGO_BIN_EXE_il_cli"))
         .current_dir(root())
         .arg("play")
+        .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -618,4 +624,158 @@ fn the_event_names_are_the_sims_events() {
         })
         .collect();
     assert_eq!(variants, il_cli::play::EVENT_NAMES);
+}
+
+/// T5-089: a step that stopped before what it waited for names the
+/// condition and so says it was not met. Nobody fights in `idle_1000`.
+#[test]
+fn a_step_that_runs_out_names_the_condition_that_never_came() {
+    let lines = [
+        json!({ "request": "load", "scenario": "tests/scenarios/idle_1000.json5" }),
+        json!({ "request": "step", "until": { "event": "Engaged", "regiment": 0 }, "max_ticks": 40 }),
+        json!({ "request": "step", "until": { "tick": 60 } }),
+        json!({ "request": "step", "ticks": 5 }),
+        json!({ "request": "step", "until": { "phase": "Pursuit" }, "max_ticks": 10 }),
+    ];
+    let played = play(&text(&lines));
+    check_responses(&played, lines.len());
+    let r = &played.responses;
+    assert_eq!(r[1]["stopped"], "max_ticks");
+    assert_eq!(r[1]["stepped"], 40);
+    assert_eq!(r[1]["unmet"], json!({ "event": "Engaged", "regiment": 0 }));
+    // A condition that came, and a count of ticks, leave nothing unmet.
+    assert_eq!(r[2]["stopped"], "tick");
+    assert!(r[2].get("unmet").is_none(), "{}", r[2]);
+    assert_eq!(r[3]["stopped"], "ticks");
+    assert!(r[3].get("unmet").is_none(), "{}", r[3]);
+    assert_eq!(r[4]["stopped"], "max_ticks");
+    assert_eq!(r[4]["unmet"], json!({ "phase": "Pursuit" }));
+}
+
+/// T5-089, the definition of `fled` (Agent Interface Spec §6): the soldiers
+/// who left the field routing, and not those who routed and rallied; the
+/// same for the side that goes on to win.
+///
+/// The session (`tests/mods/rout_and_rally` over `fear_and_mire`): a horn
+/// frightens sixty unhurt hastati into a rout sixty metres from their
+/// escape edge; the horn's regiment runs off; the first of the routers
+/// leave the field; an ally's call steadies the rest, who rally. The
+/// horn's side then withdraws, so the side that routed wins.
+#[test]
+fn fled_counts_who_left_the_field_and_not_who_rallied() {
+    let general =
+        json!({ "unit_type": "rome:general", "rank": 1, "name_key": "rome.generals.placeholder" });
+    let regiment = |id: u32, unit: &str, x: f32, y: f32, facing: f32| json!({ "id": id, "unit_type": unit, "count": 60, "formation": "rome:line", "position": [x, y], "facing_deg": facing });
+    let setup = json!({
+        "map_id": "rome:test_field",
+        "seed": 7,
+        "sides": [
+            { "faction": "rome:rome", "player": 0, "deployment_zone": 0, "general": general,
+              "regiments": [regiment(1, "dread:hornblower", 360.0, 540.0, 0.0)] },
+            { "faction": "rome:rome", "player": 1, "deployment_zone": 1, "general": general,
+              "regiments": [
+                  regiment(2, "levy:fainthearted", 400.0, 540.0, 180.0),
+                  regiment(3, "levy:crier", 400.0, 420.0, 180.0),
+              ] },
+        ],
+    });
+    let command =
+        |player: u8, kind: Value| json!({ "request": "command", "player": player, "kind": kind });
+    let lines = [
+        json!({ "request": "load", "setup": setup }),
+        command(
+            0,
+            json!({ "FireMode": { "regiments": [0], "mode": "Hold" } }),
+        ),
+        command(
+            1,
+            json!({ "FireMode": { "regiments": [1, 2], "mode": "Hold" } }),
+        ),
+        command(
+            0,
+            json!({ "UseAbility": { "regiment": 0, "ability": "dread:horn", "target": "SelfTarget" } }),
+        ),
+        // 4: the rout.
+        json!({ "request": "step", "until": { "event": "MoraleChanged", "regiment": 1 }, "max_ticks": 400, "as": "debug" }),
+        command(
+            0,
+            json!({ "Move": { "regiments": [0], "target": [60, 540], "speed": "Run" } }),
+        ),
+        // 6: the first men reach the edge.
+        json!({ "request": "step", "until": { "tick": 270 }, "as": "debug" }),
+        command(
+            1,
+            json!({ "UseAbility": { "regiment": 2, "ability": "levy:rally_call", "target": { "Regiment": 1 } } }),
+        ),
+        // 8: the rally.
+        json!({ "request": "step", "until": { "event": "Rallied", "regiment": 1 }, "max_ticks": 600, "as": "debug" }),
+        // 9: nobody leaves after it.
+        json!({ "request": "step", "ticks": 400, "as": "debug" }),
+        json!({ "request": "observe", "as": "debug", "detail": "regiments" }),
+        command(0, json!({ "Withdraw": { "regiments": [0] } })),
+        // 12: to the end.
+        json!({ "request": "step", "until": { "phase": "Ended" }, "max_ticks": 12_000, "as": "debug" }),
+        json!({ "request": "result" }),
+    ];
+    let played = play_with(
+        &[
+            "--mod",
+            "tests/mods/fear_and_mire",
+            "--mod",
+            "tests/mods/rout_and_rally",
+        ],
+        &text(&lines),
+    );
+    check_responses(&played, lines.len());
+    let r = &played.responses;
+    for (i, response) in r.iter().enumerate() {
+        assert_eq!(response["ok"], true, "request {i}: {response}");
+    }
+    // The regiment routed, unhurt, and later rallied.
+    assert_eq!(r[4]["stopped"], "event", "{}", r[4]);
+    assert_eq!(
+        r[4]["events"].as_array().unwrap().last().unwrap()["event"]["MoraleChanged"]["to"],
+        "Routing"
+    );
+    assert_eq!(r[8]["stopped"], "event", "{}", r[8]);
+    assert!(r[8].get("unmet").is_none());
+    // What the steps counted for it: nobody died, some fled, and nobody
+    // fled once the regiment had rallied.
+    let counted = |step: &Value, what: &str| -> u64 {
+        step["counts"]["regiments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["regiment"] == 1)
+            .map(|row| row[what].as_u64().unwrap())
+            .sum()
+    };
+    let steps = [&r[4], &r[6], &r[8], &r[9], &r[12]];
+    let fled: u64 = steps.iter().map(|s| counted(s, "fled")).sum();
+    let initial = 61; // sixty and the side's general
+    assert!(
+        0 < fled && fled < initial,
+        "{fled} of {initial} left the field"
+    );
+    assert_eq!(steps.iter().map(|s| counted(s, "died")).sum::<u64>(), 0);
+    assert_eq!(counted(&r[9], "fled") + counted(&r[12], "fled"), 0);
+    // The observation: the men who came back are alive, and the side's
+    // total of the fled is those who left.
+    let observation = &r[10]["observation"];
+    let levy = &observation["regiments"][1];
+    assert_eq!(levy["id"], 1);
+    assert_ne!(levy["morale_state"], "Routing");
+    assert_eq!(levy["groups"][0]["alive"], initial - fled);
+    assert_eq!(observation["sides"][1]["fled"], fled);
+    assert_eq!(observation["sides"][1]["killed"], 0);
+    // The result, for the side that went on to win: `fled` is who left,
+    // the rallied are survivors, and the three add up.
+    let result = &r[13]["result"];
+    assert_eq!(result["winner"], 1, "{result}");
+    let row = &result["sides"][1]["regiments"][0];
+    assert_eq!(row["id"], 2);
+    assert_eq!(row["fled"], fled);
+    assert_eq!(row["survivors"], initial - fled);
+    assert_eq!(row["killed"], 0);
+    assert_eq!(result["summary"]["total_fled"], fled);
 }

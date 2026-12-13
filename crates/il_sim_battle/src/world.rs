@@ -119,6 +119,9 @@ impl BattleWorld {
         world.insert_resource(crate::visibility::Visibility::default());
         world.insert_resource(crate::ai::AiState::default());
         world.insert_resource(crate::ai::AiEnabled::default());
+        // Notes for observers (T5-080): not state.
+        world.insert_resource(crate::ai::AiNotes::default());
+        world.insert_resource(crate::resources::MoraleNotes::default());
         world.insert_resource(MapRes(Arc::new(flat_map)));
         // Dimensioned by the Stage 6 system once the map and rules are known.
         let flat = S::from_i32(FLAT_MAP_SIZE);

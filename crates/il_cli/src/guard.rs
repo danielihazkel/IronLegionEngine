@@ -1022,29 +1022,30 @@ pub fn accept_quick_each(
 }
 
 /// The bench runs: (what, the arguments after `bench`).
+///
+/// A run against the baseline steps the ticks its key was recorded over (the
+/// command's defaults: 600 for a generated battle, 1,200 for a scenario), so
+/// that a stage is compared with itself over the same battle. A shorter
+/// window read slower than a whole run's mean whatever the code did (SAD
+/// T-21, closed 2026-12-13).
 fn bench_lines(profile: Profile) -> Vec<Vec<String>> {
-    let generated = ["--soldiers", "2000", "--ticks", "100"];
     if profile == Profile::Headless {
         // The peak-memory path off Windows is exercised here (T3-025); no
         // baseline, which was recorded on the Windows target machine.
-        return vec![strings(&[&generated[..], &["--memory"][..]].concat())];
+        return vec![strings(&[
+            "--soldiers",
+            "2000",
+            "--ticks",
+            "100",
+            "--memory",
+        ])];
     }
     let against =
         |first: &[&str]| strings(&[first, &["--baseline", "benches/baseline.json"][..]].concat());
     vec![
-        against(&generated),
-        against(&[
-            "--scenario",
-            "tests/scenarios/perf_10k.json5",
-            "--ticks",
-            "300",
-        ]),
-        against(&[
-            "--scenario",
-            "tests/scenarios/large/perf_20k.json5",
-            "--ticks",
-            "300",
-        ]),
+        against(&["--soldiers", "2000"]),
+        against(&["--scenario", "tests/scenarios/perf_10k.json5"]),
+        against(&["--soldiers", "20000"]),
     ]
 }
 
@@ -1460,6 +1461,11 @@ mod tests {
         assert_eq!(bench_lines(Profile::Full).len(), 3);
         assert_eq!(bench_lines(Profile::Headless).len(), 1);
         assert!(bench_lines(Profile::Headless)[0].contains(&"--memory".to_string()));
+        // Against the baseline a run keeps the command's default length,
+        // the one its key was recorded over.
+        for line in bench_lines(Profile::Full) {
+            assert!(!line.contains(&"--ticks".to_string()), "{line:?}");
+        }
     }
 
     #[test]

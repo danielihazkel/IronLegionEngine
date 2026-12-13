@@ -170,6 +170,94 @@ fn a_freshly_scaffolded_game_is_accepted_in_full() {
     assert!(!summary.contains("quick run") && !summary.contains("--skip"));
 }
 
+/// A stand-in for `cargo` that takes two seconds and succeeds: the build
+/// of a known duration that T5-088's test needs. The real one would write
+/// over the application the other tests here are running.
+fn slow_cargo(dir: &Path) -> PathBuf {
+    if cfg!(windows) {
+        let path = dir.join("slow_cargo.cmd");
+        std::fs::write(&path, "@ping -n 3 127.0.0.1 > nul\r\n@exit /b 0\r\n").unwrap();
+        path
+    } else {
+        let path = dir.join("slow_cargo.sh");
+        std::fs::write(&path, "#!/bin/sh\nsleep 2\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        path
+    }
+}
+
+/// The seconds a line of the text report ends with: `… (12.3 s)`.
+fn seconds_of(text: &str, id: &str) -> f64 {
+    let line = text
+        .lines()
+        .find(|l| l.split_whitespace().next() == Some(id))
+        .unwrap_or_else(|| panic!("no line `{id}` in:\n{text}"));
+    let open = line.rfind('(').expect("a time in brackets");
+    line[open + 1..]
+        .trim_end_matches(" s)")
+        .parse()
+        .unwrap_or_else(|e| panic!("{line}: {e}"))
+}
+
+/// T5-088's Done when: where acceptance has to build the application, the
+/// build has a line of its own with the time it took, and none of that time
+/// is the time of the check that asked for it. The build here is a stand-in
+/// that takes two seconds; the application it "builds" is this build's own,
+/// found beside the test.
+#[test]
+fn the_build_has_a_line_of_its_own_and_is_no_part_of_a_checks_time() {
+    let dir = scratch("build_line");
+    let game = dir.join("broken");
+    scaffold_into(&game);
+    let mut opts = options(&game, &dir.join("report"));
+    opts.app = None;
+    opts.cargo = Some(slow_cargo(&dir));
+    opts.quick = true;
+    opts.only = vec!["captures".to_string(), "app_scripts".to_string()];
+    let started = std::time::Instant::now();
+    let (outcome, text) = run(&opts);
+    let whole = started.elapsed().as_secs_f64();
+    assert_eq!(outcome.class, ExitClass::Ok, "{text}");
+    // One build for the run, before the first check that draws.
+    let lines: Vec<&str> = text.lines().map(str::trim_start).collect();
+    assert_eq!(
+        lines.iter().filter(|l| l.starts_with("build ")).count(),
+        1,
+        "{text}"
+    );
+    let at = |id: &str| lines.iter().position(|l| l.starts_with(id)).unwrap();
+    assert!(at("build ") < at("captures "), "{text}");
+    assert!(
+        lines[at("build ")].contains("cargo build -p il_app"),
+        "{text}"
+    );
+    let build = seconds_of(&text, "build");
+    let captures = seconds_of(&text, "captures");
+    let scripts = seconds_of(&text, "app_scripts");
+    assert!(build >= 1.9, "the stand-in takes two seconds: {text}");
+    // The captures' time holds none of the build's: together with the
+    // scripts they fit in the run, which they would not with the build
+    // counted twice.
+    assert!(
+        build + captures + scripts <= whole + 0.3,
+        "{build} + {captures} + {scripts} against {whole}:\n{text}"
+    );
+    assert!(captures < 60.0, "one capture of a scaffold: {text}");
+    // The report holds no time, so a second run writes the same one; the
+    // build is not a check and has no row.
+    assert!(
+        outcome.data["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["id"] != "build")
+    );
+}
+
 /// What every push runs through the guard: the flagship's quick checks,
 /// the first capture of its list drawn.
 #[test]

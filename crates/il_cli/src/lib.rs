@@ -20,6 +20,7 @@ pub mod gensound;
 pub mod guard;
 pub mod guide;
 pub mod inspect;
+pub mod made;
 pub mod map;
 pub mod newgame;
 pub mod observe;
@@ -27,6 +28,7 @@ pub mod output;
 pub mod play;
 pub mod plot;
 pub mod replay;
+pub mod scenario_lint;
 pub mod schemas;
 pub mod session;
 pub mod sweep;
@@ -93,9 +95,90 @@ impl RunOptions {
 pub fn load_scenario(path: &Path) -> anyhow::Result<Scenario> {
     let text = std::fs::read_to_string(path)
         .with_context(|| format!("reading scenario {}", path.display()))?;
+    // A band file may name its scenario in place of repeating it (T5-081).
+    if text.contains("scenario")
+        && let Some(json) = parse_json5(&text, FileId(0))
+            .ok()
+            .map(|v| v.to_json())
+            .filter(|json| json.get("scenario").is_some())
+    {
+        let json = resolve_scenario_reference(json, path)?;
+        return serde_json::from_value(json)
+            .map_err(|e| {
+                in_file(
+                    game_fault(il_data::codes::INVALID_VALUE, e.to_string()),
+                    path,
+                )
+            })
+            .with_context(|| format!("parsing scenario {}", path.display()));
+    }
     parse_scenario(&text)
         .map_err(|e| in_file(e, path))
         .with_context(|| format!("parsing scenario {}", path.display()))
+}
+
+/// A scenario file's JSON with its `scenario` reference followed (T5-081).
+///
+/// A band file may say `scenario: "<file>"`, a path relative to itself, in
+/// place of repeating a battle: the named file is read, and every other
+/// field the band file writes (`bands`, and any field of the scenario it
+/// overrides, whole) is laid over it. The named file's own `bands` block
+/// is not taken. A file without the field comes back as it is. The named
+/// file may not name another.
+pub fn resolve_scenario_reference(
+    mut json: serde_json::Value,
+    path: &Path,
+) -> anyhow::Result<serde_json::Value> {
+    let Some(named) = json.get("scenario").cloned() else {
+        return Ok(json);
+    };
+    let fault = |code, message: String| in_file(game_fault(code, message), path);
+    let Some(named) = named.as_str() else {
+        return Err(fault(
+            il_data::codes::INVALID_VALUE,
+            "`scenario` is the path of a scenario file, relative to this one".to_string(),
+        ));
+    };
+    let file = path.parent().unwrap_or(Path::new("")).join(named);
+    let text = std::fs::read_to_string(&file).map_err(|e| {
+        fault(
+            il_data::codes::UNREADABLE,
+            format!(
+                "`scenario` names {}, which cannot be read: {e}",
+                file.display()
+            ),
+        )
+    })?;
+    let mut base = parse_json5(&text, FileId(0))
+        .map_err(|e| {
+            anyhow::Error::from(
+                CliError::new(ExitClass::GameFault, il_data::codes::SYNTAX, e.to_string())
+                    .at(e.span.line, e.span.col)
+                    .file(&file),
+            )
+        })?
+        .to_json();
+    let (Some(base_fields), Some(own)) = (base.as_object_mut(), json.as_object_mut()) else {
+        return Err(fault(
+            il_data::codes::INVALID_VALUE,
+            format!("`scenario` names {}, which is no scenario", file.display()),
+        ));
+    };
+    if base_fields.contains_key("scenario") {
+        return Err(fault(
+            il_data::codes::INVALID_VALUE,
+            format!(
+                "`scenario` names {}, which names a scenario itself: name the battle's own file",
+                file.display()
+            ),
+        ));
+    }
+    base_fields.remove("bands");
+    own.remove("scenario");
+    for (field, value) in std::mem::take(own) {
+        base_fields.insert(field, value);
+    }
+    Ok(base)
 }
 
 /// [`load_scenario`] on text already in memory.

@@ -392,6 +392,34 @@ impl Observer<'_> {
                         Value::Object(row)
                     })
                     .collect();
+                // Why the line steps or stands (T5-080): the note of the
+                // side's last army decision, read as the AI read it.
+                let note = self.frame.ai_line_note(side);
+                let (advance, holding_for): (Value, Vec<&str>) = match note {
+                    _ if plan.charging => (json!("charging"), Vec::new()),
+                    None => (Value::Null, Vec::new()),
+                    Some(n) if n.stepped => (json!("stepping"), Vec::new()),
+                    Some(n) if n.to_strike > n.goal => (json!("holding"), vec!["not_dressed"]),
+                    Some(n) if (n.skirmishing || n.tired) && !n.expired => {
+                        let mut why = Vec::new();
+                        if n.skirmishing {
+                            why.push("waiting_for_missiles");
+                        }
+                        if n.tired {
+                            why.push("resting");
+                        }
+                        (json!("holding"), why)
+                    }
+                    Some(_) => (json!("arrived"), Vec::new()),
+                };
+                let standoff = match plan.standoff_since {
+                    None => Value::Null,
+                    Some(since) => json!({
+                        "since": since.0,
+                        "ticks": self.frame.tick().0.saturating_sub(since.0),
+                        "max_ticks": note.map(|n| n.standoff_max_ticks),
+                    }),
+                };
                 Some(json!({
                     "side": side,
                     "stance": format!("{:?}", plan.stance),
@@ -401,7 +429,15 @@ impl Observer<'_> {
                         "anchor": pair(plan.line_anchor),
                         "facing": angle(plan.line_facing),
                         "width": metres(plan.line_width),
+                        "advance": advance,
+                        "holding_for": holding_for,
+                        "to_strike": note.map(|n| metres(n.to_strike)),
+                        "goal": note.map(|n| metres(n.goal)),
+                        "lag": note.map(|n| metres(n.lag)),
+                        "lag_limit": note.map(|n| metres(n.lag_limit)),
+                        "fatigue": note.map(|n| exact(n.fatigue)),
                     },
+                    "standoff": standoff,
                     "formed": plan.formed,
                     "charging": plan.charging,
                     "assignments": assignments,
@@ -409,6 +445,65 @@ impl Observer<'_> {
             })
             .collect()
     }
+}
+
+/// What Stage 14 did to a regiment's morale in the frame's tick, for its
+/// trace (T5-080): each factor's signed morale per second (`w × x`,
+/// SIM-MOR-010..024), the status effects' per second (SIM-MOR-027), the
+/// morale taken at once by shocks, and whether the sum was cut to
+/// `[0, 100]`. `after = before − shocks + (Σ factors + status) / 20`
+/// unless `clamped`. `Null` when the frame holds no note of the regiment
+/// (tick 0, a restored battle's first look, an empty regiment).
+pub fn morale_trace(frame: &BattleFrame, id: RegimentId) -> Value {
+    let Some(note) = frame.morale_note(id) else {
+        return Value::Null;
+    };
+    let rates = il_sim_battle::morale::factor_rates(&note.x, &frame.regs().rules.morale.w);
+    let factors: Map<String, Value> = il_sim_battle::morale::FACTOR_NAMES
+        .iter()
+        .zip(rates)
+        // A factor at rest under a negative weight is zero, not minus zero.
+        .map(|(name, rate)| ((*name).to_string(), exact(rate + S::ZERO)))
+        .collect();
+    json!({
+        "before": exact(note.before),
+        "after": exact(note.after),
+        "shocks": exact(note.shocks),
+        "status": exact(note.status_per_s),
+        "clamped": note.clamped,
+        "factors": factors,
+    })
+}
+
+/// The rows `il_cli inspect --summary` prints (T5-080): one per regiment
+/// of a debug observation at detail `regiments`, each value taken from the
+/// observation as it stands.
+pub fn summary_rows(observation: &Value) -> Vec<Value> {
+    let tick = &observation["tick"];
+    observation["regiments"]
+        .as_array()
+        .map(|all| {
+            all.iter()
+                .map(|r| {
+                    json!({
+                        "tick": tick,
+                        "id": r["id"],
+                        "side": r["side"],
+                        "unit": r["unit"],
+                        "pos": r["pos"],
+                        "strength": r["strength"],
+                        "initial": r["initial"],
+                        "morale": r["morale"],
+                        "morale_state": r["morale_state"],
+                        "fatigue": r["fatigue"],
+                        "fatigue_state": r["fatigue_state"],
+                        "order": r["order"]["kind"],
+                        "engaged": r["engaged"],
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// The observation of `frame` for `view` at `detail`. `hash` is the state

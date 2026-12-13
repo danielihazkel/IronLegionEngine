@@ -1,0 +1,13 @@
+// `scenario.limit_before_contact`: the first battle's two AI-led sides,
+// 220 m apart, asked for a winner within 400 ticks.
+{
+  scenario: "../first_battle.json5",
+  bands: {
+    seeds: 2,
+    seed_base: 1,
+    tick_limit: 400,
+    assertions: [
+      { name: "the south wins", kind: "winner", side: 0, min_fraction: 0.5 },
+    ],
+  },
+}

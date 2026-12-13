@@ -1,0 +1,23 @@
+// `scenario.missile_outranges_approach`: archers who reach 120 m stand in
+// front of a side the engine's AI leads, whose line rests 100 m away for
+// up to 2,400 ticks: time for every arrow they carry.
+{
+  map_id: "bk:first_field",
+  seed: 0,
+  sides: [
+    {
+      faction: "bk:south", player: 0, deployment_zone: 0,
+      general: { unit_type: "bk:south_captain", rank: 1, name_key: "bk.generals.south" },
+      regiments: [
+        { id: 1, unit_type: "bk:south_archer", count: 120, formation: "bk:loose", position: [300, 110], facing_deg: 90 },
+      ],
+    },
+    {
+      faction: "bk:north", player: 255, deployment_zone: 1,
+      general: { unit_type: "bk:north_captain", rank: 1, name_key: "bk.generals.north" },
+      regiments: [
+        { id: 2, unit_type: "bk:north_spearman", count: 120, formation: "bk:line", position: [300, 310], facing_deg: 270 },
+      ],
+    },
+  ],
+}

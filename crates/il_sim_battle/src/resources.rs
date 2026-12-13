@@ -372,6 +372,12 @@ impl_hashable_struct!(Shock { regiment, kind });
 #[derive(Resource, Clone, Debug, Default)]
 pub struct MoraleShocks(pub Vec<Shock>);
 
+/// What Stage 14 did to each regiment's morale in the last tick, ascending
+/// regiment id (T5-080). Notes for observers: not state. Never hashed,
+/// never snapshotted, and no system reads them.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct MoraleNotes(pub Vec<crate::morale::MoraleNote>);
+
 #[derive(Resource, Clone, Debug, Default)]
 pub struct Sides(pub Vec<SideState>);
 

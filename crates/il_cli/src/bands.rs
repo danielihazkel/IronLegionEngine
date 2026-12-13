@@ -178,6 +178,52 @@ pub enum AssertionKind {
         reference: String,
         ratio: f32,
     },
+    /// An order of events (T5-081): `first` comes strictly before `then`.
+    /// Each is the first time something happens to a side (`{ event, side
+    /// }`) or a tick (`{ tick }`). It holds when `first` happened and
+    /// `then` came later or never; a `first` that never happened does not
+    /// hold. "Side 1 takes the first loss" is `first: { event: "loss",
+    /// side: 1 }, then: { event: "loss", side: 0 }`, with no clock in it;
+    /// "no rout on side 0 before tick 600" is `first: { tick: 600 }, then:
+    /// { event: "rout", side: 0 }`.
+    Before { first: Moment, then: Moment },
+}
+
+/// One end of a `before` clause.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(untagged)]
+pub enum Moment {
+    /// The first time `event` happens to `side`.
+    Event { event: BandEvent, side: u8 },
+    /// A tick of the battle.
+    Tick { tick: u32 },
+}
+
+/// What a `before` clause can order.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BandEvent {
+    /// A soldier of the side is first `Fighting`.
+    Contact,
+    /// The side's first death (a soldier who fled is no loss).
+    Loss,
+    /// A regiment of the side is first Routing.
+    Rout,
+}
+
+/// The first command of a side that the sim rejected in one seed (T5-081).
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct Rejection {
+    /// The side the command was given for.
+    pub side: u8,
+    pub tick: u32,
+    /// The command's kind (`AttackRegiment`).
+    pub command: String,
+    /// Why, as the sim says it (`NotVisible(RegimentId(1))`).
+    pub reason: String,
+    /// The engine's AI gave the command (its one-tick race, SIM-CMD-005);
+    /// otherwise it is one of the file's scripted commands.
+    pub ai: bool,
 }
 
 /// What one seed produced.
@@ -195,6 +241,10 @@ pub struct SeedOutcome {
     /// nightly compares two runs of an AI-driven file entry by entry.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub rejected_by_tick: BTreeMap<u32, u32>,
+    /// The first rejected command of each side that had one, by side
+    /// (T5-081): what the count alone does not say.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub first_rejections: Vec<Rejection>,
     /// Soldiers per side at the start.
     pub initial: Vec<u32>,
     /// Soldiers per side on the field at the end.
@@ -289,6 +339,32 @@ impl SeedOutcome {
         }
     }
 
+    /// The first tick a soldier of `side` was dead: the first tick its
+    /// count on the field and its fled together fell short of its start.
+    fn first_loss(&self, side: u8) -> Option<u32> {
+        let s = usize::from(side);
+        let initial = self.initial.get(s).copied()?;
+        self.counts
+            .iter()
+            .zip(&self.fled_counts)
+            .position(|(count, fled)| {
+                count.get(s).copied().unwrap_or(0) + fled.get(s).copied().unwrap_or(0) < initial
+            })
+            .map(|i| i as u32 + 1)
+    }
+
+    /// When one end of a `before` clause came, if it did.
+    fn moment(&self, moment: &Moment) -> Option<u32> {
+        match moment {
+            Moment::Tick { tick } => Some(*tick),
+            Moment::Event { event, side } => match event {
+                BandEvent::Contact => self.contact_tick(*side, None),
+                BandEvent::Loss => self.first_loss(*side),
+                BandEvent::Rout => self.first_rout_of_side(*side),
+            },
+        }
+    }
+
     /// The side that won this seed, by the rule of the `winner` assertion:
     /// it has soldiers left, and every other side has none or a strictly
     /// smaller surviving fraction. `None` is a draw (T4-023).
@@ -371,6 +447,13 @@ impl SeedOutcome {
                 self.regiments_of(*side)
                     .filter_map(|r| self.first_rout.get(&r))
                     .any(|&t| t >= anchor && t <= anchor + within_ticks)
+            }
+            AssertionKind::Before { first, then } => {
+                match (self.moment(first), self.moment(then)) {
+                    (Some(a), Some(b)) => a < b,
+                    (Some(_), None) => true,
+                    (None, _) => false,
+                }
             }
         })
     }
@@ -457,14 +540,6 @@ pub fn ai_driven(scenario: &Scenario) -> bool {
 
 /// Parses a band file into its scenario and `bands` block.
 pub fn load_band_file(path: &Path) -> anyhow::Result<(Scenario, Bands)> {
-    let (scenario, mut bands) = parse_band_file(path)?;
-    // `mods` are written relative to the band file.
-    let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
-    bands.mods = bands.mods.iter().map(|m| dir.join(m)).collect();
-    Ok((scenario, bands))
-}
-
-fn parse_band_file(path: &Path) -> anyhow::Result<(Scenario, Bands)> {
     let text = std::fs::read_to_string(path)
         .with_context(|| format!("reading band file {}", path.display()))?;
     let value = parse_json5(&text, FileId(0))
@@ -476,7 +551,24 @@ fn parse_band_file(path: &Path) -> anyhow::Result<(Scenario, Bands)> {
             )
         })
         .with_context(|| format!("parsing band file {}", path.display()))?;
-    let json = value.to_json();
+    band_file_from_value(value.to_json(), path)
+}
+
+/// [`load_band_file`] on a file already read: `json` is what `path` holds,
+/// or that with fields changed (`il_cli sweep --set scenario.…`, T5-082).
+pub fn band_file_from_value(
+    json: serde_json::Value,
+    path: &Path,
+) -> anyhow::Result<(Scenario, Bands)> {
+    let json = crate::resolve_scenario_reference(json, path)?;
+    let (scenario, mut bands) = parse_band_file(json, path)?;
+    // `mods` are written relative to the band file.
+    let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+    bands.mods = bands.mods.iter().map(|m| dir.join(m)).collect();
+    Ok((scenario, bands))
+}
+
+fn parse_band_file(json: serde_json::Value, path: &Path) -> anyhow::Result<(Scenario, Bands)> {
     let bands_value = json.get("bands").cloned().ok_or_else(|| {
         file_fault(
             il_data::codes::MISSING_FIELD,
@@ -663,12 +755,40 @@ pub fn run_seed(
     let mut first_rout = BTreeMap::new();
     let mut rejected = 0u32;
     let mut rejected_by_tick = BTreeMap::new();
+    let mut first_rejections: Vec<Rejection> = Vec::new();
+    let players: Vec<il_core::PlayerId> = scenario.setup.sides.iter().map(|s| s.player).collect();
     let mut hash = driver.world.hash();
     while driver.tick().0 < tick_limit {
         let (out, h) = driver.step();
         if !out.rejected.is_empty() {
             rejected += out.rejected.len() as u32;
             rejected_by_tick.insert(driver.tick().0, out.rejected.len() as u32);
+            for (command, reason) in &out.rejected {
+                // The side of the regiments the command names; a command
+                // that names none (or none that exists) is its player's.
+                let side = command
+                    .kind
+                    .regiments()
+                    .iter()
+                    .find_map(|r| regiment_side.get(&r.0).copied())
+                    .or_else(|| {
+                        players
+                            .iter()
+                            .position(|p| *p == command.player)
+                            .map(|s| s as u8)
+                    });
+                let Some(side) = side else { continue };
+                if first_rejections.iter().any(|r| r.side == side) {
+                    continue;
+                }
+                first_rejections.push(Rejection {
+                    side,
+                    tick: driver.tick().0,
+                    command: command_name(&command.kind),
+                    reason: format!("{reason:?}"),
+                    ai: command.player == il_core::PlayerId::ENGINE_AI,
+                });
+            }
         }
         hash = h;
         let world = &driver.world;
@@ -705,6 +825,10 @@ pub fn run_seed(
         end_tick: driver.tick().0,
         rejected,
         rejected_by_tick,
+        first_rejections: {
+            first_rejections.sort_by_key(|r| r.side);
+            first_rejections
+        },
         initial,
         survivors,
         fled,
@@ -715,6 +839,53 @@ pub fn run_seed(
         fled_counts,
         regiment_side,
     })
+}
+
+/// A command's kind as a scenario file writes it: `AttackRegiment`.
+fn command_name(kind: &il_sim_battle::CommandKind) -> String {
+    match serde_json::to_value(kind) {
+        Ok(serde_json::Value::String(name)) => name,
+        Ok(serde_json::Value::Object(map)) => map.keys().next().cloned().unwrap_or_default(),
+        _ => String::new(),
+    }
+}
+
+/// The lines `il_cli bands` prints under a file with rejected commands
+/// (T5-081): per side, the first rejection of the lowest seed that had
+/// one, with its tick and reason, and whether the engine's AI gave it.
+fn rejection_lines(outcomes: &[SeedOutcome]) -> Vec<String> {
+    let mut sides: Vec<u8> = outcomes
+        .iter()
+        .flat_map(|o| o.first_rejections.iter().map(|r| r.side))
+        .collect();
+    sides.sort_unstable();
+    sides.dedup();
+    sides
+        .into_iter()
+        .filter_map(|side| {
+            outcomes.iter().find_map(|o| {
+                let r = o.first_rejections.iter().find(|r| r.side == side)?;
+                let seeds = outcomes
+                    .iter()
+                    .filter(|o| o.first_rejections.iter().any(|r| r.side == side))
+                    .count();
+                Some(format!(
+                    "{:<34}   first rejected, side {side}: tick {}, {}: {} ({}; seed {}, {seeds} of {} seeds)",
+                    "",
+                    r.tick,
+                    r.command,
+                    r.reason,
+                    if r.ai {
+                        "the AI's own order"
+                    } else {
+                        "a scripted order"
+                    },
+                    o.seed,
+                    outcomes.len()
+                ))
+            })
+        })
+        .collect()
 }
 
 /// `bands.harness` `kill_general`: the side's general takes lethal damage
@@ -1081,6 +1252,9 @@ pub fn run_bands(opts: &BandOptions, out: &mut dyn Write) -> anyhow::Result<Band
                 String::new()
             }
         )?;
+        for line in rejection_lines(&outcomes) {
+            writeln!(out, "{line}")?;
+        }
         report.files.push(FileReport {
             file,
             ai_driven: ai,
@@ -1198,6 +1372,7 @@ mod tests {
             end_tick: 100,
             rejected: 0,
             rejected_by_tick: BTreeMap::new(),
+            first_rejections: Vec::new(),
             initial: initial.to_vec(),
             survivors: survivors.to_vec(),
             fled: vec![0; initial.len()],
@@ -1288,6 +1463,100 @@ mod tests {
             .unwrap()
         );
         assert!(parse_after("tick:x").is_err());
+    }
+
+    /// T5-081: a `before` clause orders two first events, or an event and
+    /// a tick, with no clock in the statement.
+    #[test]
+    fn before_orders_first_events_and_ticks() {
+        fn clause(json: &str) -> AssertionKind {
+            let a: Assertion = serde_json::from_str(json).expect("a clause");
+            a.kind
+        }
+        let event = |first: &str, a: u8, then: &str, b: u8| {
+            clause(&format!(
+                r#"{{ "name": "x", "kind": "before", "first": {{ "event": "{first}", "side": {a} }}, "then": {{ "event": "{then}", "side": {b} }} }}"#
+            ))
+        };
+        // Side 0 loses 10 of 100 over 100 ticks (its first at tick 10),
+        // side 1 loses 60 (its first at tick 2); regiment 1 of side 1 routs
+        // at tick 40 and side 0 never; contact at ticks 10 and 12.
+        let o = outcome(&[100, 100], &[90, 40]);
+        assert_eq!(o.first_loss(0), Some(10));
+        assert_eq!(o.first_loss(1), Some(2));
+        assert!(o.holds(&event("loss", 1, "loss", 0)).unwrap());
+        assert!(!o.holds(&event("loss", 0, "loss", 1)).unwrap());
+        assert!(o.holds(&event("contact", 0, "contact", 1)).unwrap());
+        // The same tick is not before.
+        assert!(!o.holds(&event("contact", 0, "loss", 0)).unwrap());
+        // A `then` that never came leaves `first` before it; a `first`
+        // that never came holds nothing.
+        assert!(o.holds(&event("rout", 1, "rout", 0)).unwrap());
+        assert!(!o.holds(&event("rout", 0, "rout", 1)).unwrap());
+        // Against a tick, either way round.
+        let tick_first = |tick: u32| {
+            clause(&format!(
+                r#"{{ "name": "x", "kind": "before", "first": {{ "tick": {tick} }}, "then": {{ "event": "rout", "side": 1 }} }}"#
+            ))
+        };
+        assert!(o.holds(&tick_first(30)).unwrap());
+        assert!(!o.holds(&tick_first(40)).unwrap());
+        let tick_then = clause(
+            r#"{ "name": "x", "kind": "before", "first": { "event": "rout", "side": 1 }, "then": { "tick": 41 } }"#,
+        );
+        assert!(o.holds(&tick_then).unwrap());
+        // A side that lost nobody has no first loss.
+        assert_eq!(outcome(&[100, 100], &[100, 40]).first_loss(0), None);
+        // An event the clause does not know is refused when read.
+        assert!(
+            serde_json::from_str::<Assertion>(
+                r#"{ "name": "x", "kind": "before", "first": { "event": "charge", "side": 0 }, "then": { "tick": 1 } }"#
+            )
+            .is_err()
+        );
+    }
+
+    /// T5-081: the table names, per side, the first rejection of the
+    /// lowest seed that had one.
+    #[test]
+    fn rejection_lines_name_the_first_of_each_side() {
+        let mut a = outcome(&[10, 10], &[5, 5]);
+        a.seed = 3;
+        let mut b = outcome(&[10, 10], &[5, 5]);
+        b.seed = 4;
+        b.first_rejections = vec![Rejection {
+            side: 0,
+            tick: 1,
+            command: "AttackRegiment".into(),
+            reason: "NotVisible(RegimentId(1))".into(),
+            ai: false,
+        }];
+        let mut c = b.clone();
+        c.seed = 5;
+        c.first_rejections.push(Rejection {
+            side: 1,
+            tick: 77,
+            command: "UseAbility".into(),
+            reason: "Routing(RegimentId(1))".into(),
+            ai: true,
+        });
+        assert!(rejection_lines(&[a.clone()]).is_empty());
+        let lines = rejection_lines(&[a, b, c]);
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(
+            lines[0].ends_with(
+                "first rejected, side 0: tick 1, AttackRegiment: NotVisible(RegimentId(1)) (a scripted order; seed 4, 2 of 3 seeds)"
+            ),
+            "{}",
+            lines[0]
+        );
+        assert!(
+            lines[1].ends_with(
+                "first rejected, side 1: tick 77, UseAbility: Routing(RegimentId(1)) (the AI's own order; seed 5, 1 of 3 seeds)"
+            ),
+            "{}",
+            lines[1]
+        );
     }
 
     #[test]

@@ -200,6 +200,42 @@ impl AiState {
     }
 }
 
+/// Why an attacking line stepped or stood at its side's last army decision
+/// (T5-080; SIM-AI-011). A note for whoever looks at the battle: never
+/// hashed, never snapshotted, never read by a system. A side has one only
+/// while its stance is Attack and from its second decision in that stance
+/// (the first forms the line where it stands).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LineNote {
+    pub decided_at: Tick,
+    /// From the line's anchor to the point it strikes at.
+    pub to_strike: S,
+    /// The distance it closes to: `approach_distance` while it rests,
+    /// 10 m once it does not.
+    pub goal: S,
+    /// How far its regiments lag their slots, and the lag it steps under
+    /// (twice `line_tolerance`).
+    pub lag: S,
+    pub lag_limit: S,
+    /// The line regiments' mean fatigue.
+    pub fatigue: S,
+    /// Its missile units stand ahead of it with ammunition left.
+    pub skirmishing: bool,
+    /// Its mean fatigue is over `charge_max_fatigue`.
+    pub tired: bool,
+    /// The stand-off has run its `standoff_max_ticks`.
+    pub expired: bool,
+    pub standoff_max_ticks: u32,
+    /// The anchor stepped at this decision.
+    pub stepped: bool,
+}
+
+/// The [`LineNote`] of each side, by side index. Not state: never hashed
+/// or snapshotted, so a restored world has none until its sides next
+/// decide.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct AiNotes(pub Vec<Option<LineNote>>);
+
 /// Whether Stage 1 runs (plan decision 15): a replay that feeds the logged
 /// AI commands switches it off. Not state: never hashed or snapshotted.
 #[derive(Resource, Clone, Copy, Debug)]
@@ -318,9 +354,17 @@ fn decide_side(
     if il_ai::due(tick, profile.army_period_ticks, u32::from(side)) {
         let mut army_rng: RngStream =
             world.resource::<Rng>().streams[StreamId::AiArmy.index()].clone();
-        let plan = army::decide(world, &snap, side, profile, tick, &mut army_rng, out);
+        let decided = army::decide_noted(world, &snap, side, profile, tick, &mut army_rng, out);
         world.resource_mut::<Rng>().streams[StreamId::AiArmy.index()] = army_rng;
-        if let Some(plan) = plan {
+        if let Some((plan, note)) = decided {
+            {
+                let mut notes = world.resource_mut::<AiNotes>();
+                let i = usize::from(side);
+                if notes.0.len() <= i {
+                    notes.0.resize(i + 1, None);
+                }
+                notes.0[i] = note;
+            }
             let mut state = world.resource_mut::<AiState>();
             let i = usize::from(side);
             if state.plans.len() <= i {

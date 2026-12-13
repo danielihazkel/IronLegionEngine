@@ -240,6 +240,29 @@ pub fn pack(game: &Path, out: &mut dyn Write) -> anyhow::Result<Outcome> {
 /// that would not change is not written. A recipe with a fault makes no
 /// file and the command exits 1; the others are generated all the same.
 pub fn generate(game: &Path, only: &[String], out: &mut dyn Write) -> anyhow::Result<Outcome> {
+    let opts = GenOptions {
+        game: game.to_path_buf(),
+        only: only.to_vec(),
+        prune: false,
+    };
+    generate_with(&opts, out)
+}
+
+/// What `assets gen` is asked for.
+pub struct GenOptions {
+    /// The game folder.
+    pub game: PathBuf,
+    /// The recipes to render, by file name; all of them when empty.
+    pub only: Vec<String>,
+    /// Delete the files a recipe that is gone, or changed, had made
+    /// (T5-083): those on the record `assets_src/made.json`, and no other.
+    pub prune: bool,
+}
+
+/// [`generate`] with its options. It keeps the record of what it made
+/// ([`crate::made`]) and names, or with `prune` deletes, what is stale.
+pub fn generate_with(opts: &GenOptions, out: &mut dyn Write) -> anyhow::Result<Outcome> {
+    let (game, only) = (opts.game.as_path(), opts.only.as_slice());
     let generated = il_assets::generate::generate(game, only).map_err(bad_argument)?;
     let written = pack::write_changed(game, &generated.made).map_err(|e| unwritable(game, e))?;
     for w in written.iter().filter(|w| w.changed) {
@@ -250,6 +273,31 @@ pub fn generate(game: &Path, only: &[String], out: &mut dyn Write) -> anyhow::Re
             w.bytes
         )?;
     }
+    let made: Vec<(String, String)> = generated
+        .made
+        .iter()
+        .map(|m| (m.path.clone(), m.source.clone()))
+        .collect();
+    let kept = crate::made::update(
+        game,
+        &crate::made::Run {
+            by: "il_cli assets gen",
+            record: crate::made::ASSETS_RECORD,
+            within: &["assets/", "content/sprites/"],
+            sources: &generated.sources,
+            made: &made,
+            prune: opts.prune,
+        },
+    )
+    .map_err(|e| unwritable(game, e))?;
+    crate::made::print(
+        game,
+        crate::made::ASSETS_RECORD,
+        &kept,
+        opts.prune,
+        "recipe",
+        out,
+    )?;
     let found: Vec<DiagnosticOut> = generated
         .faults
         .iter()
@@ -286,6 +334,9 @@ pub fn generate(game: &Path, only: &[String], out: &mut dyn Write) -> anyhow::Re
         "game": display_path(game),
         "files": files,
         "left_to_pack": left,
+        "record": display_path(&game.join(crate::made::ASSETS_RECORD)),
+        "stale": crate::made::stale_json(game, &kept),
+        "pruned": opts.prune,
     });
     Ok(Outcome {
         class: if found.is_empty() {

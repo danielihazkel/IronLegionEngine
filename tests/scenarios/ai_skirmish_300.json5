@@ -7,6 +7,10 @@
 // RegimentIds: side 0 = 0 (hastati), 1 (velites), 2 (cavalry); side 1 =
 // 3 (hoplites), 4 (archers), 5 (cavalry).
 {
+  // What `il_cli validate` would warn of in this battle, and why the file means it (T5-084).
+  lint_allow: [
+    { code: "scenario.two_deaths_break", reason: "The cavalry of 30 a side belongs to the armies the AI tests were tuned on (T2-082), and the determinism corpus records this battle as it is." },
+  ],
   map_id: "rome:test_field",
   seed: 300,
   sides: [

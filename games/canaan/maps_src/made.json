@@ -1,0 +1,7 @@
+{
+  "by": "il_cli map apply",
+  "files": {
+    "assets/maps/waters_of_merom.hgt": "maps_src/waters_of_merom.json5",
+    "content/maps/waters_of_merom.json5": "maps_src/waters_of_merom.json5"
+  }
+}

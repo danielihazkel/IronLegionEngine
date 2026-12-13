@@ -253,6 +253,31 @@ fn an_unknown_override_is_refused_before_anything_runs() {
         ),
         ("rules.weather.rain=1", "cli.unknown_override", "weather"),
         ("rules.combat.nothing=1", "cli.unknown_override", "nothing"),
+        // A scenario's field (T5-082): a path that is not in the file, a
+        // field no scenario has, a value the schema refuses, the harness's
+        // own block.
+        (
+            "scenario.sides.0.regiments.3.count=5",
+            "cli.unknown_override",
+            "`sides.0.regiments.3` (the list has 1 of them)",
+        ),
+        (
+            "scenario.sides.0.regiments.0.cuont=5",
+            "cli.unknown_override",
+            "cuont",
+        ),
+        (
+            "scenario.sides.0.regiments.0.count=many",
+            "cli.bad_argument",
+            "\"many\"",
+        ),
+        (
+            "scenario.sides.0.regiments.0.count=0",
+            "cli.bad_argument",
+            "with 0",
+        ),
+        ("scenario.bands.seeds=3", "cli.bad_argument", "bands"),
+        ("scenario.seed", "cli.bad_argument", "scenario.<path>"),
         ("rome:hastati.speed_walk", "cli.bad_argument", "speed_walk"),
         ("speed_walk=2", "cli.bad_argument", "speed_walk"),
         (
@@ -276,6 +301,15 @@ fn an_unknown_override_is_refused_before_anything_runs() {
     ]);
     assert_eq!(exit, Some(2), "{envelope}");
     assert_eq!(envelope["diagnostics"][0]["code"], "cli.bad_argument");
+    // A scenario value that reads but names nothing (a unit that does not
+    // exist) is the edited file's fault, found before any seed runs: the
+    // first value alone would have run.
+    let (exit, envelope) =
+        run(&["scenario.sides.0.regiments.0.unit_type=rome:hastati,rome:nobody"]);
+    assert_eq!(exit, Some(1), "{envelope}");
+    let message = envelope["diagnostics"][0]["message"].as_str().unwrap();
+    assert!(message.contains("rome:nobody"), "{envelope}");
+    assert!(envelope["data"].is_null(), "{envelope}");
     // A value the unit's schema refuses is the generated mod's fault: a
     // content error, with the file that holds it.
     let (exit, envelope) = run(&["rome:hastati.speed_walk=fast"]);
@@ -286,5 +320,95 @@ fn an_unknown_override_is_refused_before_anything_runs() {
             .unwrap()
             .starts_with("schema."),
         "{envelope}"
+    );
+}
+
+/// T5-082's Done when: a sweep of a regiment's `count` over three values
+/// gives three rows, and each row's outcomes are those of a run of the file
+/// edited by hand. A position and a content field multiply with it.
+#[test]
+fn a_scenario_field_is_swept_like_the_edited_file() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("sweep_scenario_field");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    // The walkers of the sweep scenario, started sixty metres from the
+    // standers so that they fight inside the run.
+    let written = std::fs::read_to_string(root().join(ADVANCE))
+        .unwrap()
+        .replace("\r\n", "\n");
+    let walkers = "count: 80, formation: \"rome:line\", position: [400, 150]";
+    assert_eq!(written.matches(walkers).count(), 1);
+    let with = |count: u32, y: u32| {
+        written.replace(
+            walkers,
+            &format!("count: {count}, formation: \"rome:line\", position: [400, {y}]"),
+        )
+    };
+    let file = |name: &str, text: String| -> String {
+        let path = dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        path.to_str().unwrap().to_string()
+    };
+    let sweep_of = |scenario: &str, sets: &[&str]| -> Vec<Value> {
+        let mut opts = options(ADVANCE, sets);
+        opts.scenario = PathBuf::from(scenario);
+        opts.max_ticks = Some(2400);
+        run(&opts).0["rows"].as_array().unwrap().clone()
+    };
+    let base = file("base.json5", with(80, 390));
+    let counts = [40, 80, 160];
+    let rows = sweep_of(&base, &["scenario.sides.0.regiments.0.count=40,80,160"]);
+    assert_eq!(rows.len(), 3);
+    for (row, count) in rows.iter().zip(counts) {
+        assert_eq!(
+            row["combination"],
+            format!("scenario.sides.0.regiments.0.count={count}")
+        );
+        assert_eq!(
+            row["overrides"],
+            json!({ "scenario.sides.0.regiments.0.count": count })
+        );
+        // The content is the game's own: a scenario is no content.
+        assert_eq!(row["content_hash"], rows[0]["content_hash"]);
+        let edited = file(&format!("count_{count}.json5"), with(count, 390));
+        let by_hand = sweep_of(&edited, &[]);
+        assert_eq!(by_hand.len(), 1);
+        assert_eq!(row["outcomes"], by_hand[0]["outcomes"], "count {count}");
+        assert_eq!(row["sides"], by_hand[0]["sides"], "count {count}");
+        assert_eq!(row["outcomes"].as_array().unwrap().len(), 2);
+        // The men counted are the men set: the regiment and its general.
+        assert_eq!(row["outcomes"][0]["initial"][0], count + 1);
+    }
+    // More men, a better fight: the forty lose and the hundred and sixty win.
+    assert_eq!(rows[0]["sides"][1]["win"], 1.0, "{}", rows[0]);
+    assert_eq!(rows[2]["sides"][0]["win"], 1.0, "{}", rows[2]);
+
+    // A list in brackets is one value, and a scenario field multiplies
+    // with a content field: four rows, each the edited file under the
+    // content override alone.
+    let rows = sweep_of(
+        &base,
+        &[
+            "scenario.sides.0.regiments.0.position=[400,390],[400,330]",
+            "rome:hastati.speed_walk=1.6,3.2",
+        ],
+    );
+    assert_eq!(rows.len(), 4);
+    for (n, y) in [(0, 390), (2, 330)] {
+        let edited = file(&format!("y_{y}.json5"), with(80, y));
+        let by_hand = sweep_of(&edited, &["rome:hastati.speed_walk=1.6,3.2"]);
+        for k in 0..2 {
+            assert_eq!(
+                rows[n + k]["outcomes"],
+                by_hand[k]["outcomes"],
+                "y {y}, {k}"
+            );
+            assert_eq!(rows[n + k]["content_hash"], by_hand[k]["content_hash"]);
+        }
+    }
+    assert_ne!(rows[0]["content_hash"], rows[1]["content_hash"]);
+    assert!(
+        rows[2]["first_contact"].as_f64().unwrap() > rows[0]["first_contact"].as_f64().unwrap(),
+        "the further walk meets later"
     );
 }

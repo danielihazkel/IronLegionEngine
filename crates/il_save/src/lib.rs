@@ -30,7 +30,8 @@ use thiserror::Error;
 /// The container's magic bytes.
 pub const MAGIC: &[u8; 4] = b"ILSV";
 /// Schema version of the [`Replay`] body.
-pub const REPLAY_VERSION: u32 = 1;
+/// 2: the setup a replay carries has `RegimentSetup.ranks` (T5-086).
+pub const REPLAY_VERSION: u32 = 2;
 /// The engine version written into headers.
 pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// File extensions.

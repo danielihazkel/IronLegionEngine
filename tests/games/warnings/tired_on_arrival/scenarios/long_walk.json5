@@ -1,0 +1,25 @@
+// `scenario.tired_on_arrival`: 120 spearmen are sent on foot at an enemy
+// 280 m away. By the walk alone they arrive past Tired.
+{
+  map_id: "bk:first_field",
+  seed: 0,
+  sides: [
+    {
+      faction: "bk:south", player: 0, deployment_zone: 0,
+      general: { unit_type: "bk:south_captain", rank: 1, name_key: "bk.generals.south" },
+      regiments: [
+        { id: 1, unit_type: "bk:south_spearman", count: 120, formation: "bk:line", position: [300, 60], facing_deg: 90 },
+      ],
+    },
+    {
+      faction: "bk:north", player: 1, deployment_zone: 1,
+      general: { unit_type: "bk:north_captain", rank: 1, name_key: "bk.generals.north" },
+      regiments: [
+        { id: 2, unit_type: "bk:north_spearman", count: 120, formation: "bk:line", position: [300, 340], facing_deg: 270 },
+      ],
+    },
+  ],
+  commands: [
+    { tick: 1, player: 0, seq: 0, kind: { AttackRegiment: { regiments: [0], target: 1 } } },
+  ],
+}

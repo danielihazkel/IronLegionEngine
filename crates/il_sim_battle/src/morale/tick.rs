@@ -16,12 +16,13 @@ use crate::components::{
 };
 use crate::events::BattleEvent;
 use crate::morale::factors::{
-    MoraleInputs, morale_delta, morale_factors, morale_state, shock_amount,
+    MoraleInputs, MoraleNote, morale_delta, morale_factors, morale_state, shock_amount,
 };
 use crate::morale::rout;
 use crate::movement::regiment::tick_dt;
 use crate::resources::{
-    AnchorGridRes, Clock, Events, Ids, MapRes, MeleeGateRes, MoraleShocks, Regs, SpatialGridRes,
+    AnchorGridRes, Clock, Events, Ids, MapRes, MeleeGateRes, MoraleNotes, MoraleShocks, Regs,
+    SpatialGridRes,
 };
 
 /// One regiment as the gather phase read it.
@@ -277,6 +278,9 @@ pub fn morale_tick(world: &mut World) {
     let sides = entry_sides(world, &rows);
     let gathered = gather(world, &rows, tick, &sides);
 
+    // The notes of this tick (T5-080): written here, read by no system.
+    let mut notes = core::mem::take(&mut world.resource_mut::<MoraleNotes>().0);
+    notes.clear();
     for (row, inp) in rows.iter().zip(gathered) {
         let Some(inp) = inp else {
             continue;
@@ -286,10 +290,20 @@ pub fn morale_tick(world: &mut World) {
         for s in shocks.iter().filter(|s| s.regiment == row.id) {
             m = m - shock_amount(s.kind, row.state, &rules.morale);
         }
+        let shocked = m;
         let x = morale_factors(&inp, &rules.morale, &rules.combat, &rules.formation);
         // SIM-MOR-027: the status term is additive, outside the weights.
-        m = (m + morale_delta(&x, &rules.morale.w, dt) + row.morale_per_s * dt)
-            .clamp(S::ZERO, hundred);
+        let summed = m + morale_delta(&x, &rules.morale.w, dt) + row.morale_per_s * dt;
+        m = summed.clamp(S::ZERO, hundred);
+        notes.push(MoraleNote {
+            regiment: row.id,
+            before: row.m,
+            after: m,
+            shocks: row.m - shocked,
+            status_per_s: row.morale_per_s,
+            x,
+            clamped: m != summed,
+        });
         let mut next = morale_state(m, row.state, &rules.morale);
         {
             let mut morale = world.get_mut::<Morale>(row.entity).expect("gathered");
@@ -326,5 +340,6 @@ pub fn morale_tick(world: &mut World) {
             );
         }
     }
+    world.resource_mut::<MoraleNotes>().0 = notes;
     rout::follow_centroid(world);
 }

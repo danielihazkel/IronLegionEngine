@@ -1084,3 +1084,163 @@ fn regenerate_the_broken_corpus() {
         wav::write_mono_pcm16(&cut, 22_050),
     );
 }
+
+/// A game scaffolded for one test, in the test's own folder.
+fn scaffold(test: &str) -> PathBuf {
+    let game = scratch(test).join("lintgame");
+    let out = il_cli(&["new", "game", "lintgame", "--out", s(&game)]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    game
+}
+
+/// The messages of every diagnostic with `code`.
+fn messages(envelope: &Value, code: &str) -> Vec<String> {
+    envelope["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|d| d["code"] == code)
+        .map(|d| d["message"].as_str().unwrap().to_string())
+        .collect()
+}
+
+/// The two numbers after `name: [` in a lint's message.
+fn pair_after(message: &str, name: &str) -> [u32; 2] {
+    let from = message
+        .find(&format!("{name}: ["))
+        .unwrap_or_else(|| panic!("no `{name}: [` in: {message}"))
+        + name.len()
+        + 3;
+    let inside = &message[from..from + message[from..].find(']').expect("a closing bracket")];
+    let numbers: Vec<u32> = inside
+        .split(',')
+        .map(|n| n.trim().parse().expect("a number"))
+        .collect();
+    [numbers[0], numbers[1]]
+}
+
+/// T5-090's Done when, first half: `asset.frame_overflow` names the frame
+/// that would hold the figure, and that frame, written into the recipe,
+/// lints clean.
+#[test]
+fn frame_overflow_names_the_frame_that_holds_the_figure() {
+    let game = scaffold("frame_fits");
+    let recipe = game.join("assets_src/sprites/north_spearman.json5");
+    let original = text(&recipe);
+    let kind = "  kind: \"figure\",\n";
+    assert_eq!(original.matches(kind).count(), 1, "{original}");
+    let with = |frame: [u32; 2], origin: [u32; 2]| {
+        original.replace(
+            kind,
+            &format!(
+                "{kind}  frame: [{}, {}],\n  origin: [{}, {}],\n",
+                frame[0], frame[1], origin[0], origin[1]
+            ),
+        )
+    };
+    // A frame too small on every side but the bottom.
+    std::fs::write(&recipe, with([60, 70], [30, 60])).unwrap();
+    envelope(&["assets", "gen", s(&game)], 0);
+    let e = envelope(&["assets", "lint", s(&game)], 1);
+    let said = messages(&e, "asset.frame_overflow");
+    assert_eq!(said.len(), 1, "{e}");
+    assert!(
+        said[0].contains("in assets_src/sprites/north_spearman.json5"),
+        "{}",
+        said[0]
+    );
+    let (frame, origin) = (
+        pair_after(&said[0], "frame"),
+        pair_after(&said[0], "origin"),
+    );
+    // It only grows what the recipe had.
+    assert!(frame[0] > 60 && frame[1] > 70, "{frame:?}");
+    assert!(origin[0] >= 30 && origin[1] >= 60, "{origin:?}");
+    // The frame it names holds the figure: the lint has nothing to say.
+    std::fs::write(&recipe, with(frame, origin)).unwrap();
+    envelope(&["assets", "gen", s(&game)], 0);
+    let e = envelope(&["assets", "lint", s(&game)], 0);
+    assert_eq!(found(&e), Vec::<(String, String, String)>::new());
+    // And it is the least such frame: a pixel less in width is cut again.
+    std::fs::write(&recipe, with([frame[0] - 1, frame[1]], origin)).unwrap();
+    envelope(&["assets", "gen", s(&game)], 0);
+    let e = envelope(&["assets", "lint", s(&game)], 1);
+    assert_eq!(messages(&e, "asset.frame_overflow").len(), 1, "{e}");
+}
+
+/// T5-090's Done when, second half: `asset.low_contrast` lists every
+/// pairing of a side colour and a ground that fails, in one run. The
+/// scaffold's northern archer is repainted the green of the woods with his
+/// tunic no longer the side's colour: three pairings fail.
+#[test]
+fn low_contrast_lists_every_failing_pairing() {
+    let game = scaffold("every_pairing");
+    let recipe = game.join("assets_src/sprites/north_archer.json5");
+    let mut painted = String::new();
+    let original = text(&recipe);
+    let mut rest = original.as_str();
+    // Every `#rrggbb` of the recipe becomes one green.
+    while let Some(at) = rest.find("\"#") {
+        painted.push_str(&rest[..at]);
+        painted.push_str("\"#4a6a44\"");
+        rest = &rest[at + 9..];
+    }
+    painted.push_str(rest);
+    let tunic = "tunic: \"team\"";
+    assert_eq!(painted.matches(tunic).count(), 1, "{painted}");
+    std::fs::write(&recipe, painted.replace(tunic, "tunic: \"felt\"")).unwrap();
+    envelope(&["assets", "gen", s(&game)], 0);
+    let e = envelope(&["assets", "lint", s(&game)], 1);
+    let said = messages(&e, "asset.low_contrast");
+    assert_eq!(said.len(), 3, "{said:#?}");
+    // Each names its own pairing and its place among those that fail.
+    let pairings: std::collections::BTreeSet<&str> = said
+        .iter()
+        .map(|m| &m[..m.find(',').expect("a comma after the pairing")])
+        .collect();
+    assert_eq!(pairings.len(), 3, "{said:#?}");
+    for (n, message) in said.iter().enumerate() {
+        assert!(
+            message.contains(&format!("pairing {} of the 3", n + 1)),
+            "{message}"
+        );
+    }
+    // The worst of them is still the measurement of the set.
+    assert!(said.iter().any(|m| m.contains("on lintgame:forest")));
+    assert!(said.iter().any(|m| m.contains("on lintgame:marsh")));
+}
+
+/// T5-083: the records the flagship and the proof game commit are what
+/// their recipes make today, so `assets gen --prune` on either deletes
+/// nothing, and what their map records list is there.
+#[test]
+fn the_committed_records_are_what_the_recipes_make() {
+    for game in ["game", "games/canaan"] {
+        let dir = root().join(game);
+        let generated = il_assets::generate::generate(&dir, &[]).expect("the recipes read");
+        assert!(
+            generated.faults.is_empty(),
+            "{game}: {:?}",
+            generated.faults
+        );
+        let made: std::collections::BTreeMap<String, String> = generated
+            .made
+            .iter()
+            .map(|m| (m.path.clone(), m.source.clone()))
+            .collect();
+        let record = il_cli::made::read(&dir, il_cli::made::ASSETS_RECORD);
+        assert_eq!(record.by, "il_cli assets gen", "{game}");
+        assert_eq!(record.files, made, "{game}: run `il_cli assets gen {game}`");
+        let maps = il_cli::made::read(&dir, il_cli::made::MAPS_RECORD);
+        assert_eq!(maps.by, "il_cli map apply", "{game}");
+        assert_eq!(maps.files.len(), 2, "{game}: a map and its heightmap");
+        for (file, script) in &maps.files {
+            assert!(dir.join(file).is_file(), "{game}: {file}");
+            assert!(dir.join(script).is_file(), "{game}: {script}");
+        }
+    }
+}

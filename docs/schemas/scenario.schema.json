@@ -27,7 +27,8 @@
         "fatigue": { "type": "number", "minimum": 0, "maximum": 1, "default": 0, "description": "Starting fatigue of every soldier, from 0 (fresh) to 1 (SIM-FAT-001)." },
         "formation": { "$ref": "#/$defs/contentId", "description": "Default: the unit's first formation (the first group's for a composition)." },
         "position": { "$ref": "#/$defs/point", "description": "Pre-deploy override (PRD OQ-9): a placed regiment starts deployed." },
-        "facing_deg": { "type": "number", "description": "Anchor facing in degrees, counter-clockwise from +x, for a pre-deployed regiment; default 0." }
+        "facing_deg": { "type": "number", "description": "Anchor facing in degrees, counter-clockwise from +x, for a pre-deployed regiment; default 0." },
+        "ranks": { "type": "integer", "minimum": 1, "maximum": 255, "description": "The depth the regiment spawns in, in ranks (T5-086): 24 soldiers with `ranks: 2` stand twelve files wide. A request, as an order's is: clamped to the formation template's min_ranks and max_ranks and to the soldier count. Default: the template's default_ranks. It holds until an order or a deployment gives another depth." }
       },
       "required": ["id"]
     },
@@ -59,7 +60,7 @@
         },
         {
           "type": "object",
-          "propertyNames": { "enum": ["id", "unit_type", "count", "experience", "fatigue", "formation", "position", "facing_deg", "units"] }
+          "propertyNames": { "enum": ["id", "unit_type", "count", "experience", "fatigue", "formation", "position", "facing_deg", "ranks", "units"] }
         }
       ]
     },
@@ -143,9 +144,23 @@
       "required": ["ticks", "snapshot_at"],
       "additionalProperties": false
     },
+    "lint_allow": {
+      "type": "array",
+      "description": "The scenario warnings of `il_cli validate` (codes `scenario.*`, T5-084) this file means to raise: each entry turns every finding of its code in this file into one note that carries the reason. An entry whose code the scenario does not raise is itself a warning (`scenario.waiver_unused`). The sim does not read it.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "reason"],
+        "properties": {
+          "code": { "type": "string", "pattern": "^scenario\\.[a-z0-9_]+$", "description": "The code of the warning allowed." },
+          "reason": { "type": "string", "minLength": 10, "description": "Why the scenario is meant to do this, for whoever reads the note." }
+        }
+      }
+    },
+    "scenario": { "type": "string", "minLength": 1, "description": "Band files only (T5-081): the path of a scenario file, relative to this one, whose battle this band is about, in place of repeating it. Every field of that file is taken but its `bands` block; a field this file also writes (`commands`, `sides`, `map_id`...) replaces the named file's whole. With it `map_id`, `seed` and `sides` need not be written here. The named file may not name another." },
     "bands": {
       "type": "object",
-      "description": "Band files only (il_cli bands, Simulation Spec 15.3): seeds, seed_base, tick_limit, assertions, plus optional mods, pin_morale and harness lists. The clause kinds are documented in il_cli::bands.",
+      "description": "Band files only (il_cli bands, Simulation Spec 15.3): seeds, seed_base, tick_limit, assertions, plus optional mods, pin_morale and harness lists. The clause kinds are in Simulation Spec 15.3: winner, casualties, routed_before_loss, rout_within, routs_first, mean_loss_matches, mean_loss_below and before.",
       "properties": {
         "seeds": { "type": "integer", "minimum": 1, "description": "Seeds per run; run i replaces the scenario's seed with seed_base + i." },
         "seed_base": { "type": "integer", "minimum": 0, "description": "The seed of the first run." },
@@ -153,12 +168,14 @@
         "mods": { "type": "array", "items": { "type": "string" }, "description": "Extra mod folders, relative to the band file, loaded for this file only after the game and the --mod folders." },
         "pin_morale": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 255 }, "description": "Sides whose regiments keep morale 100 after every tick, for rows that measure something else." },
         "harness": { "type": "array", "items": { "type": "object" }, "description": "Harness interventions applied before a named tick, never sim commands: { tick, kill_general } kills that side's general." },
-        "assertions": { "type": "array", "items": { "type": "object", "required": ["name", "kind"] }, "description": "Band clauses { name, kind, ... }; each must hold in between min_fraction and max_fraction of the seeds (default all)." }
+        "assertions": { "type": "array", "items": { "type": "object", "required": ["name", "kind"] }, "description": "Band clauses { name, kind, ... }; each must hold in between min_fraction and max_fraction of the seeds (default all). `before` (T5-081) orders two moments with no clock: { name, kind: \"before\", first, then }, each moment { event: \"contact\" | \"loss\" | \"rout\", side } (the first time it happens to the side) or { tick }; it holds in a seed when `first` happened and `then` came later or never." }
       },
       "required": ["seeds", "seed_base", "tick_limit", "assertions"],
       "additionalProperties": false
     }
   },
-  "required": ["map_id", "seed", "sides"],
+  "if": { "required": ["scenario"] },
+  "then": { "required": ["bands"] },
+  "else": { "required": ["map_id", "seed", "sides"] },
   "additionalProperties": false
 }

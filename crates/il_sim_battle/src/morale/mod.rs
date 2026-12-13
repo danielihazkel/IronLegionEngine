@@ -11,7 +11,8 @@ pub mod rout;
 pub mod tick;
 
 pub use factors::{
-    FACTORS, MoraleInputs, morale_delta, morale_factors, morale_state, sat, shock_amount,
+    FACTOR_NAMES, FACTORS, MoraleInputs, MoraleNote, factor_rates, morale_delta, morale_factors,
+    morale_state, sat, shock_amount,
 };
 pub use fatigue::{
     Activity, FATIGUE_MEAN_PERIOD, FatigueState, activity, fatigue_rate, fatigue_state,

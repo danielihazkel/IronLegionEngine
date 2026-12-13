@@ -551,6 +551,33 @@ enum Until {
     },
 }
 
+impl Until {
+    /// The condition as the request wrote it; `None` for a count of ticks,
+    /// which is a length and not a condition.
+    fn asked(&self) -> Option<Value> {
+        match self {
+            Until::Ticks => None,
+            Until::Tick(tick) => Some(json!({ "tick": tick })),
+            Until::Phase(phase) => Some(json!({ "phase": sim_json(phase) })),
+            Until::Event {
+                name,
+                regiment,
+                side,
+            } => {
+                let mut asked = Map::new();
+                asked.insert("event".to_string(), json!(name));
+                if let Some(regiment) = regiment {
+                    asked.insert("regiment".to_string(), json!(regiment.0));
+                }
+                if let Some(side) = side {
+                    asked.insert("side".to_string(), json!(side));
+                }
+                Some(Value::Object(asked))
+            }
+        }
+    }
+}
+
 /// Which events a `step` lists.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum EventDetail {
@@ -993,6 +1020,13 @@ impl Protocol {
         let mut body = Map::new();
         body.insert("stepped".to_string(), json!(stepped));
         body.insert("stopped".to_string(), json!(stopped));
+        // A step that stopped before what it waited for says so by name:
+        // `max_ticks` and `ended` alone read like a result (T5-089).
+        if matches!(stopped, "max_ticks" | "ended")
+            && let Some(asked) = until.asked()
+        {
+            body.insert("unmet".to_string(), asked);
+        }
         body.insert("events".to_string(), Value::Array(events));
         body.insert(
             "counts".to_string(),

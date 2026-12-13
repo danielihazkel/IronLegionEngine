@@ -171,7 +171,7 @@ fn spawn_group(world: &mut World, side: u8, group: &ReinforcementGroup) -> Vec<R
                 .column_template(&regs)
                 .unwrap_or_else(|| regs.units.get(comp.first).default_formation());
             let t = regs.formations.get(template);
-            let ranks = effective_ranks(t, r.total(), None);
+            let ranks = effective_ranks(t, r.total(), r.ranks);
             let files = crate::formation::files_for(r.total(), ranks.max(1));
             (
                 formation_width(t, files.max(1), widest_radius(&regs, &units)),

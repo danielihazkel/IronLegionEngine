@@ -10,6 +10,10 @@
 //
 // RegimentIds: hastati 0 and 1 (side 0), velites 2 (side 1).
 {
+  // What `il_cli validate` would warn of in this battle, and why the file means it (T5-084).
+  lint_allow: [
+    { code: "scenario.tired_on_arrival", reason: "The file walks one battle through its four phases (T2-070): 240 hastati beat 60 velites however tired the walk leaves them." },
+  ],
   map_id: "rome:test_field",
   seed: 11,
   sides: [

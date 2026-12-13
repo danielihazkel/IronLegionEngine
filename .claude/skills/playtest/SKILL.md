@@ -20,7 +20,7 @@ Read the responses file: each line answers the request with the same `id`.
 **Look inside without playing.** The state at ticks, the events, a regiment's trace, and a picture that needs no GPU:
 
 ```sh
-cargo run -q -p il_cli -- inspect games/demo/scenarios/first_battle.json5 --content-root games/demo --at-tick 1200 --every 400 --events --trace regiment 0 --out target/inspect/demo
+cargo run -q -p il_cli -- inspect games/demo/scenarios/first_battle.json5 --content-root games/demo --at-tick 1200 --every 400 --summary --events --trace regiment 0 --out target/inspect/demo
 cargo run -q -p il_cli -- plot games/demo/scenarios/first_battle.json5 --content-root games/demo --at-tick 1200 --out target/plot/demo.png
 ```
 
