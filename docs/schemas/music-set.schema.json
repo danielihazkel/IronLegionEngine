@@ -21,6 +21,25 @@
     "states"
   ],
   "properties": {
+    "$override": {
+      "enum": [
+        "merge",
+        "replace"
+      ],
+      "description": "Override mode when an item with this id already exists. Default merge."
+    },
+    "$delete": {
+      "const": true,
+      "description": "Remove the item with this id from the registry."
+    },
+    "$from": {
+      "$ref": "#/$defs/contentId",
+      "description": "Copy this existing music set as the base for a new id, then merge the remaining fields."
+    },
+    "deprecated": {
+      "type": "string",
+      "description": "Marks the item deprecated; message names the replacement."
+    },
     "id": {
       "$ref": "#/$defs/contentId",
       "description": "Content id."

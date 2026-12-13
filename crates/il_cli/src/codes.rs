@@ -246,9 +246,9 @@ mod tests {
     use super::*;
 
     /// The areas of Agent Interface Spec §5.1 that have shipped codes.
-    const AREAS: [&str; 16] = [
+    const AREAS: [&str; 17] = [
         "schema", "content", "merge", "mod", "locale", "map", "setup", "command", "asset", "check",
-        "cli", "capture", "play", "guard", "app", "scenario",
+        "cli", "capture", "play", "guard", "app", "scenario", "campaign",
     ];
 
     #[test]

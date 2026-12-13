@@ -537,7 +537,7 @@
               "path": { "type": "string", "description": "The field inside the file, nested fields joined by dots." },
               "value": { "description": "The value in force: the game's file with every --mod merged over it. Null when no loaded mod sets the field." },
               "default": { "description": "The value of the game's own file, before any --mod; equal to `value` when no mod changes it." },
-              "unit": { "type": ["string", "null"], "description": "What the number counts, from the schema's `x-unit`: ticks (20 a second), m, m/s2, deg, deg/s, fraction (a share: 0.15 is 15 %), multiplier, morale (points of 100), morale/s, fatigue (0 to 1), fatigue/s, hp, count, number (no dimension), flag, choice, table." },
+              "unit": { "type": ["string", "null"], "description": "What the number counts, from the schema's `x-unit`: ticks (20 a second), m, m/s2, deg, deg/s, fraction (a share: 0.15 is 15 %), multiplier, morale (points of 100), morale/s, fatigue (0 to 1), fatigue/s, hp, count, turns (campaign turns), gold, number (no dimension), flag, choice, table." },
               "rules": { "type": "array", "items": { "type": "string", "pattern": "^SIM-[A-Z]+-[0-9]+$" }, "description": "The rules of the Simulation Spec the field's description names: where its meaning is defined." },
               "description": { "type": "string", "description": "The field's description from its schema." },
               "type": { "description": "The JSON type the schema asks for, when it states one." },

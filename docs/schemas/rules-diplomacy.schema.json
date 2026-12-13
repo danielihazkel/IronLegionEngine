@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/rules-diplomacy.schema.json",
+  "title": "Iron Legion diplomacy rules (content/rules/diplomacy.json5)",
+  "description": "Engine tunables of diplomacy: starting attitudes, the weights of the attitude factors and what an engine faction accepts (Simulation Spec 14.4 and 15.1). The file is required of a game that has a campaign map; in it every field is required, because the engine carries no numeric defaults.",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "initial_att",
+    "w",
+    "grudge_turns",
+    "fear_ratio",
+    "broken_treaty",
+    "offer_scale",
+    "accept_threshold"
+  ],
+  "properties": {
+    "initial_att": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "war",
+        "peace",
+        "trade",
+        "alliance"
+      ],
+      "description": "Attitude two factions start with, by their relation at turn 0 (SIM-CAMP-031).",
+      "properties": {
+        "war": {
+          "type": "integer",
+          "minimum": -100,
+          "maximum": 100,
+          "description": "Starting attitude of two factions at war (SIM-CAMP-031).",
+          "x-unit": "number"
+        },
+        "peace": {
+          "type": "integer",
+          "minimum": -100,
+          "maximum": 100,
+          "description": "Starting attitude of two factions at peace (SIM-CAMP-031).",
+          "x-unit": "number"
+        },
+        "trade": {
+          "type": "integer",
+          "minimum": -100,
+          "maximum": 100,
+          "description": "Starting attitude of two trading factions (SIM-CAMP-031).",
+          "x-unit": "number"
+        },
+        "alliance": {
+          "type": "integer",
+          "minimum": -100,
+          "maximum": 100,
+          "description": "Starting attitude of two allies (SIM-CAMP-031).",
+          "x-unit": "number"
+        }
+      }
+    },
+    "w": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "border",
+        "common_enemy",
+        "trade",
+        "alliance",
+        "war_weariness",
+        "grudge",
+        "fear",
+        "personality",
+        "drift"
+      ],
+      "description": "Attitude points a turn for each factor that holds (SIM-CAMP-031).",
+      "properties": {
+        "border": {
+          "type": "number",
+          "minimum": -100,
+          "maximum": 100,
+          "description": "While a province of the one is next to a province of the other (SIM-CAMP-031).",
+          "x-unit": "number"
+        },
+        "common_enemy": {
+          "type": "number",
+          "minimum": -100,
+          "maximum": 100,
+          "description": "While both are at war with the same third faction (SIM-CAMP-031).",
+          "x-unit": "number"
+        },
+        "trade": {
+          "type": "number",
+          "minimum": -100,
+          "maximum": 100,
+          "description": "While they trade (SIM-CAMP-031).",
+          "x-unit": "number"
+        },
+        "alliance": {
+          "type": "number",
+          "minimum": -100,
+          "maximum": 100,
+          "description": "While they are allies (SIM-CAMP-031).",
+          "x-unit": "number"
+        },
+        "war_weariness": {
+          "type": "number",
+          "minimum": -100,
+          "maximum": 100,
+          "description": "While they are at war: a long war thaws (SIM-CAMP-031).",
+          "x-unit": "number"
+        },
+        "grudge": {
+          "type": "number",
+          "minimum": -100,
+          "maximum": 100,
+          "description": "While they are not at war and fewer than grudge_turns turns have passed since they were (SIM-CAMP-031).",
+          "x-unit": "number"
+        },
+        "fear": {
+          "type": "number",
+          "minimum": -100,
+          "maximum": 100,
+          "description": "While the other's strength exceeds fear_ratio times one's own (SIM-CAMP-031).",
+          "x-unit": "number"
+        },
+        "personality": {
+          "type": "number",
+          "minimum": -100,
+          "maximum": 100,
+          "description": "Times the faction's loyalty less its aggression (SIM-CAMP-031).",
+          "x-unit": "number"
+        },
+        "drift": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Points a turn by which an attitude moves toward zero, never across it (SIM-CAMP-031).",
+          "x-unit": "number"
+        }
+      }
+    },
+    "grudge_turns": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000,
+      "description": "How long a past war lowers attitude (SIM-CAMP-031).",
+      "x-unit": "turns"
+    },
+    "fear_ratio": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 1000,
+      "description": "How many times stronger the other must be to be feared (SIM-CAMP-031).",
+      "x-unit": "multiplier"
+    },
+    "broken_treaty": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 200,
+      "description": "Attitude every faction loses toward one that breaks a treaty (SIM-CAMP-030).",
+      "x-unit": "number"
+    },
+    "offer_scale": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Attitude points a piece of gold is worth in an offer (SIM-CAMP-031).",
+      "x-unit": "number"
+    },
+    "accept_threshold": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "peace",
+        "trade",
+        "alliance"
+      ],
+      "description": "What attitude plus the offer's worth must reach for an engine faction to accept (SIM-CAMP-031).",
+      "properties": {
+        "peace": {
+          "type": "integer",
+          "minimum": -200,
+          "maximum": 200,
+          "description": "To accept peace (SIM-CAMP-031).",
+          "x-unit": "number"
+        },
+        "trade": {
+          "type": "integer",
+          "minimum": -200,
+          "maximum": 200,
+          "description": "To accept a trade agreement (SIM-CAMP-031).",
+          "x-unit": "number"
+        },
+        "alliance": {
+          "type": "integer",
+          "minimum": -200,
+          "maximum": 200,
+          "description": "To accept an alliance (SIM-CAMP-031).",
+          "x-unit": "number"
+        }
+      }
+    }
+  }
+}

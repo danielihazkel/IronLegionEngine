@@ -1,0 +1,199 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/technology.schema.json",
+  "title": "Iron Legion technology",
+  "description": "A technology (content/technologies/*.json5, Modding SDK 4.5, Simulation Spec SIM-CAMP-040): a research item of one tree with prerequisites, a cost in research points and effects that hold for the whole faction.",
+  "x-schema-version": 1,
+  "$defs": {
+    "contentId": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+:[a-z0-9_]+$"
+    },
+    "locKey": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)+$"
+    },
+    "listOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List override operation. Only valid inside an override object.",
+      "properties": {
+        "$append": {
+          "type": "array",
+          "description": "Elements added to the end of the existing list, after any $replace and $remove in the same object; duplicates are kept."
+        },
+        "$remove": {
+          "type": "array",
+          "description": "Elements removed from the existing list: every equal element, compared by id when both are objects with an id."
+        },
+        "$replace": {
+          "type": "array",
+          "description": "A list that replaces the existing one; applied before $remove and $append in the same object."
+        }
+      }
+    },
+    "effect": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "target"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "unlock_unit",
+                "unlock_building"
+              ],
+              "description": "What the technology opens: a unit type to recruit or a building to build. What some technology of the faction's tree unlocks is closed to the faction until one that unlocks it is known."
+            },
+            "target": {
+              "$ref": "#/$defs/contentId",
+              "description": "The unit type (content/units/) or the building (content/buildings/) it opens."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "stat",
+            "value"
+          ],
+          "properties": {
+            "kind": {
+              "const": "modifier",
+              "description": "A change to one of the faction's campaign numbers, for as long as the technology is known."
+            },
+            "stat": {
+              "enum": [
+                "tax_mult",
+                "production",
+                "movement",
+                "upkeep",
+                "growth",
+                "public_order",
+                "research",
+                "morale",
+                "recruit_experience"
+              ],
+              "description": "tax_mult, production, movement and upkeep are multiplied in; growth (a fraction a turn), public_order (points), research (points a turn), morale (added to morale_base in battle) and recruit_experience (the level a new regiment starts at) are added."
+            },
+            "value": {
+              "type": "number",
+              "minimum": -100,
+              "maximum": 100,
+              "description": "The factor or the amount, by the stat."
+            }
+          }
+        }
+      ]
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name_key",
+    "tree",
+    "category",
+    "cost_turns"
+  ],
+  "properties": {
+    "$override": {
+      "enum": [
+        "merge",
+        "replace"
+      ],
+      "description": "Override mode when an item with this id already exists. Default merge."
+    },
+    "$delete": {
+      "const": true,
+      "description": "Remove the item with this id from the registry."
+    },
+    "$from": {
+      "$ref": "#/$defs/contentId",
+      "description": "Copy this existing technology as the base for a new id, then merge the remaining fields."
+    },
+    "deprecated": {
+      "type": "string",
+      "description": "Marks the item deprecated; message names the replacement."
+    },
+    "id": {
+      "$ref": "#/$defs/contentId",
+      "description": "Content id."
+    },
+    "name_key": {
+      "$ref": "#/$defs/locKey",
+      "description": "Display name key."
+    },
+    "description_key": {
+      "$ref": "#/$defs/locKey",
+      "description": "Tooltip key."
+    },
+    "tree": {
+      "$ref": "#/$defs/contentId",
+      "description": "The tree the technology belongs to: a tag. A faction researches the technologies whose tree is its tech_tree."
+    },
+    "category": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$",
+      "description": "Data-defined (military, economic, political); the campaign AI weighs research by it."
+    },
+    "prerequisites": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/contentId"
+          }
+        },
+        {
+          "$ref": "#/$defs/listOp"
+        }
+      ],
+      "default": [],
+      "description": "Technologies of the same tree that must be known first; no cycles."
+    },
+    "cost_turns": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "description": "Research points it takes; a faction earns campaign.research_base a turn plus its buildings' research."
+    },
+    "effects": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/effect"
+          }
+        },
+        {
+          "$ref": "#/$defs/listOp"
+        }
+      ],
+      "default": [],
+      "description": "Each { kind, ... }; kind is unlock_unit, unlock_building or modifier."
+    },
+    "cultures": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]+$"
+          }
+        },
+        {
+          "$ref": "#/$defs/listOp"
+        }
+      ],
+      "default": [],
+      "description": "Cultures that may research it; empty = all."
+    }
+  }
+}

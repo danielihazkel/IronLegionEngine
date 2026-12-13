@@ -8,7 +8,7 @@
 //! A [`Code`] can only be made by the [`codes!`](crate::codes!) macro, which
 //! emits the constant together with its entry in `ALL`, so a code cannot
 //! exist without its title, paragraph and fix hint. This module holds the
-//! areas `schema`, `content`, `merge`, `mod`, `locale` and `map`; `il_sim_battle`
+//! areas `schema`, `content`, `merge`, `mod`, `locale`, `map` and `campaign`; `il_sim_battle`
 //! and `il_cli` keep their own tables with the same macro.
 
 use core::fmt;
@@ -243,6 +243,21 @@ codes! {
     MAP_SCRIPT_OP = "map.script_op", "An operation of a map script that cannot be applied",
         "The script is well formed, but one operation cannot be carried out on the map as it stands at that point: a zone type or a map the loaded content does not have, a feature index past the end of its list, a wall without points, a size or an id the editor would refuse. Nothing was saved.",
         "Read the message: it gives the operation's number, its name and the reason. Zone types are listed by `il_cli describe registry --kind zones`; feature indices count from 0 in the order the map file lists them at that point of the script.";
+    CAMPAIGN_MISSING_RULES = "campaign.missing_rules", "A campaign map in a game without the campaign's rules files",
+        "A game with a campaign map needs three rules files beside the eight every game has: `content/rules/campaign.json5`, `diplomacy.json5` and `weather.json5`. They are required only of a game that has a campaign map, so that a game of battles carries no campaign numbers, and the engine supplies no value of its own. One of them is missing here.",
+        "Add the file the message names. `il_cli describe rules` lists every tunable with its unit and the rule that reads it, Simulation Spec §15.1 gives a starting value for each, and the flagship's files under `game/content/rules/` are a complete example.";
+    CAMPAIGN_NO_BATTLE_MAP = "campaign.no_battle_map", "A province whose terrain no battle map can stand for",
+        "A battle in a province is fought on a battle map whose `campaign_terrain_tags` hold the province's `terrain` tag (SIM-CAMP-013). No loaded battle map qualifies for this tag: it must carry the tag, carry no `settlement_tier_*` tag, and list a reinforcement edge for side 0 and for side 1, since armies that join a battle enter by one.",
+        "Add the tag to a battle map's `campaign_terrain_tags` (and give that map `reinforcement_edges` for both sides), or change the province's `terrain` to a tag a map already carries; the message lists the tags that have a map.";
+    CAMPAIGN_BAD_GRAPH = "campaign.bad_graph", "A province graph that does not hold together",
+        "The provinces of a campaign map and their `neighbours` must form one graph: province ids are unique, an edge names another province of the map, each edge is written on both of its provinces with the same `cost`, `kind` and `road`, a `sea` edge has no road, and every province can be reached from every other.",
+        "Read the message: it names the provinces. Write the missing half of an edge, make the two halves alike, or join a cut-off province to the rest with an edge (of kind `sea` if it is an island). A map made by `il_cli campaign map apply` has a sound graph by construction.";
+    CAMPAIGN_BAD_START = "campaign.bad_start", "A start block that contradicts the map or the content",
+        "The `start` block of a campaign map gives each playing faction its provinces, treasury and armies. Here it names a faction twice or names the rebels as a playing faction, gives one province to two factions or names a province the map does not have, places an army outside its faction's provinces, leads an army by a unit that is not of category `general`, fields a unit type its faction does not list in `units`, starts a settlement with two buildings of one chain or a building above its tier, or gives a relation for factions the block does not list.",
+        "Read the message: it names the entry and what it expected. A province no faction lists begins with the rebels; an army stands in one of its own faction's provinces and is led by one of its faction's `general` units.";
+    CAMPAIGN_BAD_GEOMETRY = "campaign.bad_geometry", "An outline or a settlement outside its place",
+        "Every vertex of a province's `polygon` lies inside the map's `size`, and a settlement's `at` lies inside its own province's polygon: armies are drawn there and edge costs are measured from it.",
+        "Move the point the message names, or enlarge `size`. Coordinates are map units from the south-west corner, x east and y north.";
 }
 
 #[cfg(test)]
@@ -257,7 +272,10 @@ mod tests {
             assert!(is_well_formed(code), "{code}");
             assert!(seen.insert(code), "{code} appears twice");
             assert!(
-                ["schema", "content", "merge", "mod", "locale", "map"].contains(&info.code.area()),
+                [
+                    "schema", "content", "merge", "mod", "locale", "map", "campaign"
+                ]
+                .contains(&info.code.area()),
                 "{code} is in an area this crate does not own"
             );
             assert!(

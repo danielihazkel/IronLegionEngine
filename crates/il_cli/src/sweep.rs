@@ -121,6 +121,10 @@ fn has(regs: &Registries, dir: &str, id: &ContentId) -> bool {
         "abilities" => regs.abilities.contains(id),
         "ai/actions" => regs.ai_action_sets.contains(id),
         "ai/profiles" => regs.ai_profiles.contains(id),
+        "technologies" => regs.technologies.contains(id),
+        "buildings" => regs.buildings.contains(id),
+        "campaign" => regs.campaign_maps.contains(id),
+        "music" => regs.music_sets.contains(id),
         _ => false,
     }
 }

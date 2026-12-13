@@ -2,7 +2,7 @@
 //! Simulation Spec §15.2). Phase 1 reads the movement fields; combat fields
 //! wait for Phase 2 but are typed now so content validates end to end.
 
-use il_core::{S, StateHasher, impl_hashable_fieldless_enum};
+use il_core::{S, Scalar, StateHasher, impl_hashable_fieldless_enum};
 use serde::{Deserialize, Serialize};
 
 use crate::ability::Ability;
@@ -157,6 +157,8 @@ struct Raw {
     tier: u8,
     #[serde(default)]
     experience_tiers: Vec<ExperienceTier>,
+    #[serde(default = "d_one_f32")]
+    campaign_speed_mult: f32,
     #[serde(default)]
     deprecated: Option<String>,
 }
@@ -241,6 +243,9 @@ pub struct UnitType {
     pub regiment_size: u16,
     pub tier: u8,
     pub experience_tiers: Vec<ExperienceTier>,
+    /// SIM-CAMP-011 (T5-010): an army's movement points are multiplied by
+    /// the least of these among its unit types.
+    pub campaign_speed_mult: S,
     pub deprecated: Option<String>,
 }
 
@@ -301,6 +306,7 @@ impl<'de> Deserialize<'de> for UnitType {
             regiment_size: r.regiment_size,
             tier: r.tier,
             experience_tiers: r.experience_tiers,
+            campaign_speed_mult: s(r.campaign_speed_mult),
             deprecated: r.deprecated,
         })
     }
@@ -409,6 +415,13 @@ impl ContentKind for UnitType {
             h.write(&t.attack);
             h.write(&t.defence);
             h.write(&t.morale);
+        }
+        // Added after games had shipped (T5-010): written, behind its tag,
+        // only when it is not the default, so a unit that does not set it
+        // keeps the hash it had.
+        if self.campaign_speed_mult != S::ONE {
+            h.write_u8(0xE1);
+            h.write(&self.campaign_speed_mult);
         }
     }
 }

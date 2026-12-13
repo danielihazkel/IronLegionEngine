@@ -1,0 +1,482 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/rules-campaign.schema.json",
+  "title": "Iron Legion campaign rules (content/rules/campaign.json5)",
+  "description": "Engine tunables of the campaign: turns, movement, the economy, public order, research, recruitment, experience and auto-resolve (Simulation Spec 14 and 15.1). The file is required of a game that has a campaign map; in it every field is required, because the engine carries no numeric defaults.",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "turns_per_year",
+    "winter_attrition",
+    "victory_province_share",
+    "default_treasury",
+    "base_movement",
+    "no_road_mult",
+    "river_crossing_mult",
+    "mountain_pass_mult",
+    "max_regiments_per_army",
+    "reinforce_delay_ticks",
+    "garrison_per_tier",
+    "tax_rate",
+    "tax_default_level",
+    "trade_rate",
+    "upkeep_growth",
+    "free_upkeep",
+    "debt_morale",
+    "order_base",
+    "tax_unrest",
+    "garrison_wanted",
+    "garrison_unrest",
+    "capture_unrest",
+    "capture_unrest_turns",
+    "rebel_turns",
+    "rebel_size_per_pop",
+    "rebel_max_regiments",
+    "base_growth",
+    "tax_growth",
+    "population_cap",
+    "research_base",
+    "recruit_tier_base",
+    "recruit_slots_base",
+    "general_max_rank",
+    "wins_per_rank",
+    "exp_per_level",
+    "replenish_rate",
+    "battle_time_limit",
+    "ransom_per_rank",
+    "weather_by_season",
+    "autoresolve"
+  ],
+  "properties": {
+    "turns_per_year": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 12,
+      "description": "Turns in a year; a turn is a season and the last of a year is winter (SIM-CAMP-003).",
+      "x-unit": "count"
+    },
+    "winter_attrition": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Share of its soldiers a regiment loses at the end of a winter turn in a province not friendly to it (SIM-CAMP-003).",
+      "x-unit": "fraction"
+    },
+    "victory_province_share": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 1,
+      "description": "A faction wins when it owns this share of the map's provinces and more than any other (SIM-CAMP-005).",
+      "x-unit": "fraction"
+    },
+    "default_treasury": {
+      "type": "integer",
+      "minimum": -1000000,
+      "maximum": 100000000,
+      "description": "Gold a faction starts with when the map's start block leaves it out and it joins from its own starting_provinces (Modding SDK 4.15).",
+      "x-unit": "gold"
+    },
+    "base_movement": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 100000,
+      "description": "Movement points an army has each turn before its slowest unit's campaign_speed_mult; an edge's cost is in the same points (SIM-CAMP-011).",
+      "x-unit": "number"
+    },
+    "no_road_mult": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 100,
+      "description": "Multiplies the cost of an edge without a road (SIM-CAMP-011).",
+      "x-unit": "multiplier"
+    },
+    "river_crossing_mult": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 100,
+      "description": "Multiplies the cost of a river_crossing edge (SIM-CAMP-011).",
+      "x-unit": "multiplier"
+    },
+    "mountain_pass_mult": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 100,
+      "description": "Multiplies the cost of a mountain_pass edge (SIM-CAMP-011).",
+      "x-unit": "multiplier"
+    },
+    "max_regiments_per_army": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 40,
+      "description": "Regiments an army may hold; a merge or a recruit beyond it is refused or forms a new army (SIM-CAMP-002, SIM-CAMP-041).",
+      "x-unit": "count"
+    },
+    "reinforce_delay_ticks": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000,
+      "description": "Battle tick at which armies that join a battle arrive as reinforcements (SIM-CAMP-012).",
+      "x-unit": "ticks"
+    },
+    "garrison_per_tier": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 40
+      },
+      "description": "Regiments of a settlement's garrison by its tier, 1 to 3, before its buildings' garrison effects (SIM-CAMP-015).",
+      "x-unit": "table"
+    },
+    "tax_rate": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1
+      },
+      "description": "Gold a person a turn at tax level 0, 1 and 2 (SIM-CAMP-020).",
+      "x-unit": "table"
+    },
+    "tax_default_level": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2,
+      "description": "The tax level of a province at the start and after a capture (SIM-CAMP-010).",
+      "x-unit": "count"
+    },
+    "trade_rate": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 10,
+      "description": "Share of the value of the goods a trade partner has and the faction lacks that the faction earns a turn (SIM-CAMP-020).",
+      "x-unit": "fraction"
+    },
+    "upkeep_growth": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 10,
+      "description": "Added to every regiment's upkeep, as a share, for each regiment above free_upkeep (SIM-CAMP-021).",
+      "x-unit": "fraction"
+    },
+    "free_upkeep": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000,
+      "description": "Regiments a faction may have before upkeep_growth applies (SIM-CAMP-021).",
+      "x-unit": "count"
+    },
+    "debt_morale": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Taken from the morale_base of every regiment of a faction whose treasury is below zero when it enters a battle (SIM-CAMP-021).",
+      "x-unit": "morale"
+    },
+    "order_base": {
+      "type": "integer",
+      "minimum": -100,
+      "maximum": 100,
+      "description": "Public order of a province before buildings, taxes, the garrison and a recent capture, in points of the -100 to 100 scale (SIM-CAMP-023).",
+      "x-unit": "number"
+    },
+    "tax_unrest": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "integer",
+        "minimum": -100,
+        "maximum": 100
+      },
+      "description": "Public order taken away at tax level 0, 1 and 2; a negative value adds order (SIM-CAMP-023).",
+      "x-unit": "table"
+    },
+    "garrison_wanted": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 40
+      },
+      "description": "Regiments a settlement of tier 1, 2 and 3 wants stationed in its province (SIM-CAMP-023).",
+      "x-unit": "table"
+    },
+    "garrison_unrest": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Public order taken away for each regiment the garrison is short of garrison_wanted (SIM-CAMP-023).",
+      "x-unit": "number"
+    },
+    "capture_unrest": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 200,
+      "description": "Public order taken away while a province was captured fewer than capture_unrest_turns turns ago (SIM-CAMP-023).",
+      "x-unit": "number"
+    },
+    "capture_unrest_turns": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000,
+      "description": "How long capture_unrest lasts (SIM-CAMP-023).",
+      "x-unit": "turns"
+    },
+    "rebel_turns": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "description": "Turn ends in a row with public order below zero after which a rebel army appears (SIM-CAMP-023).",
+      "x-unit": "turns"
+    },
+    "rebel_size_per_pop": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Rebel soldiers for each person of the province (SIM-CAMP-023).",
+      "x-unit": "fraction"
+    },
+    "rebel_max_regiments": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 40,
+      "description": "The most regiments a rebel army appears with (SIM-CAMP-023).",
+      "x-unit": "count"
+    },
+    "base_growth": {
+      "type": "number",
+      "minimum": -1,
+      "maximum": 1,
+      "description": "Share by which a province's population grows a turn before buildings and taxes (SIM-CAMP-024).",
+      "x-unit": "fraction"
+    },
+    "tax_growth": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "number",
+        "minimum": -1,
+        "maximum": 1
+      },
+      "description": "Growth taken away at tax level 0, 1 and 2, a fraction a turn; a negative value adds growth (SIM-CAMP-024).",
+      "x-unit": "table"
+    },
+    "population_cap": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100000000
+      },
+      "description": "The most people a settlement of tier 1, 2 and 3 holds (SIM-CAMP-024).",
+      "x-unit": "table"
+    },
+    "research_base": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000,
+      "description": "Research points a faction earns a turn before its buildings' research (SIM-CAMP-040).",
+      "x-unit": "count"
+    },
+    "recruit_tier_base": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 5,
+      "description": "The unit tier any settlement recruits without a building (SIM-CAMP-041).",
+      "x-unit": "count"
+    },
+    "recruit_slots_base": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 40,
+      "description": "Recruitments a settlement runs at once without a building (SIM-CAMP-041).",
+      "x-unit": "count"
+    },
+    "general_max_rank": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10,
+      "description": "The highest rank a general reaches (SIM-CAMP-041).",
+      "x-unit": "count"
+    },
+    "wins_per_rank": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "description": "Battles a general's army wins for each rank he gains (SIM-CAMP-041).",
+      "x-unit": "count"
+    },
+    "exp_per_level": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000,
+      "description": "Experience points in each of a regiment's levels, 0 to 9 (SIM-CAMP-042).",
+      "x-unit": "count"
+    },
+    "replenish_rate": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Share of its full size a regiment regains a turn in a province its faction owns (SIM-CAMP-043).",
+      "x-unit": "fraction"
+    },
+    "battle_time_limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000000,
+      "description": "Time limit of a battle the campaign sets up; the defender wins when it runs out (SIM-CAMP-044).",
+      "x-unit": "ticks"
+    },
+    "ransom_per_rank": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000,
+      "description": "Gold the winner gains for a captured general, times his rank plus one (SIM-CAMP-044).",
+      "x-unit": "gold"
+    },
+    "weather_by_season": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "clear",
+          "rain",
+          "fog"
+        ],
+        "properties": {
+          "clear": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "Weight of clear weather in this season."
+          },
+          "rain": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "Weight of rain in this season."
+          },
+          "fog": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "Weight of fog in this season."
+          }
+        }
+      },
+      "description": "One entry a season, turns_per_year of them and winter last: the weights a battle's weather is drawn by, among the kinds its map allows (SIM-CAMP-044).",
+      "x-unit": "table"
+    },
+    "autoresolve": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "k",
+        "general_bonus",
+        "defender_bonus",
+        "hills_bonus",
+        "river_bonus",
+        "winner_loss",
+        "loser_loss",
+        "loser_loss_max",
+        "fled_share",
+        "general_death_chance",
+        "max_ticks"
+      ],
+      "description": "The statistical resolver's numbers (SIM-CAMP-045).",
+      "properties": {
+        "k": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "description": "Steepness of the win curve: with 1, a side twice as strong wins four times in five (SIM-CAMP-045).",
+          "x-unit": "number"
+        },
+        "general_bonus": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Added to a side's strength, as a share, for each rank of its general (SIM-CAMP-045).",
+          "x-unit": "fraction"
+        },
+        "defender_bonus": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Added to the defender's strength, as a share (SIM-CAMP-045).",
+          "x-unit": "fraction"
+        },
+        "hills_bonus": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Added to the defender's strength, as a share, when the chosen battle map carries the tag hills (SIM-CAMP-045).",
+          "x-unit": "fraction"
+        },
+        "river_bonus": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Added to the defender's strength, as a share, when the chosen battle map carries the tag river (SIM-CAMP-045).",
+          "x-unit": "fraction"
+        },
+        "winner_loss": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Share of every regiment the winner loses against an equal enemy, less against a weaker one (SIM-CAMP-045).",
+          "x-unit": "fraction"
+        },
+        "loser_loss": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Share of every regiment the loser loses against an equal enemy, more against a stronger one (SIM-CAMP-045).",
+          "x-unit": "fraction"
+        },
+        "loser_loss_max": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "The most the loser loses (SIM-CAMP-045).",
+          "x-unit": "fraction"
+        },
+        "fled_share": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Share of the loser's remaining soldiers counted as fled (SIM-CAMP-045).",
+          "x-unit": "fraction"
+        },
+        "general_death_chance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Chance that the loser's general dies (SIM-CAMP-045).",
+          "x-unit": "fraction"
+        },
+        "max_ticks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000000,
+          "description": "Ticks the simulated resolver steps a battle before deciding it by remaining strength (SIM-CAMP-045).",
+          "x-unit": "ticks"
+        }
+      }
+    }
+  }
+}

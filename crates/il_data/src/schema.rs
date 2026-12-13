@@ -36,10 +36,18 @@ pub enum KindTag {
     RulesVisibility,
     RulesBattleFlow,
     InputBindings,
+    // T5-010, appended: a kind's number is its place in `ALL`.
+    Technology,
+    Building,
+    CampaignMap,
+    MusicSet,
+    RulesCampaign,
+    RulesDiplomacy,
+    RulesWeather,
 }
 
 impl KindTag {
-    pub const ALL: [KindTag; 21] = [
+    pub const ALL: [KindTag; 28] = [
         KindTag::Manifest,
         KindTag::Unit,
         KindTag::Formation,
@@ -61,6 +69,13 @@ impl KindTag {
         KindTag::RulesVisibility,
         KindTag::RulesBattleFlow,
         KindTag::InputBindings,
+        KindTag::Technology,
+        KindTag::Building,
+        KindTag::CampaignMap,
+        KindTag::MusicSet,
+        KindTag::RulesCampaign,
+        KindTag::RulesDiplomacy,
+        KindTag::RulesWeather,
     ];
 
     /// Human name used in messages.
@@ -87,6 +102,13 @@ impl KindTag {
             KindTag::RulesVisibility => "visibility rules",
             KindTag::RulesBattleFlow => "battle-flow rules",
             KindTag::InputBindings => "input bindings",
+            KindTag::Technology => "technology",
+            KindTag::Building => "building",
+            KindTag::CampaignMap => "campaign map",
+            KindTag::MusicSet => "music set",
+            KindTag::RulesCampaign => "campaign rules",
+            KindTag::RulesDiplomacy => "diplomacy rules",
+            KindTag::RulesWeather => "weather rules",
         }
     }
 
@@ -122,6 +144,13 @@ impl KindTag {
             KindTag::RulesVisibility => embedded!("rules-visibility.schema.json"),
             KindTag::RulesBattleFlow => embedded!("rules-battle_flow.schema.json"),
             KindTag::InputBindings => embedded!("input-bindings.schema.json"),
+            KindTag::Technology => embedded!("technology.schema.json"),
+            KindTag::Building => embedded!("building.schema.json"),
+            KindTag::CampaignMap => embedded!("campaign-map.schema.json"),
+            KindTag::MusicSet => embedded!("music-set.schema.json"),
+            KindTag::RulesCampaign => embedded!("rules-campaign.schema.json"),
+            KindTag::RulesDiplomacy => embedded!("rules-diplomacy.schema.json"),
+            KindTag::RulesWeather => embedded!("rules-weather.schema.json"),
         }
     }
 
@@ -151,6 +180,10 @@ impl KindTag {
             KindTag::Ability => Some("abilities"),
             KindTag::AiActionSet => Some("ai/actions"),
             KindTag::AiProfile => Some("ai/profiles"),
+            KindTag::Technology => Some("technologies"),
+            KindTag::Building => Some("buildings"),
+            KindTag::CampaignMap => Some("campaign"),
+            KindTag::MusicSet => Some("music"),
             KindTag::Manifest
             | KindTag::RulesMovement
             | KindTag::RulesFormation
@@ -160,6 +193,9 @@ impl KindTag {
             | KindTag::RulesGeneral
             | KindTag::RulesVisibility
             | KindTag::RulesBattleFlow
+            | KindTag::RulesCampaign
+            | KindTag::RulesDiplomacy
+            | KindTag::RulesWeather
             | KindTag::InputBindings => None,
         }
     }
@@ -176,6 +212,9 @@ impl KindTag {
             KindTag::RulesGeneral => Some("general"),
             KindTag::RulesVisibility => Some("visibility"),
             KindTag::RulesBattleFlow => Some("battle_flow"),
+            KindTag::RulesCampaign => Some("campaign"),
+            KindTag::RulesDiplomacy => Some("diplomacy"),
+            KindTag::RulesWeather => Some("weather"),
             KindTag::Manifest
             | KindTag::Unit
             | KindTag::Formation
@@ -188,8 +227,22 @@ impl KindTag {
             | KindTag::Ability
             | KindTag::AiActionSet
             | KindTag::AiProfile
+            | KindTag::Technology
+            | KindTag::Building
+            | KindTag::CampaignMap
+            | KindTag::MusicSet
             | KindTag::InputBindings => None,
         }
+    }
+
+    /// Whether a rules file is required only of a game that uses it
+    /// (Modding SDK §4.9, T5-010): the campaign's two files and the
+    /// weather's. The other eight are required of every game.
+    pub fn rules_file_is_optional(self) -> bool {
+        matches!(
+            self,
+            KindTag::RulesCampaign | KindTag::RulesDiplomacy | KindTag::RulesWeather
+        )
     }
 }
 
@@ -225,7 +278,7 @@ pub fn schema(kind: KindTag) -> &'static CompiledSchema {
 }
 
 /// Every tunable of the rules files as `(kind, dotted path)`: the leaf
-/// properties of the eight rules schemas, in the order of [`KindTag::ALL`]
+/// properties of the eleven rules schemas, in the order of [`KindTag::ALL`]
 /// and of each schema's keys. A property that has `properties` of its own
 /// is a group (`w.casualty_rate` is a field of `w`); anything else is a
 /// leaf, a `$ref` to a table included (`state_mults.steady`). This is the
@@ -577,8 +630,8 @@ mod tests {
     use super::*;
 
     /// T4-011: the folder a kind's table gives is the folder its type is
-    /// loaded from, the eleven registry kinds and the eight rules files
-    /// are told apart, and a schema's file name is the file its text came
+    /// loaded from, the fifteen registry kinds and the eleven rules files
+    /// (T5-010) are told apart, and a schema's file name is the file its text came
     /// from.
     #[test]
     fn the_kind_tables_are_the_loaders() {
@@ -598,6 +651,10 @@ mod tests {
             dir::<crate::Ability>(),
             dir::<crate::AiActionSet>(),
             dir::<crate::AiProfile>(),
+            dir::<crate::Technology>(),
+            dir::<crate::Building>(),
+            dir::<crate::CampaignMap>(),
+            dir::<crate::MusicSet>(),
         ];
         for (kind, folder) in loaded {
             assert_eq!(kind.content_dir(), Some(folder), "{}", kind.label());
@@ -605,7 +662,16 @@ mod tests {
         let registries = KindTag::ALL.iter().filter(|k| k.content_dir().is_some());
         assert_eq!(registries.count(), loaded.len());
         let rules: Vec<&str> = KindTag::ALL.iter().filter_map(|k| k.rules_file()).collect();
-        assert_eq!(rules.len(), 8);
+        assert_eq!(rules.len(), 11);
+        let optional: Vec<&str> = KindTag::ALL
+            .iter()
+            .filter(|k| k.rules_file_is_optional())
+            .filter_map(|k| k.rules_file())
+            .collect();
+        assert_eq!(optional, ["campaign", "diplomacy", "weather"]);
+        for (i, kind) in KindTag::ALL.iter().enumerate() {
+            assert_eq!(*kind as usize, i, "{} is out of its place", kind.label());
+        }
         let schemas = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/schemas");
         for kind in KindTag::ALL {
             assert!(

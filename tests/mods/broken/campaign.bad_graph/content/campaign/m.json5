@@ -1,0 +1,92 @@
+{
+  id: "brk:two_shores",
+  name_key: "brk.campaign.two_shores.name",
+  size: { w: 400, h: 300 },
+  goods: [
+    { kind: "grain", name_key: "brk.goods.grain" },
+    { kind: "marble", name_key: "brk.goods.marble" },
+  ],
+  provinces: [
+    {
+      id: "ostia",
+      name_key: "brk.provinces.ostia.name",
+      polygon: [[20, 20], [160, 20], [160, 150], [20, 150]],
+      terrain: "plains",
+      resources: [{ kind: "grain", value: 40 }],
+      settlement: { tier: 2, name_key: "brk.settlements.ostia.name", at: [90, 80] },
+      population: 12000,
+      neighbours: [
+        { province: "veii", cost: 140, kind: "river_crossing", road: true },
+        { province: "delos", cost: 400, kind: "sea" },
+      ],
+    },
+    {
+      id: "veii",
+      name_key: "brk.provinces.veii.name",
+      polygon: [[20, 150], [160, 150], [160, 280], [20, 280]],
+      terrain: "hills",
+      settlement: { tier: 1, name_key: "brk.settlements.veii.name", at: [90, 220] },
+      population: 5000,
+      neighbours: [
+        { province: "ostia", cost: 140, kind: "river_crossing", road: true },
+      ],
+    },
+    {
+      id: "delos",
+      name_key: "brk.provinces.delos.name",
+      polygon: [[260, 20], [380, 20], [380, 150], [260, 150]],
+      terrain: "plains",
+      resources: [{ kind: "marble", value: 60 }],
+      settlement: { tier: 2, name_key: "brk.settlements.delos.name", at: [320, 80] },
+      population: 9000,
+      neighbours: [
+        { province: "naxos", cost: 140, kind: "land" },
+        { province: "ostia", cost: 400, kind: "sea" },
+      ],
+    },
+    {
+      id: "naxos",
+      name_key: "brk.provinces.naxos.name",
+      polygon: [[260, 150], [380, 150], [380, 280], [260, 280]],
+      terrain: "forest",
+      settlement: { tier: 1, name_key: "brk.settlements.naxos.name", at: [320, 220] },
+      population: 4000,
+      neighbours: [
+        { province: "delos", cost: 150, kind: "land" },
+      ],
+    },
+  ],
+  start: {
+    year: -280,
+    rebels: "persia:persia",
+    factions: [
+      {
+        faction: "rome:rome",
+        provinces: ["ostia", "veii"],
+        treasury: 2000,
+        armies: [
+          {
+            province: "ostia",
+            general: "rome:general",
+            regiments: [
+              { unit_type: "rome:hastati" },
+              { unit_type: "rome:hastati", experience: 1 },
+              { unit_type: "rome:velites", count: 80 },
+            ],
+          },
+        ],
+      },
+      {
+        faction: "greece:greece",
+        provinces: ["delos"],
+        treasury: 1500,
+        armies: [
+          { province: "delos", general: "greece:general", regiments: [{ unit_type: "greece:hoplite" }] },
+        ],
+      },
+    ],
+    relations: [
+      { a: "rome:rome", b: "greece:greece", state: "trade" },
+    ],
+  },
+}

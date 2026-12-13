@@ -1,0 +1,25 @@
+// Two technologies of Rome's tree: one opens a building, one needs the other.
+[
+  {
+    id: "ck:drill",
+    name_key: "ck.tech.drill.name",
+    tree: "rome:tree",
+    category: "military",
+    cost_turns: 4,
+    effects: [
+      { kind: "modifier", stat: "morale", value: 3 },
+      { kind: "unlock_building", target: "ck:barracks_2" },
+      { kind: "unlock_unit", target: "rome:velites" },
+    ],
+  },
+  {
+    id: "ck:roads",
+    name_key: "ck.tech.roads.name",
+    tree: "rome:tree",
+    category: "economic",
+    prerequisites: ["ck:drill"],
+    cost_turns: 6,
+    effects: [{ kind: "modifier", stat: "tax_mult", value: 1.1 }],
+    cultures: ["latin"],
+  },
+]

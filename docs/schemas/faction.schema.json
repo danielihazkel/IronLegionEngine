@@ -63,6 +63,7 @@
       }
     },
     "tech_tree": { "$ref": "#/$defs/contentId", "description": "The name of the faction's technology tree: a tag that technologies carry in `tree` (Modding SDK 4.5). It has the form of a content id and names no file." },
-    "sound_set": { "$ref": "#/$defs/contentId", "description": "Battle sound set (content/sounds/) this faction's player hears; the app falls back to the registry's first set when absent (T2-100)." }
+    "sound_set": { "$ref": "#/$defs/contentId", "description": "Battle sound set (content/sounds/) this faction's player hears; the app falls back to the registry's first set when absent (T2-100)." },
+    "music_set": { "$ref": "#/$defs/contentId", "description": "Music set (content/music/) this faction's player hears; without it the first set by content id, and silence in a game with none." }
   }
 }

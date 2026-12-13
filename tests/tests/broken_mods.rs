@@ -13,6 +13,10 @@ use il_data::{Diagnostics, ModSet, discover, pipeline::load_report};
 /// Codes no mod folder can raise through the load pipeline, with the reason.
 const NOT_FILE_REACHABLE: &[(&str, &str)] = &[
     (
+        "campaign.missing_rules",
+        "needs a game without the campaign's rules files, and every folder here loads after the flagship, which has them; tests/tests/campaign_kinds.rs raises it over games/canaan",
+    ),
+    (
         "schema.unreadable",
         "needs the operating system to refuse a read; the loader's unit tests cover the path",
     ),

@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/building.schema.json",
+  "title": "Iron Legion building",
+  "description": "A building (content/buildings/*.json5, Modding SDK 4.6, Simulation Spec SIM-CAMP-022): one level of a chain, built in a settlement, with a cost, a build time, a maintenance and effects on its province.",
+  "x-schema-version": 1,
+  "$defs": {
+    "contentId": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+:[a-z0-9_]+$"
+    },
+    "locKey": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)+$"
+    },
+    "listOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "List override operation. Only valid inside an override object.",
+      "properties": {
+        "$append": {
+          "type": "array",
+          "description": "Elements added to the end of the existing list, after any $replace and $remove in the same object; duplicates are kept."
+        },
+        "$remove": {
+          "type": "array",
+          "description": "Elements removed from the existing list: every equal element, compared by id when both are objects with an id."
+        },
+        "$replace": {
+          "type": "array",
+          "description": "A list that replaces the existing one; applied before $remove and $append in the same object."
+        }
+      }
+    },
+    "effect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "value"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "recruit_tier",
+            "recruit_slots",
+            "tax_mult",
+            "production",
+            "growth",
+            "public_order",
+            "garrison",
+            "research"
+          ],
+          "description": "recruit_tier: units of tier up to the value may be recruited here (the greatest counts). recruit_slots: more recruitments at once. tax_mult and production: multiplied into the province's tax and goods. growth: added to its growth rate, a fraction a turn. public_order: points added. garrison: regiments added to the garrison. research: points a turn for the faction."
+        },
+        "value": {
+          "type": "number",
+          "minimum": -100,
+          "maximum": 100,
+          "description": "The tier, the count, the factor or the amount, by the kind."
+        }
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name_key",
+    "chain",
+    "cost",
+    "build_turns",
+    "maintenance"
+  ],
+  "properties": {
+    "$override": {
+      "enum": [
+        "merge",
+        "replace"
+      ],
+      "description": "Override mode when an item with this id already exists. Default merge."
+    },
+    "$delete": {
+      "const": true,
+      "description": "Remove the item with this id from the registry."
+    },
+    "$from": {
+      "$ref": "#/$defs/contentId",
+      "description": "Copy this existing building as the base for a new id, then merge the remaining fields."
+    },
+    "deprecated": {
+      "type": "string",
+      "description": "Marks the item deprecated; message names the replacement."
+    },
+    "id": {
+      "$ref": "#/$defs/contentId",
+      "description": "Content id."
+    },
+    "name_key": {
+      "$ref": "#/$defs/locKey",
+      "description": "Display name key."
+    },
+    "description_key": {
+      "$ref": "#/$defs/locKey",
+      "description": "Tooltip key."
+    },
+    "chain": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$",
+      "description": "The chain the building belongs to (barracks, market); a settlement holds one building of a chain."
+    },
+    "level": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3,
+      "default": 1,
+      "description": "Its place in the chain. Level n needs a settlement of tier at least n and replaces the chain's level n - 1, which must stand there."
+    },
+    "cost": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000000,
+      "description": "Gold paid when the building is ordered."
+    },
+    "build_turns": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "description": "Turn ends until it stands."
+    },
+    "maintenance": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000,
+      "description": "Gold a turn while it stands."
+    },
+    "prerequisites": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/contentId"
+          }
+        },
+        {
+          "$ref": "#/$defs/listOp"
+        }
+      ],
+      "default": [],
+      "description": "Buildings that must stand in the settlement and technologies the faction must know."
+    },
+    "effects": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/effect"
+          }
+        },
+        {
+          "$ref": "#/$defs/listOp"
+        }
+      ],
+      "default": [],
+      "description": "Each { kind, value }."
+    },
+    "cultures": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]+$"
+          }
+        },
+        {
+          "$ref": "#/$defs/listOp"
+        }
+      ],
+      "default": [],
+      "description": "Cultures that may build it; empty = all."
+    }
+  }
+}

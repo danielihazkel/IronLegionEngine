@@ -1,0 +1,23 @@
+// The first two levels of a chain; the second needs a technology.
+[
+  {
+    id: "ck:barracks_1",
+    name_key: "ck.buildings.barracks_1.name",
+    chain: "barracks",
+    cost: 400,
+    build_turns: 2,
+    maintenance: 20,
+    effects: [{ kind: "recruit_tier", value: 1 }],
+  },
+  {
+    id: "ck:barracks_2",
+    name_key: "ck.buildings.barracks_2.name",
+    chain: "barracks",
+    level: 2,
+    cost: 900,
+    build_turns: 3,
+    maintenance: 40,
+    prerequisites: ["ck:barracks_1", "ck:drill"],
+    effects: [{ kind: "recruit_tier", value: 2 }, { kind: "recruit_slots", value: 1 }],
+  },
+]

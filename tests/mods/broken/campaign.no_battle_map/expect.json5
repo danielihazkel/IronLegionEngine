@@ -1,0 +1,7 @@
+// What this folder must yield when loaded after game/ (tests/tests/broken_mods.rs).
+// No battle map carries the tag `desert`.
+{
+  expect: [
+    { code: "campaign.no_battle_map", file: "content/campaign/m.json5", line: 51 },
+  ],
+}

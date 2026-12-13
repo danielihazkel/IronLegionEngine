@@ -122,10 +122,17 @@ pub fn sdk_section(kind: KindTag) -> &'static str {
         | KindTag::RulesFatigue
         | KindTag::RulesGeneral
         | KindTag::RulesVisibility
-        | KindTag::RulesBattleFlow => "4.9",
+        | KindTag::RulesBattleFlow
+        | KindTag::RulesCampaign
+        | KindTag::RulesDiplomacy
+        | KindTag::RulesWeather => "4.9",
         KindTag::InputBindings => "4.11",
         KindTag::GroupFormation | KindTag::Zone | KindTag::SpriteSet => "4.12",
         KindTag::SoundSet => "4.14",
+        KindTag::Technology => "4.5",
+        KindTag::Building => "4.6",
+        KindTag::CampaignMap => "4.15",
+        KindTag::MusicSet => "4.16",
     }
 }
 
@@ -191,6 +198,10 @@ pub(crate) fn merged(
         KindTag::Ability => merged_json::<il_data::Ability>(set),
         KindTag::AiActionSet => merged_json::<il_data::AiActionSet>(set),
         KindTag::AiProfile => merged_json::<il_data::AiProfile>(set),
+        KindTag::Technology => merged_json::<il_data::Technology>(set),
+        KindTag::Building => merged_json::<il_data::Building>(set),
+        KindTag::CampaignMap => merged_json::<il_data::CampaignMap>(set),
+        KindTag::MusicSet => merged_json::<il_data::MusicSet>(set),
         KindTag::Manifest
         | KindTag::RulesMovement
         | KindTag::RulesFormation
@@ -200,6 +211,9 @@ pub(crate) fn merged(
         | KindTag::RulesGeneral
         | KindTag::RulesVisibility
         | KindTag::RulesBattleFlow
+        | KindTag::RulesCampaign
+        | KindTag::RulesDiplomacy
+        | KindTag::RulesWeather
         | KindTag::InputBindings => Ok(BTreeMap::new()),
     }
 }
@@ -276,6 +290,10 @@ fn loaded_ids(regs: &il_data::Registries, kind: KindTag) -> Vec<ContentId> {
         KindTag::Ability => regs.abilities.ids().cloned().collect(),
         KindTag::AiActionSet => regs.ai_action_sets.ids().cloned().collect(),
         KindTag::AiProfile => regs.ai_profiles.ids().cloned().collect(),
+        KindTag::Technology => regs.technologies.ids().cloned().collect(),
+        KindTag::Building => regs.buildings.ids().cloned().collect(),
+        KindTag::CampaignMap => regs.campaign_maps.ids().cloned().collect(),
+        KindTag::MusicSet => regs.music_sets.ids().cloned().collect(),
         _ => Vec::new(),
     }
 }
@@ -286,9 +304,10 @@ fn loaded_ids(regs: &il_data::Registries, kind: KindTag) -> Vec<ContentId> {
 /// schemas. `ticks` are simulation ticks, 20 a second; `fraction` is a
 /// share where 1 is the whole (0.15 is 15 %); `multiplier` is a factor on
 /// another value; `morale` is points of the 0 to 100 scale and `fatigue`
-/// of the 0 to 1 scale; `number` has no dimension; `flag` is a boolean,
+/// of the 0 to 1 scale; `turns` are campaign turns and `gold` the
+/// campaign's money (T5-010); `number` has no dimension; `flag` is a boolean,
 /// `choice` one of a list, `table` an object of several values.
-pub const UNITS: [&str; 17] = [
+pub const UNITS: [&str; 19] = [
     "ticks",
     "m",
     "m/s2",
@@ -302,6 +321,8 @@ pub const UNITS: [&str; 17] = [
     "fatigue/s",
     "hp",
     "count",
+    "turns",
+    "gold",
     "number",
     "flag",
     "choice",

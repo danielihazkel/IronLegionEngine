@@ -1,6 +1,7 @@
 //! `Faction` (Modding SDK §4.3, `faction.schema.json`). `ai_profile`
-//! resolves to a handle since T2-080; `tech_tree` stays a ContentId until
-//! Phase 5 brings the kind.
+//! resolves to a handle since T2-080. `tech_tree` is a tag: it has the
+//! form of a ContentId, names no file, and is what a technology's `tree`
+//! is matched against (T5-010).
 
 use il_core::{S, StateHasher};
 use serde::Deserialize;
@@ -9,6 +10,7 @@ use crate::ai::AiProfile;
 use crate::content_id::ContentId;
 use crate::de::{Rgb, de_s, s};
 use crate::handle::Handle;
+use crate::music_set::MusicSet;
 use crate::registry::{ContentKind, Lookup, ResolveError};
 use crate::schema::KindTag;
 use crate::sound_set::SoundSet;
@@ -67,6 +69,12 @@ pub struct Faction {
     pub sound_set: Option<ContentId>,
     #[serde(skip)]
     pub sound_set_handle: Option<Handle<SoundSet>>,
+    /// The music set this faction's player hears (T5-010, played from
+    /// T5-060); without it the first set by ContentId. Audio only.
+    #[serde(default)]
+    pub music_set: Option<ContentId>,
+    #[serde(skip)]
+    pub music_set_handle: Option<Handle<MusicSet>>,
     #[serde(default)]
     pub deprecated: Option<String>,
 }
@@ -107,6 +115,17 @@ impl ContentKind for Faction {
                     "sound_set",
                     id.clone(),
                     KindTag::SoundSet,
+                ));
+            }
+        }
+        self.music_set_handle = None;
+        if let Some(id) = &self.music_set {
+            self.music_set_handle = lookup.handle::<MusicSet>(id);
+            if self.music_set_handle.is_none() {
+                errors.push(ResolveError::new(
+                    "music_set",
+                    id.clone(),
+                    KindTag::MusicSet,
                 ));
             }
         }

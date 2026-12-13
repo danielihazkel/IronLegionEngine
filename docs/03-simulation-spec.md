@@ -305,13 +305,13 @@ Each factor's `x_f` is its activation in [0, 1]; the sign lives in the weight `w
 
 ## 11a. Weather
 
-Specified by T5-002 and built by T5-030; until then every multiplier below is 1. A battle's weather is `BattleSetup.weather`, one of `clear`, `rain` and `fog`, and holds for the whole battle. Its numbers are `content/rules/weather.json5` (§15.1), a file a game needs only when it has a campaign map or when a battle setup names rain or fog (Modding SDK §4.9). A game without the file fights every battle in clear weather with the three multipliers at 1, and a setup that names rain or fog in such a game is refused with a setup error of its own that names the file to add (`SetupError::NoWeatherRules`; T5-010). A map's `weather_allowed` is what the campaign may draw for a battle on it (SIM-CAMP-044); it asks nothing of a scenario.
+Specified by T5-002 and built by T5-030; until then every multiplier below is 1. A battle's weather is `BattleSetup.weather`, one of `clear`, `rain` and `fog`, and holds for the whole battle. Its numbers are `content/rules/weather.json5` (§15.1), a file a game needs only when it has a campaign map or when a battle setup names rain or fog (Modding SDK §4.9). A game without the file fights every battle in clear weather with the three multipliers at 1, and a setup that names rain or fog in such a game is refused (as built, T5-010: `SetupError::NoWeatherRules`, code `setup.no_weather_rules`, whose message names the file to add). A map's `weather_allowed` is what the campaign may draw for a battle on it (SIM-CAMP-044); it asks nothing of a scenario.
 
 | Rule | Statement | Satisfies |
 |---|---|---|
 | SIM-WTH-001 | Visibility: the `weather.los_mult` of SIM-VIS-001 is `weather.<kind>.los_mult` (clear 1, rain 0.8, fog 0.5). It scales a regiment's sight radius and nothing else; concealment and the height bonus are as they were. | REQ-SIM-046 |
 | SIM-WTH-002 | Ranged accuracy: the `weather.accuracy_penalty` of SIM-PROJ-004 is `weather.<kind>.accuracy_penalty` (clear 1, rain 1.3, fog 1.15): a multiplier of the scatter length, so 1 changes nothing and more scatters wider. | REQ-SIM-046 |
-| SIM-WTH-003 | Fatigue: the `weather.fatigue_mult` of SIM-FAT-002 is `weather.<kind>.fatigue_mult` (clear 1, rain 1.2, fog 1). It multiplies the whole rate as a zone's multiplier does, recovery at idle included. The renderer lays `weather.<kind>.tint` (`{ color: [r, g, b], strength }`, strength 0 to 1) over the field; the simulation does not read it. | REQ-SIM-046 |
+| SIM-WTH-003 | Fatigue: the `weather.fatigue_mult` of SIM-FAT-002 is `weather.<kind>.fatigue_mult` (clear 1, rain 1.2, fog 1). It multiplies the whole rate as a zone's multiplier does, recovery at idle included. The renderer lays `weather.<kind>.tint` (`{ color: "#rrggbb", strength }`, strength 0 to 1) over the field; the simulation does not read it. | REQ-SIM-046 |
 
 ## 12. Battle flow
 
@@ -559,7 +559,7 @@ State multipliers `state_mults` (attack / defence / attack interval / speed): st
 | `exp_per_kill` / `exp_survive` | 0.01 / 1 | SIM-FLOW-018 |
 | `loot_per_enemy_killed` | 10 (*chosen*) | SIM-FLOW-018 |
 
-**`campaign.json5`** (§14; specified by T5-002, loaded from T5-010; required when the game has a campaign map)
+**`campaign.json5`** (§14; specified by T5-002, loaded since T5-010, each field read by the task that builds its rule; required when the game has a campaign map)
 
 | Field | Default | Rule |
 |---|---|---|
@@ -631,7 +631,7 @@ State multipliers `state_mults` (attack / defence / attack interval / speed): st
 | `clear.los_mult` / `rain.los_mult` / `fog.los_mult` | 1 / 0.8 / 0.5 | SIM-WTH-001 |
 | `clear.accuracy_penalty` / `rain.` / `fog.` | 1 / 1.3 / 1.15 | SIM-WTH-002 |
 | `clear.fatigue_mult` / `rain.` / `fog.` | 1 / 1.2 / 1 | SIM-WTH-003 |
-| `clear.tint` / `rain.` / `fog.` | none / `[70, 80, 100]` at 0.25 / `[200, 200, 200]` at 0.35 | SIM-WTH-003 (the renderer) |
+| `clear.tint` / `rain.` / `fog.` | `{ color, strength }`: `#ffffff` at 0 / `#465064` at 0.25 / `#c8c8c8` at 0.35 | SIM-WTH-003 (the renderer; not hashed) |
 
 The `ai.*` tunables of §13 (`army_period_ticks`, `regiment_period_ticks`, the distances) are not a rules file: they are fields of the `AiProfile` content kind (§15.4, T2-080).
 

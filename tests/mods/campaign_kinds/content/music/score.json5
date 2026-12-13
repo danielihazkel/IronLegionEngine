@@ -1,0 +1,8 @@
+{
+  id: "ck:score",
+  states: {
+    campaign: ["music/campaign_1.wav"],
+    battle_calm: ["music/battle_calm.wav"],
+    battle_fight: ["music/battle_fight.wav"],
+  },
+}

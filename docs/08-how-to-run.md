@@ -214,7 +214,8 @@ cargo run -q -p il_cli -- schema unit-type                                 # a J
 ```
 
 - `describe registry` and `describe rules` read the game (`--content-root`, `game` unless given) and any `--mod` after it. A registry item is shown as one object after every override; a tunable shows the value in force and, when a mod changed it, the game's own.
-- A tunable's name is what `sweep --set` takes: `rules.combat.projectile_cap`. Its unit is in square brackets (`ticks` are simulation ticks, 20 a second; `fraction` is a share, 0.15 for 15 %).
+- A tunable's name is what `sweep --set` takes: `rules.combat.projectile_cap`. Its unit is in square brackets (`ticks` are simulation ticks, 20 a second; `fraction` is a share, 0.15 for 15 %; `turns` are campaign turns and `gold` the campaign's money).
+- Three rules files are a game's only when it uses them (T5-010): `campaign` and `diplomacy` when it has a campaign map, `weather` when it has one or when a battle names rain or fog. In a game without them their tunables read `(not set)`, `validate` asks for nothing, and a scenario whose `weather` is `rain` or `fog` is refused with `setup.no_weather_rules`. `describe kinds` lists the kinds `technologies`, `buildings`, `campaign` and `music` like any other; `validate --verbose` counts one only when the game has items of it.
 - `--kind` takes the folder under `content/` (`units`, `maps`, `ai/profiles`); `describe kinds` lists them.
 - `schema` takes the schema's name (`unit-type`, `scenario`, `cli-output`) or the kind's (`units`, `rules/combat`) and prints the file under `docs/schemas/` as it is written. Every field in every schema has a description.
 - Add `--json` to any of them for the table as data.

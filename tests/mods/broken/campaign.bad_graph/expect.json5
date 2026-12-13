@@ -1,0 +1,7 @@
+// What this folder must yield when loaded after game/ (tests/tests/broken_mods.rs).
+// naxos lists its edge to delos with another cost than delos lists it back.
+{
+  expect: [
+    { code: "campaign.bad_graph", file: "content/campaign/m.json5", line: 55 },
+  ],
+}

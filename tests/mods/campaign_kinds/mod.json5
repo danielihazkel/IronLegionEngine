@@ -1,0 +1,9 @@
+// T5-010 test mod: a technology, a building, a campaign map and a music set
+// over the flagship (`tests/tests/campaign_kinds.rs`).
+{
+  id: "ck",
+  name_key: "ck.mod.name",
+  version: "0.1.0",
+  engine_version: "*",
+  dependencies: [{ id: "rome", version: ">=0.1.0" }],
+}

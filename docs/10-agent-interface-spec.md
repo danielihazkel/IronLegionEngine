@@ -223,6 +223,7 @@ The three rows in bold changed their exit code in T4-010. They are the failures 
 | `mod` | manifests, dependencies, load order | `il_data` |
 | `locale` | string tables | `il_data` |
 | `map` | a map document: the map editor's checks and a map script's faults (`il_cli map check` prints them) | `il_mapedit`, from `il_data`'s table |
+| `campaign` | a campaign map: its province graph, its geometry, its start block, the battle maps its terrain needs and the rules files a campaign needs (T5-010, Modding SDK §4.15) | `il_data` |
 | `setup` | a battle the simulation refuses or adjusts (`SetupError`, `SetupWarning`) | `il_sim_battle` |
 | `command` | a Command the simulation rejects (`RejectReason`, `AbilityFail`) | `il_sim_battle` |
 | `app` | an application script that is not one, and a step of it that could not be done or did not hold (§7.2, T4-031) | `il_app`, from `il_cli`'s table |
@@ -279,7 +280,7 @@ An agent that builds a game must not have to read the engine's source to learn w
 |---|---|
 | `il_cli describe kinds` | Every content kind: its name in these tools (the folder of a kind with many items, `units`; `rules/<file>`; `manifest`; `input/bindings`), where a mod keeps its files, its schema, its section of the Modding SDK Spec, and whether it is a registry |
 | `il_cli describe registry --kind K [--id ID] [--content-root R] [--mod M]…` | The loaded items of a kind, each as one object after every mod's overrides, `$from` copies and list operations: the flagship's hastati as the engine holds them, written as an author would write them (Content IDs, not handles). Content that does not validate fails as it does everywhere (exit code 1) |
-| `il_cli describe rules [--content-root R] [--mod M]…` | Every tunable of the eight rules files: its name as `sweep --set` takes it (`rules.combat.projectile_cap`), the value in force, the game's own value before any `--mod` (`default`), its unit, the rules of the Simulation Spec its description names, the description, and the schema's type and bounds |
+| `il_cli describe rules [--content-root R] [--mod M]…` | Every tunable of the eleven rules files (the eight every game has and the three a game needs only when it uses them, `campaign`, `diplomacy` and `weather`, whose values read `(not set)` in a game that ships none; T5-010): its name as `sweep --set` takes it (`rules.combat.projectile_cap`), the value in force, the game's own value before any `--mod` (`default`), its unit, the rules of the Simulation Spec its description names, the description, and the schema's type and bounds |
 | `il_cli describe commands` | Every Command kind: what it does, its fields (how each is written, whether it may be left out), the battle phases that take it, the codes the simulation rejects it with, and an example in the shape a scenario file and the play protocol's `command` request take |
 | `il_cli describe ai-inputs` | Every input a consideration of an AI action set can read: its scope, what it yields before the consideration's `scale`, and what it measures |
 | `il_cli describe diagnostics` | Every diagnostic code with its title, paragraph and fix: `explain --list` in full |
