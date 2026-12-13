@@ -298,7 +298,7 @@ Warnings (do not stop loading):
 
 Every diagnostic carries a stable code of the form `area.problem` (Agent Interface Spec §5.1). The text form above does not print it. `il_cli <command> --json` prints it with every diagnostic, beside a fix hint and a `file` that opens from the working directory, and `il_cli explain <code>` prints the paragraph behind it. A code is never renamed and never reused; one that is no longer raised stays in this table, marked retired. The table is compared with `il_cli explain --list` by `crates/il_cli/tests/json_contract.rs`, and `tests/mods/broken/<code>/` holds the smallest mod that raises each code a file can reach (`tests/tests/broken_mods.rs`).
 
-The areas: `schema` (one file's own text and shape), `content` (what the files say together), `merge` (override directives), `mod` (manifests and load order), `locale`, `map` (the map editor's checks), `campaign` (a campaign map, its graph, its start and the rules files it needs; T5-010), `setup` (a battle the simulation refuses or adjusts), `command` (a Command it rejects), `app` (a script of the scripted application that is not one, or a step of it that failed; `il_app --script`, T4-031, Agent Interface Spec §7.2), `capture` (a capture that cannot be drawn as asked; `il_app shot`, T4-030), `check` (a check that ran and did not hold), `cli` (the invocation and the environment), `guard` (a step of `il_cli guard` that did not hold, a fault of the engine's own tree; T4-051, Agent Interface Spec §9), `scenario` (a scenario that loads and will not fight the battle its author meant: warnings of `il_cli validate`, T5-084, Agent Interface Spec §5.5) and `play` (a request of a play session that was not carried out; it is the `error` of that request's response and never an exit code: `il_cli play`, T4-020, Agent Interface Spec §6.7).
+The areas: `schema` (one file's own text and shape), `content` (what the files say together), `merge` (override directives), `mod` (manifests and load order), `locale`, `map` (the map editor's checks), `campaign` (a campaign map, its graph, its start and the rules files it needs, T5-010; and what `il_cli campaign map` finds in a campaign map script or in a map's outlines, T5-013), `setup` (a battle the simulation refuses or adjusts), `command` (a Command it rejects), `app` (a script of the scripted application that is not one, or a step of it that failed; `il_app --script`, T4-031, Agent Interface Spec §7.2), `capture` (a capture that cannot be drawn as asked; `il_app shot`, T4-030), `check` (a check that ran and did not hold), `cli` (the invocation and the environment), `guard` (a step of `il_cli guard` that did not hold, a fault of the engine's own tree; T4-051, Agent Interface Spec §9), `scenario` (a scenario that loads and will not fight the battle its author meant: warnings of `il_cli validate`, T5-084, Agent Interface Spec §5.5) and `play` (a request of a play session that was not carried out; it is the `error` of that request's response and never an exit code: `il_cli play`, T4-020, Agent Interface Spec §6.7).
 
 <!-- codes:begin -->
 | Code | Problem |
@@ -338,6 +338,13 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `campaign.bad_start` | A start block that contradicts the map or the content |
 | `campaign.missing_rules` | A campaign map in a game without the campaign's rules files |
 | `campaign.no_battle_map` | A province whose terrain no battle map can stand for |
+| `campaign.no_land` | A province with no land |
+| `campaign.overlap` | Two province outlines that overlap |
+| `campaign.script_edge` | An edge of a campaign map script that the geometry does not allow |
+| `campaign.script_geometry` | Land a campaign map script cannot be cut into provinces |
+| `campaign.script_invalid` | A campaign map script the schema refuses |
+| `campaign.site_off_land` | A province's site in the sea |
+| `campaign.unreached_land` | Land no province reaches |
 | `capture.bad_camera` | A camera that frames nothing |
 | `capture.bad_list` | A capture list or a shot that the schema refuses |
 | `capture.duplicate_name` | Two captures with one name |
@@ -876,7 +883,9 @@ Coordinates are **map units**, nominally kilometres, from the map's south-west c
 
 **A sea edge is an edge.** Two coastal provinces that share no border may be joined by an edge of kind `sea`, with the cost its author writes. An army crosses it as it crosses any edge, and lands into a field battle if a hostile army or the garrison is there; there are no fleets (decision of 2026-12-13). Trade routes run over the same edges (SIM-CAMP-020). Two provinces are *next to* each other, for what a faction sees (SIM-CAMP-004) as for movement, when an edge of any kind joins them.
 
-**What the loader checks** (as built, T5-010), each a diagnostic with its position: `campaign.bad_graph` for the first group below, `campaign.bad_geometry` for the second, `campaign.no_battle_map` for the terrain tags, `campaign.bad_start` for the start block and `campaign.missing_rules` for the rules files; a good the map does not name is `content.inconsistent` and an unknown faction, unit type or building `content.unknown_reference`. Whether two outlines overlap is not checked at load: `il_cli campaign map check` (T5-013) does.
+**Made from a script** (T5-013, Agent Interface Spec §8.8). The file need not be written by hand: `il_cli campaign map apply <script> --out <game dir>` makes it from a campaign map script, `maps_src/campaign/<name>.json5`, which names the land and a site for each province and leaves the outlines, the neighbours and the edge costs to the tool. `docs/schemas/examples/campaign-map-script.island.json5` is a worked script and `campaign-map.island.json5` the map it makes; `il_cli campaign map check` and `campaign map plot` take a script or the Content ID of a map of the content.
+
+**What the loader checks** (as built, T5-010), each a diagnostic with its position: `campaign.bad_graph` for the first group below, `campaign.bad_geometry` for the second, `campaign.no_battle_map` for the terrain tags, `campaign.bad_start` for the start block and `campaign.missing_rules` for the rules files; a good the map does not name is `content.inconsistent` and an unknown faction, unit type or building `content.unknown_reference`. Whether two outlines overlap is not checked at load: `il_cli campaign map check` does (`campaign.overlap`, a warning).
 
 - Province ids are unique; every edge names a province of the map, never its own; an edge is written on both of its provinces with the same `cost`, `kind` and `road`; a `sea` edge has no road. Every province can be reached from every other.
 - A settlement's `at` lies inside its province's outline; outlines lie inside `size`.

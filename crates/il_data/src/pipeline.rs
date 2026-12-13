@@ -405,7 +405,35 @@ fn check_campaigns(
             );
         }
     }
-    // The terrain tags a field battle can be fought on (SIM-CAMP-013).
+    let fought = fought_tags(regs);
+    let game = set.mods.first().map_or("game", |m| m.manifest.id.as_str());
+    let mut rules_reported = false;
+    for (_, map) in regs.campaign_maps.iter() {
+        let Some(item) = acc.items.get(&map.id) else {
+            continue; // kept from a previous layout (hot reload)
+        };
+        for (code, field, message, expected) in
+            campaign_map_faults(regs, map, &fought, game, !rules_reported)
+        {
+            rules_reported |= code == codes::CAMPAIGN_MISSING_RULES;
+            let span = item
+                .value
+                .at_path(&parse_field_path(&field))
+                .map_or(item.defined_at, |v| v.span);
+            diags.push(
+                Diagnostic::new(code, sources.display(span.file), message)
+                    .at(span.line, span.col)
+                    .field(field)
+                    .expected(expected.to_string()),
+            );
+        }
+    }
+}
+
+/// The terrain tags a field battle can be fought on (SIM-CAMP-013): those
+/// of the battle maps that are no siege map and have a reinforcement edge
+/// for both sides.
+fn fought_tags(regs: &Registries) -> BTreeSet<&str> {
     let mut fought: BTreeSet<&str> = BTreeSet::new();
     for (_, m) in regs.maps.iter() {
         let siege = m
@@ -419,138 +447,208 @@ fn check_campaigns(
             fought.extend(m.campaign_terrain_tags.iter().map(String::as_str));
         }
     }
-    let game = set.mods.first().map_or("game", |m| m.manifest.id.as_str());
-    let mut rules_reported = false;
-    for (_, map) in regs.campaign_maps.iter() {
-        let Some(item) = acc.items.get(&map.id) else {
-            continue; // kept from a previous layout (hot reload)
-        };
-        let at = |field: &str| {
-            let span = item
-                .value
-                .at_path(&parse_field_path(field))
-                .map_or(item.defined_at, |v| v.span);
-            (sources.display(span.file), span)
-        };
-        let mut fault = |code: codes::Code, field: String, message: String, expected: &str| {
-            let (file, span) = at(&field);
-            diags.push(
-                Diagnostic::new(code, file, message)
-                    .at(span.line, span.col)
-                    .field(field)
-                    .expected(expected.to_string()),
-            );
-        };
-        if !rules_reported {
-            for (present, name) in [
-                (regs.rules.campaign.is_some(), "campaign"),
-                (regs.rules.diplomacy.is_some(), "diplomacy"),
-                (regs.rules.weather.is_some(), "weather"),
-            ] {
-                if !present {
-                    rules_reported = true;
-                    fault(
-                        codes::CAMPAIGN_MISSING_RULES,
-                        "id".to_string(),
-                        format!(
-                            "the campaign map {} needs {game}/content/rules/{name}.json5, which no enabled mod ships",
-                            map.id
-                        ),
-                        "content/rules/campaign.json5, diplomacy.json5 and weather.json5",
-                    );
-                }
-            }
-        }
-        for (i, p) in map.provinces.iter().enumerate() {
-            if !fought.contains(p.terrain.as_str()) {
-                let have: Vec<&str> = fought.iter().copied().collect();
-                fault(
-                    codes::CAMPAIGN_NO_BATTLE_MAP,
-                    format!("provinces[{i}].terrain"),
+    fought
+}
+
+/// A fault of a campaign map: its code, the field, the message and what
+/// was expected there.
+type CampaignFault = (codes::Code, String, String, &'static str);
+
+/// What one resolved campaign map lacks in the other registries: the
+/// rules files (when `rules` asks for them), a battle map for a terrain
+/// tag, a general that is one, units of the faction, buildings the
+/// settlement may hold.
+fn campaign_map_faults(
+    regs: &Registries,
+    map: &CampaignMap,
+    fought: &BTreeSet<&str>,
+    game: &str,
+    rules: bool,
+) -> Vec<CampaignFault> {
+    let mut faults: Vec<CampaignFault> = Vec::new();
+    if rules {
+        for (present, name) in [
+            (regs.rules.campaign.is_some(), "campaign"),
+            (regs.rules.diplomacy.is_some(), "diplomacy"),
+            (regs.rules.weather.is_some(), "weather"),
+        ] {
+            if !present {
+                faults.push((
+                    codes::CAMPAIGN_MISSING_RULES,
+                    "id".to_string(),
                     format!(
-                        "no battle map can stand for the terrain {:?} of {:?}; the tags that have a map: {}",
-                        p.terrain,
-                        p.id,
-                        if have.is_empty() {
-                            "none".to_string()
-                        } else {
-                            have.join(", ")
-                        }
+                        "the campaign map {} needs {game}/content/rules/{name}.json5, which no enabled mod ships",
+                        map.id
                     ),
-                    "a tag carried by a battle map that has reinforcement edges for both sides",
-                );
-            }
-            let mut chains = BTreeSet::new();
-            for (j, h) in p.settlement.buildings.iter().enumerate() {
-                let b = regs.buildings.get(*h);
-                let field = format!("provinces[{i}].settlement.buildings[{j}]");
-                if b.level > p.settlement.tier {
-                    fault(
-                        codes::CAMPAIGN_BAD_START,
-                        field.clone(),
-                        format!(
-                            "{} is level {} and the settlement of {:?} is tier {}",
-                            b.id, b.level, p.id, p.settlement.tier
-                        ),
-                        "a building whose level is at most the settlement's tier",
-                    );
-                }
-                if !chains.insert(b.chain.as_str()) {
-                    fault(
-                        codes::CAMPAIGN_BAD_START,
-                        field,
-                        format!(
-                            "the settlement of {:?} starts with two buildings of the chain {:?}",
-                            p.id, b.chain
-                        ),
-                        "one building of a chain",
-                    );
-                }
+                    "content/rules/campaign.json5, diplomacy.json5 and weather.json5",
+                ));
             }
         }
-        for (i, f) in map.start.factions.iter().enumerate() {
-            let Some(faction) = f.handle.map(|h| regs.factions.get(h)) else {
-                continue;
-            };
-            for (j, army) in f.armies.iter().enumerate() {
-                let army_at = format!("start.factions[{i}].armies[{j}]");
-                if let Some(h) = army.general_unit {
-                    let unit = regs.units.get(h);
-                    if unit.category != crate::UnitCategory::General {
-                        fault(
-                            codes::CAMPAIGN_BAD_START,
-                            format!("{army_at}.general"),
-                            format!("{} leads an army and is not of category general", unit.id),
-                            "a unit type of category general",
-                        );
-                    } else if !faction.units.contains(&h) {
-                        fault(
-                            codes::CAMPAIGN_BAD_START,
-                            format!("{army_at}.general"),
-                            format!("{} is not one of the units of {}", unit.id, faction.id),
-                            "one of the faction's units",
-                        );
+    }
+    for (i, p) in map.provinces.iter().enumerate() {
+        if !fought.contains(p.terrain.as_str()) {
+            let have: Vec<&str> = fought.iter().copied().collect();
+            faults.push((
+                codes::CAMPAIGN_NO_BATTLE_MAP,
+                format!("provinces[{i}].terrain"),
+                format!(
+                    "no battle map can stand for the terrain {:?} of {:?}; the tags that have a map: {}",
+                    p.terrain,
+                    p.id,
+                    if have.is_empty() {
+                        "none".to_string()
+                    } else {
+                        have.join(", ")
                     }
+                ),
+                "a tag carried by a battle map that has reinforcement edges for both sides",
+            ));
+        }
+        let mut chains = BTreeSet::new();
+        for (j, h) in p.settlement.buildings.iter().enumerate() {
+            let b = regs.buildings.get(*h);
+            let field = format!("provinces[{i}].settlement.buildings[{j}]");
+            if b.level > p.settlement.tier {
+                faults.push((
+                    codes::CAMPAIGN_BAD_START,
+                    field.clone(),
+                    format!(
+                        "{} is level {} and the settlement of {:?} is tier {}",
+                        b.id, b.level, p.id, p.settlement.tier
+                    ),
+                    "a building whose level is at most the settlement's tier",
+                ));
+            }
+            if !chains.insert(b.chain.as_str()) {
+                faults.push((
+                    codes::CAMPAIGN_BAD_START,
+                    field,
+                    format!(
+                        "the settlement of {:?} starts with two buildings of the chain {:?}",
+                        p.id, b.chain
+                    ),
+                    "one building of a chain",
+                ));
+            }
+        }
+    }
+    for (i, f) in map.start.factions.iter().enumerate() {
+        let Some(faction) = f.handle.map(|h| regs.factions.get(h)) else {
+            continue;
+        };
+        for (j, army) in f.armies.iter().enumerate() {
+            let army_at = format!("start.factions[{i}].armies[{j}]");
+            if let Some(h) = army.general_unit {
+                let unit = regs.units.get(h);
+                if unit.category != crate::UnitCategory::General {
+                    faults.push((
+                        codes::CAMPAIGN_BAD_START,
+                        format!("{army_at}.general"),
+                        format!("{} leads an army and is not of category general", unit.id),
+                        "a unit type of category general",
+                    ));
+                } else if !faction.units.contains(&h) {
+                    faults.push((
+                        codes::CAMPAIGN_BAD_START,
+                        format!("{army_at}.general"),
+                        format!("{} is not one of the units of {}", unit.id, faction.id),
+                        "one of the faction's units",
+                    ));
                 }
-                for (k, r) in army.regiments.iter().enumerate() {
-                    if let Some(h) = r.unit
-                        && !faction.units.contains(&h)
-                    {
-                        fault(
-                            codes::CAMPAIGN_BAD_START,
-                            format!("{army_at}.regiments[{k}].unit_type"),
-                            format!(
-                                "{} is not one of the units of {}",
-                                regs.units.get(h).id,
-                                faction.id
-                            ),
-                            "one of the faction's units",
-                        );
-                    }
+            }
+            for (k, r) in army.regiments.iter().enumerate() {
+                if let Some(h) = r.unit
+                    && !faction.units.contains(&h)
+                {
+                    faults.push((
+                        codes::CAMPAIGN_BAD_START,
+                        format!("{army_at}.regiments[{k}].unit_type"),
+                        format!(
+                            "{} is not one of the units of {}",
+                            regs.units.get(h).id,
+                            faction.id
+                        ),
+                        "one of the faction's units",
+                    ));
                 }
             }
         }
     }
+    faults
+}
+
+/// One campaign map document, checked as the loader checks a file of the
+/// game (T5-013): its schema, its own graph, geometry and start block
+/// (`CampaignMap::resolve`), and what it needs of the loaded content. The
+/// resolved map comes back with the faults, which have no place in a file:
+/// the caller knows where the document came from (`il_cli campaign map`
+/// builds it from a script). `Err` is a document that is no campaign map
+/// at all.
+pub fn check_campaign_map(
+    regs: &Registries,
+    value: &serde_json::Value,
+) -> Result<(CampaignMap, Vec<Diagnostic>), String> {
+    let problems = crate::schema::validate_free(
+        &crate::schema::schema(KindTag::CampaignMap).raw.to_string(),
+        value,
+    );
+    if !problems.is_empty() {
+        return Err(problems.join("; "));
+    }
+    let mut map: CampaignMap = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+    let mut lookup = Lookup::new();
+    lookup.register(
+        KindTag::Faction,
+        regs.factions.iter().map(|(h, f)| (&f.id, h.index())),
+    );
+    lookup.register(
+        KindTag::Unit,
+        regs.units.iter().map(|(h, u)| (&u.id, h.index())),
+    );
+    lookup.register(
+        KindTag::Building,
+        regs.buildings.iter().map(|(h, b)| (&b.id, h.index())),
+    );
+    let mut errors = Vec::new();
+    map.resolve(&lookup, &mut errors);
+    let mut diags = Vec::new();
+    for err in &errors {
+        let (message, expected) = match (&err.message, &err.expected) {
+            (Some(m), e) => (m.clone(), e.clone()),
+            (None, e) => {
+                let near = nearest(err.id.as_str(), lookup.ids(err.kind).map(ContentId::as_str));
+                let mut expected = e
+                    .clone()
+                    .unwrap_or_else(|| format!("an existing {} ContentId", err.kind.label()));
+                if let Some(n) = near {
+                    expected.push_str(&format!("; nearest: {n:?}"));
+                }
+                (
+                    format!("unknown reference in {} {:?}", err.field, err.id.as_str()),
+                    Some(expected),
+                )
+            }
+        };
+        let mut d = Diagnostic::new(
+            err.code.unwrap_or(codes::UNKNOWN_REFERENCE),
+            PathBuf::new(),
+            message,
+        )
+        .field(err.field.clone());
+        d.expected = expected;
+        diags.push(d);
+    }
+    let game = regs.mods.first().map_or("game", |m| m.id.as_str());
+    for (code, field, message, expected) in
+        campaign_map_faults(regs, &map, &fought_tags(regs), game, true)
+    {
+        diags.push(
+            Diagnostic::new(code, PathBuf::new(), message)
+                .field(field)
+                .expected(expected.to_string()),
+        );
+    }
+    Ok((map, diags))
 }
 
 /// The merged objects of one kind as plain JSON, for tools and golden tests.

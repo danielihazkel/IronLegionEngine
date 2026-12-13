@@ -74,6 +74,10 @@ enum Command {
     /// Make, check and draw battle maps without the editor's window: a map
     /// script applied, the editor's diagnostics, a picture (T4-043).
     Map(MapArgs),
+    /// The campaign's tools. `campaign map` makes, checks and draws a
+    /// campaign map from a script of the land and a site for each
+    /// province (T5-013).
+    Campaign(CampaignArgs),
     /// Bring in, pack, check and show what a game is seen and heard
     /// through: frames and samples into `assets_src/`, sheets and sprite
     /// sets out of it, the lints, contact sheets (T4-040).
@@ -337,6 +341,84 @@ struct AssetsSheetArgs {
 struct MapArgs {
     #[command(subcommand)]
     what: MapWhat,
+}
+
+#[derive(Args)]
+struct CampaignArgs {
+    #[command(subcommand)]
+    what: CampaignWhat,
+}
+
+#[derive(Subcommand)]
+enum CampaignWhat {
+    /// Make, check and draw a campaign map without a window: provinces
+    /// cut from the land by their sites, the loader's checks, a picture.
+    Map(CampaignMapArgs),
+}
+
+#[derive(Args)]
+struct CampaignMapArgs {
+    #[command(subcommand)]
+    what: CampaignMapWhat,
+}
+
+#[derive(Subcommand)]
+enum CampaignMapWhat {
+    /// Build the map a campaign map script describes and write it into a
+    /// game folder as `content/campaign/<item>.json5`.
+    Apply(CampaignMapApplyArgs),
+    /// Print what the geometry and the loader's checks find in the map a
+    /// script makes, or in a campaign map of the content; nothing is
+    /// written.
+    Check(CampaignMapCheckArgs),
+    /// Draw a campaign map from above without a GPU: the provinces in
+    /// their starting owners' colours, the edges by kind, the settlements,
+    /// with a sidecar that lists each province.
+    Plot(CampaignMapPlotArgs),
+}
+
+#[derive(Args)]
+struct CampaignMapApplyArgs {
+    /// The campaign map script (`maps_src/campaign/<name>.json5`).
+    script: PathBuf,
+    /// The game folder the map is written into:
+    /// `content/campaign/<item>.json5` under it.
+    #[arg(long, value_name = "GAME DIR")]
+    out: PathBuf,
+    /// Delete the map a script that is gone, or that now makes another
+    /// map, had made: those on the record `maps_src/campaign/made.json`,
+    /// and no other.
+    #[arg(long)]
+    prune: bool,
+    #[command(flatten)]
+    content: ContentArgs,
+}
+
+#[derive(Args)]
+struct CampaignMapCheckArgs {
+    /// A campaign map script file, or the Content ID of a campaign map of
+    /// the content.
+    map: String,
+    /// Exit 1 on warnings too.
+    #[arg(long)]
+    deny_warnings: bool,
+    #[command(flatten)]
+    content: ContentArgs,
+}
+
+#[derive(Args)]
+struct CampaignMapPlotArgs {
+    /// A campaign map script file, or the Content ID of a campaign map of
+    /// the content.
+    map: String,
+    /// The PNG to write; the sidecar is the same path ending `.json`.
+    #[arg(long, value_name = "FILE")]
+    out: PathBuf,
+    /// The picture's width in pixels (64 to 4096); its height follows the map.
+    #[arg(long, default_value_t = 1024)]
+    width: u32,
+    #[command(flatten)]
+    content: ContentArgs,
 }
 
 #[derive(Subcommand)]
@@ -833,6 +915,13 @@ impl Command {
                 MapWhat::Check(_) => "map check",
                 MapWhat::Plot(_) => "map plot",
             },
+            Command::Campaign(a) => match &a.what {
+                CampaignWhat::Map(m) => match m.what {
+                    CampaignMapWhat::Apply(_) => "campaign map apply",
+                    CampaignMapWhat::Check(_) => "campaign map check",
+                    CampaignMapWhat::Plot(_) => "campaign map plot",
+                },
+            },
             Command::Assets(a) => match a.what {
                 AssetsWhat::Gen(_) => "assets gen",
                 AssetsWhat::Import(_) => "assets import",
@@ -897,6 +986,15 @@ impl Command {
                     MapWhat::Apply(m) => (m.script.clone(), &m.content),
                     MapWhat::Check(m) => (PathBuf::from(&m.map), &m.content),
                     MapWhat::Plot(m) => (PathBuf::from(&m.map), &m.content),
+                };
+                with_content(&[&what], &content.content_root, &content.mods)
+            }
+            Command::Campaign(a) => {
+                let CampaignWhat::Map(m) = &a.what;
+                let (what, content) = match &m.what {
+                    CampaignMapWhat::Apply(m) => (m.script.clone(), &m.content),
+                    CampaignMapWhat::Check(m) => (PathBuf::from(&m.map), &m.content),
+                    CampaignMapWhat::Plot(m) => (PathBuf::from(&m.map), &m.content),
                 };
                 with_content(&[&what], &content.content_root, &content.mods)
             }
@@ -1489,6 +1587,44 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
                         width: m.width,
                     };
                     crate::map::plot(&opts, out)
+                }
+            }
+        }
+        Command::Campaign(a) => {
+            let CampaignWhat::Map(m) = a.what;
+            let source =
+                |what: String, content: ContentArgs| -> anyhow::Result<crate::map::Source> {
+                    require_dirs(std::iter::once(&content.content_root).chain(&content.mods))?;
+                    Ok(crate::map::Source {
+                        what,
+                        content_root: content.content_root,
+                        mods: content.mods,
+                    })
+                };
+            match m.what {
+                CampaignMapWhat::Apply(m) => {
+                    require_dirs([&m.out])?;
+                    let opts = crate::campaign_map::ApplyOptions {
+                        source: source(m.script.to_string_lossy().into_owned(), m.content)?,
+                        out: m.out,
+                        prune: m.prune,
+                    };
+                    crate::campaign_map::apply(&opts, out)
+                }
+                CampaignMapWhat::Check(m) => {
+                    let opts = crate::campaign_map::CheckOptions {
+                        source: source(m.map, m.content)?,
+                        deny_warnings: m.deny_warnings,
+                    };
+                    crate::campaign_map::check(&opts, out)
+                }
+                CampaignMapWhat::Plot(m) => {
+                    let opts = crate::campaign_map::PlotOptions {
+                        source: source(m.map, m.content)?,
+                        out: m.out,
+                        width: m.width,
+                    };
+                    crate::campaign_map::plot(&opts, out)
                 }
             }
         }

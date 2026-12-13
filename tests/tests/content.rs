@@ -216,6 +216,8 @@ fn schema_examples_match_their_schemas() {
         "app-script",
         "audio-log",
         "campaign-map",
+        "campaign-map-plot",
+        "campaign-map-script",
         "capture",
         "cli-output",
         "contact-sheet",

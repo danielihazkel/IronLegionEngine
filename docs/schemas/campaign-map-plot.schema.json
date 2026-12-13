@@ -1,0 +1,250 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/campaign-map-plot.schema.json",
+  "title": "Iron Legion campaign map picture sidecar",
+  "description": "What `il_cli campaign map plot` writes beside its PNG (Agent Interface Spec §8.8): every province of the map with its centre, its area, its neighbours and who holds it at the start, and where it is in the picture. Places on the map are whole numbers of 1/`grid` of a map unit, x east and y north from the south-west corner; places in the picture are pixels, x right and y down from the top-left corner.",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "sidecar_version",
+    "map",
+    "script",
+    "image",
+    "width",
+    "height",
+    "checksum",
+    "grid",
+    "size",
+    "provinces",
+    "unreached"
+  ],
+  "properties": {
+    "sidecar_version": {
+      "const": 1,
+      "description": "The version of this document's shape."
+    },
+    "map": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+:[a-z0-9_]+$",
+      "description": "The campaign map's Content ID."
+    },
+    "script": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The campaign map script that made the map; null for a map of the content named by its id."
+    },
+    "image": {
+      "type": "string",
+      "description": "The PNG's file name, beside this file."
+    },
+    "width": {
+      "type": "integer",
+      "description": "The picture's width in pixels.",
+      "minimum": 1
+    },
+    "height": {
+      "type": "integer",
+      "description": "The picture's height in pixels.",
+      "minimum": 1
+    },
+    "checksum": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$",
+      "description": "FNV-1a 64 of the PNG's bytes: the same script and width give the same picture on every system."
+    },
+    "grid": {
+      "const": 100,
+      "description": "Steps in a map unit: a place `[12050, 300]` is 120.5 units east and 3 north."
+    },
+    "size": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "integer"
+      },
+      "description": "The map's extent in grid steps."
+    },
+    "provinces": {
+      "type": "array",
+      "description": "The provinces in the map file's order.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "terrain",
+          "owner",
+          "tier",
+          "at",
+          "at_px",
+          "centre",
+          "centre_px",
+          "area",
+          "coastal",
+          "bounds",
+          "neighbours"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The province's id."
+          },
+          "terrain": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its terrain tag; null when a script's errors left no map."
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The faction that holds it at the start, the rebels' faction for a province no faction lists; null when a script's errors left no map."
+          },
+          "tier": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 3,
+            "description": "Its settlement's tier; null when a script's errors left no map."
+          },
+          "at": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "integer"
+            },
+            "description": "Its settlement, in grid steps."
+          },
+          "at_px": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "integer"
+            },
+            "description": "Its settlement in the picture: the centre of the disc."
+          },
+          "centre": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "integer"
+            },
+            "description": "The centre of its area, in grid steps."
+          },
+          "centre_px": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "integer"
+            },
+            "description": "The centre of its area in the picture."
+          },
+          "area": {
+            "type": "integer",
+            "description": "Its area in square map units, rounded.",
+            "minimum": 0
+          },
+          "coastal": {
+            "type": "boolean",
+            "description": "Whether an edge of its outline has no province beyond it: such a province can take a `sea` edge."
+          },
+          "bounds": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "minItems": 4,
+                "maxItems": 4,
+                "items": {
+                  "type": "integer"
+                }
+              }
+            ],
+            "description": "The box of its outline in the picture, `[x0, y0, x1, y1]` with both ends in; null for a province with no land."
+          },
+          "neighbours": {
+            "type": "array",
+            "description": "Its edges of the province graph, by the other province's place in the list.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "province",
+                "kind",
+                "road",
+                "cost"
+              ],
+              "properties": {
+                "province": {
+                  "type": "string",
+                  "description": "The id of the province at the other end."
+                },
+                "kind": {
+                  "enum": [
+                    "land",
+                    "river_crossing",
+                    "mountain_pass",
+                    "sea"
+                  ],
+                  "description": "What the edge crosses (SIM-CAMP-011); its colour in the picture: brown, blue, grey, pale."
+                },
+                "road": {
+                  "type": "boolean",
+                  "description": "Whether a road runs along it: drawn thicker."
+                },
+                "cost": {
+                  "type": "integer",
+                  "description": "Its movement points.",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "unreached": {
+      "type": "array",
+      "description": "Land of a script that no province reaches (`campaign.unreached_land`), drawn grey.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "bounds",
+          "corners"
+        ],
+        "properties": {
+          "bounds": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "integer"
+            },
+            "description": "The box of the piece in the picture, `[x0, y0, x1, y1]` with both ends in."
+          },
+          "corners": {
+            "type": "integer",
+            "description": "Corners of the piece's outline.",
+            "minimum": 3
+          }
+        }
+      }
+    }
+  }
+}

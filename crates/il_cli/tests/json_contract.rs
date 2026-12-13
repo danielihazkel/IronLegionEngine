@@ -58,7 +58,10 @@ fn envelope(args: &[&str], exit: i32) -> serde_json::Value {
     assert_eq!(value["exit_code"], exit, "{line:?}");
     assert_eq!(value["ok"], exit == 0, "{line:?}");
     // A nested subcommand is named with its parent (`describe rules`).
-    let command = if ["describe", "map", "assets", "new"].contains(&args[0]) {
+    let command = if args[0] == "campaign" {
+        // Nested twice: `campaign map check`.
+        args[..3].join(" ")
+    } else if ["describe", "map", "assets", "new"].contains(&args[0]) {
         args[..2].join(" ")
     } else {
         args[0].to_string()
@@ -137,6 +140,8 @@ fn every_subcommand_speaks_the_envelope() {
     let map_mod = map_mod.to_str().unwrap();
     let map_picture = scratch.join("map.png");
     let map_picture = map_picture.to_str().unwrap();
+    let campaign_picture = scratch.join("campaign.png");
+    let campaign_picture = campaign_picture.to_str().unwrap();
     let assets_game = scratch.join("assets_game");
     std::fs::create_dir_all(&assets_game).unwrap();
     let assets_game = assets_game.to_str().unwrap();
@@ -284,6 +289,40 @@ fn every_subcommand_speaks_the_envelope() {
                 "rome:test_field",
                 "--out",
                 map_picture,
+                "--width",
+                "200",
+            ],
+            0,
+        ),
+        // The campaign map commands (T5-013); `apply` writes into a folder.
+        (
+            vec![
+                "campaign",
+                "map",
+                "apply",
+                "docs/schemas/examples/campaign-map-script.island.json5",
+                "--out",
+                map_mod,
+            ],
+            0,
+        ),
+        (
+            vec![
+                "campaign",
+                "map",
+                "check",
+                "docs/schemas/examples/campaign-map-script.island.json5",
+            ],
+            0,
+        ),
+        (
+            vec![
+                "campaign",
+                "map",
+                "plot",
+                "docs/schemas/examples/campaign-map-script.island.json5",
+                "--out",
+                campaign_picture,
                 "--width",
                 "200",
             ],
@@ -531,6 +570,25 @@ fn every_subcommand_speaks_the_envelope() {
                     _ => {
                         assert_eq!(d["width"], 200);
                         let bytes = std::fs::read(map_picture).unwrap();
+                        assert_eq!(d["checksum"], il_cli::plot::checksum(&bytes));
+                    }
+                }
+            }
+            "campaign" => {
+                assert!(codes(&e).is_empty());
+                let d = &e["data"];
+                assert_eq!(args[1], "map");
+                assert_eq!(d["map"], "rome:island");
+                assert_eq!(
+                    (d["provinces"].as_u64(), d["edges"].as_u64()),
+                    (Some(6), Some(9))
+                );
+                match args[2] {
+                    "apply" => assert_eq!(d["files"].as_array().unwrap().len(), 1),
+                    "check" => assert_eq!(d["errors"], 0),
+                    _ => {
+                        assert_eq!(d["width"], 200);
+                        let bytes = std::fs::read(campaign_picture).unwrap();
                         assert_eq!(d["checksum"], il_cli::plot::checksum(&bytes));
                     }
                 }

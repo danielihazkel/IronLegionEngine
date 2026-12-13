@@ -1,0 +1,282 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/campaign-map-script.schema.json",
+  "title": "Iron Legion campaign map script (maps_src/campaign/*.json5)",
+  "description": "A campaign map as its land and a site for each province (Agent Interface Spec §8.8, Modding SDK §4.15, REQ-AGT-032). `il_cli campaign map apply` gives each province the land nearer to its points than to any other province's, makes two provinces neighbours when they share a border, measures an edge's cost between the two settlements, and writes `content/campaign/<item>.json5`: the same bytes on every system. What the geometry cannot know is written here: the kind of an edge, a road, a sea crossing, the start block.",
+  "x-schema-version": 1,
+  "$defs": {
+    "contentId": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+:[a-z0-9_]+$"
+    },
+    "locKey": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+(\\.[a-z0-9_]+)+$"
+    },
+    "provinceId": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$"
+    },
+    "tag": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$"
+    },
+    "point": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "number"
+      },
+      "description": "A place on the campaign map, `[x, y]` in map units (nominally kilometres), x east and y north from the south-west corner. It is put on a grid of 1/100 of a unit."
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "map",
+    "land",
+    "provinces",
+    "start"
+  ],
+  "properties": {
+    "map": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "size"
+      ],
+      "description": "The map that is made.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/contentId",
+          "description": "The campaign map's Content ID; the file written is `content/campaign/<item>.json5`."
+        },
+        "size": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 100000
+          },
+          "description": "The map's extent `[w, h]` in map units. Every land outline lies inside it."
+        },
+        "name_key": {
+          "$ref": "#/$defs/locKey",
+          "description": "Display name key of the map; `<namespace>.campaign.<item>.name` when absent."
+        }
+      }
+    },
+    "header": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Comment lines for the top of the content file, without their `//`. When absent the file says which script made it."
+    },
+    "land": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "description": "The land: one or more outlines. What lies outside every outline is sea. Outlines do not overlap; an island is an outline of its own.",
+      "items": {
+        "type": "array",
+        "minItems": 3,
+        "maxItems": 2000,
+        "items": {
+          "$ref": "#/$defs/point"
+        },
+        "description": "One outline: a simple polygon, its corners in order either way round, the last not repeating the first. No edge crosses or touches another."
+      }
+    },
+    "goods": {
+      "type": "array",
+      "default": [],
+      "description": "The goods provinces of this map may hold, each named once, as the map file has them (Modding SDK §4.15).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "name_key"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/$defs/tag",
+            "description": "The good's name in files (`grain`, `iron`)."
+          },
+          "name_key": {
+            "$ref": "#/$defs/locKey",
+            "description": "Display name key of the good."
+          }
+        }
+      }
+    },
+    "provinces": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 500,
+      "description": "The provinces, each a site. Their order is the order of the map file and of the province indices in a saved campaign.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "at",
+          "terrain",
+          "settlement",
+          "population"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/provinceId",
+            "description": "The province's id, unique within the map."
+          },
+          "at": {
+            "$ref": "#/$defs/point",
+            "description": "Where the settlement stands, on the land. The province is the one piece of land that holds this point among the land nearer to its points than to any other province's."
+          },
+          "also": {
+            "type": "array",
+            "default": [],
+            "maxItems": 16,
+            "items": {
+              "$ref": "#/$defs/point"
+            },
+            "description": "More points of the province, where the nearest-site rule alone would draw a border badly: the province's land is what is nearest to `at` or to one of these. A point here pulls the border toward the neighbour it lies nearer to, and claims land that the sea cuts off from another province's settlement. It may lie in the sea."
+          },
+          "terrain": {
+            "$ref": "#/$defs/tag",
+            "description": "The terrain tag: a battle in the province is fought on a battle map that carries it in `campaign_terrain_tags` (SIM-CAMP-013)."
+          },
+          "settlement": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "tier"
+            ],
+            "description": "The province's one settlement; it stands at `at`.",
+            "properties": {
+              "tier": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3,
+                "description": "Size of the settlement: 1 a town, 3 a great city."
+              },
+              "name_key": {
+                "$ref": "#/$defs/locKey",
+                "description": "Display name key of the settlement; `<namespace>.settlements.<province id>.name` when absent."
+              },
+              "buildings": {
+                "type": "array",
+                "default": [],
+                "items": {
+                  "$ref": "#/$defs/contentId"
+                },
+                "description": "Buildings standing at the start (Modding SDK §4.6)."
+              }
+            }
+          },
+          "population": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000000,
+            "description": "People at the start (SIM-CAMP-024)."
+          },
+          "resources": {
+            "type": "array",
+            "default": [],
+            "description": "The goods the province yields each turn, as the map file has them.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "value"
+              ],
+              "properties": {
+                "kind": {
+                  "$ref": "#/$defs/tag",
+                  "description": "One of the map's `goods`."
+                },
+                "value": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000,
+                  "description": "Gold a turn the good is worth before building effects."
+                }
+              }
+            }
+          },
+          "name_key": {
+            "$ref": "#/$defs/locKey",
+            "description": "Display name key of the province; `<namespace>.provinces.<province id>.name` when absent."
+          }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "default": [],
+      "description": "What the script says of a pair of provinces, each pair once. Two provinces that share a border of at least `min_border` have a `land` edge without a road unless an entry here says otherwise; a `sea` edge exists only when an entry makes it.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "between"
+        ],
+        "properties": {
+          "between": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "$ref": "#/$defs/provinceId"
+            },
+            "description": "The two provinces, in either order."
+          },
+          "kind": {
+            "enum": [
+              "land",
+              "river_crossing",
+              "mountain_pass",
+              "sea",
+              "none"
+            ],
+            "default": "land",
+            "description": "`land`, `river_crossing` and `mountain_pass` are the kinds of an edge two provinces with a shared border have (SIM-CAMP-011). `sea` joins two provinces that each have a coast and share no border; it needs `cost`. `none` removes the edge of a shared border: a range without a pass."
+          },
+          "road": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether a road runs along the edge (SIM-CAMP-011). Never on a `sea` edge."
+          },
+          "cost": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 100000,
+            "description": "Movement points of the edge, rounded to a whole number. When absent it is the distance between the two settlements in map units; a `sea` edge has no such default and must give one."
+          }
+        }
+      }
+    },
+    "min_border": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100000,
+      "description": "The shortest shared border, in map units, that makes two provinces neighbours. 1 % of the map's longer side when absent: provinces that meet at a corner, or nearly, are not neighbours."
+    },
+    "start": {
+      "type": "object",
+      "required": [
+        "year",
+        "rebels",
+        "factions"
+      ],
+      "description": "The start block, copied into the map file: who holds which province, treasuries, armies, relations. Its fields are those of the map file's `start` (Modding SDK §4.15, `il_cli schema campaign-map`), and it is checked as the loader checks it."
+    }
+  }
+}

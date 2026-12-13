@@ -258,6 +258,27 @@ codes! {
     CAMPAIGN_BAD_GEOMETRY = "campaign.bad_geometry", "An outline or a settlement outside its place",
         "Every vertex of a province's `polygon` lies inside the map's `size`, and a settlement's `at` lies inside its own province's polygon: armies are drawn there and edge costs are measured from it.",
         "Move the point the message names, or enlarge `size`. Coordinates are map units from the south-west corner, x east and y north.";
+    CAMPAIGN_SCRIPT_INVALID = "campaign.script_invalid", "A campaign map script the schema refuses",
+        "The file is JSON5, but it is not a campaign map script: an unknown field, a missing one, a value outside its range, two provinces with one id, or an `edges` entry or a start province that names a province the script does not have. Nothing was computed.",
+        "Compare the script with `il_cli schema campaign-map-script` and the worked example `docs/schemas/examples/campaign-map-script.island.json5`; the message names each place the schema refuses.";
+    CAMPAIGN_SCRIPT_GEOMETRY = "campaign.script_geometry", "Land a campaign map script cannot be cut into provinces",
+        "A script's `land` is one or more outlines, each a simple polygon inside the map's `size`: at least three points, no edge crossing another, no outline over another. Provinces are cut from it by the nearest-site rule, and a province's outline is one ring: a province that would surround another cannot be written.",
+        "Read the message: it names the outline and the point, or the two provinces. Redraw the outline without the crossing, keep it inside `size`, or give the surrounded province a way to the coast by moving a site or an `also` point.";
+    CAMPAIGN_SITE_OFF_LAND = "campaign.site_off_land", "A province's site in the sea",
+        "A province's `at` is where its settlement stands and the point its land is measured from: it must lie on the land the script draws. An `also` point may lie anywhere; `at` may not.",
+        "Move `at` onto the land, or extend the land outline to hold it. `il_cli campaign map plot <script> --out x.png` draws the land and the sites.";
+    CAMPAIGN_NO_LAND = "campaign.no_land", "A province with no land",
+        "Each province gets the land nearer to its points than to any other province's. This one gets none: every piece of land is nearer another site, or two provinces stand at the same point.",
+        "Move the province's `at` away from its neighbours' and onto the land, or remove the province.";
+    CAMPAIGN_UNREACHED_LAND = "campaign.unreached_land", "Land no province reaches",
+        "A province is the one piece of its nearest land that holds its settlement. This piece of land is nearest to a province whose settlement it is cut off from, by the sea or by another province, so it belongs to no province: it is drawn as land and nothing can stand on it.",
+        "Give the piece to a province that touches it with an `also` point inside it (`also: [[x, y]]` on that province), give it a province of its own, or leave it out of the land outline. The message gives its centre and its area.";
+    CAMPAIGN_SCRIPT_EDGE = "campaign.script_edge", "An edge of a campaign map script that the geometry does not allow",
+        "An entry of `edges` changes an edge the geometry found or adds a sea edge. A `land`, `river_crossing` or `mountain_pass` edge, and `none`, need two provinces that share a border of at least `min_border`; a `sea` edge needs two provinces with a coast and its own `cost`; a pair is named once.",
+        "Read the message: it names the pair. `il_cli campaign map plot <script> --out x.png` draws the borders; its sidecar lists each province's neighbours and whether it has a coast.";
+    CAMPAIGN_OVERLAP = "campaign.overlap", "Two province outlines that overlap",
+        "The outlines of two provinces cover the same ground: an edge of one crosses an edge of the other, or a corner of one lies inside the other. The loader does not check this, since the simulation reads the graph and not the outlines, but a click on the map there has two answers. A map made by `il_cli campaign map apply` has none.",
+        "Move the vertices the message names so that the two outlines share a border, or make the map from a script (`il_cli campaign map apply`).";
 }
 
 #[cfg(test)]

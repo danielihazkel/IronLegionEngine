@@ -318,6 +318,28 @@ fn every_subcommand_that_reads_a_game_reads_a_scaffold() {
     let script = script.to_str().unwrap();
     let out = |name: &str| base.join(name).to_string_lossy().into_owned();
     let accepted = out("accept");
+    let campaign_png = out("campaign.png");
+    let campaign_script = out("two_banks.json5");
+    std::fs::create_dir_all(&base).unwrap();
+    std::fs::write(
+        &campaign_script,
+        r#"{
+  map: { id: "wk:two_banks", size: [200, 100] },
+  land: [[[10, 10], [190, 10], [190, 90], [10, 90]]],
+  provinces: [
+    { id: "west_bank", at: [50, 50], terrain: "plains", settlement: { tier: 1 }, population: 2000 },
+    { id: "east_bank", at: [150, 50], terrain: "plains", settlement: { tier: 1 }, population: 2000 },
+  ],
+  edges: [{ between: ["west_bank", "east_bank"], kind: "river_crossing" }],
+  start: {
+    year: -500,
+    rebels: "wk:south",
+    factions: [{ faction: "wk:north", provinces: ["west_bank"], treasury: 500 }],
+  },
+}
+"#,
+    )
+    .unwrap();
     let (replay, plot, map_png, inspect, sheets, responses, requests, map_out) = (
         out("walk.ilrp"),
         out("plot.png"),
@@ -460,6 +482,21 @@ fn every_subcommand_that_reads_a_game_reads_a_scaffold() {
             game,
             "--out",
             &map_out,
+        ],
+        // A campaign map script of the game's two factions, drawn (T5-013).
+        // The scaffold has no campaign yet, so `campaign map check` would
+        // ask it for the campaign's rules files; the picture needs none.
+        vec![
+            "campaign",
+            "map",
+            "plot",
+            &campaign_script,
+            "--content-root",
+            game,
+            "--width",
+            "200",
+            "--out",
+            &campaign_png,
         ],
         vec!["assets", "gen", game],
         vec!["assets", "pack", game],

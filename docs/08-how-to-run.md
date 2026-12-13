@@ -354,6 +354,26 @@ Without a window (`--offscreen`) frames last a sixtieth of a second by count, no
 
 The scripts under `tests/app_scripts/` are the checks of this document (§1a has the table). Five needed hands: `drag_formation` is §4, `mouse_only_battle` is §4f, `rebind` is §2a, `editor_map` is §2b and §4i (it takes `--mod <a mod folder>` to save into; the script's head says what the folder holds), `show_keys` is the last line of §4f; `cargo test -p il_app --test script` runs them all twice and reads what they wrote. Eight needed eyes (T4-052): `melee_check` (§4a), `volley_check` (§4b), `rout_check` (§4c), `hill_check` (§4d), `ai_check` (§4e), `battle_panels` (the rest of §4f), `save_load` and `replay_playback` (§4g); each names in its head the scenario it is run with, and `cargo test -p il_app --test walkthroughs` runs them and reads their trees, captures, saves and replays. A double click rests two thirds of a second before its first press: the UI library counts a third click within 0.6 s of the first as a triple, wherever the first landed. A game's own scripts are in its `app_scripts/` and start at the main menu; `il_cli accept` plays each (§5k, the row `app_scripts`).
 
+### 5n. Campaign maps from a script (`il_cli campaign map`, T5-013)
+
+A campaign map made, checked and drawn by commands (Agent Interface Spec §8.8, Modding SDK §4.15). A campaign map script names the land and a site for each province; the command cuts the land among the sites, finds the neighbours and writes the map file.
+
+```
+cargo run -q -p il_cli -- campaign map check docs/schemas/examples/campaign-map-script.island.json5
+cargo run -q -p il_cli -- campaign map plot docs/schemas/examples/campaign-map-script.island.json5 --out target/plot/island.png
+cargo run -q -p il_cli -- campaign map apply docs/schemas/examples/campaign-map-script.island.json5 --out target/island_game
+cargo run -q -p il_cli -- schema campaign-map-script
+cargo test -p il_mapedit campaign_script
+cargo test -p il_cli --test campaign_map
+```
+
+- **`campaign map apply <script> --out <game dir>`** writes `content/campaign/<item>.json5` under the folder and prints the path and `<id>: <n> provinces, <m> edges`. An error among the diagnostics writes nothing and exits 1. A script kept in the game's `maps_src/campaign/` is recorded in `maps_src/campaign/made.json`; `--prune` deletes the map a script that is gone had made.
+- **`campaign map check <script or map id>`** prints `error[campaign.site_off_land] <script>:13 provinces[1].at: …` lines, then `<id>: <errors> errors, <warnings> warnings`. Errors exit 1, and so do warnings with `--deny-warnings`. A script is held to its own rules and then to the loader's (the start block, a province no other can reach, a terrain no battle map carries); a map of the content is checked for outlines that overlap.
+- **`campaign map plot <script or map id> --out <png>`** draws the provinces in their starting owners' colours with the edges, the settlements and the provinces' ids, and writes a sidecar that lists each province's centre, area, neighbours, coast and owner. A script with errors is drawn as far as it goes, which is how to see where a site fell in the sea.
+- A province is the land nearer to its `at` (and to its `also` points) than to any other province's. When a border falls badly, or `check` warns of land no province reaches, give the province that should have it a point there: `also: [[x, y]]`.
+- Two provinces that share a border are neighbours by a `land` edge; `edges` in the script changes one (`river_crossing`, `mountain_pass`, `road: true`, `none`) or adds a `sea` edge with its `cost`.
+- Like every command these read the flagship unless told otherwise: `--content-root games/<id>` for another game.
+
 ## 6. Mods
 
 A mod is a folder with a `mod.json5` and a `content/` tree (Modding SDK, `docs/06-modding-sdk-spec.md`). `tests/mods/speed_override/` is the smallest example: it changes one number of the hastati; `tests/mods/velites_wedge_only/` (T3-040) leaves the velites only the wedge so a mixed cohort's groups share no formation and the setup warning shows.

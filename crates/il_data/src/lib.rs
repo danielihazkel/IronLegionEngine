@@ -70,7 +70,7 @@ pub use map_def::{
 };
 pub use merge::{KindAccumulator, MergedItem, Tombstone};
 pub use music_set::{MusicSet, MusicStates};
-pub use pipeline::{discover_set, load, load_report, load_roots};
+pub use pipeline::{check_campaign_map, discover_set, load, load_report, load_roots};
 pub use registries::{ModInfo, Registries};
 pub use registry::{ContentKind, DuplicateId, Lookup, Registry, ResolveError};
 pub use rules::{

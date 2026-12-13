@@ -53,7 +53,7 @@ impl Source {
     /// The script file, when the source is one: a path that exists, or a
     /// name that is no Content ID (so a mistyped path is reported as a
     /// missing file, not as an unknown map).
-    fn script_path(&self) -> Option<PathBuf> {
+    pub(crate) fn script_path(&self) -> Option<PathBuf> {
         let path = PathBuf::from(&self.what);
         (path.is_file() || ContentId::new(&self.what).is_err()).then_some(path)
     }

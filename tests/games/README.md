@@ -27,3 +27,26 @@ warnings of one code and of no other (`crates/il_cli/tests/scenario_lint.rs`).
 | `charge_window_short` | a spearman who strikes every 80 ticks under a charge window of 60 | `scenario.charge_window_short` |
 | `limit_before_contact` | a band that gives two AI-led sides 220 m apart 400 ticks | `scenario.limit_before_contact` |
 | `waiver_unused` | a `lint_allow` entry for a warning the scenario does not raise | `scenario.waiver_unused` |
+
+## Campaign map scripts
+
+`campaign/` holds no game: ten campaign map scripts over the flagship, each the worked example
+`docs/schemas/examples/campaign-map-script.island.json5` with one thing wrong (T5-013, Agent Interface Spec §8.8).
+`il_cli campaign map check <script> --json` answers each with one diagnostic of its code
+(`crates/il_cli/tests/campaign_map.rs`).
+
+| Script | What is wrong | The code |
+|---|---|---|
+| `no_land` | a province on another's settlement | `campaign.no_land` |
+| `site_off_land` | a settlement in the bay | `campaign.site_off_land` |
+| `unreached_land` | an islet with no province (a warning) | `campaign.unreached_land` |
+| `unreachable_province` | an islet with a province and no sea edge | `campaign.bad_graph` |
+| `start_province_missing` | a faction that starts with a province the map does not have | `campaign.bad_start` |
+| `start_province_twice` | two factions that start with one province | `campaign.bad_start` |
+| `no_battle_map` | a terrain tag no battle map carries | `campaign.no_battle_map` |
+| `edge_without_border` | a mountain pass between provinces that share no border | `campaign.script_edge` |
+| `land_crosses_itself` | a land outline that crosses itself | `campaign.script_geometry` |
+| `two_ids` | two provinces with one id | `campaign.script_invalid` |
+
+An edge one province lists and the other does not cannot come from a script: `tests/mods/broken/campaign.bad_graph`
+is that map, and the same test checks it by its Content ID.

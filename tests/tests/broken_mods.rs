@@ -13,6 +13,34 @@ use il_data::{Diagnostics, ModSet, discover, pipeline::load_report};
 /// Codes no mod folder can raise through the load pipeline, with the reason.
 const NOT_FILE_REACHABLE: &[(&str, &str)] = &[
     (
+        "campaign.script_invalid",
+        "raised by `il_cli campaign map` on a campaign map script, which the loader never reads (crates/il_cli/tests/campaign_map.rs)",
+    ),
+    (
+        "campaign.script_geometry",
+        "raised by `il_cli campaign map` on a campaign map script, which the loader never reads (crates/il_cli/tests/campaign_map.rs)",
+    ),
+    (
+        "campaign.site_off_land",
+        "raised by `il_cli campaign map` on a campaign map script, which the loader never reads (crates/il_cli/tests/campaign_map.rs)",
+    ),
+    (
+        "campaign.no_land",
+        "raised by `il_cli campaign map` on a campaign map script, which the loader never reads (crates/il_cli/tests/campaign_map.rs)",
+    ),
+    (
+        "campaign.unreached_land",
+        "raised by `il_cli campaign map` on a campaign map script, which the loader never reads (crates/il_cli/tests/campaign_map.rs)",
+    ),
+    (
+        "campaign.script_edge",
+        "raised by `il_cli campaign map` on a campaign map script, which the loader never reads (crates/il_cli/tests/campaign_map.rs)",
+    ),
+    (
+        "campaign.overlap",
+        "a warning of `il_cli campaign map check`, which the loader does not raise: the simulation reads the graph, not the outlines (crates/il_cli/tests/campaign_map.rs)",
+    ),
+    (
         "campaign.missing_rules",
         "needs a game without the campaign's rules files, and every folder here loads after the flagship, which has them; tests/tests/campaign_kinds.rs raises it over games/canaan",
     ),
