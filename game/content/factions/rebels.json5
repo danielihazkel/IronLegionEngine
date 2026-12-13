@@ -1,0 +1,15 @@
+// The rebels of the flagship campaign (T5-011, Simulation Spec SIM-CAMP-005):
+// the faction that holds every province no power starts with and that
+// rebellions fight for. It fields Rome's units, so its garrisons are
+// velites, the cheapest it has (SIM-CAMP-015). Its tree has no technology.
+{
+  id: "rome:rebels",
+  name_key: "rome.factions.rebels.name",
+  culture: "rebel",
+  colour_primary: "#d6d0c2",
+  colour_secondary: "#2f8f8a",
+  units: ["rome:hastati", "rome:velites", "rome:general"],
+  ai_profile: "rome:default_ai",
+  sound_set: "rome:battle",
+  tech_tree: "rome:rebel_tree",
+}

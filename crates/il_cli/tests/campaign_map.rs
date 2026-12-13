@@ -90,6 +90,40 @@ fn text(path: &Path) -> String {
         .replace("\r\n", "\n")
 }
 
+/// T5-011's Done when: applying the flagship's script again reproduces
+/// the committed content file byte for byte, `campaign map check` reports
+/// nothing on the map, and the game validates with warnings denied.
+#[test]
+fn the_flagship_campaign_map_is_what_its_script_makes() {
+    let dir = scratch("flagship");
+    let out = dir.to_str().unwrap();
+    let script = "game/maps_src/campaign/mediterranean.json5";
+    let e = envelope(&["campaign", "map", "apply", script, "--out", out], 0);
+    assert!(codes(&e).is_empty(), "{e}");
+    assert_eq!(e["data"]["map"], "rome:mediterranean");
+    assert_eq!(
+        (e["data"]["provinces"].as_u64(), e["data"]["edges"].as_u64()),
+        (Some(20), Some(30))
+    );
+    assert_eq!(
+        text(&dir.join("content/campaign/mediterranean.json5")),
+        text(&root().join("game/content/campaign/mediterranean.json5")),
+        "game/content/campaign/mediterranean.json5 is not what {script} makes: apply it again"
+    );
+
+    for source in [script, "rome:mediterranean"] {
+        let e = envelope(&["campaign", "map", "check", source, "--deny-warnings"], 0);
+        assert!(codes(&e).is_empty(), "{source}: {e}");
+    }
+
+    let validated = il_cli(&["validate", "game", "--deny-warnings"]);
+    assert!(
+        validated.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validated.stdout)
+    );
+}
+
 #[test]
 fn apply_writes_the_worked_example_byte_for_byte_and_twice_the_same() {
     let dir = scratch("apply");
@@ -316,14 +350,15 @@ fn the_map_a_script_makes_loads_and_is_drawn_as_the_sidecar_says() {
         "{written}"
     );
 
-    // The game loads with it: one campaign map among its counts.
+    // The game loads with it: a campaign map beside the flagship's own
+    // (T5-011) among its counts.
     let e = {
         let out = il_cli(&["validate", "game", out, "--json"]);
         let stdout = String::from_utf8(out.stdout).unwrap();
         assert_eq!(out.status.code(), Some(0), "{stdout}");
         serde_json::from_str::<Value>(&stdout).unwrap()
     };
-    assert_eq!(e["data"]["counts"]["campaign_maps"], 1, "{e}");
+    assert_eq!(e["data"]["counts"]["campaign_maps"], 2, "{e}");
 
     // From the content: sound, and the picture of the same provinces.
     let e = envelope(

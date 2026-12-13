@@ -38,6 +38,20 @@
         614,
         204
       ],
+      "set": "rome:sprites_principes",
+      "state": "idle",
+      "unit": "rome:principes"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:bridge",
+      "rect": [
+        619,
+        13,
+        810,
+        204
+      ],
       "set": "rome:sprites_velites",
       "state": "idle",
       "unit": "rome:velites"
@@ -80,6 +94,20 @@
         614,
         400
       ],
+      "set": "rome:sprites_principes",
+      "state": "idle",
+      "unit": "rome:principes"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:ford",
+      "rect": [
+        619,
+        209,
+        810,
+        400
+      ],
       "set": "rome:sprites_velites",
       "state": "idle",
       "unit": "rome:velites"
@@ -120,6 +148,20 @@
         423,
         405,
         614,
+        596
+      ],
+      "set": "rome:sprites_principes",
+      "state": "idle",
+      "unit": "rome:principes"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:forest",
+      "rect": [
+        619,
+        405,
+        810,
         596
       ],
       "set": "rome:sprites_velites",
@@ -162,6 +204,20 @@
         423,
         601,
         614,
+        792
+      ],
+      "set": "rome:sprites_principes",
+      "state": "idle",
+      "unit": "rome:principes"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:marsh",
+      "rect": [
+        619,
+        601,
+        810,
         792
       ],
       "set": "rome:sprites_velites",
@@ -204,6 +260,20 @@
         423,
         797,
         614,
+        988
+      ],
+      "set": "rome:sprites_principes",
+      "state": "idle",
+      "unit": "rome:principes"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        619,
+        797,
+        810,
         988
       ],
       "set": "rome:sprites_velites",
@@ -246,6 +316,20 @@
         423,
         993,
         614,
+        1184
+      ],
+      "set": "rome:sprites_principes",
+      "state": "idle",
+      "unit": "rome:principes"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:road",
+      "rect": [
+        619,
+        993,
+        810,
         1184
       ],
       "set": "rome:sprites_velites",
@@ -288,6 +372,20 @@
         423,
         1189,
         614,
+        1380
+      ],
+      "set": "rome:sprites_principes",
+      "state": "idle",
+      "unit": "rome:principes"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:rock",
+      "rect": [
+        619,
+        1189,
+        810,
         1380
       ],
       "set": "rome:sprites_velites",
@@ -330,6 +428,20 @@
         423,
         1385,
         614,
+        1576
+      ],
+      "set": "rome:sprites_principes",
+      "state": "idle",
+      "unit": "rome:principes"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "water",
+      "rect": [
+        619,
+        1385,
+        810,
         1576
       ],
       "set": "rome:sprites_velites",
@@ -337,7 +449,7 @@
       "unit": "rome:velites"
     }
   ],
-  "checksum": "8baf172cf8d04a4d",
+  "checksum": "0a468359b834a3f6",
   "height": 1581,
   "id": "rome:rome",
   "image": "rome_roster.png",
@@ -345,5 +457,5 @@
   "scale": 2,
   "sidecar_version": 1,
   "tint": "#b03a2e",
-  "width": 619
+  "width": 815
 }

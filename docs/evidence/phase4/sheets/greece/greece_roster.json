@@ -31,6 +31,20 @@
     {
       "facing": "se",
       "frames": 1,
+      "ground": "rome:bridge",
+      "rect": [
+        423,
+        13,
+        614,
+        204
+      ],
+      "set": "greece:sprites_peltast",
+      "state": "idle",
+      "unit": "greece:peltast"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
       "ground": "rome:ford",
       "rect": [
         31,
@@ -55,6 +69,20 @@
       "set": "greece:sprites_hoplite",
       "state": "idle",
       "unit": "greece:hoplite"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:ford",
+      "rect": [
+        423,
+        209,
+        614,
+        400
+      ],
+      "set": "greece:sprites_peltast",
+      "state": "idle",
+      "unit": "greece:peltast"
     },
     {
       "facing": "se",
@@ -87,6 +115,20 @@
     {
       "facing": "se",
       "frames": 1,
+      "ground": "rome:forest",
+      "rect": [
+        423,
+        405,
+        614,
+        596
+      ],
+      "set": "greece:sprites_peltast",
+      "state": "idle",
+      "unit": "greece:peltast"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
       "ground": "rome:marsh",
       "rect": [
         31,
@@ -111,6 +153,20 @@
       "set": "greece:sprites_hoplite",
       "state": "idle",
       "unit": "greece:hoplite"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:marsh",
+      "rect": [
+        423,
+        601,
+        614,
+        792
+      ],
+      "set": "greece:sprites_peltast",
+      "state": "idle",
+      "unit": "greece:peltast"
     },
     {
       "facing": "se",
@@ -143,6 +199,20 @@
     {
       "facing": "se",
       "frames": 1,
+      "ground": "rome:open",
+      "rect": [
+        423,
+        797,
+        614,
+        988
+      ],
+      "set": "greece:sprites_peltast",
+      "state": "idle",
+      "unit": "greece:peltast"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
       "ground": "rome:road",
       "rect": [
         31,
@@ -167,6 +237,20 @@
       "set": "greece:sprites_hoplite",
       "state": "idle",
       "unit": "greece:hoplite"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "rome:road",
+      "rect": [
+        423,
+        993,
+        614,
+        1184
+      ],
+      "set": "greece:sprites_peltast",
+      "state": "idle",
+      "unit": "greece:peltast"
     },
     {
       "facing": "se",
@@ -199,6 +283,20 @@
     {
       "facing": "se",
       "frames": 1,
+      "ground": "rome:rock",
+      "rect": [
+        423,
+        1189,
+        614,
+        1380
+      ],
+      "set": "greece:sprites_peltast",
+      "state": "idle",
+      "unit": "greece:peltast"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
       "ground": "water",
       "rect": [
         31,
@@ -223,9 +321,23 @@
       "set": "greece:sprites_hoplite",
       "state": "idle",
       "unit": "greece:hoplite"
+    },
+    {
+      "facing": "se",
+      "frames": 1,
+      "ground": "water",
+      "rect": [
+        423,
+        1385,
+        614,
+        1576
+      ],
+      "set": "greece:sprites_peltast",
+      "state": "idle",
+      "unit": "greece:peltast"
     }
   ],
-  "checksum": "a5cb478aa0237646",
+  "checksum": "6d6989f797a1a035",
   "height": 1581,
   "id": "greece:greece",
   "image": "greece_roster.png",
@@ -233,5 +345,5 @@
   "scale": 2,
   "sidecar_version": 1,
   "tint": "#3a6fb0",
-  "width": 423
+  "width": 619
 }

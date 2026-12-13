@@ -1,0 +1,36 @@
+// The barracks: what a settlement may recruit, by unit tier (SIM-CAMP-041).
+// A level needs a settlement of that tier and the level below it.
+[
+  {
+    id: "rome:barracks_1",
+    name_key: "rome.buildings.barracks_1.name",
+    description_key: "rome.buildings.barracks_1.description",
+    chain: "barracks",
+    cost: 400,
+    build_turns: 2,
+    maintenance: 20,
+    effects: [{ kind: "recruit_tier", value: 1 }],
+  },
+  {
+    id: "rome:barracks_2",
+    name_key: "rome.buildings.barracks_2.name",
+    description_key: "rome.buildings.barracks_2.description",
+    chain: "barracks",
+    level: 2,
+    cost: 900,
+    build_turns: 3,
+    maintenance: 40,
+    effects: [{ kind: "recruit_tier", value: 2 }],
+  },
+  {
+    id: "rome:barracks_3",
+    name_key: "rome.buildings.barracks_3.name",
+    description_key: "rome.buildings.barracks_3.description",
+    chain: "barracks",
+    level: 3,
+    cost: 1800,
+    build_turns: 4,
+    maintenance: 80,
+    effects: [{ kind: "recruit_tier", value: 3 }, { kind: "recruit_slots", value: 1 }],
+  },
+]

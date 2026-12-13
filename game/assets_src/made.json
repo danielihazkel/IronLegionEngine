@@ -48,8 +48,16 @@
     "assets/sprites/icons/hastati.png": "assets_src/sprites/hastati.json5",
     "assets/sprites/icons/hoplite.mask.png": "assets_src/sprites/hoplite.json5",
     "assets/sprites/icons/hoplite.png": "assets_src/sprites/hoplite.json5",
+    "assets/sprites/icons/peltast.mask.png": "assets_src/sprites/peltast.json5",
+    "assets/sprites/icons/peltast.png": "assets_src/sprites/peltast.json5",
+    "assets/sprites/icons/principes.mask.png": "assets_src/sprites/principes.json5",
+    "assets/sprites/icons/principes.png": "assets_src/sprites/principes.json5",
     "assets/sprites/icons/velites.mask.png": "assets_src/sprites/velites.json5",
     "assets/sprites/icons/velites.png": "assets_src/sprites/velites.json5",
+    "assets/sprites/peltast.mask.png": "assets_src/sprites/peltast.json5",
+    "assets/sprites/peltast.png": "assets_src/sprites/peltast.json5",
+    "assets/sprites/principes.mask.png": "assets_src/sprites/principes.json5",
+    "assets/sprites/principes.png": "assets_src/sprites/principes.json5",
     "assets/sprites/velites.mask.png": "assets_src/sprites/velites.json5",
     "assets/sprites/velites.png": "assets_src/sprites/velites.json5",
     "content/sprites/archer.json5": "assets_src/sprites/archer.json5",
@@ -60,6 +68,8 @@
     "content/sprites/general_rome.json5": "assets_src/sprites/general_rome.json5",
     "content/sprites/hastati.json5": "assets_src/sprites/hastati.json5",
     "content/sprites/hoplite.json5": "assets_src/sprites/hoplite.json5",
+    "content/sprites/peltast.json5": "assets_src/sprites/peltast.json5",
+    "content/sprites/principes.json5": "assets_src/sprites/principes.json5",
     "content/sprites/velites.json5": "assets_src/sprites/velites.json5"
   }
 }

@@ -369,7 +369,8 @@ fn build_optional_singleton<T: serde::de::DeserializeOwned>(
 }
 
 /// What a campaign map needs of the other registries (Modding SDK §4.15,
-/// T5-010), checked once every kind is built: the campaign's rules files,
+/// T5-010), checked once every kind is built and only when no error was
+/// found before (the handles are then true): the campaign's rules files,
 /// a battle map for every terrain tag, generals that are generals, units
 /// their faction fields, and starting buildings their settlement may hold.
 fn check_campaigns(
@@ -1009,7 +1010,12 @@ pub fn load_report_with_prev(set: &ModSet, prev: Option<&Registries>) -> LoadRep
         content_registry_hash: 0,
     };
     load_heightmaps(&mut regs.maps, &maps, set, &sources, &mut diags);
-    check_campaigns(&regs, &campaign_maps, &buildings, set, &sources, &mut diags);
+    // Only when everything else resolved: a registry that lost an item to
+    // an error is shorter than the lookup its handles were made from, so a
+    // handle read here would name the wrong item (T5-011).
+    if !diags.has_errors() {
+        check_campaigns(&regs, &campaign_maps, &buildings, set, &sources, &mut diags);
+    }
     regs.content_registry_hash = regs.compute_content_hash();
     LoadReport {
         registries: if diags.has_errors() { None } else { Some(regs) },

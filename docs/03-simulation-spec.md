@@ -655,6 +655,8 @@ The `ai.*` tunables of §13 (`army_period_ticks`, `regiment_period_ticks`, the d
 | energy_max / energy_regen (SIM-ABIL-006) | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
 | cost / upkeep / recruit_turns / regiment_size | 400 / 60 / 1 / 120 | 250 / 40 / 1 / 120 | 450 / 70 / 1 / 160 | 800 / 120 / 2 / 60 | 300 / 45 / 1 / 120 | 1000 / 100 / 4 / 1 |
 
+The campaign's units of the second tier (T5-011, every value *chosen*; `docs/briefs/mediterranean-campaign.md`) are variants of two columns above, and the table gives what they do not change. `rome:principes` are the hastati with hp 110, attack / defence / armour 40 / 35 / 10, morale_base 70, and cost / upkeep / recruit_turns 600 / 85 / 2. `greece:peltast` are the velites with hp 90, attack / defence / armour 30 / 26 / 3, a shield, javelins of range 45 and accuracy 0.55, morale_base 58, the formations loose, line and column, and cost / upkeep / recruit_turns 450 / 65 / 2. Both are of `tier` 2, which a settlement recruits behind a barracks of the second level (SIM-CAMP-041); no flagship scenario fields them yet, so no band holds their balance.
+
 Each general has a sprite set of his own (`rome:sprites_general`, `greece:sprites_general`, `persia:sprites_general`; drawn from recipes since T4-041, Persia's mounted) and moves at his faction's usual bodyguard pace; every value is *chosen*. The archer is the flagship's only indirect-fire unit (SIM-PROJ-005's lob, SIM-PROJ-009's fire over friends); at 40 m/s a 45° launch reaches 163 m, so the speed cap never bites inside its 120 m range.
 
 The flagship abilities (T2-050, every value *chosen*; `content/abilities/`):

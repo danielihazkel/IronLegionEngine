@@ -2,6 +2,8 @@
   "by": "il_cli map apply",
   "files": {
     "assets/maps/valley_crossing.hgt": "maps_src/valley_crossing.json5",
-    "content/maps/valley_crossing.json5": "maps_src/valley_crossing.json5"
+    "assets/maps/wooded_hills.hgt": "maps_src/wooded_hills.json5",
+    "content/maps/valley_crossing.json5": "maps_src/valley_crossing.json5",
+    "content/maps/wooded_hills.json5": "maps_src/wooded_hills.json5"
   }
 }

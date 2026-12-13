@@ -1,0 +1,36 @@
+// The market: more tax, and from the second level more from the
+// province's goods (SIM-CAMP-020).
+[
+  {
+    id: "rome:market_1",
+    name_key: "rome.buildings.market_1.name",
+    description_key: "rome.buildings.market_1.description",
+    chain: "market",
+    cost: 500,
+    build_turns: 2,
+    maintenance: 10,
+    effects: [{ kind: "tax_mult", value: 1.1 }],
+  },
+  {
+    id: "rome:market_2",
+    name_key: "rome.buildings.market_2.name",
+    description_key: "rome.buildings.market_2.description",
+    chain: "market",
+    level: 2,
+    cost: 1000,
+    build_turns: 3,
+    maintenance: 20,
+    effects: [{ kind: "tax_mult", value: 1.2 }, { kind: "production", value: 1.25 }],
+  },
+  {
+    id: "rome:market_3",
+    name_key: "rome.buildings.market_3.name",
+    description_key: "rome.buildings.market_3.description",
+    chain: "market",
+    level: 3,
+    cost: 2000,
+    build_turns: 4,
+    maintenance: 40,
+    effects: [{ kind: "tax_mult", value: 1.3 }, { kind: "production", value: 1.5 }],
+  },
+]

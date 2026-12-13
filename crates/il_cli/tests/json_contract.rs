@@ -422,7 +422,7 @@ fn every_subcommand_speaks_the_envelope() {
             }
             "validate" => {
                 assert_eq!(e["data"]["mods"], serde_json::json!(["rome"]));
-                assert_eq!(e["data"]["counts"]["units"], 8);
+                assert_eq!(e["data"]["counts"]["units"], 10);
                 assert!(e["data"]["content_hash"].is_string());
             }
             "bench" => assert_eq!(e["data"]["report"]["soldiers"], 200),
@@ -622,7 +622,7 @@ fn every_subcommand_speaks_the_envelope() {
                         assert!(codes(&e).iter().all(|c| c.starts_with("asset.")));
                         assert_eq!(d["errors"].as_u64(), Some(codes(&e).len() as u64));
                         assert!(codes(&e).is_empty(), "the flagship passes");
-                        assert_eq!(d["sprite_sets"].as_array().unwrap().len(), 9);
+                        assert_eq!(d["sprite_sets"].as_array().unwrap().len(), 11);
                         assert_eq!(d["samples"].as_array().unwrap().len(), 18);
                     }
                     _ => {

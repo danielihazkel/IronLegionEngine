@@ -1,0 +1,59 @@
+// rome:principes — Simulation Spec §15.2. The second line of the legion:
+// older men in better mail, the hastati's arms with a steadier hand. The
+// flagship campaign's tier-2 unit for Rome (T5-011).
+{
+  id: "rome:principes",
+  name_key: "rome.units.principes.name",
+  category: "infantry",
+
+  soldier_radius: 0.4,
+  mass: 80,
+  hp: 110,
+
+  speed_walk: 1.6,
+  speed_run: 4.0,
+  speed_march: 1.6,
+
+  attack: 40,
+  defence: 35,
+  armour: 10,
+  armour_penetration: 0,
+  damage: 30,
+  attack_interval_ticks: 30,
+  reach: 0.6,
+  charge_bonus: 0.3,
+  anti_cavalry_bonus: 0,
+  second_rank_attack: false,
+  shield: true,
+  frontal_arc_deg: 120,
+
+  // Pilum: one or two throws before contact.
+  ranged: {
+    range: 25,
+    min_range: 5,
+    accuracy: 0.6,
+    projectile_speed: 20,
+    reload_ticks: 120,
+    ammo: 2,
+    damage: 40,
+    armour_penetration: 0.5,
+    arc: "direct",
+  },
+
+  morale_base: 70,
+  fatigue_rate_mult: 1.0,
+  los_radius: 200,
+
+  abilities: ["rome:testudo"],
+  formations: ["rome:line", "rome:column", "rome:loose", "rome:square", "rome:cohort"],
+
+  sprite_set: "rome:sprites_principes",
+  sounds: {},
+
+  cost: 600,
+  upkeep: 85,
+  recruit_turns: 2,
+  regiment_size: 120,
+  tier: 2,
+  experience_tiers: [],
+}

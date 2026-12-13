@@ -1,0 +1,30 @@
+// rome:principes: the hastati's arms on an older man: a crested helmet in
+// place of the plume, a brighter mail shirt and an iron boss on the shield.
+{
+  id: "rome:sprites_principes",
+  kind: "figure",
+  palette: {
+    skin: "#c0906a",
+    linen: "#e6dfc8",
+    bronze: "#a8842f",
+    iron: "#8a919c",
+    wood: "#6b4a2b",
+  },
+  figure: {
+    height_cm: 172,
+    build: "heavy",
+    body: { skin: "skin", hair: "#4a4038" },
+    clothing: { tunic: "team" },
+    armour: { kind: "mail", colour: "iron", greaves: "bronze" },
+    helmet: { shape: "crested", colour: "bronze", crest: "team" },
+    shield: { shape: "scutum", colour: "team", rim: "linen", boss: "iron" },
+    weapon: { kind: "sword", length_cm: 65, colour: "iron", shaft: "wood" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

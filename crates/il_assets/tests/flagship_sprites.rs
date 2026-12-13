@@ -58,9 +58,10 @@ fn the_recipes_make_the_committed_sprites() {
         .iter()
         .filter(|m| m.source.starts_with("assets_src/sprites/"))
         .collect();
-    // Eight units with a sheet, a mask, an icon, its mask and a set each,
-    // and the block sheet with its set.
-    assert_eq!(sprites.len(), 8 * 5 + 2);
+    // Ten units (the principes and the peltasts since T5-011) with a
+    // sheet, a mask, an icon, its mask and a set each, and the block sheet
+    // with its set.
+    assert_eq!(sprites.len(), 10 * 5 + 2);
     for m in sprites {
         let mut committed =
             std::fs::read(game.join(&m.path)).unwrap_or_else(|e| panic!("{}: {e}", m.path));
@@ -120,7 +121,7 @@ fn every_flagship_unit_has_a_figure_of_its_own() {
         assert!(image.opaque_count() > 250, "{icon}: nearly empty");
         assert!(!image.touches_edge(), "{icon}: cut by its edge");
     }
-    assert_eq!(seen.len(), 8);
+    assert_eq!(seen.len(), 10);
 }
 
 /// A figure is drawn at the sheet's scale, stands on the frame's origin

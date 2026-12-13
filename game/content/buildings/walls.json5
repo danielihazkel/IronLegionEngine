@@ -1,0 +1,37 @@
+// The walls: more regiments in the garrison and a calmer town
+// (SIM-CAMP-015, 023). The third level waits for a technology of each
+// tree (content/technologies/), which unlocks it.
+[
+  {
+    id: "rome:walls_1",
+    name_key: "rome.buildings.walls_1.name",
+    description_key: "rome.buildings.walls_1.description",
+    chain: "walls",
+    cost: 600,
+    build_turns: 3,
+    maintenance: 20,
+    effects: [{ kind: "garrison", value: 1 }, { kind: "public_order", value: 5 }],
+  },
+  {
+    id: "rome:walls_2",
+    name_key: "rome.buildings.walls_2.name",
+    description_key: "rome.buildings.walls_2.description",
+    chain: "walls",
+    level: 2,
+    cost: 1200,
+    build_turns: 4,
+    maintenance: 40,
+    effects: [{ kind: "garrison", value: 2 }, { kind: "public_order", value: 10 }],
+  },
+  {
+    id: "rome:walls_3",
+    name_key: "rome.buildings.walls_3.name",
+    description_key: "rome.buildings.walls_3.description",
+    chain: "walls",
+    level: 3,
+    cost: 2400,
+    build_turns: 5,
+    maintenance: 80,
+    effects: [{ kind: "garrison", value: 3 }, { kind: "public_order", value: 15 }],
+  },
+]

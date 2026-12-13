@@ -23,11 +23,13 @@ fn id(text: &str) -> ContentId {
 
 #[test]
 fn a_mod_with_one_of_each_kind_fills_every_new_registry() {
+    // Beside what the flagship has of each since T5-011.
+    let game = load(&["game"]).expect("the flagship loads");
     let regs = load(&["game", "tests/mods/campaign_kinds"]).expect("the mod loads");
-    assert_eq!(regs.technologies.len(), 2);
-    assert_eq!(regs.buildings.len(), 2);
-    assert_eq!(regs.campaign_maps.len(), 1);
-    assert_eq!(regs.music_sets.len(), 1);
+    assert_eq!(regs.technologies.len(), game.technologies.len() + 2);
+    assert_eq!(regs.buildings.len(), game.buildings.len() + 2);
+    assert_eq!(regs.campaign_maps.len(), game.campaign_maps.len() + 1);
+    assert_eq!(regs.music_sets.len(), game.music_sets.len() + 1);
 
     // References are handles after the second pass.
     let drill = regs.technologies.lookup(&id("ck:drill")).unwrap();
