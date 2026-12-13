@@ -282,6 +282,142 @@ fn the_melee_close_up_shows_soldiers_of_both_sides() {
     assert_eq!(field["request"], serde_json::json!({ "fit": "map" }));
 }
 
+/// T5-087: a road 8 m wide, laid at 45 degrees by a map script, is drawn
+/// 8 m wide at 24 px/m and its edge is a straight line. The zone raster is
+/// 2 m cells; read cell by cell its edge was a staircase of 48 px squares,
+/// which a proof run reported as a road "drawn some 15 m wide in squares".
+#[test]
+fn a_diagonal_road_is_drawn_at_its_width_with_a_straight_edge() {
+    let base = out_dir("road");
+    let game = base.join("roads");
+    let opts = il_cli::newgame::NewGameOptions {
+        id: "roads".to_string(),
+        namespace: Some("rd".to_string()),
+        out: Some(game.clone()),
+    };
+    il_cli::newgame::new_game(&opts, &mut Vec::new()).expect("the scaffold is written");
+    // Flat ground and one straight road from corner to corner.
+    let script = game.join("maps_src/diagonal.json5");
+    std::fs::write(
+        &script,
+        r#"{
+  map: { new: { id: "rd:diagonal", size: [300, 300], height_cell: 4, base_zone: "rd:open" } },
+  header: ["Flat ground and one straight road 8 m wide, at 45 degrees (T5-087)."],
+  ops: [
+    { op: "road", zone: "rd:road", width: 8, points: [[30, 30], [270, 270]] },
+  ],
+}
+"#,
+    )
+    .unwrap();
+    let applied = il_cli::map::apply(
+        &il_cli::map::ApplyOptions {
+            source: il_cli::map::Source {
+                what: script.to_string_lossy().into_owned(),
+                content_root: game.clone(),
+                mods: Vec::new(),
+            },
+            out: game.clone(),
+        },
+        &mut Vec::new(),
+    )
+    .expect("the script applies");
+    assert!(
+        applied.diagnostics.iter().all(|d| d.severity != "error"),
+        "the map is saved"
+    );
+    // The armies stand in two corners, out of the picture.
+    let scenario = game.join("scenarios/diagonal.json5");
+    std::fs::write(
+        &scenario,
+        r#"{
+  map_id: "rd:diagonal",
+  seed: 1,
+  sides: [
+    {
+      faction: "rd:south", player: 0, deployment_zone: 0,
+      general: { unit_type: "rd:south_captain", rank: 1, name_key: "rd.generals.south" },
+      regiments: [
+        { id: 1, unit_type: "rd:south_spearman", count: 40, formation: "rd:line", position: [250, 50], facing_deg: 90 },
+      ],
+    },
+    {
+      faction: "rd:north", player: 1, deployment_zone: 1,
+      general: { unit_type: "rd:north_captain", rank: 1, name_key: "rd.generals.north" },
+      regiments: [
+        { id: 2, unit_type: "rd:north_spearman", count: 40, formation: "rd:line", position: [50, 250], facing_deg: 270 },
+      ],
+    },
+  ],
+}
+"#,
+    )
+    .unwrap();
+    let dir = base.join("shots");
+    let output = shot(&[
+        scenario.to_str().unwrap(),
+        "--content-root",
+        game.to_str().unwrap(),
+        "--name",
+        "road",
+        "--tick",
+        "0",
+        "--camera",
+        "{center: {x: 150, y: 150}, zoom: 24}",
+        "--out",
+        dir.to_str().unwrap(),
+        "--adapter",
+        "software",
+    ]);
+    assert_eq!(code(&output), 0, "{}", text(&output.stderr));
+    let side = sidecar(&dir, "road");
+    assert_eq!(side["battle"]["camera"]["zoom"], 24.0);
+    assert_eq!(count(&side["battle"]["drawn"]["soldiers"]), 0, "{side}");
+
+    // The road is tan (more red than green) on green ground. Each row of
+    // the image is one world y, so a road of width w at 45 degrees is
+    // w * sqrt(2) metres along it.
+    let (width, height, pixels) = decode(&dir.join("road.png"));
+    let zoom = 24.0_f64;
+    let mut runs: Vec<(u32, u32)> = Vec::new();
+    for y in (height * 3 / 8)..(height * 5 / 8) {
+        let road = |x: u32| {
+            let at = ((y * width + x) * 4) as usize;
+            pixels[at] > pixels[at + 1]
+        };
+        let first = (0..width)
+            .find(|x| road(*x))
+            .expect("the road crosses every row");
+        let last = (0..width).rev().find(|x| road(*x)).unwrap();
+        assert!(first > 0 && last < width - 1, "row {y}: {first}..{last}");
+        assert!(
+            (first..=last).all(road),
+            "row {y}: one unbroken run of road"
+        );
+        runs.push((first, last));
+    }
+    for (first, last) in &runs {
+        let metres = f64::from(last - first + 1) / zoom / std::f64::consts::SQRT_2;
+        assert!((7.0..=9.0).contains(&metres), "{metres} m wide");
+    }
+    // A straight edge: at a pitch of one half the edge moves two pixels a
+    // row. A staircase of cells stood still for 24 rows and then jumped 48.
+    for pair in runs.windows(2) {
+        let left = pair[0].0.abs_diff(pair[1].0);
+        let right = pair[0].1.abs_diff(pair[1].1);
+        assert!(
+            left <= 6 && right <= 6,
+            "an edge jumps {left} and {right} px"
+        );
+    }
+    let travelled = runs[0].0.abs_diff(runs[runs.len() - 1].0);
+    assert!(
+        travelled.abs_diff(2 * (runs.len() as u32 - 1)) <= 8,
+        "the edge crosses {travelled} px over {} rows",
+        runs.len()
+    );
+}
+
 /// T3-064: a battle on the handcrafted map, seen. Both armies stand in one
 /// frame with the bridge of `rome:valley_crossing` between them, and later
 /// they face each other at the river under side 0's fog.
