@@ -28,6 +28,7 @@ pub mod output;
 pub mod play;
 pub mod plot;
 pub mod replay;
+pub mod scenario_lint;
 pub mod schemas;
 pub mod session;
 pub mod sweep;

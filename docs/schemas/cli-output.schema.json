@@ -163,6 +163,8 @@
         "mods": { "type": "array", "items": { "type": "string" }, "description": "The mod ids in resolved load order." },
         "errors": { "type": "integer", "minimum": 0, "description": "Diagnostics of severity error." },
         "warnings": { "type": "integer", "minimum": 0, "description": "Diagnostics of severity warning." },
+        "scenarios": { "type": "integer", "minimum": 0, "description": "Scenario and band files read for the scenario warnings (T5-084): those the root's `accept.json5` names, else its `scenarios/` and `scenarios/bands/`. Zero when the content did not load." },
+        "notes": { "type": "integer", "minimum": 0, "description": "Scenario findings their own file allows in `lint_allow`, each reported among the diagnostics with the severity `note` and the file's reason; they are counted as neither errors nor warnings." },
         "content_hash": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hash" }], "description": "The content registry hash when the load succeeded." },
         "mod_list_hash": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hash" }], "description": "The mod list hash when the load succeeded." },
         "counts": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 }, "description": "Loaded items per registry; empty when the load failed." }

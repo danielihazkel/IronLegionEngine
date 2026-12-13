@@ -56,6 +56,26 @@ il_data::codes! {
         "`--brief-manifest` names the minimums a brief sets. The game's own `accept.json5` must ask for at least as much of each, so that passing its own minimums means reaching the brief's, and for the thing the message names it asks for less or for nothing.",
         "Raise that minimum in the game's `accept.json5` to the brief's, then build what it asks for.";
 
+    // -------------------------------------------------------------- scenario
+    SCENARIO_TIRED_ON_ARRIVAL = "scenario.tired_on_arrival", "A regiment that reaches the enemy already tired",
+        "A scripted order sends the regiment at the enemy, and by the walk alone (the fatigue rates, its armour, the distance to its nearest enemy) it arrives Tired or worse. A tired regiment strikes and defends worse, and fatigue above `morale.fatigue_start` drains its morale: it may rout with hardly a man dead, and the battle measured is the walk, not the fight. A side led by the engine's AI is not judged: its line rests at its approach distance.",
+        "Start the regiments closer, lower the unit's `armour` or `fatigue_rate_mult` or the rules' `rate_walk` and `armour_rate`, or, if the tired arrival is what the scenario is about, say so in its `lint_allow`.";
+    SCENARIO_MISSILE_OUTRANGES_APPROACH = "scenario.missile_outranges_approach", "A missile that reaches the place the AI's line rests",
+        "A side led by the engine's AI forms its line at its profile's `approach_distance` from the enemy's front and may stand there for `standoff_max_ticks`, while its own missiles shoot or its line rests (SIM-AI-011). An enemy missile unit reaches that place from where it stands, and the stand lasts long enough for it to shoot everything it carries: the line is shot to pieces before the battle is joined.",
+        "Give that side an AI profile of its own (`ai_profile` on the side or the faction) with an `approach_distance` beyond the missile's reach or a short `standoff_max_ticks`; or, if the scenario means it, say so in its `lint_allow`.";
+    SCENARIO_TWO_DEATHS_BREAK = "scenario.two_deaths_break", "A regiment so small that two deaths are a rout's worth",
+        "`morale.casualty_rate_ref` is a fraction of the regiment's strength: the casualty factor is at its full weight when that share has died within five seconds. In a regiment this small the share is under two soldiers, so its second death already drains morale as a massacre would in a large one.",
+        "Make the regiment larger, raise `casualty_rate_ref` in the game's `content/rules/morale.json5` for a game of small regiments, or, if the regiment is meant to be this brittle, say so in the scenario's `lint_allow`.";
+    SCENARIO_CHARGE_WINDOW_SHORT = "scenario.charge_window_short", "A charge that is over before the regiment has struck",
+        "A charge lasts `combat.charge_window_ticks` from the regiment's first contact (SIM-CMBT-015), and each soldier's first blow comes up to one `attack_interval_ticks` after he starts to fight (SIM-CMBT-010). The window is shorter than that interval for a unit with a `charge_bonus`, so part of the regiment never strikes with it.",
+        "Lengthen `charge_window_ticks` in the game's `content/rules/combat.json5` to at least the unit's `attack_interval_ticks`, or shorten the interval.";
+    SCENARIO_LIMIT_BEFORE_CONTACT = "scenario.limit_before_contact", "A tick limit that ends before the AI can arrive",
+        "A side led by the engine's AI has to cross the field: at its slowest line unit's march speed the distance takes at least the ticks the message gives, and the line may stand up to `standoff_max_ticks` more at its approach distance. The band's `tick_limit` (or the scenario's `time_limit_ticks`) is shorter than the least of it, so the battle is over before the lines can meet.",
+        "Raise the limit past the ticks the message gives (`il_cli validate --verbose` prints them for every scenario with an AI-led side), start the armies closer, or shorten the profile's `standoff_max_ticks`.";
+    SCENARIO_WAIVER_UNUSED = "scenario.waiver_unused", "A `lint_allow` entry that allows nothing",
+        "The scenario's `lint_allow` names a code the scenario does not raise: the thing it excused is gone, or the code is misspelt or is not one of the `scenario` warnings.",
+        "Remove the entry, so that the allowances that remain are the ones that matter.";
+
     // ------------------------------------------------------------------- cli
     USAGE = "cli.usage", "A command line that does not parse",
         "The arguments are not a valid invocation: an unknown subcommand or flag, a missing value, or a value of the wrong type.",
@@ -226,9 +246,9 @@ mod tests {
     use super::*;
 
     /// The areas of Agent Interface Spec §5.1 that have shipped codes.
-    const AREAS: [&str; 15] = [
+    const AREAS: [&str; 16] = [
         "schema", "content", "merge", "mod", "locale", "map", "setup", "command", "asset", "check",
-        "cli", "capture", "play", "guard", "app",
+        "cli", "capture", "play", "guard", "app", "scenario",
     ];
 
     #[test]
@@ -261,7 +281,10 @@ mod tests {
         }
         for info in ALL {
             assert!(
-                ["app", "check", "cli", "capture", "play", "guard"].contains(&info.code.area()),
+                [
+                    "app", "check", "cli", "capture", "play", "guard", "scenario"
+                ]
+                .contains(&info.code.area()),
                 "{}",
                 info.code
             );

@@ -85,6 +85,8 @@ cargo run -q -p il_cli -- explain --list
 cargo run -q -p il_cli -- describe diagnostics
 ```
 
+`validate` also reads the game's scenarios and warns, before anything runs, of a battle that will not be the one meant: a regiment tired by its walk, a line the AI rests within a missile's reach, a regiment two deaths break (docs/10 §5.5). Fix the numbers, or state the intent in the scenario's `lint_allow: [{ code, reason }]`.
+
 ## 4. Playtesting
 
 `play` is a battle played by lines: a JSON request in, a response out (docs/10 §6, docs/08 §5c). The scaffold ships a worked session:

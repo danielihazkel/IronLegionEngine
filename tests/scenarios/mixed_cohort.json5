@@ -9,6 +9,10 @@
 //
 // RegimentIds: side 0 = 0 (the cohort); side 1 = 1.
 {
+  // What `il_cli validate` would warn of in this battle, and why the file means it (T5-084).
+  lint_allow: [
+    { code: "scenario.tired_on_arrival", reason: "The file tests a mixed regiment's march and its melee (T3-040), not who wins; the 220 m are the room the march needs." },
+  ],
   map_id: "rome:test_field",
   seed: 3040,
   determinism: { ticks: 3000, snapshot_at: 1500 },

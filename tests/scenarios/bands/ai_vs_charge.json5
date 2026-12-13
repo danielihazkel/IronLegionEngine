@@ -5,6 +5,11 @@
 // RegimentIds: side 0 = 0..6 (hastati 0-2, velites 3, archers 4, cavalry 5,
 // the general's 20-man bodyguard 6), side 1 = 7..13 in the same order.
 {
+  // What `il_cli validate` would warn of in this battle, and why the file means it (T5-084).
+  lint_allow: [
+    { code: "scenario.tired_on_arrival", reason: "The band is the blind charge across 230 m: that the chargers arrive tired is part of what the AI is asked to beat (Simulation Spec 15.3 row 10)." },
+    { code: "scenario.two_deaths_break", reason: "The 20 with each general are his bodyguard, kept out of the line; the armies the file is about are the regiments around them." },
+  ],
   map_id: "rome:test_field",
   seed: 0,
   // T2-112: the determinism test's budget (restore at 1,000 per Simulation Spec 15.3).

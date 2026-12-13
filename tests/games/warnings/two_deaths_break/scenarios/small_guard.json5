@@ -1,0 +1,22 @@
+// `scenario.two_deaths_break`: a regiment of 30 under a
+// `casualty_rate_ref` of 0.05, which 1.5 deaths pass.
+{
+  map_id: "bk:first_field",
+  seed: 0,
+  sides: [
+    {
+      faction: "bk:south", player: 0, deployment_zone: 0,
+      general: { unit_type: "bk:south_captain", rank: 1, name_key: "bk.generals.south" },
+      regiments: [
+        { id: 1, unit_type: "bk:south_spearman", count: 30, formation: "bk:line", position: [300, 110], facing_deg: 90 },
+      ],
+    },
+    {
+      faction: "bk:north", player: 1, deployment_zone: 1,
+      general: { unit_type: "bk:north_captain", rank: 1, name_key: "bk.generals.north" },
+      regiments: [
+        { id: 2, unit_type: "bk:north_spearman", count: 120, formation: "bk:line", position: [300, 310], facing_deg: 270 },
+      ],
+    },
+  ],
+}

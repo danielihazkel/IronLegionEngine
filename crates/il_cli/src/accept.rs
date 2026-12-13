@@ -351,6 +351,26 @@ fn json5_files(path: &Path) -> Vec<PathBuf> {
     files
 }
 
+/// The scenario and band files of a game folder, as its `accept.json5`
+/// names them, or the default folders without one (T5-084): what
+/// `il_cli validate` reads its scenario warnings from. A manifest that
+/// does not read counts as absent here; `accept` is where it is judged.
+pub fn scenario_files(game: &Path) -> Vec<PathBuf> {
+    let manifest_path = game.join(MANIFEST);
+    let manifest = load_manifest(&manifest_path)
+        .ok()
+        .or_else(|| serde_json::from_str::<Manifest>("{}").ok());
+    let Some(manifest) = manifest else {
+        return Vec::new();
+    };
+    let found = files(game, &manifest, &manifest_path);
+    let mut all = found.scenarios;
+    all.extend(found.bands);
+    all.sort();
+    all.dedup();
+    all
+}
+
 /// The files a manifest's lists name.
 struct Files {
     scenarios: Vec<PathBuf>,

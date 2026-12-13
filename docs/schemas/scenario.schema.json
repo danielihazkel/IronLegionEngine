@@ -144,6 +144,19 @@
       "required": ["ticks", "snapshot_at"],
       "additionalProperties": false
     },
+    "lint_allow": {
+      "type": "array",
+      "description": "The scenario warnings of `il_cli validate` (codes `scenario.*`, T5-084) this file means to raise: each entry turns every finding of its code in this file into one note that carries the reason. An entry whose code the scenario does not raise is itself a warning (`scenario.waiver_unused`). The sim does not read it.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "reason"],
+        "properties": {
+          "code": { "type": "string", "pattern": "^scenario\\.[a-z0-9_]+$", "description": "The code of the warning allowed." },
+          "reason": { "type": "string", "minLength": 10, "description": "Why the scenario is meant to do this, for whoever reads the note." }
+        }
+      }
+    },
     "scenario": { "type": "string", "minLength": 1, "description": "Band files only (T5-081): the path of a scenario file, relative to this one, whose battle this band is about, in place of repeating it. Every field of that file is taken but its `bands` block; a field this file also writes (`commands`, `sides`, `map_id`...) replaces the named file's whole. With it `map_id`, `seed` and `sides` need not be written here. The named file may not name another." },
     "bands": {
       "type": "object",

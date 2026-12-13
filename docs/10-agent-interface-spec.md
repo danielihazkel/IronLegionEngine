@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Version** | 1.0 (2026-12-11: as built; Phase 4 closed with the proof, §12) |
-| **Status** | As built. Every section describes what the code does: §4 and §5.1 (T4-001), §5.2 to §5.4 (T4-011, T4-013, T4-023), §6 (T4-002, T4-020..022), §7 (T4-003, T4-030..033), §8 (T4-004, T4-040..044), §9 (T4-051), §10 (T4-050), §11 (T4-060, T4-061) and §12, the proof and its result (T4-070..072). The campaign's half of the play protocol (§6, T5-028) and music (§8, T5-060) are Phase 5. |
+| **Status** | As built. Every section describes what the code does: §4 and §5.1 (T4-001), §5.2 to §5.4 (T4-011, T4-013, T4-023), §5.5 (T5-084), §6 (T4-002, T4-020..022), §7 (T4-003, T4-030..033), §8 (T4-004, T4-040..044), §9 (T4-051), §10 (T4-050), §11 (T4-060, T4-061) and §12, the proof and its result (T4-070..072). The campaign's half of the play protocol (§6, T5-028) and music (§8, T5-060) are Phase 5. |
 | **Upstream** | [PRD](01-prd.md) §1, §3, §4, §4.1 (REQ-VIS-007, 024, 025, 030..033, REQ-AGT-*), §5 (REQ-PLAT-006), §29 (REQ-TEST-007) |
 | **Tasks** | [Task list, Phase 4](09-tasks-phase-3-5.md#phase-4--agent-interface) |
 | **Glossary** | [00-glossary.md](00-glossary.md) |
@@ -123,7 +123,7 @@ Worked examples for this section and for §5.1 are the files under `docs/schemas
 
 | Command | Purpose | State |
 |---|---|---|
-| `il_cli validate <roots…>` | Load and check content; diagnostics with file, line, column | built (T1-027) |
+| `il_cli validate <roots…>` | Load and check content; diagnostics with file, line, column; warnings for a scenario that will not fight the battle meant (§5.5) | built (T1-027; the scenario warnings T5-084) |
 | `il_cli run <scenario>` | Step a battle, print tick hashes, snapshot and restore | built (T0-040) |
 | `il_cli autoresolve <scenario>` | Fight to the end with the engine AI; `BattleResult` as JSON; record a replay | built (T2-071, T2-101) |
 | `il_cli bands <dir>` | Outcome bands over seeds; a report file with `--report` (§5.1) | built (T2-110) |
@@ -291,6 +291,26 @@ Two rules of the schemas make these answers complete, and tests hold both:
 - **Every tunable states its unit.** Each field of a rules schema has `x-unit`, one of: `ticks` (20 a second), `m`, `m/s2`, `deg`, `deg/s`, `fraction` (a share where 1 is the whole: 0.15 is 15 %), `multiplier` (a factor on another value), `morale` (points of the 0 to 100 scale), `morale/s`, `fatigue` (the 0 to 1 scale), `fatigue/s`, `hp`, `count`, `number` (no dimension), `flag`, `choice`, `table` (an object of several values).
 
 A field an item leaves out is not in `describe registry`'s value; it takes the default its schema states.
+
+### 5.5 Warnings for a battle that will not be the one meant (T5-084)
+
+The proof's agent lost hours to battles that ran, hashed and held nothing: spearmen who routed with one man dead because the walk had tired them, a line shot to pieces where the AI rested it, chariots that broke at the second death. Each was already in the numbers. `il_cli validate` therefore reads the scenarios of every root it is given, with the content and rules it has just loaded, and warns of five things by arithmetic alone. No tick is stepped.
+
+**Which files.** Those the root's `accept.json5` names under `scenarios` and `bands`, else `scenarios/` and `scenarios/bands/` (the same list `accept` runs, §10); a band file that names its scenario is read with it. A file that does not read is left to `accept`, whose `scenarios` check reports it. The envelope's `data.scenarios` is the number read.
+
+| Code | What it finds | The arithmetic |
+|---|---|---|
+| `scenario.tired_on_arrival` | A regiment a scripted order sends at the enemy (`Move`, `AttackMove`, `AttackRegiment`) arrives Tired or worse | its starting `fatigue` plus (`rate_walk` + `armour_rate` × armour) × `fatigue_rate_mult` × the distance to its nearest enemy ÷ `speed_walk`, against the second of `fatigue.thresholds`; the worst of a mixed regiment's groups. A side the AI leads is not judged: its line rests at its approach distance |
+| `scenario.missile_outranges_approach` | A missile unit reaches the place an AI-led enemy rests its line | its `range` is more than the profile's `approach_distance` plus how far it stands behind its own side's front, and `standoff_max_ticks` ÷ its `reload_ticks` is at least its `ammo`. Only the missiles of a side the AI does not lead are judged: two AI-led sides skirmish as their profiles say |
+| `scenario.two_deaths_break` | A regiment whose second death is a rout's worth | its count × `morale.casualty_rate_ref` is under 2 |
+| `scenario.charge_window_short` | A charge that is over before the regiment has struck | a unit with a `charge_bonus` whose `attack_interval_ticks` is more than `combat.charge_window_ticks` (each soldier's first blow comes up to one interval after he starts to fight) |
+| `scenario.limit_before_contact` | A limit that ends before the AI can arrive | for each AI-led side, the distance from the middle of its regiments to its nearest enemy (half of it when that enemy is AI-led too) ÷ the `speed_march` of its slowest unit that is not a missile unit, in ticks, against the band's `tick_limit` or the scenario's `time_limit_ticks` |
+
+`validate --verbose` prints that last figure for every scenario with an AI-led side, whether or not it warns: `<file>: side 1, led by the AI, needs at least 1599 ticks to reach its enemy (240 m) and may stand up to 2400 more; the limit is 12000`.
+
+**A scenario that means it says so.** A test of a blind charge is meant to arrive tired. The scenario's own `lint_allow: [{ code, reason }]` turns every finding of that code in the file into one **note**: the first finding's message, how many more there were, and the reason. A note is not a warning: it is not counted (`data.notes` counts them), `--deny-warnings` does not refuse it, the text form prints it only with `--verbose`, and the envelope carries it with the severity `note`. An entry that names a code the scenario does not raise is a warning itself, `scenario.waiver_unused`, so an allowance does not outlive what it excused. The flagship's test scenarios and the proof game's band carry fourteen such entries between them; with them both games validate with no warning.
+
+Since `accept` runs `validate` with warnings denied, a game is not accepted while a scenario of its raises one of these unexplained.
 
 ## 6. The play protocol (T4-002; built by T4-020..022; campaign in T5-028)
 

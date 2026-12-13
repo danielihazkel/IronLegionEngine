@@ -1,0 +1,24 @@
+// `scenario.waiver_unused`: the file allows a warning it does not raise.
+{
+  map_id: "bk:first_field",
+  seed: 0,
+  lint_allow: [
+    { code: "scenario.two_deaths_break", reason: "The guard of thirty was here once and has since grown." },
+  ],
+  sides: [
+    {
+      faction: "bk:south", player: 0, deployment_zone: 0,
+      general: { unit_type: "bk:south_captain", rank: 1, name_key: "bk.generals.south" },
+      regiments: [
+        { id: 1, unit_type: "bk:south_spearman", count: 120, formation: "bk:line", position: [300, 110], facing_deg: 90 },
+      ],
+    },
+    {
+      faction: "bk:north", player: 1, deployment_zone: 1,
+      general: { unit_type: "bk:north_captain", rank: 1, name_key: "bk.generals.north" },
+      regiments: [
+        { id: 2, unit_type: "bk:north_spearman", count: 120, formation: "bk:line", position: [300, 310], facing_deg: 270 },
+      ],
+    },
+  ],
+}

@@ -1292,11 +1292,19 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
                     .into_iter()
                     .map(|d| DiagnosticOut::from_data(d, &mods)),
             );
+            // What a scenario's own `lint_allow` excuses, after the rest.
+            diagnostics.extend(report.notes.iter().map(|d| {
+                let mut note = DiagnosticOut::from_data(d, &mods);
+                note.severity = "note";
+                note
+            }));
             let data = json!({
                 "roots": opts.roots.iter().map(|r| display_path(r)).collect::<Vec<_>>(),
                 "mods": report.mods,
                 "errors": report.errors,
                 "warnings": report.warnings,
+                "scenarios": report.scenarios,
+                "notes": report.notes.len(),
                 "content_hash": report.content_hash.map(hash_text),
                 "mod_list_hash": report.mod_list_hash.map(hash_text),
                 "counts": report.counts,
