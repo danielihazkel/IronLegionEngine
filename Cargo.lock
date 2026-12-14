@@ -1850,6 +1850,14 @@ dependencies = [
 [[package]]
 name = "il_sim_campaign"
 version = "0.1.0"
+dependencies = [
+ "il_core",
+ "il_data",
+ "il_sim_battle",
+ "postcard",
+ "serde",
+ "thiserror 2.0.20",
+]
 
 [[package]]
 name = "il_tests"

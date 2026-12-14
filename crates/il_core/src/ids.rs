@@ -54,6 +54,34 @@ id_newtype!(
     /// A campaign province.
     ProvinceId(u16)
 );
+id_newtype!(
+    /// A battle a campaign asked for: the turn it was met in times 65536,
+    /// plus its index among that turn's battles (TDD §9).
+    BattleId(u32)
+);
+
+impl BattleId {
+    /// The id of battle `index` of `turn`.
+    #[inline]
+    #[must_use]
+    pub const fn new(turn: u32, index: u16) -> Self {
+        BattleId(turn.wrapping_mul(65_536).wrapping_add(index as u32))
+    }
+
+    /// The turn the battle was met in.
+    #[inline]
+    #[must_use]
+    pub const fn turn(self) -> u32 {
+        self.0 / 65_536
+    }
+
+    /// Its index among that turn's battles.
+    #[inline]
+    #[must_use]
+    pub const fn index(self) -> u16 {
+        (self.0 % 65_536) as u16
+    }
+}
 
 impl PlayerId {
     /// The engine-internal AI player that owns regiments handed over by

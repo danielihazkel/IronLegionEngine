@@ -1,1 +1,35 @@
-//! Iron Legion headless campaign simulation (Phase 5).
+//! Iron Legion headless campaign simulation (TDD §9, Simulation Spec §14).
+//!
+//! The campaign is plain data walked in id order (decision of 2026-12-13):
+//! factions, provinces and armies in `Vec`s and a `BTreeMap`, stepped once
+//! a turn by a fixed list of functions. No entity store, no scheduler, no
+//! threads; all arithmetic is `Scalar` and integers.
+//!
+//! As built by T5-020 this is the skeleton: the world is made from a
+//! campaign map's start block, takes commands, ends turns, hashes,
+//! snapshots and is viewed. Every step of a turn but the last, destruction
+//! and victory, does nothing until its task (see [`turn`]).
+
+pub mod command;
+pub mod event;
+pub mod hash;
+pub mod phase;
+pub mod snapshot;
+pub mod turn;
+pub mod view;
+pub mod world;
+
+pub use command::{
+    AutoResolveMode, CampaignCommand, CampaignCommandKind, DiplomacyAction, RejectReason, Rejection,
+};
+pub use event::{CampaignEvent, CampaignOutput, TreatyKind};
+pub use phase::{TurnPhase, Waiting};
+pub use snapshot::{CAMPAIGN_SNAPSHOT_VERSION, SnapshotError};
+pub use view::{
+    ArmyOwnView, ArmyView, CampaignView, FactionOwnView, FactionView, PendingBattleView,
+    ProposalView, ProvinceOwnView, ProvinceView, RegimentView, RelationView, Viewer,
+};
+pub use world::{
+    Army, CampaignRegiment, CampaignStart, CampaignWorld, DiplomacyOrder, Faction, General, Offer,
+    PendingBattle, Province, Relation, Relations, SetupError,
+};
