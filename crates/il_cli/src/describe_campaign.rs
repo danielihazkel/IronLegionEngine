@@ -347,9 +347,10 @@ mod tests {
     use super::*;
     use crate::codes;
 
-    /// The variants of `enum WireCommand`, read from the source.
+    /// The variants of `enum WireCommand`, read from the source. A checkout
+    /// may end its lines either way, so the text is read with one ending.
     fn variants_in_source() -> Vec<String> {
-        let source = include_str!("../../il_sim_campaign/src/wire.rs");
+        let source = include_str!("../../il_sim_campaign/src/wire.rs").replace("\r\n", "\n");
         let body = source
             .split_once("pub enum WireCommand {")
             .expect("the enum")
