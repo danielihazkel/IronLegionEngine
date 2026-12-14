@@ -513,6 +513,11 @@ impl CampaignWorld {
         &self.regs
     }
 
+    /// The Content ID of the map the campaign is played on.
+    pub fn map_id(&self) -> &ContentId {
+        self.regs.campaign_maps.id_of(self.map)
+    }
+
     /// The map the campaign is played on.
     pub fn map(&self) -> &CampaignMap {
         self.regs.campaign_maps.get(self.map)

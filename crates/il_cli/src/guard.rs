@@ -153,46 +153,100 @@ impl GuardOptions {
 /// orders, the march, the missiles and a thousand ticks of melee and
 /// morale, and a changed combat constant moves its log (the guard's own
 /// test seeds one).
+///
+/// The sixth is a campaign (T5-027): the flagship's map played by the
+/// engine alone for twenty turns from seed 1, a `turn,hash` line a turn,
+/// as `il_cli campaign run` prints them. A campaign has no threads, so
+/// where a battle is run on one thread and on eight it is played twice.
+/// Each task that builds a step of the turn moves this log and blesses it.
 #[derive(Clone, Copy, Debug)]
 pub struct Golden {
     /// The log's name: `<name>.txt` in a golden set.
     pub name: &'static str,
-    /// The scenario under `tests/scenarios/`, without `.json5`.
+    /// A battle: the scenario under `tests/scenarios/`, without `.json5`.
+    /// A campaign: the Content ID of a campaign map of the content.
     pub scenario: &'static str,
+    /// Ticks of a battle, turns of a campaign.
     pub ticks: u32,
     pub every: u32,
+    pub kind: GoldenKind,
 }
 
-pub const GOLDENS: [Golden; 5] = [
+/// What a golden's log is of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GoldenKind {
+    Battle,
+    Campaign,
+}
+
+impl Golden {
+    /// What the log's first column counts: `tick` or `turn`.
+    pub const fn unit(&self) -> &'static str {
+        match self.kind {
+            GoldenKind::Battle => "tick",
+            GoldenKind::Campaign => "turn",
+        }
+    }
+
+    /// The file a finding about this golden points at: the scenario, or
+    /// the campaign map's content file.
+    pub fn source(&self, root: &Path, content_root: &Path) -> PathBuf {
+        match self.kind {
+            GoldenKind::Battle => root
+                .join("tests/scenarios")
+                .join(format!("{}.json5", self.scenario)),
+            GoldenKind::Campaign => {
+                let item = self.scenario.rsplit(':').next().unwrap_or(self.scenario);
+                content_root
+                    .join("content/campaign")
+                    .join(format!("{item}.json5"))
+            }
+        }
+    }
+}
+
+pub const GOLDENS: [Golden; 6] = [
     Golden {
         name: "idle_1000",
         scenario: "idle_1000",
         ticks: 10_000,
         every: 1_000,
+        kind: GoldenKind::Battle,
     },
     Golden {
         name: "move_reform_2000",
         scenario: "move_reform_2000",
         ticks: 10_000,
         every: 1_000,
+        kind: GoldenKind::Battle,
     },
     Golden {
         name: "ai_skirmish_300",
         scenario: "ai_skirmish_300",
         ticks: 3_000,
         every: 200,
+        kind: GoldenKind::Battle,
     },
     Golden {
         name: "perf_10k",
         scenario: "perf_10k",
         ticks: 1_500,
         every: 100,
+        kind: GoldenKind::Battle,
     },
     Golden {
         name: "perf_20k",
         scenario: "large/perf_20k",
         ticks: 1_000,
         every: 100,
+        kind: GoldenKind::Battle,
+    },
+    Golden {
+        name: "campaign_mediterranean",
+        scenario: "rome:mediterranean",
+        ticks: 20,
+        every: 1,
+        kind: GoldenKind::Campaign,
     },
 ];
 
@@ -437,8 +491,9 @@ pub fn bless_reason_missing(committed: &[String], messages: &str) -> bool {
     moved && !said
 }
 
-/// The hash log of one golden scenario: `tick,hash` lines, as `il_cli run
-/// --hash-every` prints them.
+/// The hash log of one golden: `tick,hash` lines, as `il_cli run
+/// --hash-every` prints them, or the `turn,hash` lines of `il_cli campaign
+/// run`, which takes no threads.
 pub fn hash_log(
     root: &Path,
     content_root: &Path,
@@ -446,9 +501,15 @@ pub fn hash_log(
     ticks: u32,
     threads: usize,
 ) -> anyhow::Result<String> {
-    let scenario = root
-        .join("tests/scenarios")
-        .join(format!("{}.json5", golden.scenario));
+    if golden.kind == GoldenKind::Campaign {
+        let mut opts = crate::campaign::CampaignRunOptions::new(golden.scenario, ticks);
+        opts.hash_every = golden.every;
+        opts.content_root = content_root.to_path_buf();
+        let mut text = Vec::new();
+        crate::campaign::run(&opts, &mut text).with_context(|| golden.name.to_string())?;
+        return Ok(String::from_utf8_lossy(&text).into_owned());
+    }
+    let scenario = golden.source(root, content_root);
     let mut opts = crate::RunOptions::new(scenario, ticks);
     opts.hash_every = golden.every;
     opts.threads = threads;
@@ -545,9 +606,8 @@ pub fn hash_goldens(
     });
     for (golden, one) in goldens.iter().zip(ones) {
         let file = dir.join(format!("{}.txt", golden.name));
-        let scenario = root
-            .join("tests/scenarios")
-            .join(format!("{}.json5", golden.scenario));
+        let scenario = golden.source(root, content_root);
+        let unit = golden.unit();
         let logs =
             one.and_then(|one| Ok((one, hash_log(root, content_root, golden, golden.ticks, 8)?)));
         let (one, eight) = match logs {
@@ -562,10 +622,16 @@ pub fn hash_goldens(
             found.push(
                 DiagnosticOut::error(
                     codes::NOT_DETERMINISTIC,
-                    format!(
-                        "{}: the 1-thread and the 8-thread run differ at tick {tick}",
-                        golden.name
-                    ),
+                    match golden.kind {
+                        GoldenKind::Battle => format!(
+                            "{}: the 1-thread and the 8-thread run differ at tick {tick}",
+                            golden.name
+                        ),
+                        GoldenKind::Campaign => format!(
+                            "{}: two runs of the campaign differ at turn {tick}",
+                            golden.name
+                        ),
+                    },
                 )
                 .file(&scenario),
             );
@@ -577,7 +643,7 @@ pub fn hash_goldens(
                 DiagnosticOut::error(
                     codes::FAILED,
                     format!(
-                        "{}: {lines} hash lines where {} ticks every {} make {}",
+                        "{}: {lines} hash lines where {} {unit}s every {} make {}",
                         golden.name,
                         golden.ticks,
                         golden.every,
@@ -610,7 +676,7 @@ pub fn hash_goldens(
         if let Some(tick) = first_difference(&committed, &one) {
             found.push(golden_fault(
                 format!(
-                    "{}: the hashes differ from the golden from tick {tick} on: the simulation's results changed. If that was meant, record them with `il_cli guard --only hash_goldens --bless-hashes \"<reason>\"` (once: the set is the same on every system), and put `Hash-bless: <reason>` in the commit message",
+                    "{}: the hashes differ from the golden from {unit} {tick} on: the simulation's results changed. If that was meant, record them with `il_cli guard --only hash_goldens --bless-hashes \"<reason>\"` (once: the set is the same on every system), and put `Hash-bless: <reason>` in the commit message",
                     golden.name
                 ),
                 &file,
@@ -832,7 +898,7 @@ fn step_hash_goldens(opts: &GuardOptions, changed: &anyhow::Result<Changes>) -> 
     let errors = found.iter().filter(|d| d.severity == "error").count();
     if errors > 0 {
         return Done::fail(
-            format!("{errors} findings over {} scenarios", GOLDENS.len()),
+            format!("{errors} findings over {} goldens", GOLDENS.len()),
             found,
         );
     }
@@ -842,7 +908,7 @@ fn step_hash_goldens(opts: &GuardOptions, changed: &anyhow::Result<Changes>) -> 
         ))
     } else {
         Done::pass(format!(
-            "{} scenarios: one thread equals eight, and both the goldens",
+            "{} goldens: one thread equals eight (a campaign: two runs), and both the goldens",
             GOLDENS.len()
         ))
     };

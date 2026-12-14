@@ -9,6 +9,7 @@ license.workspace = true
 il_core.workspace = true
 il_data.workspace = true
 il_sim_battle.workspace = true
+il_sim_campaign.workspace = true
 il_save.workspace = true
 il_assets.workspace = true
 il_mapedit.workspace = true

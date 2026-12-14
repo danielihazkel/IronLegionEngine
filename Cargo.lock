@@ -1740,6 +1740,7 @@ dependencies = [
  "il_mapedit",
  "il_save",
  "il_sim_battle",
+ "il_sim_campaign",
  "png",
  "serde",
  "serde_json",

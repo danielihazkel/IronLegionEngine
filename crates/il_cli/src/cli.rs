@@ -354,6 +354,43 @@ enum CampaignWhat {
     /// Make, check and draw a campaign map without a window: provinces
     /// cut from the land by their sites, the loader's checks, a picture.
     Map(CampaignMapArgs),
+    /// Play a campaign with the engine as every faction and print a
+    /// `turn,hash` line after each turn: the campaign's determinism
+    /// harness, as `run` is a battle's.
+    Run(CampaignRunArgs),
+}
+
+#[derive(Args)]
+struct CampaignRunArgs {
+    /// The Content ID of a campaign map of the content (`rome:mediterranean`).
+    map: String,
+    /// The turn to play to.
+    #[arg(long)]
+    turns: u32,
+    /// Print a hash line every K turns (0 = never).
+    #[arg(long, default_value_t = 1)]
+    hash_every: u32,
+    /// The campaign's seed.
+    #[arg(long, default_value_t = 1, conflicts_with = "restore_from")]
+    seed: u64,
+    /// Write a snapshot when the campaign stands at this turn, and go on.
+    #[arg(long)]
+    snapshot_at: Option<u32>,
+    /// Where `--snapshot-at` writes [default: target/campaign/snapshot.bin].
+    #[arg(long, requires = "snapshot_at")]
+    snapshot_out: Option<PathBuf>,
+    /// Start from a snapshot written by --snapshot-at, with its seed.
+    #[arg(long)]
+    restore_from: Option<PathBuf>,
+    /// Write the hash lines to this file instead of stdout.
+    #[arg(long)]
+    hash_log: Option<PathBuf>,
+    /// Write what each faction has at each turn to this file as JSON
+    /// Lines: a row a faction a turn.
+    #[arg(long)]
+    table: Option<PathBuf>,
+    #[command(flatten)]
+    content: ContentArgs,
 }
 
 #[derive(Args)]
@@ -921,6 +958,7 @@ impl Command {
                     CampaignMapWhat::Check(_) => "campaign map check",
                     CampaignMapWhat::Plot(_) => "campaign map plot",
                 },
+                CampaignWhat::Run(_) => "campaign run",
             },
             Command::Assets(a) => match a.what {
                 AssetsWhat::Gen(_) => "assets gen",
@@ -989,15 +1027,20 @@ impl Command {
                 };
                 with_content(&[&what], &content.content_root, &content.mods)
             }
-            Command::Campaign(a) => {
-                let CampaignWhat::Map(m) = &a.what;
-                let (what, content) = match &m.what {
-                    CampaignMapWhat::Apply(m) => (m.script.clone(), &m.content),
-                    CampaignMapWhat::Check(m) => (PathBuf::from(&m.map), &m.content),
-                    CampaignMapWhat::Plot(m) => (PathBuf::from(&m.map), &m.content),
-                };
-                with_content(&[&what], &content.content_root, &content.mods)
-            }
+            Command::Campaign(a) => match &a.what {
+                CampaignWhat::Map(m) => {
+                    let (what, content) = match &m.what {
+                        CampaignMapWhat::Apply(m) => (m.script.clone(), &m.content),
+                        CampaignMapWhat::Check(m) => (PathBuf::from(&m.map), &m.content),
+                        CampaignMapWhat::Plot(m) => (PathBuf::from(&m.map), &m.content),
+                    };
+                    with_content(&[&what], &content.content_root, &content.mods)
+                }
+                CampaignWhat::Run(r) => {
+                    let snapshot: Vec<&PathBuf> = r.restore_from.iter().collect();
+                    with_content(&snapshot, &r.content.content_root, &r.content.mods)
+                }
+            },
             Command::Assets(a) => match &a.what {
                 AssetsWhat::Import(i) => vec![i.source.clone(), i.game.clone()],
                 AssetsWhat::Gen(g) => vec![g.game.clone()],
@@ -1194,6 +1237,43 @@ fn generated(
 /// Runs one subcommand, writing its text to `out`. `json` says that the
 /// caller prints an envelope on standard output afterwards, which a command
 /// whose standard output is its own stream has to know.
+/// `campaign run`: the hash lines go to `out`, the rest into the envelope.
+fn campaign_run(a: CampaignRunArgs, out: &mut dyn Write) -> anyhow::Result<Outcome> {
+    require_dirs(std::iter::once(&a.content.content_root).chain(&a.content.mods))?;
+    let opts = crate::campaign::CampaignRunOptions {
+        map: a.map,
+        turns: a.turns,
+        hash_every: a.hash_every,
+        seed: a.seed,
+        snapshot_at: a.snapshot_at,
+        snapshot_out: a.snapshot_out,
+        restore_from: a.restore_from,
+        hash_log: a.hash_log,
+        table: a.table,
+        content_root: a.content.content_root,
+        mods: a.content.mods,
+    };
+    let report = crate::campaign::run(&opts, out)?;
+    let hashes: Vec<serde_json::Value> = report
+        .hashes
+        .iter()
+        .map(|(turn, hash)| json!({ "turn": turn.0, "hash": hash.to_string() }))
+        .collect();
+    let met = |(turn, faction): &(u32, il_data::ContentId)| json!({ "turn": turn, "faction": faction.as_str() });
+    Ok(Outcome::ok(json!({
+        "map": report.map.as_str(),
+        "seed": report.seed,
+        "from_turn": report.from_turn,
+        "turn": report.turn,
+        "hashes": hashes,
+        "winner": report.winner.as_ref().map(met),
+        "destroyed": report.destroyed.iter().map(met).collect::<Vec<_>>(),
+        "snapshot": report.snapshot.as_deref().map(display_path),
+        "table": report.table.as_deref().map(display_path),
+        "rows": report.rows,
+    })))
+}
+
 fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result<Outcome> {
     match command {
         Command::Run(a) => {
@@ -1591,7 +1671,10 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
             }
         }
         Command::Campaign(a) => {
-            let CampaignWhat::Map(m) = a.what;
+            let m = match a.what {
+                CampaignWhat::Map(m) => m,
+                CampaignWhat::Run(r) => return campaign_run(r, out),
+            };
             let source =
                 |what: String, content: ContentArgs| -> anyhow::Result<crate::map::Source> {
                     require_dirs(std::iter::once(&content.content_root).chain(&content.mods))?;
