@@ -261,6 +261,80 @@ fn the_commands_are_the_variants_of_command_kind() {
     );
 }
 
+/// T5-028: `describe commands` lists the campaign's commands too, in the
+/// written form a campaign session and a recording take, and says which
+/// of them the campaign carries out today.
+#[test]
+fn the_campaign_commands_are_listed_with_what_is_built() {
+    use il_sim_campaign::WireCommand;
+    let commands = data(&["describe", "commands"]);
+    let rows = commands["campaign_commands"].as_array().unwrap();
+    assert_eq!(
+        strings(&commands["campaign_commands"], "kind"),
+        [
+            "MoveArmy",
+            "Recruit",
+            "Build",
+            "Research",
+            "SetTax",
+            "MergeArmies",
+            "SplitArmy",
+            "DisbandRegiment",
+            "Diplomacy",
+            "EndTurn",
+            "AutoResolve",
+            "ApplyBattleResult"
+        ]
+    );
+    let mut built = Vec::new();
+    for row in rows {
+        let kind = row["kind"].as_str().unwrap();
+        let example: WireCommand = serde_json::from_value(row["example"].clone())
+            .unwrap_or_else(|e| panic!("{kind}: {e}"));
+        assert_eq!(example.name(), kind);
+        assert!(!row["summary"].as_str().unwrap().is_empty());
+        let phases = row["phases"].as_array().unwrap();
+        assert_eq!(phases.len(), 1, "{kind}");
+        assert!(
+            phases[0] == "PlayerPhase" || phases[0] == "Resolution",
+            "{kind}"
+        );
+        for rejection in row["rejections"].as_array().unwrap() {
+            assert!(
+                rejection["code"].as_str().unwrap().starts_with("order."),
+                "{kind}: {rejection}"
+            );
+            assert!(!rejection["title"].as_str().unwrap().is_empty());
+        }
+        if row["built"] == true {
+            built.push(kind);
+        }
+    }
+    // The skeleton's two; each system task (T5-021 to T5-025) adds its own.
+    assert_eq!(built, ["SetTax", "EndTurn"]);
+    assert_eq!(
+        strings(&commands["campaign_common_rejections"], "code"),
+        [
+            "order.unknown_faction",
+            "order.faction_destroyed",
+            "order.battle_pending",
+            "order.not_your_phase",
+            "order.out_of_sequence"
+        ]
+    );
+    let output = Command::new(env!("CARGO_BIN_EXE_il_cli"))
+        .current_dir(root())
+        .args(["describe", "commands"])
+        .output()
+        .expect("il_cli runs");
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        text.contains("MoveArmy  [PlayerPhase, not built yet]"),
+        "{text}"
+    );
+    assert!(text.contains("SetTax  [PlayerPhase]"), "{text}");
+}
+
 /// The Commands the simulation rejects for the phase when every example is
 /// given by player 0 in one tick.
 fn refused_for_the_phase(core: &mut SessionCore) -> BTreeSet<&'static str> {

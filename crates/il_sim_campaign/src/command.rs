@@ -14,7 +14,6 @@ use serde::{Deserialize, Serialize};
 
 /// What one faction may ask of another (SIM-CAMP-030).
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 #[repr(u8)]
 pub enum DiplomacyAction {
     DeclareWar = 0,
@@ -29,7 +28,6 @@ il_core::impl_hashable_fieldless_enum!(DiplomacyAction);
 
 /// How a pending battle is resolved without being fought (SIM-CAMP-045).
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 #[repr(u8)]
 pub enum AutoResolveMode {
     Statistical = 0,

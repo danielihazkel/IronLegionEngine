@@ -939,7 +939,72 @@ fn commands(out: &mut dyn Write) -> anyhow::Result<Value> {
             .collect::<Vec<_>>()
             .join(", ")
     )?;
-    Ok(json!({ "commands": rows, "common_rejections": common }))
+
+    // The campaign's commands (T5-028), in the written form of the play
+    // protocol and of a campaign recording.
+    use crate::describe_campaign::{
+        ORDER_REJECTIONS, campaign_command_doc, campaign_command_examples,
+    };
+    writeln!(out)?;
+    writeln!(
+        out,
+        "campaign commands (a campaign session of `il_cli play`, a campaign recording):"
+    )?;
+    let mut campaign = Vec::new();
+    for example in campaign_command_examples() {
+        let doc = campaign_command_doc(&example);
+        let shape = serde_json::to_value(&example)?;
+        let built = if doc.built { "" } else { ", not built yet" };
+        writeln!(out, "{}  [{}{built}]", doc.kind, doc.phase)?;
+        writeln!(out, "    {}", doc.summary)?;
+        for f in doc.fields {
+            let optional = if f.required { "" } else { " (optional)" };
+            writeln!(out, "    {}: {}{optional}. {}", f.name, f.ty, f.meaning)?;
+        }
+        if !doc.rejections.is_empty() {
+            let list: Vec<&str> = doc.rejections.iter().map(|c| c.as_str()).collect();
+            writeln!(out, "    refused for: {}", list.join(", "))?;
+        }
+        writeln!(out, "    example: {shape}")?;
+        let fields: Vec<Value> = doc
+            .fields
+            .iter()
+            .map(|f| {
+                json!({
+                    "name": f.name,
+                    "type": f.ty,
+                    "required": f.required,
+                    "description": f.meaning,
+                })
+            })
+            .collect();
+        campaign.push(json!({
+            "kind": doc.kind,
+            "summary": doc.summary,
+            "fields": fields,
+            "phases": [doc.phase],
+            "rejections": doc.rejections.iter().map(|c| code_row(*c)).collect::<Vec<_>>(),
+            "built": doc.built,
+            "example": shape,
+        }));
+    }
+    let orders: Vec<Value> = ORDER_REJECTIONS.iter().map(|c| code_row(*c)).collect();
+    writeln!(
+        out,
+        "every campaign command can also be refused for: {}; one whose rule is not built yet for {}",
+        ORDER_REJECTIONS
+            .iter()
+            .map(|c| c.as_str())
+            .collect::<Vec<_>>()
+            .join(", "),
+        il_sim_campaign::codes::NOT_BUILT
+    )?;
+    Ok(json!({
+        "commands": rows,
+        "common_rejections": common,
+        "campaign_commands": campaign,
+        "campaign_common_rejections": orders,
+    }))
 }
 
 // -------------------------------------------------------------- AI inputs

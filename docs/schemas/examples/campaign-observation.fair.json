@@ -1,0 +1,254 @@
+{
+  "armies": [
+    {
+      "army": 0,
+      "faction": "rome:rome",
+      "general": {
+        "rank": 1,
+        "unit": "rome:general"
+      },
+      "own": {
+        "came_from": null,
+        "general_name_key": null,
+        "general_wins": 0,
+        "movement_left": 0.0,
+        "path": []
+      },
+      "province": "latium",
+      "regiments": [
+        {
+          "count": 120,
+          "experience_points": 0,
+          "id": 0,
+          "unit": "rome:hastati"
+        },
+        {
+          "count": 120,
+          "experience_points": 0,
+          "id": 1,
+          "unit": "rome:hastati"
+        },
+        {
+          "count": 120,
+          "experience_points": 0,
+          "id": 2,
+          "unit": "rome:hastati"
+        },
+        {
+          "count": 120,
+          "experience_points": 0,
+          "id": 3,
+          "unit": "rome:velites"
+        }
+      ]
+    }
+  ],
+  "as": "rome:rome",
+  "factions": [
+    {
+      "controller": "agent",
+      "destroyed": false,
+      "faction": "rome:rome",
+      "own": {
+        "ended": false,
+        "next_seq": 0,
+        "research": null,
+        "technologies": [],
+        "treasury": 2000
+      },
+      "provinces": 3,
+      "rebels": false
+    },
+    {
+      "controller": "engine",
+      "destroyed": false,
+      "faction": "greece:greece",
+      "provinces": 3,
+      "rebels": false
+    },
+    {
+      "controller": "engine",
+      "destroyed": false,
+      "faction": "persia:persia",
+      "provinces": 3,
+      "rebels": false
+    },
+    {
+      "controller": "engine",
+      "destroyed": false,
+      "faction": "rome:rebels",
+      "provinces": 11,
+      "rebels": true
+    }
+  ],
+  "hash": "81143bb32adcd760",
+  "map": "rome:mediterranean",
+  "pending_battle": null,
+  "phase": "PlayerPhase",
+  "proposals": [],
+  "provinces": [
+    {
+      "own": {
+        "buildings": [
+          "rome:barracks_1"
+        ],
+        "captured_turn": null,
+        "construction": null,
+        "population": 40000,
+        "public_order": 0,
+        "recruiting": [],
+        "tax_level": 1,
+        "unrest_turns": 0
+      },
+      "owner": "rome:rome",
+      "province": "latium"
+    },
+    {
+      "own": {
+        "buildings": [],
+        "captured_turn": null,
+        "construction": null,
+        "population": 14000,
+        "public_order": 0,
+        "recruiting": [],
+        "tax_level": 1,
+        "unrest_turns": 0
+      },
+      "owner": "rome:rome",
+      "province": "etruria"
+    },
+    {
+      "own": {
+        "buildings": [
+          "rome:farm_1"
+        ],
+        "captured_turn": null,
+        "construction": null,
+        "population": 16000,
+        "public_order": 0,
+        "recruiting": [],
+        "tax_level": 1,
+        "unrest_turns": 0
+      },
+      "owner": "rome:rome",
+      "province": "campania"
+    },
+    {
+      "owner": "rome:rebels",
+      "province": "samnium"
+    },
+    {
+      "owner": "rome:rebels",
+      "province": "apulia"
+    },
+    {
+      "owner": "rome:rebels",
+      "province": "cisalpina"
+    },
+    {
+      "owner": "rome:rebels",
+      "province": "illyria"
+    },
+    {
+      "owner": "rome:rebels",
+      "province": "epirus"
+    },
+    {
+      "owner": "rome:rebels",
+      "province": "macedon"
+    },
+    {
+      "owner": "rome:rebels",
+      "province": "thessaly"
+    },
+    {
+      "owner": "greece:greece",
+      "province": "boeotia"
+    },
+    {
+      "owner": "greece:greece",
+      "province": "attica"
+    },
+    {
+      "owner": "greece:greece",
+      "province": "peloponnese"
+    },
+    {
+      "owner": "rome:rebels",
+      "province": "thrace"
+    },
+    {
+      "owner": "rome:rebels",
+      "province": "troad"
+    },
+    {
+      "owner": "rome:rebels",
+      "province": "ionia"
+    },
+    {
+      "owner": "persia:persia",
+      "province": "lydia"
+    },
+    {
+      "owner": "persia:persia",
+      "province": "phrygia"
+    },
+    {
+      "owner": "rome:rebels",
+      "province": "caria"
+    },
+    {
+      "owner": "persia:persia",
+      "province": "cappadocia"
+    }
+  ],
+  "relations": [
+    {
+      "a": "rome:rome",
+      "attitude_ab": 0.0,
+      "attitude_ba": 0.0,
+      "b": "greece:greece",
+      "state": "Peace"
+    },
+    {
+      "a": "rome:rome",
+      "attitude_ab": 0.0,
+      "attitude_ba": 0.0,
+      "b": "persia:persia",
+      "state": "Peace"
+    },
+    {
+      "a": "rome:rome",
+      "attitude_ab": 0.0,
+      "attitude_ba": 0.0,
+      "b": "rome:rebels",
+      "state": "War"
+    },
+    {
+      "a": "greece:greece",
+      "b": "persia:persia",
+      "state": "Peace"
+    },
+    {
+      "a": "greece:greece",
+      "b": "rome:rebels",
+      "state": "War"
+    },
+    {
+      "a": "persia:persia",
+      "b": "rome:rebels",
+      "state": "War"
+    }
+  ],
+  "season": 0,
+  "turn": 0,
+  "view": "fair",
+  "waiting": {
+    "factions": [
+      "rome:rome"
+    ],
+    "for": "orders"
+  },
+  "winner": null,
+  "year": -280
+}

@@ -4,6 +4,468 @@
   "engine_version": "0.1.0",
   "exit_code": 0,
   "data": {
+    "campaign_commands": [
+      {
+        "built": false,
+        "example": {
+          "MoveArmy": {
+            "army": 0,
+            "path": [
+              "etruria",
+              "cisalpina"
+            ]
+          }
+        },
+        "fields": [
+          {
+            "description": "One of the faction's own armies, by the `army` of its row in the observation.",
+            "name": "army",
+            "required": true,
+            "type": "army number"
+          },
+          {
+            "description": "The provinces in the order they are walked, the first a neighbour of the one the army stands in.",
+            "name": "path",
+            "required": true,
+            "type": "[province id]"
+          }
+        ],
+        "kind": "MoveArmy",
+        "phases": [
+          "PlayerPhase"
+        ],
+        "rejections": [
+          {
+            "code": "order.unknown_army",
+            "title": "A command for an army that does not exist"
+          },
+          {
+            "code": "order.not_your_army",
+            "title": "A command for another faction's army"
+          },
+          {
+            "code": "order.unknown_province",
+            "title": "A command that names a province the map has not"
+          }
+        ],
+        "summary": "Gives an army the provinces to walk, each a neighbour of the one before; it walks them when the turn ends, as far as its movement reaches (SIM-CAMP-010, 011). An empty path cancels the order."
+      },
+      {
+        "built": false,
+        "example": {
+          "Recruit": {
+            "province": "latium",
+            "unit": "rome:hastati"
+          }
+        },
+        "fields": [
+          {
+            "description": "One of the faction's own provinces, by its id in the campaign map file.",
+            "name": "province",
+            "required": true,
+            "type": "province id"
+          },
+          {
+            "description": "A unit type of the faction whose `tier` the settlement's buildings allow.",
+            "name": "unit",
+            "required": true,
+            "type": "content id of a unit type"
+          }
+        ],
+        "kind": "Recruit",
+        "phases": [
+          "PlayerPhase"
+        ],
+        "rejections": [
+          {
+            "code": "order.unknown_province",
+            "title": "A command that names a province the map has not"
+          },
+          {
+            "code": "order.not_your_province",
+            "title": "A command for another faction's province"
+          }
+        ],
+        "summary": "Queues a regiment of a unit type in a province's settlement, paid for at once; it joins the faction's army there when its turns have passed (SIM-CAMP-040)."
+      },
+      {
+        "built": false,
+        "example": {
+          "Build": {
+            "building": "rome:barracks_2",
+            "province": "latium"
+          }
+        },
+        "fields": [
+          {
+            "description": "One of the faction's own provinces, by its id in the campaign map file.",
+            "name": "province",
+            "required": true,
+            "type": "province id"
+          },
+          {
+            "description": "The building: the next of its chain there, within the settlement's tier.",
+            "name": "building",
+            "required": true,
+            "type": "content id of a building"
+          }
+        ],
+        "kind": "Build",
+        "phases": [
+          "PlayerPhase"
+        ],
+        "rejections": [
+          {
+            "code": "order.unknown_province",
+            "title": "A command that names a province the map has not"
+          },
+          {
+            "code": "order.not_your_province",
+            "title": "A command for another faction's province"
+          }
+        ],
+        "summary": "Starts a building in a province's settlement, paid for at once; one building is under construction in a settlement at a time (SIM-CAMP-022)."
+      },
+      {
+        "built": false,
+        "example": {
+          "Research": {
+            "tech": "rome:roads"
+          }
+        },
+        "fields": [
+          {
+            "description": "A technology of the faction's tree whose prerequisites are known.",
+            "name": "tech",
+            "required": true,
+            "type": "content id of a technology"
+          }
+        ],
+        "kind": "Research",
+        "phases": [
+          "PlayerPhase"
+        ],
+        "rejections": [],
+        "summary": "Sets the technology the faction's research points go to (SIM-CAMP-023)."
+      },
+      {
+        "built": true,
+        "example": {
+          "SetTax": {
+            "level": 2,
+            "province": "latium"
+          }
+        },
+        "fields": [
+          {
+            "description": "One of the faction's own provinces, by its id in the campaign map file.",
+            "name": "province",
+            "required": true,
+            "type": "province id"
+          },
+          {
+            "description": "Low, normal or high.",
+            "name": "level",
+            "required": true,
+            "type": "0 | 1 | 2"
+          }
+        ],
+        "kind": "SetTax",
+        "phases": [
+          "PlayerPhase"
+        ],
+        "rejections": [
+          {
+            "code": "order.unknown_province",
+            "title": "A command that names a province the map has not"
+          },
+          {
+            "code": "order.not_your_province",
+            "title": "A command for another faction's province"
+          },
+          {
+            "code": "order.bad_tax_level",
+            "title": "A tax level that does not exist"
+          }
+        ],
+        "summary": "Sets a province's tax level, which the turn's end reads for income, growth and public order (SIM-CAMP-020)."
+      },
+      {
+        "built": false,
+        "example": {
+          "MergeArmies": {
+            "from": 3,
+            "into": 0
+          }
+        },
+        "fields": [
+          {
+            "description": "The army that remains.",
+            "name": "into",
+            "required": true,
+            "type": "army number"
+          },
+          {
+            "description": "The army whose regiments it takes; its number is not used again.",
+            "name": "from",
+            "required": true,
+            "type": "army number"
+          }
+        ],
+        "kind": "MergeArmies",
+        "phases": [
+          "PlayerPhase"
+        ],
+        "rejections": [
+          {
+            "code": "order.unknown_army",
+            "title": "A command for an army that does not exist"
+          },
+          {
+            "code": "order.not_your_army",
+            "title": "A command for another faction's army"
+          }
+        ],
+        "summary": "Joins two of the faction's armies that stand in one province; the general of higher rank leads (SIM-CAMP-013)."
+      },
+      {
+        "built": false,
+        "example": {
+          "SplitArmy": {
+            "army": 0,
+            "regiments": [
+              2,
+              3
+            ]
+          }
+        },
+        "fields": [
+          {
+            "description": "One of the faction's own armies, by the `army` of its row in the observation.",
+            "name": "army",
+            "required": true,
+            "type": "army number"
+          },
+          {
+            "description": "The regiments that leave, by the `id` of each in the army's row.",
+            "name": "regiments",
+            "required": true,
+            "type": "[regiment id]"
+          }
+        ],
+        "kind": "SplitArmy",
+        "phases": [
+          "PlayerPhase"
+        ],
+        "rejections": [
+          {
+            "code": "order.unknown_army",
+            "title": "A command for an army that does not exist"
+          },
+          {
+            "code": "order.not_your_army",
+            "title": "A command for another faction's army"
+          },
+          {
+            "code": "order.unknown_regiment",
+            "title": "A command for a regiment the army has not"
+          }
+        ],
+        "summary": "Takes regiments out of an army into a new one in the same province, under a captain of rank 0 (SIM-CAMP-013)."
+      },
+      {
+        "built": false,
+        "example": {
+          "DisbandRegiment": {
+            "army": 0,
+            "regiment": 2
+          }
+        },
+        "fields": [
+          {
+            "description": "One of the faction's own armies, by the `army` of its row in the observation.",
+            "name": "army",
+            "required": true,
+            "type": "army number"
+          },
+          {
+            "description": "The regiment, by its `id` in the army's row.",
+            "name": "regiment",
+            "required": true,
+            "type": "regiment id"
+          }
+        ],
+        "kind": "DisbandRegiment",
+        "phases": [
+          "PlayerPhase"
+        ],
+        "rejections": [
+          {
+            "code": "order.unknown_army",
+            "title": "A command for an army that does not exist"
+          },
+          {
+            "code": "order.not_your_army",
+            "title": "A command for another faction's army"
+          },
+          {
+            "code": "order.unknown_regiment",
+            "title": "A command for a regiment the army has not"
+          }
+        ],
+        "summary": "Dismisses a regiment of an army; its upkeep ends (SIM-CAMP-013)."
+      },
+      {
+        "built": false,
+        "example": {
+          "Diplomacy": {
+            "action": "ProposeTrade",
+            "gold": 0,
+            "target": "greece:greece"
+          }
+        },
+        "fields": [
+          {
+            "description": "Another faction of the campaign, not the rebels.",
+            "name": "target",
+            "required": true,
+            "type": "content id of a faction"
+          },
+          {
+            "description": "What is done; `Accept` and `Decline` answer the target's proposal.",
+            "name": "action",
+            "required": true,
+            "type": "\"DeclareWar\" | \"Break\" | \"ProposePeace\" | \"ProposeTrade\" | \"ProposeAlliance\" | \"Accept\" | \"Decline\""
+          },
+          {
+            "description": "What the proposer pays when the proposal is accepted; negative asks the target to pay. 0 without it.",
+            "name": "gold",
+            "required": false,
+            "type": "integer"
+          }
+        ],
+        "kind": "Diplomacy",
+        "phases": [
+          "PlayerPhase"
+        ],
+        "rejections": [
+          {
+            "code": "order.bad_target",
+            "title": "A diplomacy action with no one to receive it"
+          }
+        ],
+        "summary": "Declares war on another faction, breaks a treaty with it, proposes one, or answers its proposal; it takes effect when the turn is resolved (SIM-CAMP-030)."
+      },
+      {
+        "built": true,
+        "example": "EndTurn",
+        "fields": [],
+        "kind": "EndTurn",
+        "phases": [
+          "PlayerPhase"
+        ],
+        "rejections": [],
+        "summary": "The faction has given its orders. When every played faction has ended, the turn runs on to the next PlayerPhase, or stops at a battle (SIM-CAMP-001)."
+      },
+      {
+        "built": false,
+        "example": {
+          "AutoResolve": {
+            "battle": 65536,
+            "mode": "Statistical"
+          }
+        },
+        "fields": [
+          {
+            "description": "The battle the turn waits for: `waiting.battle` of the response.",
+            "name": "battle",
+            "required": true,
+            "type": "battle number"
+          },
+          {
+            "description": "By the strengths of the two sides, or by a battle the engine plays for both.",
+            "name": "mode",
+            "required": true,
+            "type": "\"Statistical\" | \"Simulated\""
+          }
+        ],
+        "kind": "AutoResolve",
+        "phases": [
+          "Resolution"
+        ],
+        "rejections": [
+          {
+            "code": "order.no_battle_pending",
+            "title": "An answer to a battle that does not wait"
+          }
+        ],
+        "summary": "Answers the battle the turn waits for without fighting it (SIM-CAMP-045)."
+      },
+      {
+        "built": false,
+        "example": {
+          "ApplyBattleResult": {
+            "battle": 65536,
+            "result": {
+              "duration_ticks": 2400,
+              "sides": [],
+              "summary": {
+                "total_fled": 0,
+                "total_killed": 0
+              },
+              "winner": 0
+            }
+          }
+        },
+        "fields": [
+          {
+            "description": "The battle the turn waits for: `waiting.battle` of the response.",
+            "name": "battle",
+            "required": true,
+            "type": "battle number"
+          },
+          {
+            "description": "The `result` a battle session answers with once the battle has ended.",
+            "name": "result",
+            "required": true,
+            "type": "a battle's result"
+          }
+        ],
+        "kind": "ApplyBattleResult",
+        "phases": [
+          "Resolution"
+        ],
+        "rejections": [
+          {
+            "code": "order.no_battle_pending",
+            "title": "An answer to a battle that does not wait"
+          }
+        ],
+        "summary": "Answers the battle the turn waits for with the result of the battle as it was fought (SIM-CAMP-044)."
+      }
+    ],
+    "campaign_common_rejections": [
+      {
+        "code": "order.unknown_faction",
+        "title": "A command of a faction the campaign has not"
+      },
+      {
+        "code": "order.faction_destroyed",
+        "title": "A command of a destroyed faction"
+      },
+      {
+        "code": "order.battle_pending",
+        "title": "A command while a battle waits for its result"
+      },
+      {
+        "code": "order.not_your_phase",
+        "title": "A command given outside its faction's phase"
+      },
+      {
+        "code": "order.out_of_sequence",
+        "title": "A command with the wrong sequence number"
+      }
+    ],
     "commands": [
       {
         "example": {

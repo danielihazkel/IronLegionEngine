@@ -10,6 +10,7 @@
 //! snapshots and is viewed. Every step of a turn but the last, destruction
 //! and victory, does nothing until its task (see [`turn`]).
 
+pub mod codes;
 pub mod command;
 pub mod event;
 pub mod hash;
@@ -17,6 +18,7 @@ pub mod phase;
 pub mod snapshot;
 pub mod turn;
 pub mod view;
+pub mod wire;
 pub mod world;
 
 pub use command::{
@@ -29,6 +31,7 @@ pub use view::{
     ArmyOwnView, ArmyView, CampaignView, FactionOwnView, FactionView, PendingBattleView,
     ProposalView, ProvinceOwnView, ProvinceView, RegimentView, RelationView, Viewer,
 };
+pub use wire::{CampaignRecording, RecordedCommand, ReplayError, WireCommand, WireError};
 pub use world::{
     Army, CampaignRegiment, CampaignStart, CampaignWorld, DiplomacyOrder, Faction, General, Offer,
     PendingBattle, Province, Relation, Relations, SetupError,

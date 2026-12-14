@@ -1,0 +1,109 @@
+//! Diagnostic codes of the campaign simulation (Agent Interface Spec §5.1,
+//! TDD §3.5): the area `order`, a command a campaign refuses.
+//!
+//! The codes are names for the variants of [`RejectReason`]; `code()` is an
+//! exhaustive match, so a new variant does not compile without a code.
+//! Nothing here is hashed, stored in a snapshot or read by a step of the
+//! turn.
+
+use il_data::codes::Code;
+
+use crate::command::RejectReason;
+
+il_data::codes! {
+    UNKNOWN_FACTION = "order.unknown_faction", "A command of a faction the campaign has not",
+        "The command names a faction that is none of this campaign's: its start block does not list it, and it is not the rebels.",
+        "Use a faction of the campaign: the observation's `factions` lists them.";
+    FACTION_DESTROYED = "order.faction_destroyed", "A command of a destroyed faction",
+        "A faction that owns no province and has no army is destroyed, and a destroyed faction gives no command (SIM-CAMP-005).",
+        "Nothing can be ordered for it. The observation's `factions` says which factions still live.";
+    NOT_YOUR_PHASE = "order.not_your_phase", "A command given outside its faction's phase",
+        "A faction gives commands in the PlayerPhase of a turn, until it ends its turn. This command came for a faction the engine plays, for one that has already ended its turn, or while the turn was being resolved (SIM-CAMP-001).",
+        "Give commands for a faction you play, before its `EndTurn`. Once every played faction has ended, the turn runs on and the next PlayerPhase opens: `waiting` in the response says whose orders the campaign waits for.";
+    BATTLE_PENDING = "order.battle_pending", "A command while a battle waits for its result",
+        "The turn stopped at a battle. Until that battle is answered the campaign takes nothing else (SIM-CAMP-012).",
+        "Answer the battle first, with `AutoResolve` or `ApplyBattleResult` for the id `waiting` names.";
+    NO_BATTLE_PENDING = "order.no_battle_pending", "An answer to a battle that does not wait",
+        "`AutoResolve` and `ApplyBattleResult` answer the battle the turn is waiting for. No battle waits, or the id is another battle's.",
+        "Read `waiting` in the response: it names the battle when there is one.";
+    OUT_OF_SEQUENCE = "order.out_of_sequence", "A command with the wrong sequence number",
+        "Each command of a faction carries the faction's next sequence number, counted from 0 over its commands that were taken. This one carried another number: a command was lost, or one was sent twice.",
+        "Leave the numbering to the tool that sends the command; a faction's `next_seq` is in its own row of the observation.";
+    UNKNOWN_ARMY = "order.unknown_army", "A command for an army that does not exist",
+        "No army has this number: it never existed, or it was destroyed or merged away. Army numbers are never used again.",
+        "Use an army number from the observation's `armies`.";
+    NOT_YOUR_ARMY = "order.not_your_army", "A command for another faction's army",
+        "A faction commands its own armies only.",
+        "Use one of the faction's own armies: those whose row in the observation has an `own` part.";
+    UNKNOWN_PROVINCE = "order.unknown_province", "A command that names a province the map has not",
+        "The command names a province that is not on the campaign map.",
+        "Use a province id of the map file: the observation's `provinces` lists them.";
+    NOT_YOUR_PROVINCE = "order.not_your_province", "A command for another faction's province",
+        "Taxes, buildings and recruitment are ordered in a faction's own provinces only.",
+        "Use a province the faction owns: those whose row in the observation has an `own` part.";
+    UNKNOWN_REGIMENT = "order.unknown_regiment", "A command for a regiment the army has not",
+        "The command names a regiment number that is none of the army's.",
+        "Use a regiment `id` from the army's row in the observation.";
+    BAD_TAX_LEVEL = "order.bad_tax_level", "A tax level that does not exist",
+        "A province is taxed at level 0, 1 or 2.",
+        "Send 0, 1 or 2.";
+    BAD_TARGET = "order.bad_target", "A diplomacy action with no one to receive it",
+        "A diplomacy action is aimed at another faction of the campaign. This one was aimed at the faction itself, at a faction the campaign has not, or at the rebels, who make no treaties (SIM-CAMP-030).",
+        "Aim it at another faction of the observation's `factions` that is not the rebels.";
+    NOT_BUILT = "order.not_built", "A command whose rule is not built yet",
+        "The command is one of the campaign's, and what it names is the faction's own, but the rule that carries it out is built by a later task of Phase 5. It was refused and nothing changed.",
+        "`il_cli describe commands` says which campaign commands are carried out today.";
+}
+
+impl RejectReason {
+    /// The diagnostic code of this reason.
+    pub const fn code(self) -> Code {
+        match self {
+            RejectReason::UnknownFaction => UNKNOWN_FACTION,
+            RejectReason::FactionDestroyed => FACTION_DESTROYED,
+            RejectReason::NotYourPhase => NOT_YOUR_PHASE,
+            RejectReason::BattlePending => BATTLE_PENDING,
+            RejectReason::NoBattlePending => NO_BATTLE_PENDING,
+            RejectReason::OutOfSequence => OUT_OF_SEQUENCE,
+            RejectReason::UnknownArmy => UNKNOWN_ARMY,
+            RejectReason::NotYourArmy => NOT_YOUR_ARMY,
+            RejectReason::UnknownProvince => UNKNOWN_PROVINCE,
+            RejectReason::NotYourProvince => NOT_YOUR_PROVINCE,
+            RejectReason::UnknownRegiment => UNKNOWN_REGIMENT,
+            RejectReason::BadTaxLevel => BAD_TAX_LEVEL,
+            RejectReason::BadTarget => BAD_TARGET,
+            RejectReason::NotBuilt => NOT_BUILT,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_reason_has_its_code_and_its_name_is_the_codes_last_word() {
+        let reasons = [
+            RejectReason::UnknownFaction,
+            RejectReason::FactionDestroyed,
+            RejectReason::NotYourPhase,
+            RejectReason::BattlePending,
+            RejectReason::NoBattlePending,
+            RejectReason::OutOfSequence,
+            RejectReason::UnknownArmy,
+            RejectReason::NotYourArmy,
+            RejectReason::UnknownProvince,
+            RejectReason::NotYourProvince,
+            RejectReason::UnknownRegiment,
+            RejectReason::BadTaxLevel,
+            RejectReason::BadTarget,
+            RejectReason::NotBuilt,
+        ];
+        assert_eq!(reasons.len(), ALL.len());
+        for (reason, info) in reasons.iter().zip(ALL) {
+            assert_eq!(reason.code(), info.code);
+            assert_eq!(format!("order.{}", reason.name()), info.code.as_str());
+            assert!(il_data::codes::is_well_formed(info.code.as_str()));
+        }
+    }
+}

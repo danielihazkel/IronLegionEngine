@@ -383,6 +383,7 @@ cargo run -q -p il_cli -- campaign run rome:mediterranean --turns 20
 cargo run -q -p il_cli -- campaign run rome:mediterranean --turns 20 --table target/campaign/table.jsonl
 cargo run -q -p il_cli -- campaign run rome:mediterranean --turns 20 --snapshot-at 10
 cargo run -q -p il_cli -- campaign run rome:mediterranean --turns 20 --restore-from target/campaign/snapshot.bin
+cargo run -q -p il_cli -- campaign run rome:mediterranean --turns 4 --commands target/play/mediterranean.json5
 cargo test -p il_sim_campaign
 cargo test -p il_tests --test campaign_determinism
 cargo test -p il_cli --test campaign_run
@@ -392,8 +393,37 @@ cargo test -p il_cli --test campaign_run
 - **`--turns N`** is the turn to play to, as `run --ticks` is a battle's tick: a run restored at turn 10 with `--turns 20` plays ten turns.
 - **`--snapshot-at T`** writes the world when it stands at turn `T` (`target/campaign/snapshot.bin`, or `--snapshot-out F`) and goes on; **`--restore-from F`** starts from such a file, with its seed, and prints the lines of the unbroken run from there. The map named on the line must be the snapshot's.
 - **`--table F`** writes a row a faction a turn as JSON Lines, the start first: `turn`, `season`, `year`, `faction`, `rebels`, `destroyed`, `provinces`, `treasury`, `armies`, `regiments`, `soldiers`, `wars` (the powers it fights; the rebels, who fight everyone, are not counted). The columns grow with the campaign's systems.
+- **`--commands F`** plays a campaign recording, the file a campaign session's `record` writes (§5p; the line above plays the one §5p's session wrote): its seed, the factions it played and each command in its turn, and prints the session's hashes. The engine ends a turn the recording says no more of. A recording that no longer plays (a command refused, a province the map has not) ends the command with exit code 1 and the command's number.
 - A map the content has not stops the command with exit code 2 and the list of the maps it has.
 - The twenty turns of the flagship's campaign are one of the guard's hash goldens (§5l): a task that changes what a turn does records them again with `--bless-hashes`.
+
+### 5p. Play a campaign over the protocol (`il_cli play`, T5-028)
+
+The same `il_cli play` holds a campaign when its `load` names a campaign map: a request per line in, a response per line out, a turn where a battle has a tick (Agent Interface Spec §6.9, `docs/schemas/campaign-observation.schema.json`). It is how a campaign is played before it has a window, and how each of the campaign's systems is tried as it is built.
+
+```
+cargo run -q -p il_cli -- play
+{"request": "load", "campaign": "rome:mediterranean", "faction": "rome:rome"}
+{"request": "observe", "as": "rome:rome"}
+{"request": "command", "faction": "rome:rome", "kind": {"SetTax": {"province": "latium", "level": 2}}}
+{"request": "end_turn"}
+{"request": "end_turn", "turns": 3}
+{"request": "record", "campaign": "target/play/mediterranean.json5"}
+{"request": "quit"}
+```
+
+```
+cargo run -q -p il_cli -- describe commands
+cargo test -p il_cli --test play_campaign
+```
+
+- **`load`** takes the campaign map's Content ID, the faction you play (`factions` for several; neither, and the engine plays them all) and a `seed` (1). The response lists the campaign's factions and who gives each its orders, and `waiting` says whose move it is.
+- Every response has `turn`, `campaign_phase` and the campaign's `hash`; `tick` and `phase` are null. This session ends at turn 4 with the hash `99be5e2d5b34ebdd`, which is the last line `campaign run --commands` prints for its recording (§5o). `docs/schemas/examples/play.campaign.jsonl` is a longer session with its responses, requests and responses on alternate lines.
+- **`command`** is answered at once: `applied`, or `ok: false` with the reason's code (`order.not_your_province`, `order.not_built`; `il_cli explain <code>`). `describe commands` lists the campaign's commands after the battle's, and marks those whose rule is not built yet: today only `SetTax` and `EndTurn` are carried out, and the others are refused with `order.not_built`.
+- **`end_turn`** ends the turn for your factions and lets the engine's play; with `turns` it ends that many. `events` lists what happened that your factions may know, each with its turn.
+- **`observe`** with a faction you play is what that faction may know: the whole map and its owners, its own books, provinces and armies in full, and other armies only in its own provinces, its allies' and the ones next to them. `"as": "debug"` is everything, and ends the session's `fair` mark.
+- **`snapshot`**, **`restore`** and **`record`** work as in a battle. The recording is a JSON5 file of the session's commands with their turns, which `campaign run --commands` plays to the same hashes (§5o).
+- `step` and `result` are a battle's requests and are refused in a campaign (`play.not_a_battle`); the battle a turn stops at, and fighting it in the same session, come with the campaign's battles (T5-025).
 
 ## 6. Mods
 

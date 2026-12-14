@@ -389,6 +389,11 @@ struct CampaignRunArgs {
     /// Lines: a row a faction a turn.
     #[arg(long)]
     table: Option<PathBuf>,
+    /// Play a campaign recording (what `play`'s `record { campaign }`
+    /// wrote): its seed, its played factions, and its commands each in
+    /// its turn; the engine ends a turn the recording says no more of.
+    #[arg(long, conflicts_with_all = ["restore_from", "seed"])]
+    commands: Option<PathBuf>,
     #[command(flatten)]
     content: ContentArgs,
 }
@@ -1037,8 +1042,8 @@ impl Command {
                     with_content(&[&what], &content.content_root, &content.mods)
                 }
                 CampaignWhat::Run(r) => {
-                    let snapshot: Vec<&PathBuf> = r.restore_from.iter().collect();
-                    with_content(&snapshot, &r.content.content_root, &r.content.mods)
+                    let files: Vec<&PathBuf> = r.restore_from.iter().chain(&r.commands).collect();
+                    with_content(&files, &r.content.content_root, &r.content.mods)
                 }
             },
             Command::Assets(a) => match &a.what {
@@ -1250,6 +1255,7 @@ fn campaign_run(a: CampaignRunArgs, out: &mut dyn Write) -> anyhow::Result<Outco
         restore_from: a.restore_from,
         hash_log: a.hash_log,
         table: a.table,
+        commands: a.commands,
         content_root: a.content.content_root,
         mods: a.content.mods,
     };

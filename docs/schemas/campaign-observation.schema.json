@@ -1,0 +1,246 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/campaign-observation.schema.json",
+  "title": "Iron Legion campaign observation",
+  "description": "The state of a campaign at a turn as an agent reads it (Agent Interface Spec §6.9, REQ-AGT-011). Returned by the `observe` request of a campaign session of `il_cli play`. Two views: `fair` is what the faction named in `as` may know (SIM-CAMP-004): the whole map and who owns it, who is at war or bound by treaty with whom, its own factions's books, provinces and armies in full, and the armies that stand in its own provinces, its allies' and the provinces next to those. `debug` is everything. A part only its owner may read is the `own` object of a row: in the fair view a row of another faction has no `own`. Content and factions are Content IDs, a province is its id in the campaign map file. The fields grow with the campaign's systems (T5-021 to T5-026).",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["turn", "season", "year", "phase", "hash", "view", "as", "map", "waiting", "winner", "factions", "provinces", "armies", "relations", "proposals", "pending_battle"],
+  "properties": {
+    "turn": { "type": "integer", "minimum": 0, "description": "The campaign's turn, counted from 0." },
+    "season": { "type": "integer", "minimum": 0, "description": "The season of the turn: `turn` modulo the rules' `turns_per_year`, the last one winter (SIM-CAMP-003)." },
+    "year": { "type": "integer", "description": "The year of the turn, from the map's `start.year`; negative before the common era." },
+    "phase": { "enum": ["TurnStart", "PlayerPhase", "AiPhase", "Resolution", "TurnEnd"], "description": "The phase of the turn (SIM-CAMP-001)." },
+    "hash": { "$ref": "#/$defs/hash", "description": "The state hash of the campaign as it stands." },
+    "view": { "enum": ["fair", "debug"], "description": "Which view this is." },
+    "as": { "oneOf": [{ "$ref": "#/$defs/content_id" }, { "type": "null" }], "description": "The faction whose fair view this is; null in the debug view." },
+    "map": { "$ref": "#/$defs/content_id", "description": "The campaign map." },
+    "waiting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["for"],
+      "description": "Whose move the campaign waits for.",
+      "properties": {
+        "for": { "enum": ["orders", "battle", "nothing"], "description": "orders: played factions have not ended their turn. battle: the turn stopped at a battle. nothing: every faction is the engine's." },
+        "factions": { "type": "array", "items": { "$ref": "#/$defs/content_id" }, "description": "With `orders`: the played factions that have not ended their turn." },
+        "battle": { "type": "integer", "minimum": 0, "description": "With `battle`: the battle's number." }
+      }
+    },
+    "winner": { "oneOf": [{ "$ref": "#/$defs/content_id" }, { "type": "null" }], "description": "The faction that has won the campaign (SIM-CAMP-005), or null. Play may go on after a victory." },
+    "factions": {
+      "type": "array",
+      "description": "Every faction of the campaign, in its order: the start block's, then the rebels.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["faction", "controller", "rebels", "destroyed", "provinces"],
+        "description": "A faction.",
+        "properties": {
+          "faction": { "$ref": "#/$defs/content_id", "description": "The faction." },
+          "controller": { "enum": ["agent", "engine"], "description": "Who gives its orders in this session." },
+          "rebels": { "type": "boolean", "description": "True for the map's rebel faction." },
+          "destroyed": { "type": "boolean", "description": "True once it owns no province and has no army." },
+          "provinces": { "type": "integer", "minimum": 0, "description": "How many provinces it owns, which everyone knows." },
+          "own": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["treasury", "research", "technologies", "next_seq", "ended"],
+            "description": "The faction's books: in the fair view only in the row of the faction observing.",
+            "properties": {
+              "treasury": { "type": "integer", "description": "Its gold." },
+              "research": {
+                "oneOf": [
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["tech", "points"],
+                    "description": "A technology being researched.",
+                    "properties": {
+                      "tech": { "$ref": "#/$defs/content_id", "description": "The technology." },
+                      "points": { "type": "integer", "minimum": 0, "description": "Research points gathered toward it." }
+                    }
+                  }
+                ],
+                "description": "What it researches, or null."
+              },
+              "technologies": { "type": "array", "items": { "$ref": "#/$defs/content_id" }, "description": "The technologies it knows." },
+              "next_seq": { "type": "integer", "minimum": 0, "description": "The sequence number its next command takes (the protocol numbers commands itself)." },
+              "ended": { "type": "boolean", "description": "Whether it has ended this turn." }
+            }
+          }
+        }
+      }
+    },
+    "provinces": {
+      "type": "array",
+      "description": "Every province of the map, in the map file's order.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["province", "owner"],
+        "description": "A province.",
+        "properties": {
+          "province": { "type": "string", "description": "Its id in the campaign map file." },
+          "owner": { "$ref": "#/$defs/content_id", "description": "The faction that owns it, which everyone knows." },
+          "own": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["population", "tax_level", "public_order", "buildings", "construction", "recruiting", "unrest_turns", "captured_turn"],
+            "description": "What its owner knows of it: in the fair view only in the provinces of the faction observing.",
+            "properties": {
+              "population": { "type": "integer", "minimum": 0, "description": "The settlement's people." },
+              "tax_level": { "enum": [0, 1, 2], "description": "Low, normal or high (`SetTax`)." },
+              "public_order": { "type": "integer", "description": "Public order, from -100 to 100 (SIM-CAMP-021)." },
+              "buildings": { "type": "array", "items": { "$ref": "#/$defs/content_id" }, "description": "The buildings that stand in the settlement." },
+              "construction": {
+                "oneOf": [
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["building", "turns"],
+                    "description": "A building under construction.",
+                    "properties": {
+                      "building": { "$ref": "#/$defs/content_id", "description": "The building." },
+                      "turns": { "type": "integer", "minimum": 0, "description": "Turns until it stands." }
+                    }
+                  }
+                ],
+                "description": "What is being built, or null."
+              },
+              "recruiting": {
+                "type": "array",
+                "description": "The regiments being recruited, in the order they were queued.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["unit", "turns"],
+                  "description": "A regiment in the queue.",
+                  "properties": {
+                    "unit": { "$ref": "#/$defs/content_id", "description": "Its unit type." },
+                    "turns": { "type": "integer", "minimum": 0, "description": "Turns until it is ready." }
+                  }
+                }
+              },
+              "unrest_turns": { "type": "integer", "minimum": 0, "description": "Turns in a row its public order has been below the rebellion threshold." },
+              "captured_turn": { "type": ["integer", "null"], "description": "The turn it last changed hands, or null." }
+            }
+          }
+        }
+      }
+    },
+    "armies": {
+      "type": "array",
+      "description": "The armies in view, in army number order. Fair: the observing faction's own, and those that stand in its provinces, its allies' or the provinces next to those. Debug: all.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["army", "faction", "province", "general", "regiments"],
+        "description": "An army.",
+        "properties": {
+          "army": { "type": "integer", "minimum": 0, "description": "The army's number, which commands name; never used again once the army is gone." },
+          "faction": { "$ref": "#/$defs/content_id", "description": "The faction it belongs to." },
+          "province": { "type": "string", "description": "The province it stands in." },
+          "general": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["unit", "rank"],
+            "description": "Who leads it.",
+            "properties": {
+              "unit": { "$ref": "#/$defs/content_id", "description": "The general's unit type." },
+              "rank": { "type": "integer", "minimum": 0, "description": "The general's rank; 0 is a captain." }
+            }
+          },
+          "regiments": {
+            "type": "array",
+            "description": "Its regiments, as anyone who sees the army sees them.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "unit", "count", "experience_points"],
+              "description": "A regiment.",
+              "properties": {
+                "id": { "type": "integer", "minimum": 0, "description": "The regiment's number within the campaign." },
+                "unit": { "$ref": "#/$defs/content_id", "description": "Its unit type." },
+                "count": { "type": "integer", "minimum": 0, "description": "Its soldiers." },
+                "experience_points": { "type": "integer", "minimum": 0, "description": "Its experience, in points (SIM-CAMP-043)." }
+              }
+            }
+          },
+          "own": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["general_wins", "general_name_key", "movement_left", "path", "came_from"],
+            "description": "What its faction knows of it: in the fair view only in the armies of the faction observing.",
+            "properties": {
+              "general_wins": { "type": "integer", "minimum": 0, "description": "Battles its general has won." },
+              "general_name_key": { "type": ["string", "null"], "description": "The locale key of the general's name, or null for a captain." },
+              "movement_left": { "type": "number", "description": "Movement it has left this turn, in map units." },
+              "path": { "type": "array", "items": { "type": "string" }, "description": "The provinces it has been ordered to walk." },
+              "came_from": { "type": ["string", "null"], "description": "The province it entered its province from, where it retreats to; or null." }
+            }
+          }
+        }
+      }
+    },
+    "relations": {
+      "type": "array",
+      "description": "Every pair of factions once, `a` before `b` in the campaign's faction order.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["a", "b", "state"],
+        "description": "What stands between two factions.",
+        "dependentRequired": { "attitude_ab": ["attitude_ba"], "attitude_ba": ["attitude_ab"] },
+        "properties": {
+          "a": { "$ref": "#/$defs/content_id", "description": "The first faction." },
+          "b": { "$ref": "#/$defs/content_id", "description": "The second faction." },
+          "state": { "enum": ["War", "Peace", "Trade", "Alliance"], "description": "War, peace, a trade agreement or an alliance, which everyone knows." },
+          "attitude_ab": { "type": "number", "description": "How `a` regards `b`, from -100 to 100. Fair: only in the pairs the observing faction is part of." },
+          "attitude_ba": { "type": "number", "description": "How `b` regards `a`. Present with `attitude_ab`." }
+        }
+      }
+    },
+    "proposals": {
+      "type": "array",
+      "description": "Proposals that wait for an answer. Fair: those the observing faction made or received.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["from", "to", "action", "gold", "turn"],
+        "description": "A proposal.",
+        "properties": {
+          "from": { "$ref": "#/$defs/content_id", "description": "Who proposed." },
+          "to": { "$ref": "#/$defs/content_id", "description": "Who is asked." },
+          "action": { "enum": ["DeclareWar", "Break", "ProposePeace", "ProposeTrade", "ProposeAlliance", "Accept", "Decline"], "description": "What was proposed." },
+          "gold": { "type": "integer", "description": "What the proposer pays on acceptance; negative asks for it." },
+          "turn": { "type": "integer", "minimum": 0, "description": "The turn it was made in." }
+        }
+      }
+    },
+    "pending_battle": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["battle", "province", "attacker", "defender"],
+          "description": "The battle the turn waits for.",
+          "properties": {
+            "battle": { "type": "integer", "minimum": 0, "description": "Its number." },
+            "province": { "type": "string", "description": "Where it is fought." },
+            "attacker": { "$ref": "#/$defs/content_id", "description": "The faction that marched in." },
+            "defender": { "$ref": "#/$defs/content_id", "description": "The faction that stood there." }
+          }
+        }
+      ],
+      "description": "The battle the turn waits for, as its two factions (and the debug view) see it; null when none waits or the observing faction is no part of it."
+    }
+  },
+  "$defs": {
+    "hash": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "A state hash: 16 lower-case hex digits." },
+    "content_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$", "description": "A Content ID, `mod:item`." }
+  }
+}

@@ -57,7 +57,6 @@ pub enum SetupError {
 
 /// What stands between two factions (SIM-CAMP-030).
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 #[repr(u8)]
 pub enum Relation {
     War = 0,

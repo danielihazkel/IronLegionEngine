@@ -10,7 +10,6 @@ use crate::phase::Waiting;
 
 /// The kind of a treaty that was signed or broken.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 pub enum TreatyKind {
     Peace,
     Trade,
@@ -18,9 +17,9 @@ pub enum TreatyKind {
 }
 
 /// Something that happened. Content is named by Content ID, so an event
-/// can be written out as it is.
+/// can be written out as it is: externally tagged, as a battle's events
+/// are (`{ "TurnEnded": { "turn": 3, "hash": … } }`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "event", rename_all = "snake_case")]
 pub enum CampaignEvent {
     TurnStarted {
         turn: Turn,

@@ -298,7 +298,7 @@ Warnings (do not stop loading):
 
 Every diagnostic carries a stable code of the form `area.problem` (Agent Interface Spec §5.1). The text form above does not print it. `il_cli <command> --json` prints it with every diagnostic, beside a fix hint and a `file` that opens from the working directory, and `il_cli explain <code>` prints the paragraph behind it. A code is never renamed and never reused; one that is no longer raised stays in this table, marked retired. The table is compared with `il_cli explain --list` by `crates/il_cli/tests/json_contract.rs`, and `tests/mods/broken/<code>/` holds the smallest mod that raises each code a file can reach (`tests/tests/broken_mods.rs`).
 
-The areas: `schema` (one file's own text and shape), `content` (what the files say together), `merge` (override directives), `mod` (manifests and load order), `locale`, `map` (the map editor's checks), `campaign` (a campaign map, its graph, its start and the rules files it needs, T5-010; and what `il_cli campaign map` finds in a campaign map script or in a map's outlines, T5-013), `setup` (a battle the simulation refuses or adjusts), `command` (a Command it rejects), `app` (a script of the scripted application that is not one, or a step of it that failed; `il_app --script`, T4-031, Agent Interface Spec §7.2), `capture` (a capture that cannot be drawn as asked; `il_app shot`, T4-030), `check` (a check that ran and did not hold), `cli` (the invocation and the environment), `guard` (a step of `il_cli guard` that did not hold, a fault of the engine's own tree; T4-051, Agent Interface Spec §9), `scenario` (a scenario that loads and will not fight the battle its author meant: warnings of `il_cli validate`, T5-084, Agent Interface Spec §5.5) and `play` (a request of a play session that was not carried out; it is the `error` of that request's response and never an exit code: `il_cli play`, T4-020, Agent Interface Spec §6.7).
+The areas: `schema` (one file's own text and shape), `content` (what the files say together), `merge` (override directives), `mod` (manifests and load order), `locale`, `map` (the map editor's checks), `campaign` (a campaign map, its graph, its start and the rules files it needs, T5-010; and what `il_cli campaign map` finds in a campaign map script or in a map's outlines, T5-013), `setup` (a battle the simulation refuses or adjusts), `command` (a Command it rejects), `order` (a command a campaign refuses, T5-028; Agent Interface Spec §6.9), `app` (a script of the scripted application that is not one, or a step of it that failed; `il_app --script`, T4-031, Agent Interface Spec §7.2), `capture` (a capture that cannot be drawn as asked; `il_app shot`, T4-030), `check` (a check that ran and did not hold), `cli` (the invocation and the environment), `guard` (a step of `il_cli guard` that did not hold, a fault of the engine's own tree; T4-051, Agent Interface Spec §9), `scenario` (a scenario that loads and will not fight the battle its author meant: warnings of `il_cli validate`, T5-084, Agent Interface Spec §5.5) and `play` (a request of a play session that was not carried out; it is the `error` of that request's response and never an exit code: `il_cli play`, T4-020, Agent Interface Spec §6.7).
 
 <!-- codes:begin -->
 | Code | Problem |
@@ -438,12 +438,30 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `mod.namespaces_ignored` | `namespaces` on a mod that is not the game |
 | `mod.soft_edge_dropped` | A load-order preference that was dropped |
 | `mod.unknown_enabled` | An enabled mod that was not found |
+| `order.bad_target` | A diplomacy action with no one to receive it |
+| `order.bad_tax_level` | A tax level that does not exist |
+| `order.battle_pending` | A command while a battle waits for its result |
+| `order.faction_destroyed` | A command of a destroyed faction |
+| `order.no_battle_pending` | An answer to a battle that does not wait |
+| `order.not_built` | A command whose rule is not built yet |
+| `order.not_your_army` | A command for another faction's army |
+| `order.not_your_phase` | A command given outside its faction's phase |
+| `order.not_your_province` | A command for another faction's province |
+| `order.out_of_sequence` | A command with the wrong sequence number |
+| `order.unknown_army` | A command for an army that does not exist |
+| `order.unknown_faction` | A command of a faction the campaign has not |
+| `order.unknown_province` | A command that names a province the map has not |
+| `order.unknown_regiment` | A command for a regiment the army has not |
 | `play.bad_field` | A request with a field it cannot take |
 | `play.bad_request` | A line that is not a request |
 | `play.battle_ended` | A command after the battle ended |
 | `play.no_result` | A result asked for before the battle ended |
 | `play.no_session` | A request before any battle is loaded |
+| `play.not_a_battle` | A battle's request in a campaign session |
+| `play.not_a_campaign` | A campaign's request in a battle session |
+| `play.not_your_faction` | A faction the engine plays |
 | `play.not_your_player` | A player the engine AI holds |
+| `play.unknown_faction` | A faction the campaign does not have |
 | `play.unknown_player` | A player the battle does not have |
 | `play.unknown_request` | A request the protocol does not have |
 | `play.unknown_snapshot` | A snapshot this session never took |

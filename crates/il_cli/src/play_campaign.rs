@@ -1,0 +1,851 @@
+//! The campaign in `il_cli play` (T5-028; Agent Interface Spec §6.9, TDD
+//! §19): one campaign held in the process and played over the same lines
+//! as a battle. A command is checked and carried out when it is given
+//! (SIM-CAMP-001), so its verdict is in its own response; the campaign
+//! advances only when the factions the agent plays have ended their turn.
+//!
+//! What an agent reads is written here field by field from the world's
+//! [`CampaignView`]: the fair view of a faction is that faction's view and
+//! is never the debug view with fields taken away. Everything is named as
+//! the files name it: content and factions by Content ID, a province by
+//! its id in the map file.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use il_core::FactionId;
+use il_data::json5::{FileId, parse_json5};
+use il_data::{ContentId, Registries};
+use il_sim_campaign::{
+    CampaignEvent, CampaignRecording, CampaignStart, CampaignView, CampaignWorld, RecordedCommand,
+    SetupError, Viewer, Waiting, WireCommand, WireError,
+};
+use serde_json::{Map, Value, json};
+
+use crate::codes;
+use crate::output::{CliError, ExitClass, display_path, game_fault, hash_text};
+use crate::play::{Fields, PlayError, SNAPSHOT_CAP, make_parent, snapshot_name};
+
+/// The most turns one `end_turn` may end, whatever it asks for.
+pub const TURN_CAP: u64 = 1_000;
+
+/// The first bytes of a campaign recording's comment line.
+const RECORDING_NOTE: &str = "// il_cli play: campaign";
+
+/// A snapshot kept by name: the world, and how much of the recording there
+/// was when it was taken.
+struct Mark {
+    bytes: Vec<u8>,
+    commands: usize,
+    recorded: bool,
+}
+
+/// A loaded campaign and who plays it.
+pub(crate) struct CampaignSession {
+    pub(crate) world: CampaignWorld,
+    /// The factions the agent gives orders for, in id order.
+    agent: Vec<FactionId>,
+    /// The Content IDs the agent's factions were named by at `load`, in the
+    /// order it named them: the recording's `factions`.
+    named: Vec<ContentId>,
+    /// True until a debug observation or a restore is used.
+    pub(crate) fair: bool,
+    /// Every command the world took since the map's start. `None` once the
+    /// world came from a snapshot file, which has no such list.
+    recording: Option<Vec<RecordedCommand>>,
+    marks: BTreeMap<String, Mark>,
+}
+
+/// Whether a file is a campaign snapshot and not a battle save: a battle
+/// save begins with the save container's magic, a campaign snapshot with
+/// its version. (The campaign's save body in that container is T5-040.)
+pub(crate) fn is_campaign_snapshot(path: &Path) -> bool {
+    use std::io::Read;
+    let mut head = [0u8; 4];
+    std::fs::File::open(path)
+        .and_then(|mut file| file.read_exact(&mut head))
+        .is_ok_and(|()| &head != b"ILSV")
+}
+
+/// Reads a campaign recording (JSON5): what `record { campaign }` writes
+/// and `il_cli campaign run --commands` plays.
+pub fn read_recording(path: &Path) -> anyhow::Result<CampaignRecording> {
+    let text = std::fs::read_to_string(path).map_err(|e| {
+        CliError::new(
+            ExitClass::Stopped,
+            codes::NOT_FOUND,
+            format!("no campaign recording at {}: {e}", path.display()),
+        )
+        .file(path)
+    })?;
+    let value = parse_json5(&text, FileId(0)).map_err(|e| {
+        anyhow::Error::from(
+            CliError::new(ExitClass::GameFault, il_data::codes::SYNTAX, e.to_string())
+                .at(e.span.line, e.span.col)
+                .file(path),
+        )
+    })?;
+    serde_json::from_value(value.to_json()).map_err(|e| {
+        game_fault(
+            il_data::codes::INVALID_VALUE,
+            format!("{} is no campaign recording: {e}", path.display()),
+        )
+    })
+}
+
+/// Writes a recording with its note as the first line, a command a line.
+pub fn write_recording(
+    path: &Path,
+    recording: &CampaignRecording,
+    note: &str,
+) -> anyhow::Result<()> {
+    use anyhow::Context;
+    let mut text = format!(
+        "{RECORDING_NOTE} {note}\n{{\n  \"campaign\": {},\n  \"seed\": {},\n  \"factions\": {},\n  \"commands\": [",
+        serde_json::to_string(&recording.campaign)?,
+        recording.seed,
+        serde_json::to_string(&recording.factions)?,
+    );
+    for (i, command) in recording.commands.iter().enumerate() {
+        text.push_str(if i == 0 { "\n    " } else { ",\n    " });
+        text.push_str(&serde_json::to_string(command)?);
+    }
+    text.push_str(if recording.commands.is_empty() {
+        "]\n}\n"
+    } else {
+        "\n  ]\n}\n"
+    });
+    make_parent(path)?;
+    std::fs::write(path, text).with_context(|| format!("writing {}", path.display()))
+}
+
+fn faction_id(world: &CampaignWorld, id: FactionId) -> Value {
+    json!(world.faction_content(id).as_str())
+}
+
+fn province_name(world: &CampaignWorld, id: il_core::ProvinceId) -> Value {
+    world
+        .map()
+        .provinces
+        .get(usize::from(id.0))
+        .map_or(Value::Null, |p| json!(p.id))
+}
+
+/// Whose move it is, in the files' names.
+pub(crate) fn waiting(world: &CampaignWorld) -> Value {
+    match world.waiting() {
+        Waiting::Orders(factions) => json!({
+            "for": "orders",
+            "factions": factions.iter().map(|f| faction_id(world, *f)).collect::<Vec<_>>(),
+        }),
+        Waiting::Battle(battle) => json!({ "for": "battle", "battle": battle.0 }),
+        Waiting::Nothing => json!({ "for": "nothing" }),
+    }
+}
+
+/// The variant's name, as the event serialises its tag. An exhaustive
+/// match: a new event does not compile until [`event_json`] has been asked
+/// what of it a faction may know.
+pub fn event_name(event: &CampaignEvent) -> &'static str {
+    match event {
+        CampaignEvent::TurnStarted { .. } => "TurnStarted",
+        CampaignEvent::TurnEnded { .. } => "TurnEnded",
+        CampaignEvent::BattleRequested { .. } => "BattleRequested",
+        CampaignEvent::BattleResolved { .. } => "BattleResolved",
+        CampaignEvent::ProvinceCaptured { .. } => "ProvinceCaptured",
+        CampaignEvent::ArmyCreated { .. } => "ArmyCreated",
+        CampaignEvent::ArmyDestroyed { .. } => "ArmyDestroyed",
+        CampaignEvent::GeneralDied { .. } => "GeneralDied",
+        CampaignEvent::GeneralRansomed { .. } => "GeneralRansomed",
+        CampaignEvent::TreatySigned { .. } => "TreatySigned",
+        CampaignEvent::TreatyBroken { .. } => "TreatyBroken",
+        CampaignEvent::WarDeclared { .. } => "WarDeclared",
+        CampaignEvent::ProposalReceived { .. } => "ProposalReceived",
+        CampaignEvent::ProposalAnswered { .. } => "ProposalAnswered",
+        CampaignEvent::TechResearched { .. } => "TechResearched",
+        CampaignEvent::BuildingCompleted { .. } => "BuildingCompleted",
+        CampaignEvent::RegimentRecruited { .. } => "RegimentRecruited",
+        CampaignEvent::RebellionSpawned { .. } => "RebellionSpawned",
+        CampaignEvent::FactionDestroyed { .. } => "FactionDestroyed",
+        CampaignEvent::CampaignWon { .. } => "CampaignWon",
+    }
+}
+
+/// Whether the factions of `agent` may know of an event (Agent Interface
+/// Spec §6.9): what everyone knows (a turn's start and end, who owns a
+/// province, what stands between two factions, who is destroyed and who
+/// has won), and what is their own. An event of an army is known to its
+/// faction, which the world is asked for while the army lives.
+fn event_known(world: &CampaignWorld, event: &CampaignEvent, agent: &[FactionId]) -> bool {
+    let mine = |f: &FactionId| agent.contains(f);
+    let my_army = |a: &il_core::ArmyId| world.army(*a).is_some_and(|army| mine(&army.faction));
+    let my_province = |p: &il_core::ProvinceId| {
+        world
+            .provinces()
+            .get(usize::from(p.0))
+            .is_some_and(|province| mine(&province.owner))
+    };
+    match event {
+        CampaignEvent::TurnStarted { .. }
+        | CampaignEvent::TurnEnded { .. }
+        | CampaignEvent::ProvinceCaptured { .. }
+        | CampaignEvent::TreatySigned { .. }
+        | CampaignEvent::TreatyBroken { .. }
+        | CampaignEvent::WarDeclared { .. }
+        | CampaignEvent::FactionDestroyed { .. }
+        | CampaignEvent::CampaignWon { .. } => true,
+        CampaignEvent::BattleRequested {
+            attacker, defender, ..
+        } => mine(attacker) || mine(defender),
+        // Who fought it is not in the event; the province's owner and the
+        // winner are known to all, and a battle is seen by its neighbours.
+        CampaignEvent::BattleResolved { .. } => true,
+        CampaignEvent::ArmyCreated { army }
+        | CampaignEvent::ArmyDestroyed { army }
+        | CampaignEvent::RegimentRecruited { army, .. } => my_army(army),
+        CampaignEvent::GeneralDied { faction, .. } => mine(faction),
+        CampaignEvent::GeneralRansomed { faction, by, .. } => mine(faction) || mine(by),
+        CampaignEvent::ProposalReceived { from, to, .. }
+        | CampaignEvent::ProposalAnswered { from, to, .. } => mine(from) || mine(to),
+        CampaignEvent::TechResearched { faction, .. } => mine(faction),
+        CampaignEvent::BuildingCompleted { province, .. }
+        | CampaignEvent::RebellionSpawned { province, .. } => my_province(province),
+    }
+}
+
+/// An event as a line shows it: externally tagged, with a faction as its
+/// Content ID, a province as its id in the map file and a hash as the
+/// sixteen hex digits every tool prints.
+pub fn event_json(world: &CampaignWorld, event: &CampaignEvent) -> Value {
+    const FACTIONS: [&str; 9] = [
+        "faction", "attacker", "defender", "by", "from", "to", "a", "b", "winner",
+    ];
+    let name = event_name(event);
+    let mut value = serde_json::to_value(event).unwrap_or(Value::Null);
+    if let Some(Value::Object(fields)) = value.get_mut(name) {
+        for (key, field) in fields.iter_mut() {
+            let number = field.as_u64();
+            if FACTIONS.contains(&key.as_str()) {
+                if let Some(n) = number.filter(|n| (*n as usize) < world.factions().len()) {
+                    *field = faction_id(world, FactionId(n as u8));
+                }
+            } else if key == "province" {
+                if let Some(n) = number {
+                    *field = province_name(world, il_core::ProvinceId(n as u16));
+                }
+            } else if key == "hash"
+                && let Some(n) = number
+            {
+                *field = json!(hash_text(n));
+            }
+        }
+    }
+    value
+}
+
+fn option<T>(value: Option<T>, f: impl FnOnce(T) -> Value) -> Value {
+    value.map_or(Value::Null, f)
+}
+
+/// The observation of a view (Agent Interface Spec §6.9;
+/// `docs/schemas/campaign-observation.schema.json`).
+pub fn observation(world: &CampaignWorld, view: &CampaignView, agent: &[FactionId]) -> Value {
+    let faction = |id: FactionId| faction_id(world, id);
+    let province = |id: il_core::ProvinceId| province_name(world, id);
+
+    let factions: Vec<Value> = view
+        .factions
+        .iter()
+        .map(|f| {
+            let mut row = Map::new();
+            row.insert("faction".into(), json!(f.content.as_str()));
+            let controller = if agent.contains(&f.id) {
+                "agent"
+            } else {
+                "engine"
+            };
+            row.insert("controller".into(), json!(controller));
+            row.insert("rebels".into(), json!(f.rebels));
+            row.insert("destroyed".into(), json!(f.destroyed));
+            row.insert("provinces".into(), json!(f.provinces));
+            if let Some(own) = &f.own {
+                row.insert(
+                    "own".into(),
+                    json!({
+                        "treasury": own.treasury,
+                        "research": option(own.research.as_ref(), |(tech, points)| {
+                            json!({ "tech": tech.as_str(), "points": points })
+                        }),
+                        "technologies": own.known.iter().map(ContentId::as_str).collect::<Vec<_>>(),
+                        "next_seq": own.next_seq,
+                        "ended": own.ended,
+                    }),
+                );
+            }
+            Value::Object(row)
+        })
+        .collect();
+
+    let provinces: Vec<Value> = view
+        .provinces
+        .iter()
+        .map(|p| {
+            let mut row = Map::new();
+            row.insert("province".into(), json!(p.name));
+            row.insert("owner".into(), faction(p.owner));
+            if let Some(own) = &p.own {
+                row.insert(
+                    "own".into(),
+                    json!({
+                        "population": own.population,
+                        "tax_level": own.tax_level,
+                        "public_order": own.public_order,
+                        "buildings": own.buildings.iter().map(ContentId::as_str).collect::<Vec<_>>(),
+                        "construction": option(own.construction.as_ref(), |(building, turns)| {
+                            json!({ "building": building.as_str(), "turns": turns })
+                        }),
+                        "recruiting": own
+                            .recruiting
+                            .iter()
+                            .map(|(unit, turns)| json!({ "unit": unit.as_str(), "turns": turns }))
+                            .collect::<Vec<_>>(),
+                        "unrest_turns": own.unrest_turns,
+                        "captured_turn": own.captured_turn.map(|t| t.0),
+                    }),
+                );
+            }
+            Value::Object(row)
+        })
+        .collect();
+
+    let armies: Vec<Value> = view
+        .armies
+        .iter()
+        .map(|a| {
+            let mut row = Map::new();
+            row.insert("army".into(), json!(a.id.0));
+            row.insert("faction".into(), faction(a.faction));
+            row.insert("province".into(), province(a.province));
+            row.insert(
+                "general".into(),
+                json!({ "unit": a.general_unit.as_str(), "rank": a.general_rank }),
+            );
+            row.insert(
+                "regiments".into(),
+                a.regiments
+                    .iter()
+                    .map(|r| {
+                        json!({
+                            "id": r.id,
+                            "unit": r.unit.as_str(),
+                            "count": r.count,
+                            "experience_points": r.experience_points,
+                        })
+                    })
+                    .collect(),
+            );
+            if let Some(own) = &a.own {
+                row.insert(
+                    "own".into(),
+                    json!({
+                        "general_wins": own.general_wins,
+                        "general_name_key": own.general_name_key,
+                        "movement_left": own.movement_left,
+                        "path": own.path.iter().map(|p| province(*p)).collect::<Vec<_>>(),
+                        "came_from": option(own.came_from, province),
+                    }),
+                );
+            }
+            Value::Object(row)
+        })
+        .collect();
+
+    let relations: Vec<Value> = view
+        .relations
+        .iter()
+        .map(|r| {
+            let mut row = Map::new();
+            row.insert("a".into(), faction(r.a));
+            row.insert("b".into(), faction(r.b));
+            row.insert("state".into(), json!(r.state));
+            if let (Some(ab), Some(ba)) = (r.attitude_ab, r.attitude_ba) {
+                row.insert("attitude_ab".into(), json!(ab));
+                row.insert("attitude_ba".into(), json!(ba));
+            }
+            Value::Object(row)
+        })
+        .collect();
+
+    let proposals: Vec<Value> = view
+        .proposals
+        .iter()
+        .map(|p| {
+            json!({
+                "from": faction(p.from),
+                "to": faction(p.to),
+                "action": p.action,
+                "gold": p.gold,
+                "turn": p.turn.0,
+            })
+        })
+        .collect();
+
+    json!({
+        "turn": view.turn.0,
+        "season": view.season,
+        "year": view.year,
+        "phase": view.phase.name(),
+        "hash": world.hash().to_string(),
+        "view": if view.fair { "fair" } else { "debug" },
+        "as": option(view.viewer, faction),
+        "map": world.map_id().as_str(),
+        "waiting": waiting(world),
+        "winner": option(view.winner, faction),
+        "factions": factions,
+        "provinces": provinces,
+        "armies": armies,
+        "relations": relations,
+        "proposals": proposals,
+        "pending_battle": option(view.pending_battle.as_ref(), |b| {
+            json!({
+                "battle": b.id.0,
+                "province": province(b.province),
+                "attacker": faction(b.attacker),
+                "defender": faction(b.defender),
+            })
+        }),
+    })
+}
+
+impl CampaignSession {
+    /// The header's turn, hash and phase.
+    pub(crate) fn header(&self) -> (u32, String, &'static str) {
+        (
+            self.world.turn().0,
+            self.world.hash().to_string(),
+            self.world.phase().name(),
+        )
+    }
+
+    /// `load { campaign, faction | factions, seed }`: the session and the
+    /// response's body.
+    pub(crate) fn load(
+        regs: &Arc<Registries>,
+        mut f: Fields,
+    ) -> Result<(Self, Map<String, Value>), PlayError> {
+        let campaign = f.need("campaign")?;
+        let one = f.take("faction");
+        let many = f.take("factions");
+        let seed = f.uint("seed", 0, u64::MAX)?.unwrap_or(1);
+        f.done("load")?;
+        let content_id = |name: &str, value: &Value| {
+            value
+                .as_str()
+                .and_then(|s| ContentId::new(s).ok())
+                .ok_or_else(|| {
+                    PlayError::bad_field(format!(
+                        "{name}: expected a Content ID (`mod:item`), got {value}"
+                    ))
+                })
+        };
+        let map = content_id("campaign", &campaign)?;
+        let humans: Vec<ContentId> = match (one, many) {
+            (Some(_), Some(_)) => {
+                return Err(PlayError::bad_field(
+                    "faction: give `faction` (one) or `factions` (a list), not both",
+                ));
+            }
+            (Some(one), None) => vec![content_id("faction", &one)?],
+            (None, Some(Value::Array(list))) => list
+                .iter()
+                .map(|v| content_id("factions", v))
+                .collect::<Result<_, _>>()?,
+            (None, Some(other)) => {
+                return Err(PlayError::bad_field(format!(
+                    "factions: expected a list of faction ids, got {other}"
+                )));
+            }
+            (None, None) => Vec::new(),
+        };
+        let start = CampaignStart {
+            map,
+            seed,
+            humans: humans.clone(),
+        };
+        let world = CampaignWorld::new(&start, regs.clone()).map_err(|e| match &e {
+            SetupError::UnknownMap(id) => {
+                let mut have: Vec<&str> = regs.campaign_maps.ids().map(ContentId::as_str).collect();
+                have.sort_unstable();
+                PlayError::bad_field(if have.is_empty() {
+                    format!("campaign: no campaign map `{id}`: the content has no campaign map")
+                } else {
+                    format!(
+                        "campaign: no campaign map `{id}` in the content: it has {}",
+                        have.join(", ")
+                    )
+                })
+            }
+            SetupError::HumanNotInCampaign(_)
+            | SetupError::HumanIsRebels(_)
+            | SetupError::HumanTwice(_) => PlayError::bad_field(format!("faction: {e}")),
+            _ => PlayError::of(&anyhow::Error::new(e), &[]),
+        })?;
+        let session = Self::of(world, humans, true, Some(Vec::new()));
+        let mut body = Map::new();
+        body.insert("factions".into(), session.seats());
+        body.insert("waiting".into(), waiting(&session.world));
+        Ok((session, body))
+    }
+
+    fn of(
+        world: CampaignWorld,
+        named: Vec<ContentId>,
+        fair: bool,
+        recording: Option<Vec<RecordedCommand>>,
+    ) -> Self {
+        let agent = world
+            .factions()
+            .iter()
+            .filter(|f| f.human)
+            .map(|f| f.id)
+            .collect();
+        CampaignSession {
+            world,
+            agent,
+            named,
+            fair,
+            recording,
+            marks: BTreeMap::new(),
+        }
+    }
+
+    /// The campaign's factions and who gives each its orders.
+    fn seats(&self) -> Value {
+        self.world
+            .factions()
+            .iter()
+            .map(|f| {
+                json!({
+                    "faction": self.world.faction_content(f.id).as_str(),
+                    "controller": if f.human { "agent" } else { "engine" },
+                    "rebels": f.rebels,
+                })
+            })
+            .collect()
+    }
+
+    /// A faction the agent plays, by the Content ID in `value`.
+    fn seat(&self, name: &str, value: &Value) -> Result<FactionId, PlayError> {
+        let id = value
+            .as_str()
+            .and_then(|s| ContentId::new(s).ok())
+            .ok_or_else(|| {
+                PlayError::bad_field(format!(
+                    "{name}: expected a faction's Content ID, got {value}"
+                ))
+            })?;
+        let Some(faction) = self.world.faction_of(&id) else {
+            let known: Vec<&str> = self
+                .world
+                .factions()
+                .iter()
+                .map(|f| self.world.faction_content(f.id).as_str())
+                .collect();
+            return Err(PlayError::new(
+                codes::PLAY_UNKNOWN_FACTION,
+                format!(
+                    "{id} is not a faction of this campaign (its factions: {})",
+                    known.join(", ")
+                ),
+            ));
+        };
+        if !self.agent.contains(&faction) {
+            return Err(PlayError::new(
+                codes::PLAY_NOT_YOUR_FACTION,
+                format!("{id} is played by the engine"),
+            ));
+        }
+        Ok(faction)
+    }
+
+    /// The events of a request as the agent's factions may know them,
+    /// each with the turn it happened in: `from` until a turn's end, the
+    /// next turn after it.
+    fn events(&self, from: u32, events: &[CampaignEvent]) -> Value {
+        let mut turn = from;
+        let mut rows = Vec::new();
+        for event in events {
+            if event_known(&self.world, event, &self.agent) {
+                rows.push(json!({ "turn": turn, "event": event_json(&self.world, event) }));
+            }
+            if let CampaignEvent::TurnEnded { turn: ended, .. } = event {
+                turn = ended.0 + 1;
+            }
+        }
+        Value::Array(rows)
+    }
+
+    /// Gives the world one written command of `faction` and records it.
+    fn give(
+        &mut self,
+        faction: FactionId,
+        wire: WireCommand,
+    ) -> Result<(u32, Vec<CampaignEvent>), PlayError> {
+        let kind = self.world.resolve(&wire).map_err(|e| match &e {
+            WireError::UnknownProvince(_) => {
+                PlayError::new(il_sim_campaign::codes::UNKNOWN_PROVINCE, e.to_string())
+            }
+            WireError::UnknownFaction(_) => {
+                PlayError::new(il_sim_campaign::codes::BAD_TARGET, e.to_string())
+            }
+            WireError::UnknownUnit(_)
+            | WireError::UnknownBuilding(_)
+            | WireError::UnknownTechnology(_) => PlayError::bad_field(format!("kind: {e}")),
+        })?;
+        let command = self.world.command(faction, kind);
+        let turn = self.world.turn().0;
+        let output = self.world.apply(&command).map_err(|rejection| {
+            let code = rejection.reason.code();
+            PlayError::new(
+                code,
+                format!(
+                    "{} of {} was refused: {}",
+                    wire.name(),
+                    self.world.faction_content(faction),
+                    codes::lookup(code.as_str()).map_or("", |info| info.title),
+                ),
+            )
+        })?;
+        if let Some(recording) = &mut self.recording {
+            recording.push(RecordedCommand {
+                turn,
+                faction: self.world.faction_content(faction).clone(),
+                kind: wire,
+            });
+        }
+        Ok((command.seq, output.events))
+    }
+
+    /// `command { faction, kind }`.
+    pub(crate) fn command(&mut self, mut f: Fields) -> Result<Map<String, Value>, PlayError> {
+        let faction = f.need("faction")?;
+        let kind = f.need("kind")?;
+        f.done("command")?;
+        let wire: WireCommand = serde_json::from_value(kind)
+            .map_err(|e| PlayError::bad_field(format!("kind: not a campaign command ({e})")))?;
+        let faction = self.seat("faction", &faction)?;
+        let turn = self.world.turn().0;
+        let (seq, events) = self.give(faction, wire)?;
+        let mut body = Map::new();
+        body.insert("applied".into(), json!({ "turn": turn, "seq": seq }));
+        body.insert("events".into(), self.events(turn, &events));
+        body.insert("waiting".into(), waiting(&self.world));
+        Ok(body)
+    }
+
+    /// `end_turn { faction? | turns? }`.
+    pub(crate) fn end_turn(&mut self, mut f: Fields) -> Result<Map<String, Value>, PlayError> {
+        let faction = f.take("faction");
+        let turns = f.uint("turns", 1, TURN_CAP)?;
+        f.done("end_turn")?;
+        let mut events = Vec::new();
+        let from = self.world.turn().0;
+        match (faction, turns) {
+            (Some(_), Some(_)) => {
+                return Err(PlayError::bad_field(
+                    "turns: `turns` ends whole turns for every faction you play; with `faction` one faction ends one turn",
+                ));
+            }
+            (Some(faction), None) => {
+                let faction = self.seat("faction", &faction)?;
+                events.extend(self.give(faction, WireCommand::EndTurn)?.1);
+            }
+            (None, turns) => {
+                for _ in 0..turns.unwrap_or(1) {
+                    let turn = self.world.turn().0;
+                    let waited: Vec<FactionId> = match self.world.waiting() {
+                        Waiting::Orders(factions) => factions,
+                        Waiting::Battle(_) => break,
+                        Waiting::Nothing => Vec::new(),
+                    };
+                    if waited.is_empty() {
+                        // Nobody is played, or those who were are destroyed:
+                        // the engine plays the turn on.
+                        events.extend(self.world.end_turn().events);
+                    } else {
+                        for faction in waited {
+                            events.extend(self.give(faction, WireCommand::EndTurn)?.1);
+                        }
+                    }
+                    if self.world.turn().0 == turn {
+                        break;
+                    }
+                }
+            }
+        }
+        let mut body = Map::new();
+        body.insert("ended".into(), json!(self.world.turn().0 - from));
+        body.insert("events".into(), self.events(from, &events));
+        body.insert("waiting".into(), waiting(&self.world));
+        Ok(body)
+    }
+
+    /// `observe { as }`.
+    pub(crate) fn observe(&mut self, mut f: Fields) -> Result<Map<String, Value>, PlayError> {
+        let who = f.need("as")?;
+        f.done("observe")?;
+        let viewer = if who.as_str() == Some("debug") {
+            self.fair = false;
+            Viewer::Debug
+        } else {
+            Viewer::Faction(self.seat("as", &who)?)
+        };
+        let view = self.world.view(viewer);
+        let mut body = Map::new();
+        body.insert(
+            "observation".into(),
+            observation(&self.world, &view, &self.agent),
+        );
+        Ok(body)
+    }
+
+    /// `snapshot { name, path? }`.
+    pub(crate) fn snapshot(&mut self, mut f: Fields) -> Result<Map<String, Value>, PlayError> {
+        let name = snapshot_name(&f.need("name")?)?;
+        let path = f.string("path")?.map(PathBuf::from);
+        f.done("snapshot")?;
+        if !self.marks.contains_key(&name) && self.marks.len() >= SNAPSHOT_CAP {
+            return Err(PlayError::bad_field(format!(
+                "name: a session keeps at most {SNAPSHOT_CAP} snapshots; take this one under a name already used"
+            )));
+        }
+        let bytes = self.world.snapshot();
+        let mut body = Map::new();
+        if let Some(path) = path {
+            make_parent(&path)
+                .and_then(|()| {
+                    use anyhow::Context;
+                    std::fs::write(&path, &bytes)
+                        .with_context(|| format!("writing {}", path.display()))
+                })
+                .map_err(|e| PlayError::of(&e, std::slice::from_ref(&path)))?;
+            body.insert("written".into(), json!([display_path(&path)]));
+        }
+        body.insert("snapshot_turn".into(), json!(self.world.turn().0));
+        self.marks.insert(
+            name,
+            Mark {
+                bytes,
+                commands: self.recording.as_ref().map_or(0, Vec::len),
+                recorded: self.recording.is_some(),
+            },
+        );
+        Ok(body)
+    }
+
+    /// `restore { name }`: back to a snapshot this session took, with the
+    /// recording as it was then.
+    pub(crate) fn restore_named(&mut self, name: &str) -> Result<Map<String, Value>, PlayError> {
+        let mark = self.marks.get(name).ok_or_else(|| {
+            PlayError::new(
+                codes::PLAY_UNKNOWN_SNAPSHOT,
+                format!("this session took no snapshot named \"{name}\""),
+            )
+        })?;
+        let world = CampaignWorld::restore(&mark.bytes, self.world.regs().clone())
+            .map_err(|e| PlayError::new(codes::FAILED, format!("restoring \"{name}\": {e}")))?;
+        self.recording = match (self.recording.take(), mark.recorded) {
+            (Some(mut commands), true) => {
+                commands.truncate(mark.commands);
+                Some(commands)
+            }
+            _ => None,
+        };
+        self.world = world;
+        self.fair = false;
+        let mut body = Map::new();
+        body.insert("snapshot_turn".into(), json!(self.world.turn().0));
+        body.insert("waiting".into(), waiting(&self.world));
+        Ok(body)
+    }
+
+    /// `restore { path }` of a campaign snapshot file: a session of its
+    /// own, with no recording of how the campaign came there.
+    pub(crate) fn restore_file(
+        regs: &Arc<Registries>,
+        path: &Path,
+    ) -> Result<(Self, Map<String, Value>), PlayError> {
+        let owned = path.to_path_buf();
+        let inputs = std::slice::from_ref(&owned);
+        let bytes = std::fs::read(path).map_err(|e| {
+            PlayError::of(
+                &anyhow::Error::from(
+                    CliError::new(
+                        ExitClass::Stopped,
+                        codes::NOT_FOUND,
+                        format!("no snapshot at {}: {e}", path.display()),
+                    )
+                    .file(path),
+                ),
+                inputs,
+            )
+        })?;
+        let world = CampaignWorld::restore(&bytes, regs.clone()).map_err(|e| {
+            PlayError::new(
+                codes::NOT_A_SAVE,
+                format!(
+                    "{} is no campaign snapshot of this build: {e}",
+                    path.display()
+                ),
+            )
+        })?;
+        let named = world
+            .factions()
+            .iter()
+            .filter(|f| f.human)
+            .map(|f| world.faction_content(f.id).clone())
+            .collect();
+        let session = Self::of(world, named, false, None);
+        let mut body = Map::new();
+        body.insert("snapshot_turn".into(), json!(session.world.turn().0));
+        body.insert("factions".into(), session.seats());
+        body.insert("waiting".into(), waiting(&session.world));
+        Ok((session, body))
+    }
+
+    /// `record { campaign }`: the session so far as a campaign recording.
+    pub(crate) fn record(&mut self, mut f: Fields) -> Result<Map<String, Value>, PlayError> {
+        let path = f.string("campaign")?.map(PathBuf::from);
+        f.done("record")?;
+        let Some(path) = path else {
+            return Err(PlayError::bad_field(
+                "campaign: missing (a campaign session records to `campaign`, the file to write)",
+            ));
+        };
+        let Some(commands) = &self.recording else {
+            return Err(PlayError::new(
+                codes::FAILED,
+                "a campaign restored from a snapshot file has no recording of how it came there",
+            ));
+        };
+        let recording = CampaignRecording {
+            campaign: self.world.map_id().clone(),
+            seed: self.world.seed(),
+            factions: self.named.clone(),
+            commands: commands.clone(),
+        };
+        let note = format!(
+            "{}, fair: {}, turn {}, final hash {}",
+            recording.campaign,
+            self.fair,
+            self.world.turn().0,
+            self.world.hash()
+        );
+        write_recording(&path, &recording, &note)
+            .map_err(|e| PlayError::of(&e, std::slice::from_ref(&path)))?;
+        let mut body = Map::new();
+        body.insert("written".into(), json!([display_path(&path)]));
+        Ok(body)
+    }
+}

@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 /// a battle waits for its result; it passes through the others inside
 /// `end_turn`.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 #[repr(u8)]
 pub enum TurnPhase {
     TurnStart = 0,
@@ -20,21 +19,21 @@ pub enum TurnPhase {
 impl_hashable_fieldless_enum!(TurnPhase);
 
 impl TurnPhase {
-    /// The name the tools print.
+    /// The name the tools print, which is the variant's, as a battle's
+    /// phases are named.
     pub const fn name(self) -> &'static str {
         match self {
-            TurnPhase::TurnStart => "turn_start",
-            TurnPhase::PlayerPhase => "player_phase",
-            TurnPhase::AiPhase => "ai_phase",
-            TurnPhase::Resolution => "resolution",
-            TurnPhase::TurnEnd => "turn_end",
+            TurnPhase::TurnStart => "TurnStart",
+            TurnPhase::PlayerPhase => "PlayerPhase",
+            TurnPhase::AiPhase => "AiPhase",
+            TurnPhase::Resolution => "Resolution",
+            TurnPhase::TurnEnd => "TurnEnd",
         }
     }
 }
 
 /// Whose move it is.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 pub enum Waiting {
     /// The played factions that have not ended their turn, in id order.
     Orders(Vec<FactionId>),

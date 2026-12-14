@@ -8,17 +8,25 @@
 //!
 //! `--table` writes what each faction has at each turn as JSON Lines, a
 //! row a faction a turn. Its columns grow with the campaign's systems.
+//!
+//! `--commands` (T5-028) plays a campaign recording, what `il_cli play`'s
+//! `record` wrote of a campaign session: the recording's seed and played
+//! factions, and each of its commands given in the turn it was given in.
+//! Where the recording says no more of a turn the engine ends it, so the
+//! run goes on past the recording's end to the turn asked for.
 
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 use il_core::{StateHash, Turn};
 use il_data::ContentId;
-use il_sim_campaign::{CampaignEvent, CampaignStart, CampaignWorld, Relation, SetupError};
+use il_sim_campaign::{
+    CampaignEvent, CampaignStart, CampaignWorld, Relation, ReplayError, SetupError,
+};
 use serde_json::json;
 
-use crate::output::bad_argument;
+use crate::output::{CliError, ExitClass, bad_argument};
 
 /// Where `--snapshot-at` writes when `--snapshot-out` names no file.
 pub const DEFAULT_SNAPSHOT: &str = "target/campaign/snapshot.bin";
@@ -41,6 +49,9 @@ pub struct CampaignRunOptions {
     pub hash_log: Option<PathBuf>,
     /// Write a row a faction a turn to this file, as JSON Lines.
     pub table: Option<PathBuf>,
+    /// A campaign recording to play: its seed, its played factions and its
+    /// commands, each in its turn.
+    pub commands: Option<PathBuf>,
     pub content_root: PathBuf,
     pub mods: Vec<PathBuf>,
 }
@@ -58,6 +69,7 @@ impl CampaignRunOptions {
             snapshot_out: None,
             restore_from: None,
             hash_log: None,
+            commands: None,
             table: None,
             content_root: PathBuf::from("game"),
             mods: Vec::new(),
@@ -146,6 +158,19 @@ fn create(path: &std::path::Path, what: &str) -> anyhow::Result<std::io::BufWrit
     ))
 }
 
+/// A recording that does not play again, as a fault of the file (exit 1).
+fn replay_fault(path: Option<&Path>, error: &ReplayError) -> anyhow::Error {
+    let code = match error {
+        ReplayError::Refused { reason, .. } => reason.code(),
+        _ => il_data::codes::INVALID_VALUE,
+    };
+    let mut fault = CliError::new(ExitClass::GameFault, code, error.to_string());
+    if let Some(path) = path {
+        fault = fault.file(path);
+    }
+    anyhow::Error::from(fault)
+}
+
 /// Plays the campaign and writes its `turn,hash` lines to `out` (or the
 /// hash log). The hash is 16 lower-case hex digits.
 pub fn run(opts: &CampaignRunOptions, out: &mut dyn Write) -> anyhow::Result<CampaignRunReport> {
@@ -163,6 +188,21 @@ pub fn run(opts: &CampaignRunOptions, out: &mut dyn Write) -> anyhow::Result<Cam
             )
         })
     };
+    let recording = match &opts.commands {
+        Some(path) => {
+            let recording = crate::play_campaign::read_recording(path)?;
+            if recording.campaign != map {
+                return Err(bad_argument(format!(
+                    "the recording {} is of the campaign map `{}`, not `{map}`",
+                    path.display(),
+                    recording.campaign
+                )));
+            }
+            Some(recording)
+        }
+        None => None,
+    };
+    let mut next_command = 0usize;
     let mut world = match &opts.restore_from {
         Some(path) => {
             let bytes = std::fs::read(path)
@@ -179,10 +219,13 @@ pub fn run(opts: &CampaignRunOptions, out: &mut dyn Write) -> anyhow::Result<Cam
             world
         }
         None => {
-            let start = CampaignStart {
-                map: map.clone(),
-                seed: opts.seed,
-                humans: Vec::new(),
+            let start = match &recording {
+                Some(recording) => recording.start(),
+                None => CampaignStart {
+                    map: map.clone(),
+                    seed: opts.seed,
+                    humans: Vec::new(),
+                },
             };
             match CampaignWorld::new(&start, regs.clone()) {
                 Ok(world) => world,
@@ -239,8 +282,23 @@ pub fn run(opts: &CampaignRunOptions, out: &mut dyn Write) -> anyhow::Result<Cam
     take_snapshot(&world)?;
     while world.turn().0 < opts.turns {
         let ended = world.turn().0;
-        let output = world.end_turn();
-        for event in &output.events {
+        let mut events = Vec::new();
+        if let Some(recording) = &recording {
+            let outputs = recording
+                .feed(&mut world, &mut next_command)
+                .map_err(|e| replay_fault(opts.commands.as_deref(), &e))?;
+            events.extend(outputs.into_iter().flat_map(|o| o.events));
+        }
+        if world.turn().0 == ended {
+            events.extend(world.end_turn().events);
+        }
+        if world.turn().0 == ended {
+            anyhow::bail!(
+                "turn {ended} of `{map}` did not end: the campaign waits for {:?}",
+                world.waiting()
+            );
+        }
+        for event in &events {
             match event {
                 CampaignEvent::FactionDestroyed { faction } => {
                     let id = world.faction_content(*faction).clone();

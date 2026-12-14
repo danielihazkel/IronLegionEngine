@@ -2,13 +2,26 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ironlegion.dev/schemas/play.schema.json",
   "title": "Iron Legion play protocol: one line of a session",
-  "description": "A request or a response of `il_cli play` (Agent Interface Spec §6, REQ-AGT-010). A session is JSON Lines on standard input and output: one request per line in, one response per line out, in order. A line with `request` and no `v` is a request; a line with `v` is a response. The protocol holds no wall clock: a battle advances only when a `step` asks it to.",
+  "description": "A request or a response of `il_cli play` (Agent Interface Spec §6, REQ-AGT-010). A session is JSON Lines on standard input and output: one request per line in, one response per line out, in order. A line with `request` and no `v` is a request; a line with `v` is a response. The protocol holds no wall clock: a battle advances only when a `step` asks it to. A session holds a battle or a campaign (§6.9): a `load` with `campaign` starts a campaign, which advances only when an `end_turn` asks it to; its responses carry `turn` and `campaign_phase`, which a battle's do not have.",
   "x-schema-version": 1,
   "oneOf": [{ "$ref": "#/$defs/request" }, { "$ref": "#/$defs/response" }],
   "$defs": {
     "hash": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "A state hash: 16 lower-case hex digits." },
     "phase": { "enum": ["Deployment", "Battle", "Pursuit", "Ended"], "description": "The battle phase (SIM-FLOW)." },
+    "campaign_phase": { "enum": ["TurnStart", "PlayerPhase", "AiPhase", "Resolution", "TurnEnd"], "description": "The phase of a campaign's turn (SIM-CAMP-001). A session rests in PlayerPhase while a played faction has orders to give, and in Resolution while a battle waits for its answer." },
+    "waiting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["for"],
+      "description": "Whose move a campaign waits for.",
+      "properties": {
+        "for": { "enum": ["orders", "battle", "nothing"], "description": "orders: the played factions listed have not ended their turn. battle: the turn stopped at a battle. nothing: every faction is the engine's, and `end_turn` plays a turn on." },
+        "factions": { "type": "array", "items": { "$ref": "#/$defs/faction" }, "description": "With `orders`: the played factions that have not ended their turn, in the campaign's faction order." },
+        "battle": { "type": "integer", "minimum": 0, "description": "With `battle`: the battle's number, which `AutoResolve` and `ApplyBattleResult` name." }
+      }
+    },
     "player": { "type": "integer", "minimum": 0, "maximum": 254, "description": "A player id of the setup. 255, the engine AI, is never a request's player." },
+    "faction": { "type": "string", "pattern": "^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$", "description": "A faction of the loaded campaign, by its Content ID (`rome:rome`)." },
     "path": { "type": "string", "minLength": 1, "pattern": "^[^\\\\]*$", "description": "A file path with forward slashes, relative to the working directory or absolute." },
     "id": { "type": ["string", "integer", "null"], "description": "Anything the agent likes; the response echoes it." },
     "request": {
@@ -17,7 +30,7 @@
       "description": "One request. Unknown fields are refused (`play.bad_field`).",
       "properties": {
         "id": { "$ref": "#/$defs/id", "description": "Echoed in the response, so a batch file's lines can be matched." },
-        "request": { "enum": ["load", "step", "command", "observe", "snapshot", "restore", "result", "record", "quit"], "description": "What is asked." },
+        "request": { "enum": ["load", "step", "command", "observe", "snapshot", "restore", "result", "record", "end_turn", "quit"], "description": "What is asked." },
         "v": false
       },
       "oneOf": [
@@ -33,12 +46,23 @@
             "setup": { "type": "object", "description": "A scenario file's content given inline: a `BattleSetup` with an optional `commands` list, read exactly as a scenario file is (`scenario.schema.json` describes it)." },
             "seed": { "type": "integer", "minimum": 0, "description": "Replaces the setup's seed." },
             "threads": { "type": "integer", "minimum": 1, "maximum": 64, "default": 1, "description": "Worker threads of the sim. The results do not depend on it." },
-            "ai": {
-              "oneOf": [{ "enum": ["all", "none"] }, { "type": "array", "items": { "$ref": "#/$defs/player" }, "uniqueItems": true }],
-              "default": "none",
-              "description": "Players handed to the engine AI at tick 1, as `autoresolve --ai`: `none` leaves the setup as written (sides already owned by player 255 are the engine's either way), `all` hands over every player, a list those players. The players not handed over are the agent's."
-            },
+            "ai": { "oneOf": [{ "enum": ["all", "none"] }, { "type": "array", "items": { "$ref": "#/$defs/player" }, "uniqueItems": true }], "default": "none", "description": "Players handed to the engine AI at tick 1, as `autoresolve --ai`: `none` leaves the setup as written (sides already owned by player 255 are the engine's either way), `all` hands over every player, a list those players. The players not handed over are the agent's." },
             "script": { "type": "boolean", "default": false, "description": "Whether the file's own `commands` are fed at their ticks for the players the agent keeps. Off by default: the agent gives the orders." }
+          }
+        },
+        {
+          "title": "load (campaign)",
+          "description": "Starts a campaign from a campaign map's start block and replaces any session already loaded. The campaign stands at turn 0, in PlayerPhase when a faction is played.",
+          "additionalProperties": false,
+          "required": ["campaign"],
+          "not": { "required": ["faction", "factions"] },
+          "properties": {
+            "id": true,
+            "request": { "const": "load", "description": "Load a campaign from a campaign map of the content." },
+            "campaign": { "type": "string", "pattern": "^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$", "description": "The Content ID of a campaign map (`rome:mediterranean`; Modding SDK §4.15)." },
+            "faction": { "$ref": "#/$defs/faction", "description": "The one faction the agent plays; the engine plays the others." },
+            "factions": { "type": "array", "items": { "$ref": "#/$defs/faction" }, "uniqueItems": true, "description": "The factions the agent plays, when it plays several. Without `faction` and `factions` the engine plays every faction, as `il_cli campaign run` does." },
+            "seed": { "type": "integer", "minimum": 0, "default": 1, "description": "The campaign's seed." }
           }
         },
         {
@@ -83,28 +107,40 @@
           }
         },
         {
+          "title": "command (campaign)",
+          "description": "Gives one command of a faction the agent plays. A campaign checks a command and carries it out at once (SIM-CAMP-001), so the verdict is in this response: `applied`, or an `error` whose code is the refusal's (`order.*`).",
+          "additionalProperties": false,
+          "required": ["faction", "kind"],
+          "properties": {
+            "id": true,
+            "request": { "const": "command", "description": "Give one campaign command of a faction the agent plays." },
+            "faction": { "$ref": "#/$defs/faction", "description": "The faction giving the order: one the agent plays." },
+            "kind": { "description": "The command, externally tagged: `{ \"SetTax\": { \"province\": \"latium\", \"level\": 2 } }` or the bare string of one without fields, `\"EndTurn\"`. Content and factions are named by Content ID, a province by its id in the campaign map file (`il_cli describe commands` lists the campaign's commands).", "oneOf": [{ "type": "string" }, { "type": "object", "minProperties": 1, "maxProperties": 1 }] }
+          }
+        },
+        {
           "title": "observe",
-          "description": "The state at the session's tick (observation.schema.json). Does not advance the battle.",
+          "description": "The state at the session's tick (observation.schema.json), or of a campaign at its turn (campaign-observation.schema.json). Does not advance the session.",
           "additionalProperties": false,
           "required": ["as"],
           "properties": {
             "id": true,
             "request": { "const": "observe", "description": "Return the state at the session's tick as a player or debug sees it, without advancing." },
-            "as": { "oneOf": [{ "$ref": "#/$defs/player" }, { "const": "debug" }], "description": "A player the agent holds, for that player's fair view; or `debug`, which ends the session's `fair` mark." },
-            "detail": { "enum": ["summary", "regiments", "soldiers"], "default": "regiments", "description": "How much to return." },
+            "as": { "oneOf": [{ "$ref": "#/$defs/player" }, { "const": "debug" }, { "$ref": "#/$defs/faction" }], "description": "A battle: a player the agent holds, for that player's fair view. A campaign: a faction the agent plays, for what that faction may know. Or `debug`, which is everything and ends the session's `fair` mark." },
+            "detail": { "enum": ["summary", "regiments", "soldiers"], "default": "regiments", "description": "A battle: how much to return." },
             "max_soldiers": { "type": "integer", "minimum": 1, "maximum": 32768, "default": 2000, "description": "Detail `soldiers`: the most soldiers to list; beyond it every k-th is listed." }
           }
         },
         {
           "title": "snapshot",
-          "description": "Keeps this moment under a name, to come back to with `restore`. With `path` it is also written as a battle save the application can load.",
+          "description": "Keeps this moment under a name, to come back to with `restore`. With `path` it is also written as a battle save the application can load. In a campaign session the file written is a campaign snapshot, which `restore` with that path and `il_cli campaign run --restore-from` read.",
           "additionalProperties": false,
           "required": ["name"],
           "properties": {
             "id": true,
             "request": { "const": "snapshot", "description": "Keep the current moment under a name, and with a path also write it as a battle save." },
             "name": { "type": "string", "pattern": "^[a-z0-9_]+$", "maxLength": 64, "description": "The snapshot's name; a second snapshot of the same name replaces the first. A session keeps at most 16 names." },
-            "path": { "$ref": "#/$defs/path", "description": "Also write the snapshot to this `.ilsv` file: a battle save that holds the recording so far and everything the session would still have fed, so `restore` with this path, or the application, continues it." }
+            "path": { "$ref": "#/$defs/path", "description": "Also write the snapshot to this `.ilsv` file: a battle save that holds the recording so far and everything the session would still have fed, so `restore` with this path, or the application, continues it. A campaign session writes its campaign snapshot here, under any name." }
           }
         },
         {
@@ -116,7 +152,7 @@
             "id": true,
             "request": { "const": "restore", "description": "Go back to a named snapshot of this session, or load a battle save file." },
             "name": { "type": "string", "pattern": "^[a-z0-9_]+$", "maxLength": 64, "description": "A snapshot taken in this session." },
-            "path": { "$ref": "#/$defs/path", "description": "A `.ilsv` battle save (a session's `snapshot` with a path, or the application's quick save); it replaces the session's battle and its named snapshots." },
+            "path": { "$ref": "#/$defs/path", "description": "A `.ilsv` battle save (a session's `snapshot` with a path, or the application's quick save); it replaces the session's battle and its named snapshots. Or a campaign snapshot file, which starts a campaign session with no recording." },
             "threads": { "type": "integer", "minimum": 1, "maximum": 64, "description": "With `path`: the simulation's threads; the session's when left out, 1 in a session without a battle." }
           }
         },
@@ -124,25 +160,44 @@
           "title": "result",
           "description": "The `BattleResult` once the battle has ended.",
           "additionalProperties": false,
-          "properties": { "id": true, "request": { "const": "result", "description": "Return the BattleResult once the battle has ended." } }
+          "properties": {
+            "id": true,
+            "request": { "const": "result", "description": "Return the BattleResult once the battle has ended." }
+          }
         },
         {
           "title": "record",
-          "description": "Writes the session so far: a replay, a scenario file whose `commands` are the session's, or both.",
+          "description": "Writes the session so far: a battle's as a replay, a scenario file whose `commands` are the session's, or both; a campaign's as a campaign recording.",
           "additionalProperties": false,
-          "anyOf": [{ "required": ["replay"] }, { "required": ["scenario"] }],
+          "anyOf": [{ "required": ["replay"] }, { "required": ["scenario"] }, { "required": ["campaign"] }],
           "properties": {
             "id": true,
             "request": { "const": "record", "description": "Write the session so far as a replay, a scenario file, or both." },
             "replay": { "$ref": "#/$defs/path", "description": "Write the `.ilrp` replay here (`il_cli replay <file> --verify` re-simulates it)." },
-            "scenario": { "$ref": "#/$defs/path", "description": "Write a scenario file here: the setup with every command the session fed, so that `il_cli run` on it reaches the session's hashes. Its first line is a comment with the session's `fair` mark, tick and hash." }
+            "scenario": { "$ref": "#/$defs/path", "description": "Write a scenario file here: the setup with every command the session fed, so that `il_cli run` on it reaches the session's hashes. Its first line is a comment with the session's `fair` mark, tick and hash." },
+            "campaign": { "$ref": "#/$defs/path", "description": "A campaign session: write the campaign recording here (JSON5): the map, the seed, the factions played and every command the campaign took, each with its turn. `il_cli campaign run <map> --commands <file>` plays it to the session's hashes. Its first line is a comment with the session's `fair` mark, turn and hash." }
+          }
+        },
+        {
+          "title": "end_turn",
+          "description": "Ends the turn for the factions the agent plays and lets the campaign run on to the next PlayerPhase, or to a battle that waits for its answer. With `faction`, that one faction ends its turn; the turn runs on once every played faction has.",
+          "additionalProperties": false,
+          "not": { "required": ["faction", "turns"] },
+          "properties": {
+            "id": true,
+            "request": { "const": "end_turn", "description": "End a campaign's turn." },
+            "faction": { "$ref": "#/$defs/faction", "description": "Only this faction ends its turn, as its `EndTurn` command does." },
+            "turns": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 1, "description": "How many turns to end, with no order given in between. It stops early at a battle that waits." }
           }
         },
         {
           "title": "quit",
           "description": "Ends the session; the process exits 0 after the response. The end of the input does the same without a response.",
           "additionalProperties": false,
-          "properties": { "id": true, "request": { "const": "quit", "description": "End the session with exit code 0." } }
+          "properties": {
+            "id": true,
+            "request": { "const": "quit", "description": "End the session with exit code 0." }
+          }
         }
       ]
     },
@@ -156,9 +211,11 @@
         "id": { "$ref": "#/$defs/id", "description": "The request's `id`, or null." },
         "ok": { "type": "boolean", "description": "Whether the request was carried out." },
         "request": { "type": ["string", "null"], "description": "The request's name; null when the line could not be read as a request." },
-        "tick": { "type": ["integer", "null"], "minimum": 0, "description": "Ticks completed; null before a `load`." },
-        "hash": { "oneOf": [{ "$ref": "#/$defs/hash" }, { "type": "null" }], "description": "The state hash of that tick; null before a `load`." },
-        "phase": { "oneOf": [{ "$ref": "#/$defs/phase" }, { "type": "null" }], "description": "The battle phase; null before a `load`." },
+        "tick": { "type": ["integer", "null"], "minimum": 0, "description": "Ticks completed; null before a `load` and in a campaign session." },
+        "hash": { "oneOf": [{ "$ref": "#/$defs/hash" }, { "type": "null" }], "description": "The state hash of that tick, or of the campaign as it stands; null before a `load`." },
+        "phase": { "oneOf": [{ "$ref": "#/$defs/phase" }, { "type": "null" }], "description": "The battle phase; null before a `load` and in a campaign session." },
+        "turn": { "type": "integer", "minimum": 0, "description": "A campaign session only: the campaign's turn, counted from 0." },
+        "campaign_phase": { "$ref": "#/$defs/campaign_phase", "description": "A campaign session only: the phase of the turn." },
         "fair": { "type": "boolean", "description": "True until the session first uses a debug observation, debug events or a restore. A recording carries the mark it had when written." },
         "error": {
           "type": "object",
@@ -202,14 +259,16 @@
         },
         "events": {
           "type": "array",
-          "description": "`step`: the events of the stepped ticks in order, as the `as` view may know them.",
+          "description": "`step`: the events of the stepped ticks in order, as the `as` view may know them. A campaign's `command` and `end_turn`: the events of the request in order, as the factions the agent plays may know them.",
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["tick", "event"],
+            "required": ["event"],
+            "oneOf": [{ "required": ["tick"] }, { "required": ["turn"] }],
             "properties": {
-              "tick": { "type": "integer", "minimum": 1, "description": "The tick the event happened in." },
-              "event": { "description": "A `BattleEvent`, externally tagged: `{ \"Engaged\": { \"regiment\": 3 } }`.", "oneOf": [{ "type": "string" }, { "type": "object", "minProperties": 1, "maxProperties": 1 }] }
+              "tick": { "type": "integer", "minimum": 1, "description": "A battle: the tick the event happened in." },
+              "turn": { "type": "integer", "minimum": 0, "description": "A campaign: the turn the event happened in." },
+              "event": { "description": "A `BattleEvent` or a `CampaignEvent`, externally tagged: `{ \"Engaged\": { \"regiment\": 3 } }`, `{ \"TurnEnded\": { \"turn\": 0, \"hash\": \"…\" } }`. In a campaign's event a faction is its Content ID, a province its id in the map file and a hash sixteen hex digits.", "oneOf": [{ "type": "string" }, { "type": "object", "minProperties": 1, "maxProperties": 1 }] }
             }
           }
         },
@@ -264,13 +323,52 @@
             "seq": { "type": "integer", "minimum": 0, "description": "Its sequence number among the player's commands." }
           }
         },
-        "observation": { "type": "object", "description": "`observe`: the observation (observation.schema.json)." },
+        "observation": { "type": "object", "description": "`observe`: the observation (observation.schema.json; a campaign's is campaign-observation.schema.json)." },
         "snapshot_tick": { "type": "integer", "minimum": 0, "description": "`snapshot` and `restore`: the tick of the snapshot." },
         "result": { "type": "object", "description": "`result`: the `BattleResult`, as `il_cli autoresolve` prints it." },
-        "written": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "`snapshot` with a path, and `record`: the files written." }
+        "written": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "`snapshot` with a path, and `record`: the files written." },
+        "factions": {
+          "type": "array",
+          "description": "A campaign's `load`, and `restore` of a campaign snapshot file: the campaign's factions in their order.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["faction", "controller", "rebels"],
+            "properties": {
+              "faction": { "$ref": "#/$defs/faction", "description": "The faction's Content ID." },
+              "controller": { "enum": ["agent", "engine"], "description": "agent: its commands come from `command` requests. engine: the engine decides for it." },
+              "rebels": { "type": "boolean", "description": "True for the map's rebel faction, which is at war with everyone and is never played." }
+            }
+          }
+        },
+        "waiting": { "$ref": "#/$defs/waiting", "description": "A campaign's `load`, `command`, `end_turn` and `restore`: whose move it is now." },
+        "applied": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["turn", "seq"],
+          "description": "A campaign's `command`: the command was taken.",
+          "properties": {
+            "turn": { "type": "integer", "minimum": 0, "description": "The turn it was given in." },
+            "seq": { "type": "integer", "minimum": 0, "description": "Its number among the faction's commands that were taken, counted from 0." }
+          }
+        },
+        "ended": { "type": "integer", "minimum": 0, "description": "`end_turn`: how many turns ended by this request; 0 when a played faction has yet to end its turn or a battle waits." },
+        "snapshot_turn": { "type": "integer", "minimum": 0, "description": "A campaign's `snapshot` and `restore`: the turn of the snapshot." }
       },
       "allOf": [
-        { "if": { "properties": { "ok": { "const": false } } }, "then": { "required": ["error"] }, "else": { "properties": { "error": false } } }
+        {
+          "if": {
+            "properties": {
+              "ok": { "const": false }
+            }
+          },
+          "then": { "required": ["error"] },
+          "else": {
+            "properties": {
+              "error": false
+            }
+          }
+        }
       ]
     }
   }
