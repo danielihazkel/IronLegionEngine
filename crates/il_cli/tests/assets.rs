@@ -153,7 +153,7 @@ fn flagship_sets() -> Vec<Set> {
     out.sort_by(|a, b| a.name.cmp(&b.name));
     assert_eq!(
         out.len(),
-        9,
+        11,
         "the flagship has a sheet per unit and the blocks"
     );
     out
@@ -1237,7 +1237,13 @@ fn the_committed_records_are_what_the_recipes_make() {
         assert_eq!(record.files, made, "{game}: run `il_cli assets gen {game}`");
         let maps = il_cli::made::read(&dir, il_cli::made::MAPS_RECORD);
         assert_eq!(maps.by, "il_cli map apply", "{game}");
-        assert_eq!(maps.files.len(), 2, "{game}: a map and its heightmap");
+        // The flagship has two maps from scripts since T5-011.
+        let scripted = if game == "game" { 2 } else { 1 };
+        assert_eq!(
+            maps.files.len(),
+            scripted * 2,
+            "{game}: a map and its heightmap for each script"
+        );
         for (file, script) in &maps.files {
             assert!(dir.join(file).is_file(), "{game}: {file}");
             assert!(dir.join(script).is_file(), "{game}: {script}");

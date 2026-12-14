@@ -1,0 +1,26 @@
+// Diplomacy tunables (Simulation Spec §15.1, SIM-CAMP-030 and 031): the
+// spec's defaults.
+{
+  // Attitude two factions start with, by their relation at turn 0.
+  initial_att: { war: -40, peace: 0, trade: 20, alliance: 40 },
+
+  // Attitude points a turn for each factor that holds.
+  w: {
+    border: -0.5,
+    common_enemy: 1,
+    trade: 0.5,
+    alliance: 1,
+    war_weariness: 0.5,
+    grudge: -1,
+    fear: -0.5,
+    personality: 0.5,
+    drift: 0.25,
+  },
+  grudge_turns: 12,
+  fear_ratio: 1.5,
+  broken_treaty: 20,
+
+  // What an engine faction accepts: attitude plus gold times the scale.
+  offer_scale: 0.02,
+  accept_threshold: { peace: -25, trade: 10, alliance: 40 },
+}

@@ -8,7 +8,7 @@
 //! A [`Code`] can only be made by the [`codes!`](crate::codes!) macro, which
 //! emits the constant together with its entry in `ALL`, so a code cannot
 //! exist without its title, paragraph and fix hint. This module holds the
-//! areas `schema`, `content`, `merge`, `mod`, `locale` and `map`; `il_sim_battle`
+//! areas `schema`, `content`, `merge`, `mod`, `locale`, `map` and `campaign`; `il_sim_battle`
 //! and `il_cli` keep their own tables with the same macro.
 
 use core::fmt;
@@ -243,6 +243,42 @@ codes! {
     MAP_SCRIPT_OP = "map.script_op", "An operation of a map script that cannot be applied",
         "The script is well formed, but one operation cannot be carried out on the map as it stands at that point: a zone type or a map the loaded content does not have, a feature index past the end of its list, a wall without points, a size or an id the editor would refuse. Nothing was saved.",
         "Read the message: it gives the operation's number, its name and the reason. Zone types are listed by `il_cli describe registry --kind zones`; feature indices count from 0 in the order the map file lists them at that point of the script.";
+    CAMPAIGN_MISSING_RULES = "campaign.missing_rules", "A campaign map in a game without the campaign's rules files",
+        "A game with a campaign map needs three rules files beside the eight every game has: `content/rules/campaign.json5`, `diplomacy.json5` and `weather.json5`. They are required only of a game that has a campaign map, so that a game of battles carries no campaign numbers, and the engine supplies no value of its own. One of them is missing here.",
+        "Add the file the message names. `il_cli describe rules` lists every tunable with its unit and the rule that reads it, Simulation Spec §15.1 gives a starting value for each, and the flagship's files under `game/content/rules/` are a complete example.";
+    CAMPAIGN_NO_BATTLE_MAP = "campaign.no_battle_map", "A province whose terrain no battle map can stand for",
+        "A battle in a province is fought on a battle map whose `campaign_terrain_tags` hold the province's `terrain` tag (SIM-CAMP-013). No loaded battle map qualifies for this tag: it must carry the tag, carry no `settlement_tier_*` tag, and list a reinforcement edge for side 0 and for side 1, since armies that join a battle enter by one.",
+        "Add the tag to a battle map's `campaign_terrain_tags` (and give that map `reinforcement_edges` for both sides), or change the province's `terrain` to a tag a map already carries; the message lists the tags that have a map.";
+    CAMPAIGN_BAD_GRAPH = "campaign.bad_graph", "A province graph that does not hold together",
+        "The provinces of a campaign map and their `neighbours` must form one graph: province ids are unique, an edge names another province of the map, each edge is written on both of its provinces with the same `cost`, `kind` and `road`, a `sea` edge has no road, and every province can be reached from every other.",
+        "Read the message: it names the provinces. Write the missing half of an edge, make the two halves alike, or join a cut-off province to the rest with an edge (of kind `sea` if it is an island). A map made by `il_cli campaign map apply` has a sound graph by construction.";
+    CAMPAIGN_BAD_START = "campaign.bad_start", "A start block that contradicts the map or the content",
+        "The `start` block of a campaign map gives each playing faction its provinces, treasury and armies. Here it names a faction twice or names the rebels as a playing faction, gives one province to two factions or names a province the map does not have, places an army outside its faction's provinces, leads an army by a unit that is not of category `general`, fields a unit type its faction does not list in `units`, starts a settlement with two buildings of one chain or a building above its tier, or gives a relation for factions the block does not list.",
+        "Read the message: it names the entry and what it expected. A province no faction lists begins with the rebels; an army stands in one of its own faction's provinces and is led by one of its faction's `general` units.";
+    CAMPAIGN_BAD_GEOMETRY = "campaign.bad_geometry", "An outline or a settlement outside its place",
+        "Every vertex of a province's `polygon` lies inside the map's `size`, and a settlement's `at` lies inside its own province's polygon: armies are drawn there and edge costs are measured from it.",
+        "Move the point the message names, or enlarge `size`. Coordinates are map units from the south-west corner, x east and y north.";
+    CAMPAIGN_SCRIPT_INVALID = "campaign.script_invalid", "A campaign map script the schema refuses",
+        "The file is JSON5, but it is not a campaign map script: an unknown field, a missing one, a value outside its range, two provinces with one id, or an `edges` entry or a start province that names a province the script does not have. Nothing was computed.",
+        "Compare the script with `il_cli schema campaign-map-script` and the worked example `docs/schemas/examples/campaign-map-script.island.json5`; the message names each place the schema refuses.";
+    CAMPAIGN_SCRIPT_GEOMETRY = "campaign.script_geometry", "Land a campaign map script cannot be cut into provinces",
+        "A script's `land` is one or more outlines, each a simple polygon inside the map's `size`: at least three points, no edge crossing another, no outline over another. Provinces are cut from it by the nearest-site rule, and a province's outline is one ring: a province that would surround another cannot be written.",
+        "Read the message: it names the outline and the point, or the two provinces. Redraw the outline without the crossing, keep it inside `size`, or give the surrounded province a way to the coast by moving a site or an `also` point.";
+    CAMPAIGN_SITE_OFF_LAND = "campaign.site_off_land", "A province's site in the sea",
+        "A province's `at` is where its settlement stands and the point its land is measured from: it must lie on the land the script draws. An `also` point may lie anywhere; `at` may not.",
+        "Move `at` onto the land, or extend the land outline to hold it. `il_cli campaign map plot <script> --out x.png` draws the land and the sites.";
+    CAMPAIGN_NO_LAND = "campaign.no_land", "A province with no land",
+        "Each province gets the land nearer to its points than to any other province's. This one gets none: every piece of land is nearer another site, or two provinces stand at the same point.",
+        "Move the province's `at` away from its neighbours' and onto the land, or remove the province.";
+    CAMPAIGN_UNREACHED_LAND = "campaign.unreached_land", "Land no province reaches",
+        "A province is the one piece of its nearest land that holds its settlement. This piece of land is nearest to a province whose settlement it is cut off from, by the sea or by another province, so it belongs to no province: it is drawn as land and nothing can stand on it.",
+        "Give the piece to a province that touches it with an `also` point inside it (`also: [[x, y]]` on that province), give it a province of its own, or leave it out of the land outline. The message gives its centre and its area.";
+    CAMPAIGN_SCRIPT_EDGE = "campaign.script_edge", "An edge of a campaign map script that the geometry does not allow",
+        "An entry of `edges` changes an edge the geometry found or adds a sea edge. A `land`, `river_crossing` or `mountain_pass` edge, and `none`, need two provinces that share a border of at least `min_border`; a `sea` edge needs two provinces with a coast and its own `cost`; a pair is named once.",
+        "Read the message: it names the pair. `il_cli campaign map plot <script> --out x.png` draws the borders; its sidecar lists each province's neighbours and whether it has a coast.";
+    CAMPAIGN_OVERLAP = "campaign.overlap", "Two province outlines that overlap",
+        "The outlines of two provinces cover the same ground: an edge of one crosses an edge of the other, or a corner of one lies inside the other. The loader does not check this, since the simulation reads the graph and not the outlines, but a click on the map there has two answers. A map made by `il_cli campaign map apply` has none.",
+        "Move the vertices the message names so that the two outlines share a border, or make the map from a script (`il_cli campaign map apply`).";
 }
 
 #[cfg(test)]
@@ -257,7 +293,10 @@ mod tests {
             assert!(is_well_formed(code), "{code}");
             assert!(seen.insert(code), "{code} appears twice");
             assert!(
-                ["schema", "content", "merge", "mod", "locale", "map"].contains(&info.code.area()),
+                [
+                    "schema", "content", "merge", "mod", "locale", "map", "campaign"
+                ]
+                .contains(&info.code.area()),
                 "{code} is in an area this crate does not own"
             );
             assert!(

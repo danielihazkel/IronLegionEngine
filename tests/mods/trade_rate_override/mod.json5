@@ -1,0 +1,8 @@
+// T5-010 test mod: one campaign tunable changed (`tests/tests/campaign_kinds.rs`).
+{
+  id: "trade_rate",
+  name_key: "trade_rate.mod.name",
+  version: "0.1.0",
+  engine_version: "*",
+  dependencies: [{ id: "rome", version: ">=0.1.0" }],
+}

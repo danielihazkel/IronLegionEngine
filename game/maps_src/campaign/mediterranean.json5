@@ -1,0 +1,133 @@
+// The flagship campaign's map as a campaign map script (Agent Interface
+// Spec §8.8, T5-011): twenty provinces on three shores, as designed in
+// docs/briefs/mediterranean-campaign.md. `il_cli campaign map apply
+// game/maps_src/campaign/mediterranean.json5 --out game` makes
+// game/content/campaign/mediterranean.json5 from it. A map unit is about
+// a kilometre; north is up.
+{
+  map: { id: "rome:mediterranean", size: [1600, 1000] },
+  // One land: Italy in the west, the Greek peninsula in the middle, Asia
+  // in the east, joined along the north. The Adriatic and the Aegean are
+  // the two gulfs cut into it from the south.
+  land: [
+    [
+      [100, 950], [1560, 950],
+      // Asia's east and south coast, then north up the Aegean shore.
+      [1560, 330], [1450, 300], [1330, 280], [1240, 330],
+      [1215, 430], [1200, 520], [1215, 600], [1225, 690],
+      // The Thracian shore, west along the head of the Aegean.
+      [1180, 740], [1080, 730], [1010, 700],
+      // The Greek peninsula: east coast south to Attica, round the
+      // Peloponnese, and north again up the Ionian and the Adriatic.
+      [1000, 620], [1040, 540], [1085, 450], [1070, 400], [1010, 420],
+      [990, 370], [980, 290], [930, 260], [880, 290], [870, 360],
+      [860, 430], [820, 500], [770, 560], [740, 640], [700, 720], [650, 800],
+      // The head of the Adriatic, then Italy: east coast south to the heel,
+      // the toe, and the west coast north to the Alps.
+      [590, 820], [560, 740], [600, 640], [650, 540], [700, 460], [730, 400], [690, 380],
+      [640, 420], [610, 360], [570, 370],
+      [540, 440], [470, 500], [410, 560], [350, 640], [290, 720], [230, 780], [130, 800], [100, 830],
+    ],
+  ],
+  goods: [
+    { kind: "grain", name_key: "rome.goods.grain" },
+    { kind: "wine", name_key: "rome.goods.wine" },
+    { kind: "olive_oil", name_key: "rome.goods.olive_oil" },
+    { kind: "timber", name_key: "rome.goods.timber" },
+    { kind: "iron", name_key: "rome.goods.iron" },
+    { kind: "silver", name_key: "rome.goods.silver" },
+    { kind: "marble", name_key: "rome.goods.marble" },
+    { kind: "horses", name_key: "rome.goods.horses" },
+  ],
+  // A second point takes Cisalpina round the head of the Adriatic and
+  // Illyria down its eastern shore, which lie nearer to towns across the
+  // water.
+  provinces: [
+    { id: "latium", at: [450, 590], terrain: "plains", settlement: { tier: 3, buildings: ["rome:barracks_1"] }, population: 40000, resources: [{ kind: "wine", value: 30 }] },
+    { id: "etruria", at: [380, 700], terrain: "hills", settlement: { tier: 2 }, population: 14000, resources: [{ kind: "iron", value: 40 }] },
+    { id: "campania", at: [535, 500], terrain: "plains", settlement: { tier: 2, buildings: ["rome:farm_1"] }, population: 16000, resources: [{ kind: "grain", value: 50 }] },
+    { id: "samnium", at: [585, 610], terrain: "hills", settlement: { tier: 1 }, population: 6000 },
+    { id: "apulia", at: [665, 470], terrain: "plains", settlement: { tier: 1 }, population: 7000, resources: [{ kind: "grain", value: 30 }] },
+    { id: "cisalpina", at: [330, 860], also: [[520, 860]], terrain: "river", settlement: { tier: 1 }, population: 8000, resources: [{ kind: "timber", value: 40 }] },
+    { id: "illyria", at: [720, 830], also: [[690, 660]], terrain: "forest", settlement: { tier: 1 }, population: 5000, resources: [{ kind: "timber", value: 30 }] },
+    { id: "epirus", at: [830, 560], terrain: "hills", settlement: { tier: 1 }, population: 5000 },
+    { id: "macedon", at: [930, 760], terrain: "plains", settlement: { tier: 2 }, population: 13000, resources: [{ kind: "horses", value: 30 }, { kind: "timber", value: 20 }] },
+    { id: "thessaly", at: [930, 620], terrain: "plains", settlement: { tier: 1 }, population: 7000, resources: [{ kind: "grain", value: 30 }, { kind: "horses", value: 20 }] },
+    { id: "boeotia", at: [980, 520], terrain: "plains", settlement: { tier: 2 }, population: 12000, resources: [{ kind: "grain", value: 30 }] },
+    { id: "attica", at: [1040, 440], terrain: "hills", settlement: { tier: 3, buildings: ["rome:barracks_1", "rome:walls_1"] }, population: 36000, resources: [{ kind: "marble", value: 40 }, { kind: "silver", value: 40 }] },
+    { id: "peloponnese", at: [930, 330], terrain: "hills", settlement: { tier: 2 }, population: 14000, resources: [{ kind: "olive_oil", value: 40 }] },
+    { id: "thrace", at: [1150, 820], terrain: "forest", settlement: { tier: 1 }, population: 6000, resources: [{ kind: "silver", value: 30 }] },
+    { id: "troad", at: [1270, 740], terrain: "river", settlement: { tier: 1 }, population: 6000, resources: [{ kind: "grain", value: 20 }] },
+    { id: "ionia", at: [1260, 500], terrain: "plains", settlement: { tier: 2 }, population: 15000, resources: [{ kind: "wine", value: 30 }, { kind: "marble", value: 20 }] },
+    { id: "lydia", at: [1350, 580], terrain: "plains", settlement: { tier: 3, buildings: ["rome:barracks_2", "rome:market_1"] }, population: 34000, resources: [{ kind: "silver", value: 50 }] },
+    { id: "phrygia", at: [1460, 720], terrain: "hills", settlement: { tier: 2 }, population: 12000, resources: [{ kind: "horses", value: 40 }] },
+    { id: "caria", at: [1310, 370], terrain: "forest", settlement: { tier: 1 }, population: 6000, resources: [{ kind: "olive_oil", value: 30 }] },
+    { id: "cappadocia", at: [1500, 480], terrain: "hills", settlement: { tier: 2 }, population: 11000, resources: [{ kind: "horses", value: 30 }, { kind: "iron", value: 30 }] },
+  ],
+  edges: [
+    // A road on the spine of each shore.
+    { between: ["etruria", "latium"], road: true },
+    { between: ["latium", "campania"], road: true },
+    { between: ["campania", "apulia"], road: true },
+    { between: ["macedon", "thessaly"], road: true },
+    { between: ["thessaly", "boeotia"], road: true },
+    { between: ["boeotia", "attica"], road: true },
+    { between: ["troad", "lydia"], road: true },
+    { between: ["lydia", "phrygia"], road: true },
+    // The Po and the Hellespont.
+    { between: ["etruria", "cisalpina"], kind: "river_crossing" },
+    { between: ["thrace", "troad"], kind: "river_crossing" },
+    // The Pindus, and the Taurus under the royal road.
+    { between: ["illyria", "epirus"], kind: "mountain_pass" },
+    { between: ["phrygia", "cappadocia"], kind: "mountain_pass", road: true },
+    // The Apennines shut Samnium from the Po valley, and the Gulf of
+    // Corinth lies between Epirus and the Peloponnese.
+    { between: ["samnium", "cisalpina"], kind: "none" },
+    { between: ["epirus", "peloponnese"], kind: "none" },
+    // Two crossings, each a whole turn (campaign.base_movement).
+    { between: ["apulia", "epirus"], kind: "sea", cost: 300 },
+    { between: ["attica", "ionia"], kind: "sea", cost: 300 },
+  ],
+  start: {
+    year: -280,
+    rebels: "rome:rebels",
+    factions: [
+      {
+        faction: "rome:rome",
+        provinces: ["latium", "etruria", "campania"],
+        treasury: 2000,
+        armies: [
+          {
+            province: "latium",
+            general: "rome:general",
+            regiments: [{ unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:velites" }],
+          },
+        ],
+      },
+      {
+        faction: "greece:greece",
+        provinces: ["boeotia", "attica", "peloponnese"],
+        treasury: 2000,
+        armies: [
+          {
+            province: "attica",
+            general: "greece:general",
+            regiments: [{ unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }],
+          },
+        ],
+      },
+      {
+        faction: "persia:persia",
+        provinces: ["lydia", "phrygia", "cappadocia"],
+        treasury: 2000,
+        armies: [
+          {
+            province: "lydia",
+            general: "persia:general",
+            regiments: [{ unit_type: "persia:cavalry" }, { unit_type: "persia:cavalry" }, { unit_type: "persia:archer" }, { unit_type: "persia:archer" }],
+          },
+        ],
+      },
+    ],
+  },
+}

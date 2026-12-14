@@ -18,6 +18,7 @@
 //! every machine.
 
 pub mod brush;
+pub mod campaign_script;
 pub mod diagnostics;
 pub mod document;
 pub mod preview;

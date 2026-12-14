@@ -1,0 +1,35 @@
+// rome:wooded_hills as a map script (Agent Interface Spec §8.4, T5-011): a
+// second battle map for the campaign's `hills` and `forest` provinces, so
+// that SIM-CAMP-013's pick has a choice beside rome:valley_crossing.
+// `il_cli map apply` makes game/content/maps/wooded_hills.json5 and its
+// heightmap from it.
+{
+  map: { new: { id: "rome:wooded_hills", size: [1100, 900], height_cell: 4, base_zone: "rome:open" } },
+  header: [
+    "Made by `il_cli map apply game/maps_src/wooded_hills.json5` (T5-011);",
+    "change the script and apply it again rather than editing this file.",
+    "1100 x 900 m: rolling ground, a wooded hill west of the centre, a bare",
+    "one east of it and a saddle between them that both sides look down on.",
+  ],
+  ops: [
+    // The ground: lifted so the noise can fall as well as rise, then rolled.
+    { op: "hill", at: [550, 450], radius: 6000, height: 6, falloff: "constant" },
+    { op: "noise", seed: 31, amplitude: 2.0, scale: 220 },
+    // Two hills across the middle and a low spur toward the south-east.
+    { op: "hill", at: [340, 470], radius: 240, height: 26 },
+    { op: "hill", at: [790, 430], radius: 210, height: 20 },
+    { op: "ridge", points: [[790, 430], [900, 330], [1000, 290]], radius: 120, height: 9 },
+
+    // Woods on the western hill and a copse on the northern approach.
+    { op: "zone_paint", zone: "rome:forest", radius: 60, from: [250, 430], to: [420, 520], steps: 12, dt: 0.05 },
+    { op: "zone_paint", zone: "rome:forest", radius: 45, from: [300, 560], to: [380, 600], steps: 6, dt: 0.05 },
+    { op: "zone_paint", zone: "rome:forest", radius: 40, from: [640, 640], to: [720, 660], steps: 6, dt: 0.05 },
+
+    // Deployment: side 0 along the south edge, side 1 along the north. The
+    // new map's reinforcement edges (side 0 south, side 1 north) stay.
+    { op: "deployment", side: 0, points: [[60, 30], [1040, 30], [1040, 170], [60, 170]] },
+    { op: "deployment", side: 1, points: [[60, 730], [1040, 730], [1040, 870], [60, 870]] },
+
+    { op: "meta", name_key: "rome.maps.wooded_hills.name", tags: ["hills", "forest"] },
+  ],
+}

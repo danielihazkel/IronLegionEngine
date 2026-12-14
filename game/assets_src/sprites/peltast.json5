@@ -1,0 +1,29 @@
+// greece:peltast: a javelin man in a cap with the crescent shield his name
+// comes from, and no armour but his tunic.
+{
+  id: "greece:sprites_peltast",
+  kind: "figure",
+  palette: {
+    skin: "#c99a6b",
+    felt: "#8a7a5c",
+    wicker: "#b89a5e",
+    iron: "#767d88",
+    ash: "#7a5a36",
+  },
+  figure: {
+    height_cm: 168,
+    build: "slim",
+    body: { skin: "skin", hair: "#2a1f16" },
+    clothing: { tunic: "team", legs: "felt" },
+    helmet: { shape: "cap", colour: "felt" },
+    shield: { shape: "crescent", colour: "wicker", rim: "team" },
+    weapon: { kind: "javelin", length_cm: 150, colour: "iron", shaft: "ash" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

@@ -6,6 +6,9 @@
 //! Phase 2 (T2-010) adds `combat`, `morale`, `fatigue`, `general`,
 //! `visibility` and `battle_flow`; the `ai.*` tunables of §15.1 belong to
 //! the `AiProfile` content kind (T2-080), not to a rules file.
+//!
+//! Phase 5 (T5-010) adds `campaign`, `diplomacy` and `weather`: required
+//! only of a game that uses them, absent otherwise (Modding SDK §4.9).
 
 use il_core::{S, Scalar, StateHasher};
 use serde::{Deserialize, Deserializer};
@@ -425,6 +428,305 @@ pub struct BattleFlowRules {
     pub loot_per_enemy_killed: S,
 }
 
+/// The weights a battle's weather is drawn by in one season
+/// (SIM-CAMP-044).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WeatherWeights {
+    pub clear: u16,
+    pub rain: u16,
+    pub fog: u16,
+}
+
+/// The statistical resolver's numbers (SIM-CAMP-045).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AutoresolveRules {
+    #[serde(deserialize_with = "de_s")]
+    pub k: S,
+    #[serde(deserialize_with = "de_s")]
+    pub general_bonus: S,
+    #[serde(deserialize_with = "de_s")]
+    pub defender_bonus: S,
+    #[serde(deserialize_with = "de_s")]
+    pub hills_bonus: S,
+    #[serde(deserialize_with = "de_s")]
+    pub river_bonus: S,
+    #[serde(deserialize_with = "de_s")]
+    pub winner_loss: S,
+    #[serde(deserialize_with = "de_s")]
+    pub loser_loss: S,
+    #[serde(deserialize_with = "de_s")]
+    pub loser_loss_max: S,
+    #[serde(deserialize_with = "de_s")]
+    pub fled_share: S,
+    #[serde(deserialize_with = "de_s")]
+    pub general_death_chance: S,
+    /// The simulated resolver's cap.
+    pub max_ticks: u32,
+}
+
+/// The campaign (Simulation Spec §14, §15.1; T5-010). Required of a game
+/// that has a campaign map and of no other.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CampaignRules {
+    pub turns_per_year: u8,
+    #[serde(deserialize_with = "de_s")]
+    pub winter_attrition: S,
+    #[serde(deserialize_with = "de_s")]
+    pub victory_province_share: S,
+    pub default_treasury: i64,
+    #[serde(deserialize_with = "de_s")]
+    pub base_movement: S,
+    #[serde(deserialize_with = "de_s")]
+    pub no_road_mult: S,
+    #[serde(deserialize_with = "de_s")]
+    pub river_crossing_mult: S,
+    #[serde(deserialize_with = "de_s")]
+    pub mountain_pass_mult: S,
+    pub max_regiments_per_army: u8,
+    pub reinforce_delay_ticks: u32,
+    /// By settlement tier, 1 to 3.
+    pub garrison_per_tier: [u8; 3],
+    /// By tax level, 0 to 2.
+    #[serde(deserialize_with = "de_s3")]
+    pub tax_rate: [S; 3],
+    pub tax_default_level: u8,
+    #[serde(deserialize_with = "de_s")]
+    pub trade_rate: S,
+    #[serde(deserialize_with = "de_s")]
+    pub upkeep_growth: S,
+    pub free_upkeep: u16,
+    pub debt_morale: i16,
+    pub order_base: i16,
+    pub tax_unrest: [i16; 3],
+    pub garrison_wanted: [u8; 3],
+    pub garrison_unrest: i16,
+    pub capture_unrest: i16,
+    pub capture_unrest_turns: u16,
+    pub rebel_turns: u16,
+    #[serde(deserialize_with = "de_s")]
+    pub rebel_size_per_pop: S,
+    pub rebel_max_regiments: u8,
+    #[serde(deserialize_with = "de_s")]
+    pub base_growth: S,
+    #[serde(deserialize_with = "de_s3")]
+    pub tax_growth: [S; 3],
+    pub population_cap: [u32; 3],
+    pub research_base: u16,
+    pub recruit_tier_base: u8,
+    pub recruit_slots_base: u8,
+    pub general_max_rank: u8,
+    pub wins_per_rank: u16,
+    pub exp_per_level: u32,
+    #[serde(deserialize_with = "de_s")]
+    pub replenish_rate: S,
+    pub battle_time_limit: u32,
+    pub ransom_per_rank: u32,
+    /// One entry a season, winter last.
+    pub weather_by_season: Vec<WeatherWeights>,
+    pub autoresolve: AutoresolveRules,
+}
+
+impl CampaignRules {
+    fn hash_content(&self, h: &mut StateHasher) {
+        h.write_u8(self.turns_per_year);
+        h.write(&self.winter_attrition);
+        h.write(&self.victory_province_share);
+        h.write_i64(self.default_treasury);
+        h.write(&self.base_movement);
+        h.write(&self.no_road_mult);
+        h.write(&self.river_crossing_mult);
+        h.write(&self.mountain_pass_mult);
+        h.write_u8(self.max_regiments_per_army);
+        h.write_u32(self.reinforce_delay_ticks);
+        h.write_bytes(&self.garrison_per_tier);
+        for v in &self.tax_rate {
+            h.write(v);
+        }
+        h.write_u8(self.tax_default_level);
+        h.write(&self.trade_rate);
+        h.write(&self.upkeep_growth);
+        h.write_u16(self.free_upkeep);
+        h.write_i32(i32::from(self.debt_morale));
+        h.write_i32(i32::from(self.order_base));
+        for v in self.tax_unrest {
+            h.write_i32(i32::from(v));
+        }
+        h.write_bytes(&self.garrison_wanted);
+        h.write_i32(i32::from(self.garrison_unrest));
+        h.write_i32(i32::from(self.capture_unrest));
+        h.write_u16(self.capture_unrest_turns);
+        h.write_u16(self.rebel_turns);
+        h.write(&self.rebel_size_per_pop);
+        h.write_u8(self.rebel_max_regiments);
+        h.write(&self.base_growth);
+        for v in &self.tax_growth {
+            h.write(v);
+        }
+        for v in self.population_cap {
+            h.write_u32(v);
+        }
+        h.write_u16(self.research_base);
+        h.write_u8(self.recruit_tier_base);
+        h.write_u8(self.recruit_slots_base);
+        h.write_u8(self.general_max_rank);
+        h.write_u16(self.wins_per_rank);
+        h.write_u32(self.exp_per_level);
+        h.write(&self.replenish_rate);
+        h.write_u32(self.battle_time_limit);
+        h.write_u32(self.ransom_per_rank);
+        h.write_u32(self.weather_by_season.len() as u32);
+        for w in &self.weather_by_season {
+            h.write_u16(w.clear);
+            h.write_u16(w.rain);
+            h.write_u16(w.fog);
+        }
+        let a = &self.autoresolve;
+        h.write(&a.k);
+        h.write(&a.general_bonus);
+        h.write(&a.defender_bonus);
+        h.write(&a.hills_bonus);
+        h.write(&a.river_bonus);
+        h.write(&a.winner_loss);
+        h.write(&a.loser_loss);
+        h.write(&a.loser_loss_max);
+        h.write(&a.fled_share);
+        h.write(&a.general_death_chance);
+        h.write_u32(a.max_ticks);
+    }
+}
+
+/// Starting attitude by the relation at turn 0 (SIM-CAMP-031).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InitialAttitude {
+    pub war: i16,
+    pub peace: i16,
+    pub trade: i16,
+    pub alliance: i16,
+}
+
+/// Attitude points a turn for each factor that holds (SIM-CAMP-031).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AttitudeWeights {
+    #[serde(deserialize_with = "de_s")]
+    pub border: S,
+    #[serde(deserialize_with = "de_s")]
+    pub common_enemy: S,
+    #[serde(deserialize_with = "de_s")]
+    pub trade: S,
+    #[serde(deserialize_with = "de_s")]
+    pub alliance: S,
+    #[serde(deserialize_with = "de_s")]
+    pub war_weariness: S,
+    #[serde(deserialize_with = "de_s")]
+    pub grudge: S,
+    #[serde(deserialize_with = "de_s")]
+    pub fear: S,
+    #[serde(deserialize_with = "de_s")]
+    pub personality: S,
+    #[serde(deserialize_with = "de_s")]
+    pub drift: S,
+}
+
+/// What attitude plus an offer's worth must reach (SIM-CAMP-031).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AcceptThreshold {
+    pub peace: i16,
+    pub trade: i16,
+    pub alliance: i16,
+}
+
+/// Diplomacy (Simulation Spec §14.4, §15.1; T5-010). Required of a game
+/// that has a campaign map and of no other.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiplomacyRules {
+    pub initial_att: InitialAttitude,
+    pub w: AttitudeWeights,
+    pub grudge_turns: u16,
+    #[serde(deserialize_with = "de_s")]
+    pub fear_ratio: S,
+    pub broken_treaty: i16,
+    #[serde(deserialize_with = "de_s")]
+    pub offer_scale: S,
+    pub accept_threshold: AcceptThreshold,
+}
+
+impl DiplomacyRules {
+    fn hash_content(&self, h: &mut StateHasher) {
+        let i = &self.initial_att;
+        for v in [i.war, i.peace, i.trade, i.alliance] {
+            h.write_i32(i32::from(v));
+        }
+        let w = &self.w;
+        h.write(&w.border);
+        h.write(&w.common_enemy);
+        h.write(&w.trade);
+        h.write(&w.alliance);
+        h.write(&w.war_weariness);
+        h.write(&w.grudge);
+        h.write(&w.fear);
+        h.write(&w.personality);
+        h.write(&w.drift);
+        h.write_u16(self.grudge_turns);
+        h.write(&self.fear_ratio);
+        h.write_i32(i32::from(self.broken_treaty));
+        h.write(&self.offer_scale);
+        let a = &self.accept_threshold;
+        for v in [a.peace, a.trade, a.alliance] {
+            h.write_i32(i32::from(v));
+        }
+    }
+}
+
+/// The colour the renderer lays over the field in a weather; the
+/// simulation does not read it and it is not hashed.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WeatherTint {
+    pub color: crate::de::Rgb,
+    /// 0 none, 1 all.
+    pub strength: f32,
+}
+
+/// One weather's numbers (SIM-WTH-001..003).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WeatherKindRules {
+    #[serde(deserialize_with = "de_s")]
+    pub los_mult: S,
+    #[serde(deserialize_with = "de_s")]
+    pub accuracy_penalty: S,
+    #[serde(deserialize_with = "de_s")]
+    pub fatigue_mult: S,
+    pub tint: WeatherTint,
+}
+
+/// Weather (Simulation Spec §11a, §15.1; T5-010). Required of a game that
+/// has a campaign map, or whose battle setups name rain or fog.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WeatherRules {
+    pub clear: WeatherKindRules,
+    pub rain: WeatherKindRules,
+    pub fog: WeatherKindRules,
+}
+
+impl WeatherRules {
+    fn hash_content(&self, h: &mut StateHasher) {
+        for k in [&self.clear, &self.rain, &self.fog] {
+            h.write(&k.los_mult);
+            h.write(&k.accuracy_penalty);
+            h.write(&k.fatigue_mult);
+        }
+    }
+}
+
 /// Every rules file (`content/rules/<name>.json5`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rules {
@@ -436,6 +738,12 @@ pub struct Rules {
     pub general: GeneralRules,
     pub visibility: VisibilityRules,
     pub battle_flow: BattleFlowRules,
+    /// The three files a game needs only when it uses them (T5-010,
+    /// Modding SDK §4.9): `None` when the game ships none, and then
+    /// nothing may read them.
+    pub campaign: Option<CampaignRules>,
+    pub diplomacy: Option<DiplomacyRules>,
+    pub weather: Option<WeatherRules>,
 }
 
 impl Rules {
@@ -619,6 +927,9 @@ impl Rules {
                 exp_survive: z,
                 loot_per_enemy_killed: z,
             },
+            campaign: None,
+            diplomacy: None,
+            weather: None,
         }
     }
 
@@ -791,6 +1102,21 @@ impl Rules {
         h.write(&b.exp_per_kill);
         h.write(&b.exp_survive);
         h.write(&b.loot_per_enemy_killed);
+        // A file that is absent writes nothing, so a game without the
+        // campaign's files keeps the hash it had before they existed; a
+        // file that is present writes its tag first.
+        if let Some(c) = &self.campaign {
+            h.write_u8(0xC1);
+            c.hash_content(h);
+        }
+        if let Some(d) = &self.diplomacy {
+            h.write_u8(0xC2);
+            d.hash_content(h);
+        }
+        if let Some(w) = &self.weather {
+            h.write_u8(0xC3);
+            w.hash_content(h);
+        }
     }
 }
 

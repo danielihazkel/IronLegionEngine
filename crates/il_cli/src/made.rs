@@ -19,6 +19,9 @@ use crate::output::display_path;
 pub const ASSETS_RECORD: &str = "assets_src/made.json";
 /// The record of `map apply`, under the game folder.
 pub const MAPS_RECORD: &str = "maps_src/made.json";
+/// The record of `campaign map apply`, under the game folder: a record of
+/// its own, since each run keeps only the files of its own folders.
+pub const CAMPAIGN_RECORD: &str = "maps_src/campaign/made.json";
 
 /// A record file.
 #[derive(Serialize, Deserialize, Default, Debug, Clone, PartialEq, Eq)]

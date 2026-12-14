@@ -1,0 +1,7 @@
+// What this folder must yield when loaded after game/ (tests/tests/broken_mods.rs).
+// Rome's army starts in delos, a province of Greece.
+{
+  expect: [
+    { code: "campaign.bad_start", file: "content/campaign/m.json5", line: 69 },
+  ],
+}

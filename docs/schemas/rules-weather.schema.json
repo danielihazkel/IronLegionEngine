@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/rules-weather.schema.json",
+  "title": "Iron Legion weather rules (content/rules/weather.json5)",
+  "description": "What each weather does to sight, ranged accuracy and fatigue, and its screen tint (Simulation Spec 11a and 15.1). The file is required of a game that has a campaign map, and of a battle setup that names rain or fog; in it every field is required.",
+  "x-schema-version": 1,
+  "$defs": {
+    "tint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "color",
+        "strength"
+      ],
+      "properties": {
+        "color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "The tint as #rrggbb."
+        },
+        "strength": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "How much of the tint is laid over the field: 0 none, 1 all."
+        }
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "clear",
+    "rain",
+    "fog"
+  ],
+  "properties": {
+    "clear": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "los_mult",
+        "accuracy_penalty",
+        "fatigue_mult",
+        "tint"
+      ],
+      "description": "The numbers of clear weather.",
+      "properties": {
+        "los_mult": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Multiplies every regiment's sight radius in clear weather (SIM-WTH-001).",
+          "x-unit": "multiplier"
+        },
+        "accuracy_penalty": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Multiplies the scatter of every shot in clear weather; 1 changes nothing (SIM-WTH-002).",
+          "x-unit": "multiplier"
+        },
+        "fatigue_mult": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Multiplies the fatigue rate in clear weather (SIM-WTH-003).",
+          "x-unit": "multiplier"
+        },
+        "tint": {
+          "$ref": "#/$defs/tint",
+          "description": "The colour the renderer lays over the field in clear weather; the simulation does not read it (SIM-WTH-003).",
+          "x-unit": "table"
+        }
+      }
+    },
+    "rain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "los_mult",
+        "accuracy_penalty",
+        "fatigue_mult",
+        "tint"
+      ],
+      "description": "The numbers of rain weather.",
+      "properties": {
+        "los_mult": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Multiplies every regiment's sight radius in rain weather (SIM-WTH-001).",
+          "x-unit": "multiplier"
+        },
+        "accuracy_penalty": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Multiplies the scatter of every shot in rain weather; 1 changes nothing (SIM-WTH-002).",
+          "x-unit": "multiplier"
+        },
+        "fatigue_mult": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Multiplies the fatigue rate in rain weather (SIM-WTH-003).",
+          "x-unit": "multiplier"
+        },
+        "tint": {
+          "$ref": "#/$defs/tint",
+          "description": "The colour the renderer lays over the field in rain weather; the simulation does not read it (SIM-WTH-003).",
+          "x-unit": "table"
+        }
+      }
+    },
+    "fog": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "los_mult",
+        "accuracy_penalty",
+        "fatigue_mult",
+        "tint"
+      ],
+      "description": "The numbers of fog weather.",
+      "properties": {
+        "los_mult": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Multiplies every regiment's sight radius in fog weather (SIM-WTH-001).",
+          "x-unit": "multiplier"
+        },
+        "accuracy_penalty": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Multiplies the scatter of every shot in fog weather; 1 changes nothing (SIM-WTH-002).",
+          "x-unit": "multiplier"
+        },
+        "fatigue_mult": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10,
+          "description": "Multiplies the fatigue rate in fog weather (SIM-WTH-003).",
+          "x-unit": "multiplier"
+        },
+        "tint": {
+          "$ref": "#/$defs/tint",
+          "description": "The colour the renderer lays over the field in fog weather; the simulation does not read it (SIM-WTH-003).",
+          "x-unit": "table"
+        }
+      }
+    }
+  }
+}

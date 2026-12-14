@@ -1,0 +1,9 @@
+// T5-010 test mod: a campaign map over games/canaan, which ships no
+// campaign rules (`tests/tests/campaign_kinds.rs`).
+{
+  id: "cnr",
+  name_key: "cnr.mod.name",
+  version: "0.1.0",
+  engine_version: "*",
+  dependencies: [{ id: "canaan", version: ">=0.1.0" }],
+}

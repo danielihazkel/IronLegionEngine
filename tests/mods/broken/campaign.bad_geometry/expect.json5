@@ -1,0 +1,7 @@
+// What this folder must yield when loaded after game/ (tests/tests/broken_mods.rs).
+// The settlement of naxos stands in veii.
+{
+  expect: [
+    { code: "campaign.bad_geometry", file: "content/campaign/m.json5", line: 52 },
+  ],
+}

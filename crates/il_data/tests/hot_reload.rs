@@ -102,6 +102,10 @@ fn value_change_keeps_every_index() {
 #[test]
 fn new_ids_append_and_deleted_ids_keep_their_slot() {
     let root = game_copy("structural");
+    // The campaign's start and the rebels' roster name the velites too
+    // (T5-011): this copy is the game without its campaign.
+    std::fs::remove_file(root.join("content/campaign/mediterranean.json5")).unwrap();
+    std::fs::remove_file(root.join("content/factions/rebels.json5")).unwrap();
     let mut hr = start(&root);
     let before = Arc::clone(hr.current());
     let (hastati_idx, _) = hastati(&before);

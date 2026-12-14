@@ -1,0 +1,317 @@
+{
+  "checksum": "8f7cad6c813c3152",
+  "grid": 100,
+  "height": 300,
+  "image": "island.png",
+  "map": "rome:island",
+  "provinces": [
+    {
+      "area": 10050,
+      "at": [
+        10000,
+        10000
+      ],
+      "at_px": [
+        100,
+        199
+      ],
+      "bounds": [
+        50,
+        149,
+        155,
+        249
+      ],
+      "centre": [
+        10029,
+        9917
+      ],
+      "centre_px": [
+        100,
+        200
+      ],
+      "coastal": true,
+      "id": "west_cape",
+      "neighbours": [
+        {
+          "cost": 100,
+          "kind": "land",
+          "province": "bay",
+          "road": false
+        },
+        {
+          "cost": 120,
+          "kind": "sea",
+          "province": "east_cape",
+          "road": false
+        },
+        {
+          "cost": 100,
+          "kind": "river_crossing",
+          "province": "west_hills",
+          "road": true
+        }
+      ],
+      "owner": "rome:rome",
+      "terrain": "plains",
+      "tier": 2
+    },
+    {
+      "area": 9223,
+      "at": [
+        20000,
+        11000
+      ],
+      "at_px": [
+        200,
+        189
+      ],
+      "bounds": [
+        145,
+        144,
+        254,
+        249
+      ],
+      "centre": [
+        20000,
+        10955
+      ],
+      "centre_px": [
+        200,
+        190
+      ],
+      "coastal": true,
+      "id": "bay",
+      "neighbours": [
+        {
+          "cost": 100,
+          "kind": "land",
+          "province": "west_cape",
+          "road": false
+        },
+        {
+          "cost": 100,
+          "kind": "land",
+          "province": "east_cape",
+          "road": false
+        },
+        {
+          "cost": 135,
+          "kind": "land",
+          "province": "west_hills",
+          "road": false
+        },
+        {
+          "cost": 135,
+          "kind": "land",
+          "province": "east_hills",
+          "road": false
+        }
+      ],
+      "owner": "persia:persia",
+      "terrain": "plains",
+      "tier": 1
+    },
+    {
+      "area": 10050,
+      "at": [
+        30000,
+        10000
+      ],
+      "at_px": [
+        300,
+        199
+      ],
+      "bounds": [
+        244,
+        149,
+        350,
+        249
+      ],
+      "centre": [
+        29971,
+        9917
+      ],
+      "centre_px": [
+        299,
+        200
+      ],
+      "coastal": true,
+      "id": "east_cape",
+      "neighbours": [
+        {
+          "cost": 120,
+          "kind": "sea",
+          "province": "west_cape",
+          "road": false
+        },
+        {
+          "cost": 100,
+          "kind": "land",
+          "province": "bay",
+          "road": false
+        },
+        {
+          "cost": 100,
+          "kind": "land",
+          "province": "east_hills",
+          "road": false
+        }
+      ],
+      "owner": "greece:greece",
+      "terrain": "plains",
+      "tier": 2
+    },
+    {
+      "area": 9989,
+      "at": [
+        10000,
+        20000
+      ],
+      "at_px": [
+        100,
+        99
+      ],
+      "bounds": [
+        50,
+        49,
+        150,
+        149
+      ],
+      "centre": [
+        9995,
+        20005
+      ],
+      "centre_px": [
+        99,
+        99
+      ],
+      "coastal": true,
+      "id": "west_hills",
+      "neighbours": [
+        {
+          "cost": 100,
+          "kind": "river_crossing",
+          "province": "west_cape",
+          "road": true
+        },
+        {
+          "cost": 135,
+          "kind": "land",
+          "province": "bay",
+          "road": false
+        },
+        {
+          "cost": 100,
+          "kind": "land",
+          "province": "high_wood",
+          "road": false
+        }
+      ],
+      "owner": "rome:rome",
+      "terrain": "hills",
+      "tier": 1
+    },
+    {
+      "area": 9500,
+      "at": [
+        20000,
+        20000
+      ],
+      "at_px": [
+        200,
+        99
+      ],
+      "bounds": [
+        150,
+        49,
+        250,
+        144
+      ],
+      "centre": [
+        20000,
+        20250
+      ],
+      "centre_px": [
+        200,
+        97
+      ],
+      "coastal": true,
+      "id": "high_wood",
+      "neighbours": [
+        {
+          "cost": 100,
+          "kind": "land",
+          "province": "west_hills",
+          "road": false
+        },
+        {
+          "cost": 100,
+          "kind": "land",
+          "province": "east_hills",
+          "road": false
+        }
+      ],
+      "owner": "persia:persia",
+      "terrain": "forest",
+      "tier": 1
+    },
+    {
+      "area": 9989,
+      "at": [
+        30000,
+        20000
+      ],
+      "at_px": [
+        300,
+        99
+      ],
+      "bounds": [
+        250,
+        49,
+        350,
+        149
+      ],
+      "centre": [
+        30005,
+        20005
+      ],
+      "centre_px": [
+        300,
+        99
+      ],
+      "coastal": true,
+      "id": "east_hills",
+      "neighbours": [
+        {
+          "cost": 135,
+          "kind": "land",
+          "province": "bay",
+          "road": false
+        },
+        {
+          "cost": 100,
+          "kind": "land",
+          "province": "east_cape",
+          "road": false
+        },
+        {
+          "cost": 100,
+          "kind": "land",
+          "province": "high_wood",
+          "road": false
+        }
+      ],
+      "owner": "persia:persia",
+      "terrain": "hills",
+      "tier": 1
+    }
+  ],
+  "script": "docs/schemas/examples/campaign-map-script.island.json5",
+  "sidecar_version": 1,
+  "size": [
+    40000,
+    30000
+  ],
+  "unreached": [],
+  "width": 400
+}

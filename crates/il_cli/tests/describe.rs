@@ -409,8 +409,9 @@ fn the_kinds_point_at_what_exists() {
         .filter(|r| r["registry"] == true)
         .map(|r| r["kind"].as_str().unwrap().to_string())
         .collect();
-    assert_eq!(registries.len(), 11);
+    assert_eq!(registries.len(), 15);
     assert!(registries.contains(&"ai/profiles".to_string()));
+    assert!(registries.contains(&"campaign".to_string()));
 
     let codes = data(&["describe", "diagnostics"]);
     assert_eq!(

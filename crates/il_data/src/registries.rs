@@ -5,14 +5,17 @@ use il_core::StateHasher;
 
 use crate::ability::Ability;
 use crate::ai::{AiActionSet, AiProfile};
+use crate::campaign_map::CampaignMap;
 use crate::faction::Faction;
 use crate::formation::{FormationTemplate, GroupFormationTemplate};
 use crate::locale::Locale;
 use crate::map_def::MapDef;
+use crate::music_set::MusicSet;
 use crate::registry::{ContentKind, Registry};
 use crate::rules::{InputBindings, Rules};
 use crate::sound_set::SoundSet;
 use crate::sprite_set::SpriteSet;
+use crate::technology::{Building, Technology};
 use crate::unit_type::UnitType;
 use crate::zone::ZoneType;
 
@@ -39,6 +42,12 @@ pub struct Registries {
     /// T2-080.
     pub ai_action_sets: Registry<AiActionSet>,
     pub ai_profiles: Registry<AiProfile>,
+    /// T5-010: the campaign's kinds. Empty in a game of battles.
+    pub technologies: Registry<Technology>,
+    pub buildings: Registry<Building>,
+    pub campaign_maps: Registry<CampaignMap>,
+    /// Audio only, not hashed.
+    pub music_sets: Registry<MusicSet>,
     pub rules: Rules,
     pub input: InputBindings,
     /// Every mod's `locale/*.json5`, merged in load order.
@@ -69,6 +78,10 @@ impl Default for Registries {
             abilities: Registry::new(),
             ai_action_sets: Registry::new(),
             ai_profiles: Registry::new(),
+            technologies: Registry::new(),
+            buildings: Registry::new(),
+            campaign_maps: Registry::new(),
+            music_sets: Registry::new(),
             rules: Rules::zeroed(),
             input: InputBindings::default(),
             locale: Locale::default(),
@@ -86,6 +99,16 @@ fn hash_registry<T: ContentKind>(reg: &Registry<T>, h: &mut StateHasher) {
     }
 }
 
+/// A registry added after games had shipped (T5-010): hashed, behind its
+/// tag, only when it holds something, so a game without items of the kind
+/// keeps the hash it had before the kind existed.
+fn hash_later_registry<T: ContentKind>(tag: u8, reg: &Registry<T>, h: &mut StateHasher) {
+    if !reg.is_empty() {
+        h.write_u8(tag);
+        hash_registry(reg, h);
+    }
+}
+
 impl Registries {
     /// Recomputes `content_registry_hash` from the typed content.
     pub fn compute_content_hash(&self) -> u64 {
@@ -100,6 +123,9 @@ impl Registries {
         hash_registry(&self.ai_action_sets, &mut h);
         hash_registry(&self.ai_profiles, &mut h);
         self.rules.hash_content(&mut h);
+        hash_later_registry(0xD1, &self.technologies, &mut h);
+        hash_later_registry(0xD2, &self.buildings, &mut h);
+        hash_later_registry(0xD3, &self.campaign_maps, &mut h);
         h.finish().0
     }
 }

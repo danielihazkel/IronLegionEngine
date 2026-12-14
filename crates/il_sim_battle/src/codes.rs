@@ -44,6 +44,9 @@ il_data::codes! {
     OUT_OF_MAP = "setup.out_of_map", "A regiment placed outside the map",
         "The scenario places a regiment at an explicit position that lies outside the map's rectangle.",
         "Move the position inside the map (0 to its width and height in metres), or drop the position to deploy in the side's zone.";
+    NO_WEATHER_RULES = "setup.no_weather_rules", "Rain or fog in a game without weather rules",
+        "The setup's `weather` is `rain` or `fog`, and the game has no `content/rules/weather.json5`. The file holds what each weather does to sight, ranged accuracy and fatigue (SIM-WTH-001..003); it is required only of a game that uses weather, and a game without it fights every battle in clear weather.",
+        "Set the setup's `weather` to `clear`, or add `content/rules/weather.json5` to the game: `il_cli describe rules` lists its fields and the flagship's `game/content/rules/weather.json5` is a complete example.";
     NO_SHARED_FORMATION = "setup.no_shared_formation", "A mixed regiment whose groups share no formation",
         "The unit groups of a mixed regiment have no formation in common, so the regiment takes the first group's list (SIM-FORM-014). This is a warning: the battle is built.",
         "Give the unit types a formation in common, or order the groups so that the first one's formations suit the regiment.";
@@ -133,6 +136,7 @@ impl SetupError {
                 MISSING_ZONE
             }
             Self::PositionOutOfMap { .. } => OUT_OF_MAP,
+            Self::NoWeatherRules { .. } => NO_WEATHER_RULES,
         }
     }
 }

@@ -1,0 +1,119 @@
+// Made by `il_cli campaign map apply docs/schemas/examples/campaign-map-script.island.json5`;
+// change the script and apply it again rather than editing this file.
+{
+  id: "rome:island",
+  name_key: "rome.campaign.island.name",
+  size: { w: 400, h: 300 },
+  goods: [{ kind: "grain", name_key: "rome.goods.grain" }],
+  provinces: [
+    {
+      id: "west_cape",
+      name_key: "rome.provinces.west_cape.name",
+      polygon: [[50, 50], [155.5, 50], [145.5, 150], [50, 150]],
+      terrain: "plains",
+      resources: [{ kind: "grain", value: 40 }],
+      settlement: { tier: 2, name_key: "rome.settlements.west_cape.name", at: [100, 100] },
+      population: 9000,
+      neighbours: [
+        { province: "bay", cost: 100, kind: "land" },
+        { province: "east_cape", cost: 120, kind: "sea" },
+        { province: "west_hills", cost: 100, kind: "river_crossing", road: true },
+      ],
+    },
+    {
+      id: "bay",
+      name_key: "rome.provinces.bay.name",
+      polygon: [[145.5, 150], [155.5, 50], [170, 50], [200, 90], [230, 50], [244.5, 50], [254.5, 150], [250, 155], [150, 155]],
+      terrain: "plains",
+      settlement: { tier: 1, name_key: "rome.settlements.bay.name", at: [200, 110] },
+      population: 4000,
+      neighbours: [
+        { province: "west_cape", cost: 100, kind: "land" },
+        { province: "east_cape", cost: 100, kind: "land" },
+        { province: "west_hills", cost: 135, kind: "land" },
+        { province: "east_hills", cost: 135, kind: "land" },
+      ],
+    },
+    {
+      id: "east_cape",
+      name_key: "rome.provinces.east_cape.name",
+      polygon: [[244.5, 50], [350, 50], [350, 150], [254.5, 150]],
+      terrain: "plains",
+      settlement: { tier: 2, name_key: "rome.settlements.east_cape.name", at: [300, 100] },
+      population: 8000,
+      neighbours: [
+        { province: "west_cape", cost: 120, kind: "sea" },
+        { province: "bay", cost: 100, kind: "land" },
+        { province: "east_hills", cost: 100, kind: "land" },
+      ],
+    },
+    {
+      id: "west_hills",
+      name_key: "rome.provinces.west_hills.name",
+      polygon: [[50, 150], [145.5, 150], [150, 155], [150, 250], [50, 250]],
+      terrain: "hills",
+      settlement: { tier: 1, name_key: "rome.settlements.west_hills.name", at: [100, 200] },
+      population: 3000,
+      neighbours: [
+        { province: "west_cape", cost: 100, kind: "river_crossing", road: true },
+        { province: "bay", cost: 135, kind: "land" },
+        { province: "high_wood", cost: 100, kind: "land" },
+      ],
+    },
+    {
+      id: "high_wood",
+      name_key: "rome.provinces.high_wood.name",
+      polygon: [[150, 155], [250, 155], [250, 250], [150, 250]],
+      terrain: "forest",
+      settlement: { tier: 1, name_key: "rome.settlements.high_wood.name", at: [200, 200] },
+      population: 2000,
+      neighbours: [
+        { province: "west_hills", cost: 100, kind: "land" },
+        { province: "east_hills", cost: 100, kind: "land" },
+      ],
+    },
+    {
+      id: "east_hills",
+      name_key: "rome.provinces.east_hills.name",
+      polygon: [[250, 155], [254.5, 150], [350, 150], [350, 250], [250, 250]],
+      terrain: "hills",
+      settlement: { tier: 1, name_key: "rome.settlements.east_hills.name", at: [300, 200] },
+      population: 3000,
+      neighbours: [
+        { province: "bay", cost: 135, kind: "land" },
+        { province: "east_cape", cost: 100, kind: "land" },
+        { province: "high_wood", cost: 100, kind: "land" },
+      ],
+    },
+  ],
+  start: {
+    year: -280,
+    rebels: "persia:persia",
+    factions: [
+      {
+        faction: "rome:rome",
+        provinces: ["west_cape", "west_hills"],
+        treasury: 2000,
+        armies: [
+          {
+            province: "west_cape",
+            general: "rome:general",
+            regiments: [{ unit_type: "rome:hastati" }],
+          },
+        ],
+      },
+      {
+        faction: "greece:greece",
+        provinces: ["east_cape"],
+        treasury: 2000,
+        armies: [
+          {
+            province: "east_cape",
+            general: "greece:general",
+            regiments: [{ unit_type: "greece:hoplite" }],
+          },
+        ],
+      },
+    ],
+  },
+}

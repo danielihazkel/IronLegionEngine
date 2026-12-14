@@ -1,0 +1,16 @@
+// The worked example of Modding SDK §4.16: a set with two campaign
+// tracks, a calm and a fighting battle track, and no menu music.
+{
+  id: "rome:score",
+  states: {
+    campaign: ["music/campaign_1.wav", "music/campaign_2.wav"],
+    battle_calm: ["music/battle_calm.wav"],
+    battle_fight: ["music/battle_fight.wav"],
+    victory: ["music/victory.wav"],
+    defeat: ["music/defeat.wav"],
+  },
+  crossfade_ms: 2500,
+  fight_on: 200,
+  fight_off: 50,
+  calm_hold_ms: 8000,
+}

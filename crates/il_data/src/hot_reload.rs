@@ -189,6 +189,10 @@ fn structural_diff(prev: &Registries, next: &Registries) -> (IdList, IdList) {
     diff!(abilities, KindTag::Ability);
     diff!(ai_action_sets, KindTag::AiActionSet);
     diff!(ai_profiles, KindTag::AiProfile);
+    diff!(technologies, KindTag::Technology);
+    diff!(buildings, KindTag::Building);
+    diff!(campaign_maps, KindTag::CampaignMap);
+    diff!(music_sets, KindTag::MusicSet);
     (added, removed)
 }
 

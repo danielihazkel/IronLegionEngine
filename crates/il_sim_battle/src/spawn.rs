@@ -78,6 +78,10 @@ pub enum SetupError {
     },
     #[error("side {side}: regiment {regiment} has a unit group with zero soldiers")]
     GroupCountZero { side: usize, regiment: u32 },
+    #[error(
+        "the setup's weather is {weather} and the game has no content/rules/weather.json5 (SIM-WTH-001)"
+    )]
+    NoWeatherRules { weather: &'static str },
 }
 
 /// A soft finding of the setup check (T3-040): the battle builds, the
@@ -143,6 +147,19 @@ pub fn validate(setup: &BattleSetup, regs: &Registries) -> Result<(), SetupError
         .lookup(&setup.map_id)
         .map(|h| regs.maps.get(h))
         .ok_or_else(|| SetupError::UnknownMap(setup.map_id.clone()))?;
+    // A game without weather rules fights in clear weather (Simulation
+    // Spec §11a, decision of 2026-12-13): rain or fog would have no
+    // numbers, and the engine supplies none of its own.
+    if regs.rules.weather.is_none() {
+        let weather = match setup.weather {
+            crate::interface::Weather::Clear => None,
+            crate::interface::Weather::Rain => Some("rain"),
+            crate::interface::Weather::Fog => Some("fog"),
+        };
+        if let Some(weather) = weather {
+            return Err(SetupError::NoWeatherRules { weather });
+        }
+    }
     let count = setup.soldier_total();
     if count > SOLDIER_CAP {
         return Err(SetupError::OverCap {

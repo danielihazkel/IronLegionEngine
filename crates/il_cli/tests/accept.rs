@@ -244,7 +244,9 @@ fn each_broken_game_fails_on_exactly_its_check() {
         .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
         // `warnings/` holds the games `il_cli validate` warns of (T5-084,
         // `tests/scenario_lint.rs`); acceptance refuses none of them for it.
-        .filter(|name| name != "warnings")
+        // `campaign/` holds campaign map scripts, one for each diagnostic
+        // of `il_cli campaign map check` (T5-013, `tests/campaign_map.rs`).
+        .filter(|name| name != "warnings" && name != "campaign")
         .collect();
     assert_eq!(listed.len(), corpus.len(), "{listed:?}");
     for (name, check, code, full) in corpus {

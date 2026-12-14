@@ -1,0 +1,30 @@
+{
+  id: "cnr:jordan",
+  name_key: "cnr.campaign.jordan.name",
+  size: { w: 200, h: 100 },
+  provinces: [
+    {
+      id: "west_bank",
+      name_key: "cnr.provinces.west_bank.name",
+      polygon: [[0, 0], [100, 0], [100, 100], [0, 100]],
+      terrain: "plains",
+      settlement: { tier: 1, name_key: "cnr.settlements.west_bank.name", at: [50, 50] },
+      population: 3000,
+      neighbours: [{ province: "east_bank", cost: 100, kind: "river_crossing" }],
+    },
+    {
+      id: "east_bank",
+      name_key: "cnr.provinces.east_bank.name",
+      polygon: [[100, 0], [200, 0], [200, 100], [100, 100]],
+      terrain: "hills",
+      settlement: { tier: 1, name_key: "cnr.settlements.east_bank.name", at: [150, 50] },
+      population: 3000,
+      neighbours: [{ province: "west_bank", cost: 100, kind: "river_crossing" }],
+    },
+  ],
+  start: {
+    year: -1200,
+    rebels: "canaan:canaan",
+    factions: [{ faction: "canaan:israel", provinces: ["east_bank"], treasury: 500 }],
+  },
+}

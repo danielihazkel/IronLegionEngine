@@ -61,6 +61,21 @@ fn read_scenario(path: &std::path::Path) -> Option<(serde_json::Value, il_sim_ba
     Some((json, scenario))
 }
 
+/// The campaign's registries that hold something, by name (T5-010): a
+/// kind the game has no item of is not named, so that a game of battles
+/// reads, and counts, as it did before the kinds existed.
+fn later_counts(regs: &il_data::Registries) -> Vec<(&'static str, usize)> {
+    [
+        ("technologies", regs.technologies.len()),
+        ("buildings", regs.buildings.len()),
+        ("campaign_maps", regs.campaign_maps.len()),
+        ("music_sets", regs.music_sets.len()),
+    ]
+    .into_iter()
+    .filter(|(_, count)| *count > 0)
+    .collect()
+}
+
 fn print_all(diags: &Diagnostics, out: &mut dyn Write) -> std::io::Result<()> {
     for d in diags.warnings() {
         writeln!(out, "{d}")?;
@@ -192,9 +207,15 @@ pub fn validate(opts: &ValidateOptions, out: &mut dyn Write) -> anyhow::Result<V
     {
         writeln!(out, "mod list hash {:016x}", regs.mod_list_hash)?;
         writeln!(out, "content hash {:016x}", regs.content_registry_hash)?;
+        // The campaign's kinds are named only when the game has items of
+        // them (T5-010): a game of battles reads as it did.
+        let mut later = String::new();
+        for (name, count) in later_counts(regs) {
+            later.push_str(&format!(" · {} {count}", name.replace('_', " ")));
+        }
         writeln!(
             out,
-            "units {} · formations {} · group formations {} · factions {} · zones {} · maps {} · sprite sets {} · sound sets {} · abilities {} · AI action sets {} · AI profiles {} · locale languages {}",
+            "units {} · formations {} · group formations {} · factions {} · zones {} · maps {} · sprite sets {} · sound sets {} · abilities {} · AI action sets {} · AI profiles {}{later} · locale languages {}",
             regs.units.len(),
             regs.formations.len(),
             regs.group_formations.len(),
@@ -225,6 +246,7 @@ pub fn validate(opts: &ValidateOptions, out: &mut dyn Write) -> anyhow::Result<V
             ("ai_profiles", regs.ai_profiles.len()),
             ("locale_languages", regs.locale.languages().count()),
         ]);
+        counts.extend(later_counts(regs));
     }
     Ok(ValidateReport {
         errors,

@@ -1,0 +1,36 @@
+// The library: research points a turn beside the rules' one
+// (SIM-CAMP-040).
+[
+  {
+    id: "rome:library_1",
+    name_key: "rome.buildings.library_1.name",
+    description_key: "rome.buildings.library_1.description",
+    chain: "library",
+    cost: 500,
+    build_turns: 2,
+    maintenance: 20,
+    effects: [{ kind: "research", value: 1 }],
+  },
+  {
+    id: "rome:library_2",
+    name_key: "rome.buildings.library_2.name",
+    description_key: "rome.buildings.library_2.description",
+    chain: "library",
+    level: 2,
+    cost: 1100,
+    build_turns: 3,
+    maintenance: 40,
+    effects: [{ kind: "research", value: 2 }],
+  },
+  {
+    id: "rome:library_3",
+    name_key: "rome.buildings.library_3.name",
+    description_key: "rome.buildings.library_3.description",
+    chain: "library",
+    level: 3,
+    cost: 2200,
+    build_turns: 4,
+    maintenance: 80,
+    effects: [{ kind: "research", value: 3 }],
+  },
+]

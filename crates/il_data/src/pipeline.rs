@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use crate::ability::Ability;
 use crate::ai::{AiActionSet, AiProfile};
+use crate::campaign_map::CampaignMap;
 use crate::codes;
 use crate::content_id::ContentId;
 use crate::diagnostic::{Diagnostic, Diagnostics};
@@ -20,6 +21,7 @@ use crate::loader::{json5_files, parse_content_file};
 use crate::locale::load_locales;
 use crate::map_def::MapDef;
 use crate::merge::{ApplyCtx, KindAccumulator, MergedItem, merge_singleton};
+use crate::music_set::MusicSet;
 use crate::registries::{ModInfo, Registries};
 use crate::registry::{ContentKind, Lookup, Registry, ResolveError};
 use crate::rules::{
@@ -30,6 +32,7 @@ use crate::schema::KindTag;
 use crate::sound_set::SoundSet;
 use crate::source::Sources;
 use crate::sprite_set::SpriteSet;
+use crate::technology::{Building, Technology};
 use crate::text::nearest;
 use crate::unit_type::UnitType;
 use crate::validate::{validate_merged, validate_value};
@@ -332,6 +335,323 @@ fn build_singleton<T: serde::de::DeserializeOwned>(
     }
 }
 
+/// [`build_singleton`] for a file a game needs only when it uses it
+/// (T5-010): absent is `None` and no diagnostic; present is checked like
+/// any other.
+fn build_optional_singleton<T: serde::de::DeserializeOwned>(
+    single: &Singleton,
+    kind: KindTag,
+    what: &str,
+    sources: &Sources,
+    diags: &mut Diagnostics,
+) -> Option<T> {
+    let value = single.value.as_ref()?;
+    let file = sources.display(value.span.file);
+    if !validate_value(kind, value, &file, diags) {
+        return None;
+    }
+    match serde_json::from_value::<T>(value.to_json()) {
+        Ok(t) => Some(t),
+        Err(e) => {
+            diags.push(
+                Diagnostic::new(
+                    codes::LOADER_MISMATCH,
+                    file,
+                    format!(
+                        "internal: the schema accepted {what} but the loader cannot read it: {e}"
+                    ),
+                )
+                .at(value.span.line, value.span.col),
+            );
+            None
+        }
+    }
+}
+
+/// What a campaign map needs of the other registries (Modding SDK §4.15,
+/// T5-010), checked once every kind is built and only when no error was
+/// found before (the handles are then true): the campaign's rules files,
+/// a battle map for every terrain tag, generals that are generals, units
+/// their faction fields, and starting buildings their settlement may hold.
+fn check_campaigns(
+    regs: &Registries,
+    acc: &KindAccumulator,
+    buildings_acc: &KindAccumulator,
+    set: &ModSet,
+    sources: &Sources,
+    diags: &mut Diagnostics,
+) {
+    // A chain has one building a level.
+    let mut levels: BTreeMap<(&str, u8), &ContentId> = BTreeMap::new();
+    for (_, b) in regs.buildings.iter() {
+        if let Some(first) = levels.insert((b.chain.as_str(), b.level), &b.id)
+            && let Some(item) = buildings_acc.items.get(&b.id)
+        {
+            let span = item
+                .value
+                .at_path(&[PathSeg::Key("level")])
+                .map_or(item.defined_at, |v| v.span);
+            diags.push(
+                Diagnostic::new(
+                    codes::INCONSISTENT,
+                    sources.display(span.file),
+                    format!(
+                        "{} and {first} are both level {} of the chain {:?}",
+                        b.id, b.level, b.chain
+                    ),
+                )
+                .at(span.line, span.col)
+                .field("level")
+                .expected("one building for each level of a chain"),
+            );
+        }
+    }
+    let fought = fought_tags(regs);
+    let game = set.mods.first().map_or("game", |m| m.manifest.id.as_str());
+    let mut rules_reported = false;
+    for (_, map) in regs.campaign_maps.iter() {
+        let Some(item) = acc.items.get(&map.id) else {
+            continue; // kept from a previous layout (hot reload)
+        };
+        for (code, field, message, expected) in
+            campaign_map_faults(regs, map, &fought, game, !rules_reported)
+        {
+            rules_reported |= code == codes::CAMPAIGN_MISSING_RULES;
+            let span = item
+                .value
+                .at_path(&parse_field_path(&field))
+                .map_or(item.defined_at, |v| v.span);
+            diags.push(
+                Diagnostic::new(code, sources.display(span.file), message)
+                    .at(span.line, span.col)
+                    .field(field)
+                    .expected(expected.to_string()),
+            );
+        }
+    }
+}
+
+/// The terrain tags a field battle can be fought on (SIM-CAMP-013): those
+/// of the battle maps that are no siege map and have a reinforcement edge
+/// for both sides.
+fn fought_tags(regs: &Registries) -> BTreeSet<&str> {
+    let mut fought: BTreeSet<&str> = BTreeSet::new();
+    for (_, m) in regs.maps.iter() {
+        let siege = m
+            .campaign_terrain_tags
+            .iter()
+            .any(|t| t.starts_with("settlement_tier_"));
+        let both = [0u8, 1]
+            .iter()
+            .all(|side| m.reinforcement_edges.iter().any(|e| e.side == *side));
+        if !siege && both {
+            fought.extend(m.campaign_terrain_tags.iter().map(String::as_str));
+        }
+    }
+    fought
+}
+
+/// A fault of a campaign map: its code, the field, the message and what
+/// was expected there.
+type CampaignFault = (codes::Code, String, String, &'static str);
+
+/// What one resolved campaign map lacks in the other registries: the
+/// rules files (when `rules` asks for them), a battle map for a terrain
+/// tag, a general that is one, units of the faction, buildings the
+/// settlement may hold.
+fn campaign_map_faults(
+    regs: &Registries,
+    map: &CampaignMap,
+    fought: &BTreeSet<&str>,
+    game: &str,
+    rules: bool,
+) -> Vec<CampaignFault> {
+    let mut faults: Vec<CampaignFault> = Vec::new();
+    if rules {
+        for (present, name) in [
+            (regs.rules.campaign.is_some(), "campaign"),
+            (regs.rules.diplomacy.is_some(), "diplomacy"),
+            (regs.rules.weather.is_some(), "weather"),
+        ] {
+            if !present {
+                faults.push((
+                    codes::CAMPAIGN_MISSING_RULES,
+                    "id".to_string(),
+                    format!(
+                        "the campaign map {} needs {game}/content/rules/{name}.json5, which no enabled mod ships",
+                        map.id
+                    ),
+                    "content/rules/campaign.json5, diplomacy.json5 and weather.json5",
+                ));
+            }
+        }
+    }
+    for (i, p) in map.provinces.iter().enumerate() {
+        if !fought.contains(p.terrain.as_str()) {
+            let have: Vec<&str> = fought.iter().copied().collect();
+            faults.push((
+                codes::CAMPAIGN_NO_BATTLE_MAP,
+                format!("provinces[{i}].terrain"),
+                format!(
+                    "no battle map can stand for the terrain {:?} of {:?}; the tags that have a map: {}",
+                    p.terrain,
+                    p.id,
+                    if have.is_empty() {
+                        "none".to_string()
+                    } else {
+                        have.join(", ")
+                    }
+                ),
+                "a tag carried by a battle map that has reinforcement edges for both sides",
+            ));
+        }
+        let mut chains = BTreeSet::new();
+        for (j, h) in p.settlement.buildings.iter().enumerate() {
+            let b = regs.buildings.get(*h);
+            let field = format!("provinces[{i}].settlement.buildings[{j}]");
+            if b.level > p.settlement.tier {
+                faults.push((
+                    codes::CAMPAIGN_BAD_START,
+                    field.clone(),
+                    format!(
+                        "{} is level {} and the settlement of {:?} is tier {}",
+                        b.id, b.level, p.id, p.settlement.tier
+                    ),
+                    "a building whose level is at most the settlement's tier",
+                ));
+            }
+            if !chains.insert(b.chain.as_str()) {
+                faults.push((
+                    codes::CAMPAIGN_BAD_START,
+                    field,
+                    format!(
+                        "the settlement of {:?} starts with two buildings of the chain {:?}",
+                        p.id, b.chain
+                    ),
+                    "one building of a chain",
+                ));
+            }
+        }
+    }
+    for (i, f) in map.start.factions.iter().enumerate() {
+        let Some(faction) = f.handle.map(|h| regs.factions.get(h)) else {
+            continue;
+        };
+        for (j, army) in f.armies.iter().enumerate() {
+            let army_at = format!("start.factions[{i}].armies[{j}]");
+            if let Some(h) = army.general_unit {
+                let unit = regs.units.get(h);
+                if unit.category != crate::UnitCategory::General {
+                    faults.push((
+                        codes::CAMPAIGN_BAD_START,
+                        format!("{army_at}.general"),
+                        format!("{} leads an army and is not of category general", unit.id),
+                        "a unit type of category general",
+                    ));
+                } else if !faction.units.contains(&h) {
+                    faults.push((
+                        codes::CAMPAIGN_BAD_START,
+                        format!("{army_at}.general"),
+                        format!("{} is not one of the units of {}", unit.id, faction.id),
+                        "one of the faction's units",
+                    ));
+                }
+            }
+            for (k, r) in army.regiments.iter().enumerate() {
+                if let Some(h) = r.unit
+                    && !faction.units.contains(&h)
+                {
+                    faults.push((
+                        codes::CAMPAIGN_BAD_START,
+                        format!("{army_at}.regiments[{k}].unit_type"),
+                        format!(
+                            "{} is not one of the units of {}",
+                            regs.units.get(h).id,
+                            faction.id
+                        ),
+                        "one of the faction's units",
+                    ));
+                }
+            }
+        }
+    }
+    faults
+}
+
+/// One campaign map document, checked as the loader checks a file of the
+/// game (T5-013): its schema, its own graph, geometry and start block
+/// (`CampaignMap::resolve`), and what it needs of the loaded content. The
+/// resolved map comes back with the faults, which have no place in a file:
+/// the caller knows where the document came from (`il_cli campaign map`
+/// builds it from a script). `Err` is a document that is no campaign map
+/// at all.
+pub fn check_campaign_map(
+    regs: &Registries,
+    value: &serde_json::Value,
+) -> Result<(CampaignMap, Vec<Diagnostic>), String> {
+    let problems = crate::schema::validate_free(
+        &crate::schema::schema(KindTag::CampaignMap).raw.to_string(),
+        value,
+    );
+    if !problems.is_empty() {
+        return Err(problems.join("; "));
+    }
+    let mut map: CampaignMap = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+    let mut lookup = Lookup::new();
+    lookup.register(
+        KindTag::Faction,
+        regs.factions.iter().map(|(h, f)| (&f.id, h.index())),
+    );
+    lookup.register(
+        KindTag::Unit,
+        regs.units.iter().map(|(h, u)| (&u.id, h.index())),
+    );
+    lookup.register(
+        KindTag::Building,
+        regs.buildings.iter().map(|(h, b)| (&b.id, h.index())),
+    );
+    let mut errors = Vec::new();
+    map.resolve(&lookup, &mut errors);
+    let mut diags = Vec::new();
+    for err in &errors {
+        let (message, expected) = match (&err.message, &err.expected) {
+            (Some(m), e) => (m.clone(), e.clone()),
+            (None, e) => {
+                let near = nearest(err.id.as_str(), lookup.ids(err.kind).map(ContentId::as_str));
+                let mut expected = e
+                    .clone()
+                    .unwrap_or_else(|| format!("an existing {} ContentId", err.kind.label()));
+                if let Some(n) = near {
+                    expected.push_str(&format!("; nearest: {n:?}"));
+                }
+                (
+                    format!("unknown reference in {} {:?}", err.field, err.id.as_str()),
+                    Some(expected),
+                )
+            }
+        };
+        let mut d = Diagnostic::new(
+            err.code.unwrap_or(codes::UNKNOWN_REFERENCE),
+            PathBuf::new(),
+            message,
+        )
+        .field(err.field.clone());
+        d.expected = expected;
+        diags.push(d);
+    }
+    let game = regs.mods.first().map_or("game", |m| m.id.as_str());
+    for (code, field, message, expected) in
+        campaign_map_faults(regs, &map, &fought_tags(regs), game, true)
+    {
+        diags.push(
+            Diagnostic::new(code, PathBuf::new(), message)
+                .field(field)
+                .expected(expected.to_string()),
+        );
+    }
+    Ok((map, diags))
+}
+
 /// The merged objects of one kind as plain JSON, for tools and golden tests.
 pub fn merged_json<T: ContentKind>(
     set: &ModSet,
@@ -423,6 +743,10 @@ pub fn load_report_with_prev(set: &ModSet, prev: Option<&Registries>) -> LoadRep
     let abilities = merge_kind::<Ability>(set, &mut sources, &mut diags);
     let ai_action_sets = merge_kind::<AiActionSet>(set, &mut sources, &mut diags);
     let ai_profiles = merge_kind::<AiProfile>(set, &mut sources, &mut diags);
+    let technologies = merge_kind::<Technology>(set, &mut sources, &mut diags);
+    let buildings = merge_kind::<Building>(set, &mut sources, &mut diags);
+    let campaign_maps = merge_kind::<CampaignMap>(set, &mut sources, &mut diags);
+    let music_sets = merge_kind::<MusicSet>(set, &mut sources, &mut diags);
     let movement = merge_singleton_file(set, "rules", "movement", &mut sources, &mut diags);
     let formation_rules = merge_singleton_file(set, "rules", "formation", &mut sources, &mut diags);
     let combat_rules = merge_singleton_file(set, "rules", "combat", &mut sources, &mut diags);
@@ -433,6 +757,9 @@ pub fn load_report_with_prev(set: &ModSet, prev: Option<&Registries>) -> LoadRep
         merge_singleton_file(set, "rules", "visibility", &mut sources, &mut diags);
     let battle_flow_rules =
         merge_singleton_file(set, "rules", "battle_flow", &mut sources, &mut diags);
+    let campaign_rules = merge_singleton_file(set, "rules", "campaign", &mut sources, &mut diags);
+    let diplomacy_rules = merge_singleton_file(set, "rules", "diplomacy", &mut sources, &mut diags);
+    let weather_rules = merge_singleton_file(set, "rules", "weather", &mut sources, &mut diags);
     let input = merge_singleton_file(set, "input", "bindings", &mut sources, &mut diags);
     let locale = load_locales(set, &mut sources, &mut diags);
 
@@ -476,6 +803,10 @@ pub fn load_report_with_prev(set: &ModSet, prev: Option<&Registries>) -> LoadRep
     let (abilities_ok, abilities_order) = pass1!(abilities, abilities);
     let (sets_ok, sets_order) = pass1!(ai_action_sets, ai_action_sets);
     let (profiles_ok, profiles_order) = pass1!(ai_profiles, ai_profiles);
+    let (techs_ok, techs_order) = pass1!(technologies, technologies);
+    let (buildings_ok, buildings_order) = pass1!(buildings, buildings);
+    let (campaigns_ok, campaigns_order) = pass1!(campaign_maps, campaign_maps);
+    let (music_ok, music_order) = pass1!(music_sets, music_sets);
 
     // Pass 2: deserialise and resolve.
     let movement: Option<MovementRules> = build_singleton(
@@ -570,9 +901,57 @@ pub fn load_report_with_prev(set: &ModSet, prev: Option<&Registries>) -> LoadRep
             general,
             visibility,
             battle_flow,
+            campaign: None,
+            diplomacy: None,
+            weather: None,
         },
         _ => Rules::zeroed(),
     };
+    // The three files a game needs only when it uses them (T5-010): one
+    // that is there is checked in full, one that is not is `None`.
+    let mut rules = rules;
+    rules.campaign = build_optional_singleton(
+        &campaign_rules,
+        KindTag::RulesCampaign,
+        "content/rules/campaign.json5",
+        &sources,
+        &mut diags,
+    );
+    rules.diplomacy = build_optional_singleton(
+        &diplomacy_rules,
+        KindTag::RulesDiplomacy,
+        "content/rules/diplomacy.json5",
+        &sources,
+        &mut diags,
+    );
+    rules.weather = build_optional_singleton(
+        &weather_rules,
+        KindTag::RulesWeather,
+        "content/rules/weather.json5",
+        &sources,
+        &mut diags,
+    );
+    if let (Some(c), Some(value)) = (&rules.campaign, &campaign_rules.value)
+        && c.weather_by_season.len() != usize::from(c.turns_per_year)
+    {
+        let span = value
+            .at_path(&[PathSeg::Key("weather_by_season")])
+            .map_or(value.span, |v| v.span);
+        diags.push(
+            Diagnostic::new(
+                codes::INCONSISTENT,
+                sources.display(span.file),
+                format!(
+                    "weather_by_season has {} entries and turns_per_year is {}",
+                    c.weather_by_season.len(),
+                    c.turns_per_year
+                ),
+            )
+            .at(span.line, span.col)
+            .field("weather_by_season")
+            .expected("one entry a season, winter last"),
+        );
+    }
     let input = build_singleton::<InputBindings>(
         &input,
         KindTag::InputBindings,
@@ -612,6 +991,10 @@ pub fn load_report_with_prev(set: &ModSet, prev: Option<&Registries>) -> LoadRep
         abilities: pass2!(abilities, abilities_ok, abilities_order, abilities),
         ai_action_sets,
         ai_profiles: pass2!(ai_profiles, profiles_ok, profiles_order, ai_profiles),
+        technologies: pass2!(technologies, techs_ok, techs_order, technologies),
+        buildings: pass2!(buildings, buildings_ok, buildings_order, buildings),
+        campaign_maps: pass2!(campaign_maps, campaigns_ok, campaigns_order, campaign_maps),
+        music_sets: pass2!(music_sets, music_ok, music_order, music_sets),
         rules,
         input,
         locale,
@@ -627,6 +1010,12 @@ pub fn load_report_with_prev(set: &ModSet, prev: Option<&Registries>) -> LoadRep
         content_registry_hash: 0,
     };
     load_heightmaps(&mut regs.maps, &maps, set, &sources, &mut diags);
+    // Only when everything else resolved: a registry that lost an item to
+    // an error is shorter than the lookup its handles were made from, so a
+    // handle read here would name the wrong item (T5-011).
+    if !diags.has_errors() {
+        check_campaigns(&regs, &campaign_maps, &buildings, set, &sources, &mut diags);
+    }
     regs.content_registry_hash = regs.compute_content_hash();
     LoadReport {
         registries: if diags.has_errors() { None } else { Some(regs) },

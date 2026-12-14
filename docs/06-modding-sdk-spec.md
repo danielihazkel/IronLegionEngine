@@ -80,11 +80,16 @@ mymod/
       general.json5
       visibility.json5
       battle_flow.json5
+      campaign.json5            required only of a game with a campaign map (§4.9; Phase 5, T5-010)
+      diplomacy.json5           likewise
+      weather.json5             required of a game with a campaign map, or whose battles name rain or fog
     abilities/*.json5           (T2-050)
     ai/actions/*.json5          AI action sets (AiActionSet, T2-080)
     ai/profiles/*.json5         AI profiles (AiProfile, T2-080)
-    technologies/*.json5        (Phase 5)
-    buildings/*.json5           (Phase 5)
+    technologies/*.json5        technologies (Technology, §4.5; Phase 5, T5-010)
+    buildings/*.json5           buildings (Building, §4.6; Phase 5, T5-010)
+    music/*.json5               music sets (MusicSet, §4.16; Phase 5, T5-010)
+    campaign/*.json5            campaign maps (CampaignMap, §4.15; Phase 5, T5-010)
   locale/
     en.json5
     de.json5
@@ -92,10 +97,10 @@ mymod/
     sprites/                    PNG sheets referenced by content/sprites/*.json5
     maps/*.hgt                  16-bit heightmaps referenced by content/maps/*.json5
     sounds/                     WAV samples referenced by content/sounds/*.json5 and unit `sounds` (Phase 2)
-    music/                      (Phase 5)
+    music/                      WAV tracks referenced by content/music/*.json5 (Phase 5, T5-060)
 ```
 
-Folders marked with a phase are reserved for that phase; since T2-010 the loader reads `units`, `factions`, `formations`, `group_formations`, `zones`, `maps`, `sprites`, `sounds` (T2-100), `abilities` (T2-050), `ai/actions` and `ai/profiles` (T2-080), `input`, the eight `rules/*.json5` files (`movement`, `formation`, `combat`, `morale`, `fatigue`, `general`, `visibility`, `battle_flow`) and `locale/`, and the flagship game at `game/` ships exactly those (with `assets/sprites/*.png`, `assets/sounds/*.wav` and `assets/maps/test_field.hgt`). Schemas for every folder read are in `docs/schemas/` (`unit-type`, `faction`, `formation-template`, `group-formation`, `zone-type`, `map-def`, `sprite-set`, `sound-set`, `ability`, `ai-action-set`, `ai-profile`, `input-bindings`, `rules-movement`, `rules-formation`, `rules-combat`, `rules-morale`, `rules-fatigue`, `rules-general`, `rules-visibility`, `rules-battle_flow`, `mod-manifest`).
+Folders marked with a phase are reserved for that phase; since T2-010 the loader reads `units`, `factions`, `formations`, `group_formations`, `zones`, `maps`, `sprites`, `sounds` (T2-100), `abilities` (T2-050), `ai/actions` and `ai/profiles` (T2-080), `input`, the eight `rules/*.json5` files every game has (`movement`, `formation`, `combat`, `morale`, `fatigue`, `general`, `visibility`, `battle_flow`), the three a game needs only when it uses them (`campaign`, `diplomacy`, `weather`; §4.9, T5-010), `technologies`, `buildings`, `campaign` and `music` (T5-010) and `locale/`, and the flagship game at `game/` ships exactly those (with `assets/sprites/*.png`, `assets/sounds/*.wav` and `assets/maps/test_field.hgt`). Schemas for every folder read are in `docs/schemas/` (`unit-type`, `faction`, `formation-template`, `group-formation`, `zone-type`, `map-def`, `sprite-set`, `sound-set`, `ability`, `ai-action-set`, `ai-profile`, `input-bindings`, `rules-movement`, `rules-formation`, `rules-combat`, `rules-morale`, `rules-fatigue`, `rules-general`, `rules-visibility`, `rules-battle_flow`, `mod-manifest`).
 
 Rules:
 
@@ -293,7 +298,7 @@ Warnings (do not stop loading):
 
 Every diagnostic carries a stable code of the form `area.problem` (Agent Interface Spec §5.1). The text form above does not print it. `il_cli <command> --json` prints it with every diagnostic, beside a fix hint and a `file` that opens from the working directory, and `il_cli explain <code>` prints the paragraph behind it. A code is never renamed and never reused; one that is no longer raised stays in this table, marked retired. The table is compared with `il_cli explain --list` by `crates/il_cli/tests/json_contract.rs`, and `tests/mods/broken/<code>/` holds the smallest mod that raises each code a file can reach (`tests/tests/broken_mods.rs`).
 
-The areas: `schema` (one file's own text and shape), `content` (what the files say together), `merge` (override directives), `mod` (manifests and load order), `locale`, `map` (the map editor's checks), `setup` (a battle the simulation refuses or adjusts), `command` (a Command it rejects), `app` (a script of the scripted application that is not one, or a step of it that failed; `il_app --script`, T4-031, Agent Interface Spec §7.2), `capture` (a capture that cannot be drawn as asked; `il_app shot`, T4-030), `check` (a check that ran and did not hold), `cli` (the invocation and the environment), `guard` (a step of `il_cli guard` that did not hold, a fault of the engine's own tree; T4-051, Agent Interface Spec §9), `scenario` (a scenario that loads and will not fight the battle its author meant: warnings of `il_cli validate`, T5-084, Agent Interface Spec §5.5) and `play` (a request of a play session that was not carried out; it is the `error` of that request's response and never an exit code: `il_cli play`, T4-020, Agent Interface Spec §6.7).
+The areas: `schema` (one file's own text and shape), `content` (what the files say together), `merge` (override directives), `mod` (manifests and load order), `locale`, `map` (the map editor's checks), `campaign` (a campaign map, its graph, its start and the rules files it needs, T5-010; and what `il_cli campaign map` finds in a campaign map script or in a map's outlines, T5-013), `setup` (a battle the simulation refuses or adjusts), `command` (a Command it rejects), `app` (a script of the scripted application that is not one, or a step of it that failed; `il_app --script`, T4-031, Agent Interface Spec §7.2), `capture` (a capture that cannot be drawn as asked; `il_app shot`, T4-030), `check` (a check that ran and did not hold), `cli` (the invocation and the environment), `guard` (a step of `il_cli guard` that did not hold, a fault of the engine's own tree; T4-051, Agent Interface Spec §9), `scenario` (a scenario that loads and will not fight the battle its author meant: warnings of `il_cli validate`, T5-084, Agent Interface Spec §5.5) and `play` (a request of a play session that was not carried out; it is the `error` of that request's response and never an exit code: `il_cli play`, T4-020, Agent Interface Spec §6.7).
 
 <!-- codes:begin -->
 | Code | Problem |
@@ -328,6 +333,18 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `asset.units_alike` | Two units of one faction that look the same |
 | `asset.waiver_refused` | A waiver of something that cannot be waived |
 | `asset.waiver_unused` | A waiver nothing needed |
+| `campaign.bad_geometry` | An outline or a settlement outside its place |
+| `campaign.bad_graph` | A province graph that does not hold together |
+| `campaign.bad_start` | A start block that contradicts the map or the content |
+| `campaign.missing_rules` | A campaign map in a game without the campaign's rules files |
+| `campaign.no_battle_map` | A province whose terrain no battle map can stand for |
+| `campaign.no_land` | A province with no land |
+| `campaign.overlap` | Two province outlines that overlap |
+| `campaign.script_edge` | An edge of a campaign map script that the geometry does not allow |
+| `campaign.script_geometry` | Land a campaign map script cannot be cut into provinces |
+| `campaign.script_invalid` | A campaign map script the schema refuses |
+| `campaign.site_off_land` | A province's site in the sea |
+| `campaign.unreached_land` | Land no province reaches |
 | `capture.bad_camera` | A camera that frames nothing |
 | `capture.bad_list` | A capture list or a shot that the schema refuses |
 | `capture.duplicate_name` | Two captures with one name |
@@ -455,6 +472,7 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `setup.missing_zone` | The map lacks a zone or an edge the setup uses |
 | `setup.no_shared_formation` | A mixed regiment whose groups share no formation |
 | `setup.no_sides` | A battle without a side |
+| `setup.no_weather_rules` | Rain or fog in a game without weather rules |
 | `setup.out_of_map` | A regiment placed outside the map |
 | `setup.over_cap` | More soldiers than the engine simulates |
 | `setup.too_many_sides` | More sides than a battle can hold |
@@ -516,8 +534,9 @@ Schema: [`schemas/unit-type.schema.json`](schemas/unit-type.schema.json). Satisf
 | `upkeep` | i | gold/turn | required | Per-turn upkeep |
 | `recruit_turns` | i | turns | 1 | Turns to recruit |
 | `regiment_size` | i | | 120 | Default soldiers per regiment when recruited or auto-generated |
-| `tier` | i | 1..5 | 1 | Recruitment tier (building requirement) |
-| `experience_tiers` | [object] | | `[]` | `{xp, attack, defence, morale}` per tier; additive bonuses |
+| `tier` | i | 1..5 | 1 | Recruitment tier: a settlement recruits the faction's units whose tier is at most its recruit tier, which buildings raise (§4.6, SIM-CAMP-041) |
+| `experience_tiers` | [object] | | `[]` | `{xp, attack, defence, morale}` per tier; additive bonuses. `xp` is the experience level (0..9) from which the tier applies; the entry with the greatest `xp` not above the regiment's level counts (SIM-CAMP-042; applied from T5-030) |
+| `campaign_speed_mult` | f | > 0 | 1.0 | An army moves on the campaign map at the pace of its slowest unit: its movement points are multiplied by the least of these (SIM-CAMP-011; from T5-010) |
 
 Worked example: a Thracian peltast derived from the flagship Velites by merge.
 
@@ -635,11 +654,12 @@ Schema: [`schemas/faction.schema.json`](schemas/faction.schema.json). Satisfies 
 | `colour_primary` | `#rrggbb` | required | Map and sprite tint |
 | `colour_secondary` | `#rrggbb` | required | |
 | `units` | [id] | required | Unit types this faction may recruit (subject to buildings and tier) |
-| `starting_provinces` | [string] | `[]` | Province ids on the campaign map owned at start |
+| `starting_provinces` | [string] | `[]` | Province ids on the campaign map owned at start. Read only when the map's `start` block leaves the faction out: that block is authoritative (§4.15) |
 | `ai_profile` | id | required | Content ID of an AI profile under `content/ai/profiles/` (§4.8); resolved at load, the engine AI decides with it (T2-080) |
 | `diplomacy_personality` | object | see schema | `aggression`, `loyalty`, `greed`, `expansionism` in 0..1 |
-| `tech_tree` | id | required | Content ID of a technology tree definition |
+| `tech_tree` | id | required | The name of the faction's technology tree: a tag that technologies carry in `tree` (§4.5). It has the form of a Content ID and names no file; a faction whose tree no technology carries has nothing to research |
 | `sound_set` | id | none | Battle sound set (`content/sounds/`, §4.14) this faction's player hears; without it the app takes the registry's first set (T2-100) |
+| `music_set` | id | none | Music set (`content/music/`, §4.16) this faction's player hears; without it the first set by Content ID, and silence in a game with none (from T5-010) |
 
 Worked example:
 
@@ -690,30 +710,33 @@ A unit lists the abilities it may use in `abilities`; a general unit's abilities
 
 ### 4.5 Technologies — `content/technologies/`
 
-Satisfies REQ-CAMP-040.
+Schema: [`schemas/technology.schema.json`](schemas/technology.schema.json). Satisfies REQ-CAMP-040 (Simulation Spec SIM-CAMP-040; loaded since T5-010, read by the campaign from T5-023).
 
-| Field | Type | Meaning |
-|---|---|---|
-| `id`, `name_key`, `description_key` | | |
-| `tree` | id | Tree this node belongs to |
-| `category` | string | Data-defined (`military`, `economic`, `political`; `magic` in Phase 6) |
-| `prerequisites` | [id] | |
-| `cost_turns` | i | |
-| `effects` | [object] | `{kind: unlock_unit \| unlock_building \| modifier, target, value}` |
-| `cultures` | [string] | Cultures that may research it; empty = all |
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id`, `name_key`, `description_key` | id, key, key | required | |
+| `tree` | id | required | The tree the technology belongs to: a tag. A faction researches the technologies whose `tree` is its `tech_tree` (§4.3) |
+| `category` | string | required | Data-defined (`military`, `economic`, `political`; `magic` in Phase 6); the campaign AI weighs research by it |
+| `prerequisites` | [id] | `[]` | Technologies of the same tree that must be known first; no cycles |
+| `cost_turns` | i | required | Research points it takes; a faction earns `campaign.research_base` a turn plus its buildings' `research` |
+| `effects` | [object] | `[]` | See below |
+| `cultures` | [string] | `[]` | Cultures that may research it; empty = all |
+
+An effect is one of `{ kind: "unlock_unit", target: <unit id> }`, `{ kind: "unlock_building", target: <building id> }` and `{ kind: "modifier", stat, value }`. A unit type or building that some technology of a faction's tree unlocks cannot be recruited or built by that faction until one that unlocks it is known; what no technology names is available from the start. A modifier's `stat` is `tax_mult`, `production`, `movement` or `upkeep` (multiplied in), or `growth`, `public_order`, `research`, `morale` or `recruit_experience` (added), and holds for the whole faction.
 
 ### 4.6 Buildings — `content/buildings/`
 
-Satisfies REQ-CAMP-022.
+Schema: [`schemas/building.schema.json`](schemas/building.schema.json). Satisfies REQ-CAMP-022 (Simulation Spec SIM-CAMP-022; loaded since T5-010, read by the campaign from T5-022). The loader refuses two buildings that are the same level of one chain.
 
-| Field | Type | Meaning |
-|---|---|---|
-| `id`, `name_key`, `description_key` | | |
-| `cost`, `build_turns`, `maintenance` | i | |
-| `prerequisites` | [id] | Buildings and technologies |
-| `chain` | string | Upgrade chain name; one building per chain per settlement |
-| `effects` | [object] | `{kind: recruit_tier \| tax_mult \| production \| growth \| garrison, value}` |
-| `cultures` | [string] | |
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id`, `name_key`, `description_key` | id, key, key | required | |
+| `chain` | string | required | The chain the building belongs to (`barracks`, `market`): a settlement holds one building of a chain |
+| `level` | i | 1 | Its place in the chain, 1 to 3. Level `n` needs a settlement of tier at least `n` and replaces the chain's level `n − 1`, which must stand there |
+| `cost`, `build_turns`, `maintenance` | i | required | Gold when ordered, turns to build, gold a turn while it stands |
+| `prerequisites` | [id] | `[]` | Buildings that must stand in the settlement and technologies the faction must know |
+| `effects` | [object] | `[]` | `{ kind, value }`: `recruit_tier` (units of `tier` up to the value may be recruited here; the greatest counts), `recruit_slots` (more recruitments at once), `tax_mult`, `production` (multiplied into the province's tax and goods), `growth`, `public_order`, `garrison` (regiments), `research` (points a turn) |
+| `cultures` | [string] | `[]` | Cultures that may build it; empty = all |
 
 ### 4.7 Maps — `content/maps/`
 
@@ -744,7 +767,7 @@ An **AI action set** lists the candidate actions of one `scope` (`regiment` or `
 
 ### 4.9 Engine rule tunables — `content/rules/`
 
-Each file is one object of named tunables for one system. The Simulation Spec owns the names and defaults; this SDK only fixes the mechanism: a later mod's `rules/morale.json5` merges over earlier ones field by field. `il_cli describe rules` lists every tunable with the value in force, its unit (the schema's `x-unit`) and the rules that read it (T4-011). Example:
+Each file is one object of named tunables for one system. The Simulation Spec owns the names and defaults (§15.1); this SDK only fixes the mechanism: a later mod's `rules/morale.json5` merges over earlier ones field by field. `il_cli describe rules` lists every tunable with the value in force, its unit (the schema's `x-unit`) and the rules that read it (T4-011). Example:
 
 ```json5
 // mymod/content/rules/morale.json5
@@ -754,6 +777,13 @@ Each file is one object of named tunables for one system. The Simulation Spec ow
   rout_shock_radius: 45.0,
 }
 ```
+
+**Files a game needs only when it uses them** (decisions of 2026-12-13; T5-010). Eight files are required of every game: `movement`, `formation`, `combat`, `morale`, `fatigue`, `general`, `visibility`, `battle_flow`. Three more are required by what the game contains, so that a game of battles carries no campaign numbers and there is still no value the engine supplies in silence:
+
+- `campaign.json5` and `diplomacy.json5` are required exactly when the loaded content has a campaign map (§4.15).
+- `weather.json5` is required when the loaded content has a campaign map (the campaign draws each battle's weather by season). A game without the file fights in clear weather, and a battle setup that names `rain` or `fog` in it is refused, with a message that names the file to add. A battle map's `weather_allowed` asks for nothing.
+
+A file that is present is checked in full whether or not anything requires it, and is part of the content hash; one that is absent is not, so adding the campaign kinds to the engine moved no existing game's hash.
 
 ### 4.10 Locale — `locale/<lang>.json5`
 
@@ -825,9 +855,177 @@ Schema: [`schemas/sound-set.schema.json`](schemas/sound-set.schema.json). Satisf
 
 The flagship ships `rome:battle` (`game/content/sounds/battle.json5`) with eighteen samples under `game/assets/sounds/`, which `il_cli assets gen game` renders from the sound recipes under `game/assets_src/sounds/` (§4.17, T4-042); every faction names it through `sound_set`. Units override `charge` and `death` for themselves through their `sounds` field (§4.1): `persia:cavalry` points at the hoof and horse samples. Missing files are warnings at battle start, not load errors.
 
-### 4.17 Asset sources and recipes — `assets_src/`
+### 4.15 Campaign maps — `content/campaign/`
 
-(§4.15 "Campaign maps" and §4.16 "Music sets" are written with Phase 5, T5-001 and T5-002; the numbers are kept for them.)
+Schema: [`schemas/campaign-map.schema.json`](schemas/campaign-map.schema.json). Satisfies REQ-CAMP-010 (Simulation Spec SIM-CAMP-010, 011, 013; TDD §9 `CampaignStart`; specified in T5-001, loaded from T5-010). A campaign map is the board a campaign is played on and the state it starts from: the provinces with their outlines, settlements and goods, the edges of the province graph, and a `start` block. `il_cli campaign map apply` writes this file from a campaign map script (Agent Interface Spec §8, T5-013), and it may be written by hand; this section describes the file.
+
+Coordinates are **map units**, nominally kilometres, from the map's south-west corner: x east, y north, as a battle map's metres run. What no province's outline covers is sea.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id`, `name_key` | id, key | required | |
+| `size` | `{ w, h }` | required | The extent in map units; every outline lies inside it |
+| `goods[]` | object | `[]` | `{ kind, name_key }`: the goods this map's provinces may hold, each named once (`grain`, `iron`). Goods are names with a value, not a content kind |
+| `provinces[]` | object | required | 2 to 500, in the order that numbers them in the simulation |
+| `provinces[].id` | string | required | Lower-case letters, digits and `_`; unique within the map. Commands, edges and the start block name a province by it |
+| `provinces[].name_key` | key | required | |
+| `provinces[].polygon` | [[x, y]] | required | One closed outline; outlines of two provinces do not overlap |
+| `provinces[].terrain` | tag | required | A terrain tag (`plains`, `hills`, `forest`, `river`…): a battle here is fought on a battle map whose `campaign_terrain_tags` holds it (SIM-CAMP-013) |
+| `provinces[].resources[]` | object | `[]` | `{ kind, value }`: a good of the map's `goods` and the gold a turn it is worth (SIM-CAMP-020) |
+| `provinces[].settlement` | object | required | `{ tier (1..3), name_key, at: [x, y], buildings ([]) }`: the province's one settlement. `tier` caps how far a building chain goes here (§4.6) and sizes its garrison (SIM-CAMP-015); `at` is where it stands and where its armies are drawn; `buildings` stand at the start |
+| `provinces[].population` | i | required | People at the start |
+| `provinces[].neighbours[]` | object | required | `{ province, cost, kind, road (false) }`: an edge of the province graph. `kind` is `land`, `river_crossing`, `mountain_pass` or `sea`; `cost` is the movement points the edge takes on a road, before the multipliers of its kind and of having no road (SIM-CAMP-011): for a land edge the distance between the two settlements |
+| `start.turn`, `start.year` | i | 0, required | Turn 0 is the first season of `year` (negative before the common era) |
+| `start.rebels` | id | required | The faction that owns every province no entry of `start.factions` lists, and that rebellions fight for: at war with all, no treaties, never the winner |
+| `start.factions[]` | object | required | `{ faction, provinces, treasury, armies ([]) }`, in the order that numbers the factions in the simulation |
+| `start.factions[].armies[]` | object | `[]` | `{ province, general, general_rank (1), general_name_key, regiments: [{ unit_type, count (the unit's `regiment_size`), experience (0) }] }`; the general rides with the first regiment |
+| `start.relations[]` | object | `[]` | `{ a, b, state: war \| trade \| alliance }`: what is not peace at turn 0 |
+
+**A sea edge is an edge.** Two coastal provinces that share no border may be joined by an edge of kind `sea`, with the cost its author writes. An army crosses it as it crosses any edge, and lands into a field battle if a hostile army or the garrison is there; there are no fleets (decision of 2026-12-13). Trade routes run over the same edges (SIM-CAMP-020). Two provinces are *next to* each other, for what a faction sees (SIM-CAMP-004) as for movement, when an edge of any kind joins them.
+
+**Made from a script** (T5-013, Agent Interface Spec §8.8). The file need not be written by hand: `il_cli campaign map apply <script> --out <game dir>` makes it from a campaign map script, `maps_src/campaign/<name>.json5`, which names the land and a site for each province and leaves the outlines, the neighbours and the edge costs to the tool. `docs/schemas/examples/campaign-map-script.island.json5` is a worked script and `campaign-map.island.json5` the map it makes; `il_cli campaign map check` and `campaign map plot` take a script or the Content ID of a map of the content.
+
+**What the loader checks** (as built, T5-010), each a diagnostic with its position: `campaign.bad_graph` for the first group below, `campaign.bad_geometry` for the second, `campaign.no_battle_map` for the terrain tags, `campaign.bad_start` for the start block and `campaign.missing_rules` for the rules files; a good the map does not name is `content.inconsistent` and an unknown faction, unit type or building `content.unknown_reference`. Whether two outlines overlap is not checked at load: `il_cli campaign map check` does (`campaign.overlap`, a warning).
+
+- Province ids are unique; every edge names a province of the map, never its own; an edge is written on both of its provinces with the same `cost`, `kind` and `road`; a `sea` edge has no road. Every province can be reached from every other.
+- A settlement's `at` lies inside its province's outline; outlines lie inside `size`.
+- Every `resources[].kind` is one of the map's `goods`, each named once.
+- Every `terrain` tag is carried by at least one loaded battle map that has no `settlement_tier_*` tag and lists a reinforcement edge for both sides (SIM-CAMP-013, SIM-FLOW-016). No map with a `settlement_tier_*` tag is asked for in Phase 5: an assault is a field battle until sieges (Phase 6).
+- In `start`: every faction, unit type and building exists; a faction is listed once and is not the rebels; every province named exists and is owned by one faction; an army stands in a province of its own faction; its `general` is of category `general` and its regiments' unit types are among the faction's `units`; a settlement's starting buildings hold at most one of a chain and none above the settlement's tier.
+- The game ships `content/rules/campaign.json5`, `diplomacy.json5` and `weather.json5` (§4.9): a campaign map is what makes them required.
+
+**The start block is authoritative.** A faction's own `starting_provinces` (§4.3) is read only for a faction the block leaves out, which then joins after the listed ones with those provinces, no army and the treasury of the rules' `default_treasury`. A mod that adds a faction to an existing map therefore need not override the map.
+
+Worked example (`docs/schemas/examples/campaign-map.two_shores.json5`, which `tests/tests/content.rs` holds to the schema): two shores of two provinces each, a river between the western pair, a sea edge between the southern ports. Rome holds the west and Greece one province of the east; `naxos`, which no faction lists, begins with the rebels.
+
+```json5
+{
+  id: "rome:two_shores",
+  name_key: "rome.campaign.two_shores.name",
+  size: { w: 400, h: 300 },
+  goods: [
+    { kind: "grain", name_key: "rome.goods.grain" },
+    { kind: "marble", name_key: "rome.goods.marble" },
+  ],
+  provinces: [
+    {
+      id: "ostia",
+      name_key: "rome.provinces.ostia.name",
+      polygon: [[20, 20], [160, 20], [160, 150], [20, 150]],
+      terrain: "plains",
+      resources: [{ kind: "grain", value: 40 }],
+      settlement: { tier: 2, name_key: "rome.settlements.ostia.name", at: [90, 80], buildings: ["rome:barracks_1"] },
+      population: 12000,
+      neighbours: [
+        { province: "veii", cost: 140, kind: "river_crossing", road: true },
+        { province: "delos", cost: 400, kind: "sea" },
+      ],
+    },
+    {
+      id: "veii",
+      name_key: "rome.provinces.veii.name",
+      polygon: [[20, 150], [160, 150], [160, 280], [20, 280]],
+      terrain: "hills",
+      settlement: { tier: 1, name_key: "rome.settlements.veii.name", at: [90, 220] },
+      population: 5000,
+      neighbours: [
+        { province: "ostia", cost: 140, kind: "river_crossing", road: true },
+      ],
+    },
+    {
+      id: "delos",
+      name_key: "rome.provinces.delos.name",
+      polygon: [[260, 20], [380, 20], [380, 150], [260, 150]],
+      terrain: "plains",
+      resources: [{ kind: "marble", value: 60 }],
+      settlement: { tier: 2, name_key: "rome.settlements.delos.name", at: [320, 80] },
+      population: 9000,
+      neighbours: [
+        { province: "naxos", cost: 140, kind: "land" },
+        { province: "ostia", cost: 400, kind: "sea" },
+      ],
+    },
+    {
+      id: "naxos",
+      name_key: "rome.provinces.naxos.name",
+      polygon: [[260, 150], [380, 150], [380, 280], [260, 280]],
+      terrain: "forest",
+      settlement: { tier: 1, name_key: "rome.settlements.naxos.name", at: [320, 220] },
+      population: 4000,
+      neighbours: [
+        { province: "delos", cost: 140, kind: "land" },
+      ],
+    },
+  ],
+  start: {
+    year: -280,
+    rebels: "rome:rebels",
+    factions: [
+      {
+        faction: "rome:rome",
+        provinces: ["ostia", "veii"],
+        treasury: 2000,
+        armies: [
+          {
+            province: "ostia",
+            general: "rome:general",
+            regiments: [
+              { unit_type: "rome:hastati" },
+              { unit_type: "rome:hastati", experience: 1 },
+              { unit_type: "rome:velites", count: 80 },
+            ],
+          },
+        ],
+      },
+      {
+        faction: "greece:greece",
+        provinces: ["delos"],
+        treasury: 1500,
+        armies: [
+          { province: "delos", general: "greece:general", regiments: [{ unit_type: "greece:hoplite" }] },
+        ],
+      },
+    ],
+    relations: [
+      { a: "rome:rome", b: "greece:greece", state: "trade" },
+    ],
+  },
+}
+```
+
+### 4.16 Music sets — `content/music/`
+
+Schema: [`schemas/music-set.schema.json`](schemas/music-set.schema.json). Satisfies REQ-AUD-004 (TDD §12 `MusicState`; specified in T5-002, loaded from T5-010, played from T5-060). Audio only, like a sound set: never read by the simulation, not part of the content hash.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id` | id | required | |
+| `states` | object | required | A list of tracks for each of `menu`, `campaign`, `battle_calm`, `battle_fight`, `victory`, `defeat`: WAV paths under `assets_root` (by convention `music/`). A state left out is silence |
+| `crossfade_ms` | i | 2000 | The fade between two states' tracks |
+| `fight_on` / `fight_off` | i | 200 / 50 | Engaged soldiers at which a battle's music turns to `battle_fight`, and at or below which it may turn back |
+| `calm_hold_ms` | i | 8000 | How long the count must stay at or below `fight_off` before it does |
+| `gain` | f | 1.0 | Linear gain of the set |
+
+A state's tracks play in the order written and then again from the first; nothing is drawn at random, so a scripted run's sound log is the same every time. A faction names its set through `music_set` (§4.3); the player hears their own faction's, or the first set by Content ID when the faction names none, and a game with no music set is silent. Tracks are rendered from music recipes by `il_cli assets gen` (§4.17, from T5-060) or brought in as WAV files. A missing file is a warning when the music starts, not a load error.
+
+```json5
+{
+  id: "rome:score",
+  states: {
+    campaign: ["music/campaign_1.wav", "music/campaign_2.wav"],
+    battle_calm: ["music/battle_calm.wav"],
+    battle_fight: ["music/battle_fight.wav"],
+    victory: ["music/victory.wav"],
+    defeat: ["music/defeat.wav"],
+  },
+  crossfade_ms: 2500,
+  fight_on: 200,
+  fight_off: 50,
+  calm_hold_ms: 8000,
+}
+```
+
+### 4.17 Asset sources and recipes — `assets_src/`
 
 Not content: nothing here is loaded by the engine or counted in the content hash. `assets_src/` holds what the files under `assets/` and the sprite sets under `content/sprites/` are *made from* (Agent Interface Spec §8, REQ-AGT-030, 031; specified in T4-004, built in T4-040..042). A mod may ship its sprites and sounds without sources, as files made in any tool; it ships sources when it wants them remade by a command, checked by the lints, and the same bytes on every machine.
 

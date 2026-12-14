@@ -251,7 +251,7 @@ fn an_unknown_override_is_refused_before_anything_runs() {
             "cli.unknown_override",
             "zones",
         ),
-        ("rules.weather.rain=1", "cli.unknown_override", "weather"),
+        ("rules.seasons.rain=1", "cli.unknown_override", "seasons"),
         ("rules.combat.nothing=1", "cli.unknown_override", "nothing"),
         // A scenario's field (T5-082): a path that is not in the file, a
         // field no scenario has, a value the schema refuses, the harness's

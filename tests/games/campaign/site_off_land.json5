@@ -1,0 +1,46 @@
+// campaign.site_off_land: the settlement of bay stands in the bay.
+// (tests/games/README.md, crates/il_cli/tests/campaign_map.rs).
+{
+  map: { id: "rome:island", size: [400, 300] },
+  land: [
+    [[50, 50], [170, 50], [200, 90], [230, 50], [350, 50], [350, 250], [50, 250]],
+  ],
+  goods: [
+    { kind: "grain", name_key: "rome.goods.grain" },
+  ],
+  provinces: [
+    { id: "west_cape", at: [100, 100], terrain: "plains", settlement: { tier: 2 }, population: 9000, resources: [{ kind: "grain", value: 40 }] },
+    { id: "bay", at: [200, 60], terrain: "plains", settlement: { tier: 1 }, population: 4000 },
+    { id: "east_cape", at: [300, 100], terrain: "plains", settlement: { tier: 2 }, population: 8000 },
+    { id: "west_hills", at: [100, 200], terrain: "hills", settlement: { tier: 1 }, population: 3000 },
+    { id: "high_wood", at: [200, 200], terrain: "forest", settlement: { tier: 1 }, population: 2000 },
+    { id: "east_hills", at: [300, 200], terrain: "hills", settlement: { tier: 1 }, population: 3000 },
+  ],
+  edges: [
+    { between: ["west_cape", "west_hills"], kind: "river_crossing", road: true },
+    { between: ["bay", "high_wood"], kind: "none" },
+    { between: ["west_cape", "east_cape"], kind: "sea", cost: 120 },
+  ],
+  start: {
+    year: -280,
+    rebels: "persia:persia",
+    factions: [
+      {
+        faction: "rome:rome",
+        provinces: ["west_cape", "west_hills"],
+        treasury: 2000,
+        armies: [
+          { province: "west_cape", general: "rome:general", regiments: [{ unit_type: "rome:hastati" }] },
+        ],
+      },
+      {
+        faction: "greece:greece",
+        provinces: ["east_cape"],
+        treasury: 2000,
+        armies: [
+          { province: "east_cape", general: "greece:general", regiments: [{ unit_type: "greece:hoplite" }] },
+        ],
+      },
+    ],
+  },
+}

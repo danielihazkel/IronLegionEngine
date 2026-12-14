@@ -1,0 +1,36 @@
+// The farms: population growth a turn, on the rules' base of 1 %
+// (SIM-CAMP-024).
+[
+  {
+    id: "rome:farm_1",
+    name_key: "rome.buildings.farm_1.name",
+    description_key: "rome.buildings.farm_1.description",
+    chain: "farm",
+    cost: 300,
+    build_turns: 2,
+    maintenance: 0,
+    effects: [{ kind: "growth", value: 0.005 }],
+  },
+  {
+    id: "rome:farm_2",
+    name_key: "rome.buildings.farm_2.name",
+    description_key: "rome.buildings.farm_2.description",
+    chain: "farm",
+    level: 2,
+    cost: 700,
+    build_turns: 3,
+    maintenance: 10,
+    effects: [{ kind: "growth", value: 0.01 }],
+  },
+  {
+    id: "rome:farm_3",
+    name_key: "rome.buildings.farm_3.name",
+    description_key: "rome.buildings.farm_3.description",
+    chain: "farm",
+    level: 3,
+    cost: 1400,
+    build_turns: 4,
+    maintenance: 20,
+    effects: [{ kind: "growth", value: 0.015 }],
+  },
+]

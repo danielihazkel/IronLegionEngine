@@ -17,7 +17,7 @@ fn artifacts() -> Vec<(PathBuf, Vec<u8>)> {
 
 /// Eight units with a sheet, a mask, an icon, an icon mask and a sprite
 /// set each, and the block sheet with its set.
-const FILES: usize = 8 * 5 + 2;
+const FILES: usize = 10 * 5 + 2;
 
 #[test]
 fn the_generator_is_repeatable() {

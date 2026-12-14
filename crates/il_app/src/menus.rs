@@ -68,7 +68,15 @@ pub fn builder_catalog(regs: &Registries) -> BuilderCatalog {
             id: m.id.clone(),
             name: l.get(&m.name_key).to_string(),
             zones: m.deployment.len(),
-            weather: m.weather_allowed.iter().map(|w| w.to_lowercase()).collect(),
+            // A game without weather rules fights in clear weather only
+            // (Simulation Spec §11a): the picker offers nothing it would
+            // be refused for.
+            weather: m
+                .weather_allowed
+                .iter()
+                .map(|w| w.to_lowercase())
+                .filter(|w| regs.rules.weather.is_some() || w == "clear")
+                .collect(),
         })
         .collect();
     BuilderCatalog { maps, factions }
