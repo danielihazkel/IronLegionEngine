@@ -57,14 +57,6 @@ const ALLOWED_UNREAD: &[(&str, &str)] = &[
 /// (`WeatherKindRules`).
 const AWAITED: &[(&str, &str)] = &[
     (
-        "victory_province_share",
-        "T5-020: the world's start and its end (SIM-CAMP-005)",
-    ),
-    (
-        "default_treasury",
-        "T5-020: the world's start and its end (SIM-CAMP-005)",
-    ),
-    (
         "base_movement",
         "T5-021: movement, interception and the battle's setup (SIM-CAMP-011..015, 044)",
     ),
@@ -102,10 +94,6 @@ const AWAITED: &[(&str, &str)] = &[
     ),
     (
         "tax_rate",
-        "T5-022: the economy, public order and population (SIM-CAMP-020..024)",
-    ),
-    (
-        "tax_default_level",
         "T5-022: the economy, public order and population (SIM-CAMP-020..024)",
     ),
     (
@@ -173,10 +161,6 @@ const AWAITED: &[(&str, &str)] = &[
         "T5-022: the economy, public order and population (SIM-CAMP-020..024)",
     ),
     (
-        "turns_per_year",
-        "T5-023: seasons, research, recruitment, experience and replenishment (SIM-CAMP-003, 040..043)",
-    ),
-    (
         "winter_attrition",
         "T5-023: seasons, research, recruitment, experience and replenishment (SIM-CAMP-003, 040..043)",
     ),
@@ -198,10 +182,6 @@ const AWAITED: &[(&str, &str)] = &[
     ),
     (
         "wins_per_rank",
-        "T5-023: seasons, research, recruitment, experience and replenishment (SIM-CAMP-003, 040..043)",
-    ),
-    (
-        "exp_per_level",
         "T5-023: seasons, research, recruitment, experience and replenishment (SIM-CAMP-003, 040..043)",
     ),
     (

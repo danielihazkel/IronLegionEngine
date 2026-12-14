@@ -58,10 +58,10 @@ fn envelope(args: &[&str], exit: i32) -> serde_json::Value {
     assert_eq!(value["exit_code"], exit, "{line:?}");
     assert_eq!(value["ok"], exit == 0, "{line:?}");
     // A nested subcommand is named with its parent (`describe rules`).
-    let command = if args[0] == "campaign" {
+    let command = if args[0] == "campaign" && args[1] == "map" {
         // Nested twice: `campaign map check`.
         args[..3].join(" ")
-    } else if ["describe", "map", "assets", "new"].contains(&args[0]) {
+    } else if ["describe", "map", "assets", "new", "campaign"].contains(&args[0]) {
         args[..2].join(" ")
     } else {
         args[0].to_string()
@@ -328,6 +328,11 @@ fn every_subcommand_speaks_the_envelope() {
             ],
             0,
         ),
+        // The campaign played by the engine alone (T5-027).
+        (
+            vec!["campaign", "run", "rome:mediterranean", "--turns", "2"],
+            0,
+        ),
         // The asset commands (T4-040): the block sheet brought in as a
         // grid, then packed; the flagship linted and a unit's sheet drawn.
         (
@@ -573,6 +578,19 @@ fn every_subcommand_speaks_the_envelope() {
                         assert_eq!(d["checksum"], il_cli::plot::checksum(&bytes));
                     }
                 }
+            }
+            "campaign" if args[1] == "run" => {
+                assert!(codes(&e).is_empty());
+                let d = &e["data"];
+                assert_eq!(d["map"], "rome:mediterranean");
+                assert_eq!(
+                    (d["from_turn"].as_u64(), d["turn"].as_u64()),
+                    (Some(0), Some(2))
+                );
+                let hashes = d["hashes"].as_array().unwrap();
+                assert_eq!(hashes.len(), 2);
+                assert_eq!(hashes[1]["turn"], 2);
+                assert_eq!(hashes[1]["hash"].as_str().unwrap().len(), 16);
             }
             "campaign" => {
                 assert!(codes(&e).is_empty());

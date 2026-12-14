@@ -182,6 +182,18 @@ il_data::codes! {
     PLAY_NO_RESULT = "play.no_result", "A result asked for before the battle ended",
         "`result` returns the battle's result, and there is none until the phase is Ended.",
         "Step until the phase is Ended (`step` with `until: { phase: \"Ended\" }`), then ask again.";
+    PLAY_NOT_A_BATTLE = "play.not_a_battle", "A battle's request in a campaign session",
+        "`step` and `result` belong to a battle. The session holds a campaign, which advances by `end_turn` and has no result to ask for.",
+        "Use `end_turn` to advance the campaign and `observe` to read it; `load` with a `scenario` or a `setup` starts a battle.";
+    PLAY_NOT_A_CAMPAIGN = "play.not_a_campaign", "A campaign's request in a battle session",
+        "`end_turn` ends a campaign's turn. The session holds a battle, which advances by `step`.",
+        "Use `step` for the battle; `load` with a `campaign` starts a campaign.";
+    PLAY_UNKNOWN_FACTION = "play.unknown_faction", "A faction the campaign does not have",
+        "The request names a faction that is none of the loaded campaign's: its map's start block does not list it.",
+        "Use a faction from the `factions` the `load` answered with.";
+    PLAY_NOT_YOUR_FACTION = "play.not_your_faction", "A faction the engine plays",
+        "A command, an `end_turn` or a fair view was asked for a faction the engine plays: one not named in the `load`'s `faction` or `factions`, or the rebels.",
+        "Name the faction in `faction` or `factions` when loading the campaign, or observe with `as: \"debug\"` to see everything.";
     PLAY_BATTLE_ENDED = "play.battle_ended", "A command after the battle ended",
         "Nothing moves after the end of a battle, so a command given then has no tick to run in.",
         "Ask for the `result`, or `load` a battle to play another.";
@@ -223,11 +235,13 @@ il_data::codes! {
 }
 
 /// Every code of the engine with its explain entry, sorted by code:
-/// `il_data`'s, `il_sim_battle`'s and this crate's tables.
+/// `il_data`'s, `il_sim_battle`'s, `il_sim_campaign`'s and this crate's
+/// tables.
 pub fn all() -> Vec<CodeInfo> {
     let mut out: Vec<CodeInfo> = il_data::codes::ALL
         .iter()
         .chain(il_sim_battle::codes::ALL)
+        .chain(il_sim_campaign::codes::ALL)
         .chain(il_assets::codes::ALL)
         .chain(ALL)
         .copied()
@@ -246,9 +260,9 @@ mod tests {
     use super::*;
 
     /// The areas of Agent Interface Spec §5.1 that have shipped codes.
-    const AREAS: [&str; 17] = [
+    const AREAS: [&str; 18] = [
         "schema", "content", "merge", "mod", "locale", "map", "setup", "command", "asset", "check",
-        "cli", "capture", "play", "guard", "app", "scenario", "campaign",
+        "cli", "capture", "play", "guard", "app", "scenario", "campaign", "order",
     ];
 
     #[test]

@@ -11,7 +11,9 @@ use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::Xxh3;
 
 use crate::angle::Angle;
-use crate::ids::{ArmyId, FactionId, PlayerId, ProjectileId, ProvinceId, RegimentId, SoldierId};
+use crate::ids::{
+    ArmyId, BattleId, FactionId, PlayerId, ProjectileId, ProvinceId, RegimentId, SoldierId,
+};
 use crate::scalar::Scalar;
 use crate::time::{Tick, Turn};
 use crate::vec::Vec2;
@@ -149,7 +151,7 @@ macro_rules! hashable_newtype_u32 {
         }
     )*};
 }
-hashable_newtype_u32!(Tick, Turn, SoldierId, RegimentId, ProjectileId);
+hashable_newtype_u32!(Tick, Turn, SoldierId, RegimentId, ProjectileId, BattleId);
 
 impl Hashable for ArmyId {
     #[inline]

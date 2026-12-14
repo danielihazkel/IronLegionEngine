@@ -371,8 +371,48 @@ fn the_skirmish_keeps_its_golden() {
     );
 }
 
+/// The campaign's golden is what the flagship's campaign hashes to today,
+/// played twice, on every system (T5-027): twenty turns, a line a turn.
+#[test]
+fn the_campaign_keeps_its_golden() {
+    let root = root();
+    let kept = scratch("campaign_kept");
+    let dir = guard::golden_dir(&root);
+    let campaign = *GOLDENS
+        .iter()
+        .find(|g| g.kind == guard::GoldenKind::Campaign)
+        .expect("a campaign is a golden");
+    assert_eq!(
+        (campaign.unit(), campaign.ticks, campaign.every),
+        ("turn", 20, 1)
+    );
+    assert!(campaign.source(&root, &root.join("game")).is_file());
+    let (blessed, found) =
+        guard::hash_goldens(&root, &root.join("game"), &[campaign], None, &dir, &kept);
+    assert_eq!(blessed, 0);
+    assert!(found.is_empty(), "{found:#?}");
+    let log = std::fs::read_to_string(kept.join("campaign_mediterranean.hashlog")).unwrap();
+    assert_eq!(log.lines().count(), 20);
+    // A golden of another campaign's hashes is refused by its turn.
+    let other = scratch("campaign_other");
+    std::fs::write(
+        other.join("campaign_mediterranean.txt"),
+        log.replacen("\n2,", "\n2,0", 1),
+    )
+    .unwrap();
+    let (_, found) =
+        guard::hash_goldens(&root, &root.join("game"), &[campaign], None, &other, &kept);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert_eq!(found[0].code, "guard.hash_golden");
+    assert!(
+        found[0].message.contains("from turn 2 on"),
+        "{}",
+        found[0].message
+    );
+}
+
 /// The golden set under `tests/golden/hash_logs/` is whole: one log a
-/// golden scenario, each with a line every `every` ticks, nothing else but
+/// golden, each with a line every `every` ticks or turns, nothing else but
 /// the list of blessings, whose last row names the fingerprint every
 /// machine has.
 #[test]

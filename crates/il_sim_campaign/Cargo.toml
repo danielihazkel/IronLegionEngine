@@ -7,6 +7,12 @@ license.workspace = true
 description = "Iron Legion headless campaign simulation (Phase 5)."
 
 [dependencies]
+il_core.workspace = true
+il_data.workspace = true
+il_sim_battle.workspace = true
+serde.workspace = true
+postcard.workspace = true
+thiserror.workspace = true
 
 [lints]
 workspace = true

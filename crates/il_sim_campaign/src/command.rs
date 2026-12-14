@@ -1,0 +1,195 @@
+//! Campaign commands and why one is refused (SIM-CAMP-002, TDD §9).
+//!
+//! A command belongs to one faction and carries that faction's sequence
+//! number. The world holds content by handle; on the wire and in a
+//! recording a command names content by Content ID and a province by its
+//! id in the map file (the play protocol's business, T5-028).
+
+use core::fmt;
+
+use il_core::{ArmyId, BattleId, FactionId, ProvinceId};
+use il_data::{Building, Handle, Technology, UnitType};
+use il_sim_battle::BattleResult;
+use serde::{Deserialize, Serialize};
+
+/// What one faction may ask of another (SIM-CAMP-030).
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum DiplomacyAction {
+    DeclareWar = 0,
+    Break = 1,
+    ProposePeace = 2,
+    ProposeTrade = 3,
+    ProposeAlliance = 4,
+    Accept = 5,
+    Decline = 6,
+}
+il_core::impl_hashable_fieldless_enum!(DiplomacyAction);
+
+/// How a pending battle is resolved without being fought (SIM-CAMP-045).
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum AutoResolveMode {
+    Statistical = 0,
+    Simulated = 1,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum CampaignCommandKind {
+    MoveArmy {
+        army: ArmyId,
+        path: Vec<ProvinceId>,
+    },
+    Recruit {
+        province: ProvinceId,
+        unit: Handle<UnitType>,
+    },
+    Build {
+        province: ProvinceId,
+        building: Handle<Building>,
+    },
+    Research {
+        tech: Handle<Technology>,
+    },
+    SetTax {
+        province: ProvinceId,
+        level: u8,
+    },
+    MergeArmies {
+        into: ArmyId,
+        from: ArmyId,
+    },
+    SplitArmy {
+        army: ArmyId,
+        regiments: Vec<u32>,
+    },
+    DisbandRegiment {
+        army: ArmyId,
+        regiment: u32,
+    },
+    Diplomacy {
+        target: FactionId,
+        action: DiplomacyAction,
+        gold: i64,
+    },
+    EndTurn,
+    AutoResolve {
+        battle: BattleId,
+        mode: AutoResolveMode,
+    },
+    ApplyBattleResult {
+        battle: BattleId,
+        result: Box<BattleResult>,
+    },
+}
+
+impl CampaignCommandKind {
+    /// The name the tools print.
+    pub const fn name(&self) -> &'static str {
+        match self {
+            Self::MoveArmy { .. } => "move_army",
+            Self::Recruit { .. } => "recruit",
+            Self::Build { .. } => "build",
+            Self::Research { .. } => "research",
+            Self::SetTax { .. } => "set_tax",
+            Self::MergeArmies { .. } => "merge_armies",
+            Self::SplitArmy { .. } => "split_army",
+            Self::DisbandRegiment { .. } => "disband_regiment",
+            Self::Diplomacy { .. } => "diplomacy",
+            Self::EndTurn => "end_turn",
+            Self::AutoResolve { .. } => "auto_resolve",
+            Self::ApplyBattleResult { .. } => "apply_battle_result",
+        }
+    }
+}
+
+/// One command of one faction. `seq` is the faction's sequence number: the
+/// world accepts the number it expects next and no other, so a command
+/// lost or sent twice is noticed (`CampaignWorld::command` fills it in).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CampaignCommand {
+    pub faction: FactionId,
+    pub seq: u32,
+    pub kind: CampaignCommandKind,
+}
+
+/// Why a command was refused. A refused command has no effect and uses no
+/// sequence number.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RejectReason {
+    /// The faction number is none of the campaign's.
+    UnknownFaction,
+    /// A destroyed faction gives no command.
+    FactionDestroyed,
+    /// Given outside the faction's phase: the faction is the engine's, has
+    /// ended its turn already, or the turn is being resolved.
+    NotYourPhase,
+    /// A battle waits for its result; only its answer is taken.
+    BattlePending,
+    /// An answer to a battle when none waits, or to another battle.
+    NoBattlePending,
+    /// Not the sequence number the world expects of the faction.
+    OutOfSequence,
+    UnknownArmy,
+    NotYourArmy,
+    UnknownProvince,
+    NotYourProvince,
+    /// A regiment number that is none of the army's.
+    UnknownRegiment,
+    /// A tax level above 2.
+    BadTaxLevel,
+    /// A diplomacy action aimed at the faction itself, at no faction, or at
+    /// the rebels.
+    BadTarget,
+    /// The command's rule is built by a later task (Phase 5): until then it
+    /// is refused after the checks above.
+    NotBuilt,
+}
+
+impl RejectReason {
+    /// The name the tools print.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::UnknownFaction => "unknown_faction",
+            Self::FactionDestroyed => "faction_destroyed",
+            Self::NotYourPhase => "not_your_phase",
+            Self::BattlePending => "battle_pending",
+            Self::NoBattlePending => "no_battle_pending",
+            Self::OutOfSequence => "out_of_sequence",
+            Self::UnknownArmy => "unknown_army",
+            Self::NotYourArmy => "not_your_army",
+            Self::UnknownProvince => "unknown_province",
+            Self::NotYourProvince => "not_your_province",
+            Self::UnknownRegiment => "unknown_regiment",
+            Self::BadTaxLevel => "bad_tax_level",
+            Self::BadTarget => "bad_target",
+            Self::NotBuilt => "not_built",
+        }
+    }
+}
+
+impl fmt::Display for RejectReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+/// A refused command with its reason.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rejection {
+    pub command: CampaignCommand,
+    pub reason: RejectReason,
+}
+
+impl fmt::Display for Rejection {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} of faction {} refused: {}",
+            self.command.kind.name(),
+            self.command.faction.0,
+            self.reason
+        )
+    }
+}

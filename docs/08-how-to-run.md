@@ -374,6 +374,57 @@ cargo test -p il_cli --test campaign_map
 - Two provinces that share a border are neighbours by a `land` edge; `edges` in the script changes one (`river_crossing`, `mountain_pass`, `road: true`, `none`) or adds a `sea` edge with its `cost`.
 - Like every command these read the flagship unless told otherwise: `--content-root games/<id>` for another game.
 
+### 5o. A campaign played by the engine (`il_cli campaign run`, T5-027)
+
+A campaign's turns ended one after another with no window, every faction the engine's: the campaign's twin of `il_cli run` (Agent Interface Spec §5.6). Until the campaign's systems are built (T5-021 on) a turn changes little but its number, so the lines below say that the campaign is the same every time, not yet that it is a good one.
+
+```
+cargo run -q -p il_cli -- campaign run rome:mediterranean --turns 20
+cargo run -q -p il_cli -- campaign run rome:mediterranean --turns 20 --table target/campaign/table.jsonl
+cargo run -q -p il_cli -- campaign run rome:mediterranean --turns 20 --snapshot-at 10
+cargo run -q -p il_cli -- campaign run rome:mediterranean --turns 20 --restore-from target/campaign/snapshot.bin
+cargo run -q -p il_cli -- campaign run rome:mediterranean --turns 4 --commands target/play/mediterranean.json5
+cargo test -p il_sim_campaign
+cargo test -p il_tests --test campaign_determinism
+cargo test -p il_cli --test campaign_run
+```
+
+- **What it prints.** A `turn,hash` line after each turn: the turn the campaign has reached and the world's hash there, sixteen hex digits. The same content, map and `--seed` (1 unless given) print the same lines on every system; `--hash-every K` prints every K-th, `--hash-log F` writes them to a file. A faction destroyed and a campaign won are named on standard error (`# won turn=31 faction=rome:rome`).
+- **`--turns N`** is the turn to play to, as `run --ticks` is a battle's tick: a run restored at turn 10 with `--turns 20` plays ten turns.
+- **`--snapshot-at T`** writes the world when it stands at turn `T` (`target/campaign/snapshot.bin`, or `--snapshot-out F`) and goes on; **`--restore-from F`** starts from such a file, with its seed, and prints the lines of the unbroken run from there. The map named on the line must be the snapshot's.
+- **`--table F`** writes a row a faction a turn as JSON Lines, the start first: `turn`, `season`, `year`, `faction`, `rebels`, `destroyed`, `provinces`, `treasury`, `armies`, `regiments`, `soldiers`, `wars` (the powers it fights; the rebels, who fight everyone, are not counted). The columns grow with the campaign's systems.
+- **`--commands F`** plays a campaign recording, the file a campaign session's `record` writes (§5p; the line above plays the one §5p's session wrote): its seed, the factions it played and each command in its turn, and prints the session's hashes. The engine ends a turn the recording says no more of. A recording that no longer plays (a command refused, a province the map has not) ends the command with exit code 1 and the command's number.
+- A map the content has not stops the command with exit code 2 and the list of the maps it has.
+- The twenty turns of the flagship's campaign are one of the guard's hash goldens (§5l): a task that changes what a turn does records them again with `--bless-hashes`.
+
+### 5p. Play a campaign over the protocol (`il_cli play`, T5-028)
+
+The same `il_cli play` holds a campaign when its `load` names a campaign map: a request per line in, a response per line out, a turn where a battle has a tick (Agent Interface Spec §6.9, `docs/schemas/campaign-observation.schema.json`). It is how a campaign is played before it has a window, and how each of the campaign's systems is tried as it is built.
+
+```
+cargo run -q -p il_cli -- play
+{"request": "load", "campaign": "rome:mediterranean", "faction": "rome:rome"}
+{"request": "observe", "as": "rome:rome"}
+{"request": "command", "faction": "rome:rome", "kind": {"SetTax": {"province": "latium", "level": 2}}}
+{"request": "end_turn"}
+{"request": "end_turn", "turns": 3}
+{"request": "record", "campaign": "target/play/mediterranean.json5"}
+{"request": "quit"}
+```
+
+```
+cargo run -q -p il_cli -- describe commands
+cargo test -p il_cli --test play_campaign
+```
+
+- **`load`** takes the campaign map's Content ID, the faction you play (`factions` for several; neither, and the engine plays them all) and a `seed` (1). The response lists the campaign's factions and who gives each its orders, and `waiting` says whose move it is.
+- Every response has `turn`, `campaign_phase` and the campaign's `hash`; `tick` and `phase` are null. This session ends at turn 4 with the hash `99be5e2d5b34ebdd`, which is the last line `campaign run --commands` prints for its recording (§5o). `docs/schemas/examples/play.campaign.jsonl` is a longer session with its responses, requests and responses on alternate lines.
+- **`command`** is answered at once: `applied`, or `ok: false` with the reason's code (`order.not_your_province`, `order.not_built`; `il_cli explain <code>`). `describe commands` lists the campaign's commands after the battle's, and marks those whose rule is not built yet: today only `SetTax` and `EndTurn` are carried out, and the others are refused with `order.not_built`.
+- **`end_turn`** ends the turn for your factions and lets the engine's play; with `turns` it ends that many. `events` lists what happened that your factions may know, each with its turn.
+- **`observe`** with a faction you play is what that faction may know: the whole map and its owners, its own books, provinces and armies in full, and other armies only in its own provinces, its allies' and the ones next to them. `"as": "debug"` is everything, and ends the session's `fair` mark.
+- **`snapshot`**, **`restore`** and **`record`** work as in a battle. The recording is a JSON5 file of the session's commands with their turns, which `campaign run --commands` plays to the same hashes (§5o).
+- `step` and `result` are a battle's requests and are refused in a campaign (`play.not_a_battle`); the battle a turn stops at, and fighting it in the same session, come with the campaign's battles (T5-025).
+
 ## 6. Mods
 
 A mod is a folder with a `mod.json5` and a `content/` tree (Modding SDK, `docs/06-modding-sdk-spec.md`). `tests/mods/speed_override/` is the smallest example: it changes one number of the hastati; `tests/mods/velites_wedge_only/` (T3-040) leaves the velites only the wedge so a mixed cohort's groups share no formation and the setup warning shows.

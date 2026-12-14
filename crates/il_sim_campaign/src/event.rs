@@ -1,0 +1,122 @@
+//! What a campaign tells its caller (TDD §9).
+
+use il_core::{ArmyId, BattleId, FactionId, ProvinceId, StateHash, Turn};
+use il_data::ContentId;
+use il_sim_battle::BattleSetup;
+use serde::{Deserialize, Serialize};
+
+use crate::command::{AutoResolveMode, DiplomacyAction};
+use crate::phase::Waiting;
+
+/// The kind of a treaty that was signed or broken.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TreatyKind {
+    Peace,
+    Trade,
+    Alliance,
+}
+
+/// Something that happened. Content is named by Content ID, so an event
+/// can be written out as it is: externally tagged, as a battle's events
+/// are (`{ "TurnEnded": { "turn": 3, "hash": … } }`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CampaignEvent {
+    TurnStarted {
+        turn: Turn,
+    },
+    /// `turn` is the turn that ended; `hash` is taken after the turn number
+    /// rose and before the next turn starts (SIM-CAMP-052).
+    TurnEnded {
+        turn: Turn,
+        hash: StateHash,
+    },
+    BattleRequested {
+        id: BattleId,
+        province: ProvinceId,
+        attacker: FactionId,
+        defender: FactionId,
+        setup: Box<BattleSetup>,
+    },
+    BattleResolved {
+        id: BattleId,
+        winner: Option<FactionId>,
+        mode: Option<AutoResolveMode>,
+    },
+    ProvinceCaptured {
+        province: ProvinceId,
+        by: FactionId,
+        from: FactionId,
+    },
+    ArmyCreated {
+        army: ArmyId,
+    },
+    ArmyDestroyed {
+        army: ArmyId,
+    },
+    GeneralDied {
+        faction: FactionId,
+        army: ArmyId,
+    },
+    GeneralRansomed {
+        faction: FactionId,
+        army: ArmyId,
+        by: FactionId,
+        gold: i64,
+    },
+    TreatySigned {
+        a: FactionId,
+        b: FactionId,
+        kind: TreatyKind,
+    },
+    TreatyBroken {
+        a: FactionId,
+        b: FactionId,
+        kind: TreatyKind,
+    },
+    WarDeclared {
+        a: FactionId,
+        b: FactionId,
+    },
+    ProposalReceived {
+        from: FactionId,
+        to: FactionId,
+        action: DiplomacyAction,
+        gold: i64,
+    },
+    ProposalAnswered {
+        from: FactionId,
+        to: FactionId,
+        action: DiplomacyAction,
+        accepted: bool,
+    },
+    TechResearched {
+        faction: FactionId,
+        tech: ContentId,
+    },
+    BuildingCompleted {
+        province: ProvinceId,
+        building: ContentId,
+    },
+    RegimentRecruited {
+        army: ArmyId,
+        unit: ContentId,
+    },
+    RebellionSpawned {
+        province: ProvinceId,
+        army: ArmyId,
+    },
+    FactionDestroyed {
+        faction: FactionId,
+    },
+    CampaignWon {
+        faction: FactionId,
+    },
+}
+
+/// What a command, or a turn played on, gave: the events in the order they
+/// happened and whose move it is now.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CampaignOutput {
+    pub events: Vec<CampaignEvent>,
+    pub waiting: Waiting,
+}

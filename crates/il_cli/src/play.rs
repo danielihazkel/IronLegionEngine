@@ -30,6 +30,7 @@ use crate::autoresolve::AiPlayers;
 use crate::codes;
 use crate::observe::{Detail, View, frame_detail, observe, phase_name};
 use crate::output::{classify, display_path, game_fault};
+use crate::play_campaign::CampaignSession;
 use crate::session::{Mark, SessionCore};
 
 /// The protocol version every response carries as `v`.
@@ -45,8 +46,9 @@ pub const TICK_CAP: u32 = 200_000;
 pub const DEFAULT_MAX_TICKS: u32 = 12_000;
 
 /// The requests this build answers.
-const REQUESTS: [&str; 9] = [
-    "load", "step", "command", "observe", "snapshot", "restore", "result", "record", "quit",
+const REQUESTS: [&str; 10] = [
+    "load", "step", "command", "observe", "snapshot", "restore", "result", "record", "end_turn",
+    "quit",
 ];
 
 /// The most snapshots a session keeps by name: each holds a whole world.
@@ -191,7 +193,7 @@ pub struct PlayError {
 
 impl PlayError {
     /// An error of the protocol's own, with the code's standing hint.
-    fn new(code: il_data::codes::Code, message: impl Into<String>) -> Self {
+    pub(crate) fn new(code: il_data::codes::Code, message: impl Into<String>) -> Self {
         Self {
             code: code.as_str().to_string(),
             message: message.into(),
@@ -199,12 +201,12 @@ impl PlayError {
         }
     }
 
-    fn bad_field(message: impl Into<String>) -> Self {
+    pub(crate) fn bad_field(message: impl Into<String>) -> Self {
         Self::new(codes::PLAY_BAD_FIELD, message)
     }
 
     /// The fault a `load` met, under the code `il_cli run` would exit with.
-    fn of(err: &anyhow::Error, inputs: &[PathBuf]) -> Self {
+    pub(crate) fn of(err: &anyhow::Error, inputs: &[PathBuf]) -> Self {
         let outcome = classify(err, inputs);
         match outcome.diagnostics.into_iter().next() {
             Some(d) => Self {
@@ -227,6 +229,12 @@ pub struct Response {
     pub tick: Option<u32>,
     pub hash: Option<String>,
     pub phase: Option<&'static str>,
+    /// A campaign session only (T5-028): the campaign's turn and the
+    /// phase of that turn. A battle's responses do not have the two keys.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub campaign_phase: Option<&'static str>,
     pub fair: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<PlayError>,
@@ -293,22 +301,32 @@ pub fn read_line(input: &mut dyn BufRead, cap: usize) -> std::io::Result<Option<
 
 /// The fields of a request, taken one by one; what is left over at the end
 /// is unknown and refused. Every message names its field.
-struct Fields {
+pub(crate) struct Fields {
     map: Map<String, Value>,
 }
 
 impl Fields {
-    fn take(&mut self, name: &str) -> Option<Value> {
+    /// Whether the request has this field, without taking it.
+    fn has(&self, name: &str) -> bool {
+        self.map.contains_key(name)
+    }
+
+    pub(crate) fn take(&mut self, name: &str) -> Option<Value> {
         self.map.remove(name)
     }
 
-    fn need(&mut self, name: &str) -> Result<Value, PlayError> {
+    pub(crate) fn need(&mut self, name: &str) -> Result<Value, PlayError> {
         self.take(name)
             .ok_or_else(|| PlayError::bad_field(format!("{name}: missing")))
     }
 
     /// A whole number in `min..=max`.
-    fn uint(&mut self, name: &str, min: u64, max: u64) -> Result<Option<u64>, PlayError> {
+    pub(crate) fn uint(
+        &mut self,
+        name: &str,
+        min: u64,
+        max: u64,
+    ) -> Result<Option<u64>, PlayError> {
         self.take(name)
             .map(|v| uint(name, &v, min, max))
             .transpose()
@@ -324,7 +342,7 @@ impl Fields {
             .transpose()
     }
 
-    fn string(&mut self, name: &str) -> Result<Option<String>, PlayError> {
+    pub(crate) fn string(&mut self, name: &str) -> Result<Option<String>, PlayError> {
         self.take(name)
             .map(|v| match v {
                 Value::String(s) if !s.is_empty() => Ok(s),
@@ -367,7 +385,7 @@ impl Fields {
     }
 
     /// Refuses whatever was not taken.
-    fn done(self, request: &str) -> Result<(), PlayError> {
+    pub(crate) fn done(self, request: &str) -> Result<(), PlayError> {
         match self.map.keys().next() {
             None => Ok(()),
             Some(name) => Err(PlayError::bad_field(format!(
@@ -377,7 +395,7 @@ impl Fields {
     }
 }
 
-fn uint(name: &str, value: &Value, min: u64, max: u64) -> Result<u64, PlayError> {
+pub(crate) fn uint(name: &str, value: &Value, min: u64, max: u64) -> Result<u64, PlayError> {
     value
         .as_u64()
         .filter(|n| (min..=max).contains(n))
@@ -648,7 +666,11 @@ impl Session {
 /// The protocol's state: the content, and the session once one is loaded.
 pub struct Protocol {
     regs: Arc<Registries>,
+    /// The battle loaded, if the session is a battle's.
     session: Option<Session>,
+    /// The campaign loaded, if the session is a campaign's (T5-028). At
+    /// most one of the two is there: a `load` of either replaces both.
+    campaign: Option<CampaignSession>,
     quit: bool,
 }
 
@@ -657,6 +679,7 @@ impl Protocol {
         Self {
             regs,
             session: None,
+            campaign: None,
             quit: false,
         }
     }
@@ -681,6 +704,14 @@ impl Protocol {
             ),
             None => (None, None, None, true),
         };
+        // A campaign has a turn where a battle has a tick.
+        let (turn, campaign_phase, hash, fair) = match &self.campaign {
+            Some(c) => {
+                let (turn, hash, phase) = c.header();
+                (Some(turn), Some(phase), Some(hash), c.fair)
+            }
+            None => (None, None, hash, fair),
+        };
         let (ok, error, body) = match result {
             Ok(body) => (true, None, body),
             Err(error) => (false, Some(error), Map::new()),
@@ -693,6 +724,8 @@ impl Protocol {
             tick,
             hash,
             phase,
+            turn,
+            campaign_phase,
             fair,
             error,
             body,
@@ -743,13 +776,92 @@ impl Protocol {
             return Err(PlayError::new(codes::PLAY_UNKNOWN_REQUEST, what));
         };
         *name = Some(request);
+        // A campaign session answers the requests it shares with a battle
+        // in its own way, has `end_turn` for `step`, and no `result`.
+        if request == "load" && fields.has("campaign") {
+            let (session, body) = CampaignSession::load(&self.regs, fields)?;
+            self.session = None;
+            self.campaign = Some(session);
+            return Ok(body);
+        }
+        if request == "end_turn" {
+            return match (&mut self.campaign, &self.session) {
+                (Some(campaign), _) => campaign.end_turn(fields),
+                (None, Some(_)) => Err(PlayError::new(
+                    codes::PLAY_NOT_A_CAMPAIGN,
+                    "`end_turn` ends a campaign's turn, and this session holds a battle: `step` advances it",
+                )),
+                (None, None) => Err(PlayError::new(
+                    codes::PLAY_NO_SESSION,
+                    "`end_turn` needs a campaign: no `load` has succeeded yet",
+                )),
+            };
+        }
+        if self.campaign.is_some() {
+            let restores_a_file = request == "restore" && fields.has("path");
+            if matches!(request, "step" | "result") {
+                return Err(PlayError::new(
+                    codes::PLAY_NOT_A_BATTLE,
+                    format!(
+                        "`{request}` is a battle's request, and this session holds a campaign: `end_turn` advances it"
+                    ),
+                ));
+            }
+            if let Some(campaign) = self.campaign.as_mut().filter(|_| !restores_a_file) {
+                return match request {
+                    "command" => campaign.command(fields),
+                    "observe" => campaign.observe(fields),
+                    "snapshot" => campaign.snapshot(fields),
+                    "record" => campaign.record(fields),
+                    "restore" => {
+                        let mut fields = fields;
+                        let name = snapshot_name(&fields.need("name")?)?;
+                        fields.done("restore")?;
+                        campaign.restore_named(&name)
+                    }
+                    "load" => {
+                        // A battle's load: it replaces the campaign only
+                        // once it has succeeded.
+                        let body = self.load(fields)?;
+                        self.campaign = None;
+                        Ok(body)
+                    }
+                    _ => {
+                        fields.done(request)?;
+                        self.quit = true;
+                        Ok(Map::new())
+                    }
+                };
+            }
+        }
+        if request == "restore"
+            && let Some(Value::String(path)) = fields.map.get("path")
+            && !fields.has("name")
+            && crate::play_campaign::is_campaign_snapshot(Path::new(path))
+        {
+            let path = PathBuf::from(path);
+            let mut fields = fields;
+            fields.take("path");
+            fields.done("restore")?;
+            let (session, body) = CampaignSession::restore_file(&self.regs, &path)?;
+            self.session = None;
+            self.campaign = Some(session);
+            return Ok(body);
+        }
         match request {
             "load" => self.load(fields),
             "step" => self.step(fields),
             "command" => self.command(fields),
             "observe" => self.observe(fields),
             "snapshot" => self.snapshot(fields),
-            "restore" => self.restore(fields),
+            "restore" => {
+                let body = self.restore(fields)?;
+                // A battle save restored while a campaign was held.
+                if self.session.is_some() {
+                    self.campaign = None;
+                }
+                Ok(body)
+            }
             "record" => self.record(fields),
             "result" => self.result(fields),
             _ => {
@@ -1257,7 +1369,7 @@ impl Protocol {
 
 /// A snapshot's name: lower-case letters, digits and underscores, at most
 /// 64 of them.
-fn snapshot_name(value: &Value) -> Result<String, PlayError> {
+pub(crate) fn snapshot_name(value: &Value) -> Result<String, PlayError> {
     value
         .as_str()
         .filter(|s| {
@@ -1274,7 +1386,7 @@ fn snapshot_name(value: &Value) -> Result<String, PlayError> {
 }
 
 /// The folder a file is written into, made if it is not there.
-fn make_parent(path: &Path) -> anyhow::Result<()> {
+pub(crate) fn make_parent(path: &Path) -> anyhow::Result<()> {
     use anyhow::Context;
     match path.parent() {
         Some(dir) if !dir.as_os_str().is_empty() => std::fs::create_dir_all(dir)

@@ -104,6 +104,7 @@ pub const TOOLS_ALLOWED: &[(&str, &[&str], &[&str])] = &[
             "il_data",
             "il_ai",
             "il_sim_battle",
+            "il_sim_campaign",
             "il_save",
             "il_assets",
             "il_mapedit",
