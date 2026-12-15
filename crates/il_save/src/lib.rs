@@ -31,7 +31,8 @@ use thiserror::Error;
 pub const MAGIC: &[u8; 4] = b"ILSV";
 /// Schema version of the [`Replay`] body.
 /// 2: the setup a replay carries has `RegimentSetup.ranks` (T5-086).
-pub const REPLAY_VERSION: u32 = 2;
+/// 3: and `RegimentSetup.morale_mod` (T5-030).
+pub const REPLAY_VERSION: u32 = 3;
 /// The engine version written into headers.
 pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// File extensions.

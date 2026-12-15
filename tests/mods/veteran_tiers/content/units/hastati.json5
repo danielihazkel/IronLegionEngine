@@ -1,0 +1,10 @@
+// Hastati of level 3 and above hit and parry far better and stand firmer;
+// from level 6 they stand firmer still. Below level 3 nothing applies.
+{
+  $override: "merge",
+  id: "rome:hastati",
+  experience_tiers: [
+    { xp: 3, attack: 30, defence: 30, morale: 5 },
+    { xp: 6, attack: 30, defence: 30, morale: 12 },
+  ],
+}

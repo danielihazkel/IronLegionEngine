@@ -364,11 +364,11 @@ pub fn apex_height(arc: ProjectileArc, d: S, r: &CombatRules) -> S {
 }
 
 /// SIM-PROJ-004: the aim offset at angle `draw × 2π` and length `d × (1 −
-/// accuracy) × scatter_scale` (times the weather accuracy penalty, `1`
-/// until the weather rules of Phase 5).
-pub fn scatter(d: S, accuracy: S, scatter_scale: S, draw: S) -> V2 {
+/// accuracy) × scatter_scale × accuracy_penalty`, the weather's
+/// (SIM-WTH-002, `WeatherRes`, T5-030): `1` changes nothing.
+pub fn scatter(d: S, accuracy: S, scatter_scale: S, accuracy_penalty: S, draw: S) -> V2 {
     let angle = draw * S::TAU;
-    let length = d * (S::ONE - accuracy) * scatter_scale;
+    let length = d * (S::ONE - accuracy) * scatter_scale * accuracy_penalty;
     V2::new(angle.cos(), angle.sin()) * length
 }
 
@@ -503,21 +503,33 @@ mod tests {
             S::from_i32(10)
         );
         // 35 m at accuracy 0.5 and scale 0.15: a 2.625 m offset.
-        let off = scatter(S::from_i32(35), S::HALF, S::from_f32_data(0.15), S::ZERO);
+        let scale = S::from_f32_data(0.15);
+        let off = scatter(S::from_i32(35), S::HALF, scale, S::ONE, S::ZERO);
         assert!((off.length() - S::from_f32_data(2.625)).abs() < S::from_f32_data(1e-4));
         assert!(off.x > S::ZERO && off.y.abs() < S::from_f32_data(1e-4));
         // A quarter turn points along +y; perfect accuracy scatters nothing.
         let up = scatter(
             S::from_i32(35),
             S::HALF,
-            S::from_f32_data(0.15),
+            scale,
+            S::ONE,
             S::from_f32_data(0.25),
         );
         assert!(up.y > S::from_i32(2) && up.x.abs() < S::from_f32_data(1e-4));
         assert_eq!(
-            scatter(S::from_i32(35), S::ONE, S::from_f32_data(0.15), S::HALF),
+            scatter(S::from_i32(35), S::ONE, scale, S::ONE, S::HALF),
             V2::ZERO
         );
+        // SIM-WTH-002: rain's 1.3 scatters 1.3 times as wide, the same way.
+        let wet = scatter(
+            S::from_i32(35),
+            S::HALF,
+            scale,
+            S::from_f32_data(1.3),
+            S::ZERO,
+        );
+        assert!((wet.length() - S::from_f32_data(3.4125)).abs() < S::from_f32_data(1e-4));
+        assert!(wet.x > off.x && wet.y.abs() < S::from_f32_data(1e-4));
     }
 
     #[test]

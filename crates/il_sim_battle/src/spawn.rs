@@ -315,6 +315,7 @@ pub(crate) fn spawn_regiment(
     placement: Option<(V2, Angle<S>)>,
 ) -> Option<SoldierId> {
     let count = setup.total() + u16::from(general.is_some());
+    let experience = setup.experience_mean().min(9);
     let (units, morale_base, template, slots, assignment, ranks, energy, slot_count, any_ranged) = {
         let regs = world.resource::<Regs>();
         let mut units = composition::resolve_groups(&regs.0, setup);
@@ -382,7 +383,11 @@ pub(crate) fn spawn_regiment(
         }
         (
             units,
-            composition::weighted_mean(&regs.0, &as_set_up, |u| u.morale_base),
+            // SIM-CAMP-042 (T5-030): each group's unit adds the `morale`
+            // of its experience tier at the regiment's level.
+            composition::weighted_mean(&regs.0, &as_set_up, |u| {
+                u.morale_base + u.experience_tier(experience).map_or(S::ZERO, |t| t.morale)
+            }),
             template,
             slots,
             assignment,
@@ -411,7 +416,6 @@ pub(crate) fn spawn_regiment(
         facing,
     };
     let fatigue = S::from_f32_data(setup.fatigue);
-    let experience = setup.experience_mean().min(9);
 
     let rid = world.resource_mut::<Ids>().regiments.alloc();
     let regiment_entity = world
@@ -425,13 +429,15 @@ pub(crate) fn spawn_regiment(
                 soldiers: Vec::with_capacity(usize::from(count)),
             },
             anchor,
-            // SIM-MOR-001: `morale_base × (1 + exp_bonus × experience)`, and
-            // the state that morale falls into (SIM-MOR-003; hastati start
-            // Unsettled at 60), so the first tick raises no event. A mixed
-            // regiment's base is the count-weighted mean of its groups'.
+            // SIM-MOR-001: `(morale_base + morale_mod) × (1 + exp_bonus ×
+            // experience)`, and the state that morale falls into
+            // (SIM-MOR-003; hastati start Unsettled at 60), so the first
+            // tick raises no event. A mixed regiment's base is the
+            // count-weighted mean of its groups', each with its experience
+            // tier's `morale`; `morale_mod` is the setup's (T5-030).
             {
                 let rules = &world.resource::<Regs>().0.rules.morale;
-                let m = (morale_base
+                let m = ((morale_base + S::from_i32(i32::from(setup.morale_mod)))
                     * (S::ONE + rules.exp_bonus * S::from_i32(i32::from(experience))))
                 .clamp(S::ZERO, S::from_i32(100));
                 let mut morale = Morale::new(m, count);

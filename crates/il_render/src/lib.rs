@@ -25,7 +25,7 @@ pub use atlas::{
     Atlas, AtlasError, AtlasId, MaskImage, Rgba8Image, anim_column, atlas_path, mask_path,
 };
 pub use camera::Camera;
-pub use colours::{SIDES_APART, SideColours, side_tint};
+pub use colours::{FieldTint, SIDES_APART, SideColours, side_tint};
 pub use debug::{DebugFlags, NARROW_CORRIDOR_M, build_debug_lines, nav_grid_lines};
 pub use egui_pass::EguiPaint;
 pub use lines::{LineScene, LineVertex};

@@ -14,6 +14,8 @@
 struct Globals {
     screen: vec2<f32>,
     _pad: vec2<f32>,
+    // T5-030: the weather's tint, linear rgb and its strength (0 none).
+    weather: vec4<f32>,
 };
 
 struct AtlasInfo {
@@ -115,5 +117,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     if ((in.flags & 1u) != 0u) {
         colour = vec4<f32>(min(colour.rgb * 1.35 + 0.08, vec3<f32>(1.0)), colour.a);
     }
+    // The weather over the sprite, as over the ground under it.
+    colour = vec4<f32>(mix(colour.rgb, globals.weather.rgb, globals.weather.a), colour.a);
     return colour;
 }

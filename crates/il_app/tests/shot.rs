@@ -282,6 +282,86 @@ fn the_melee_close_up_shows_soldiers_of_both_sides() {
     assert_eq!(field["request"], serde_json::json!({ "fit": "map" }));
 }
 
+/// T5-030 (SIM-WTH-003): the same battle at the same tick in clear
+/// weather, in rain and in fog. The sidecar names the weather, the clear
+/// picture is the one a scenario without a weather gives, and rain and fog
+/// lay their tints over the field: rain's `#465064` darkens it, fog's
+/// `#c8c8c8` pales it.
+#[test]
+fn rain_and_fog_tint_the_field_and_the_sidecar_names_the_weather() {
+    let source = std::fs::read_to_string(root().join("tests/scenarios/ai_skirmish_300.json5"))
+        .expect("the scenario")
+        .replace("\r\n", "\n");
+    let anchor = "  map_id: \"rome:test_field\",\n";
+    assert_eq!(source.matches(anchor).count(), 1, "the scenario's map line");
+    let dir = out_dir("weather");
+    std::fs::create_dir_all(&dir).expect("the folder");
+    let out = dir.to_str().expect("a UTF-8 path");
+    // The mean colour of the picture and its sidecar's weather.
+    let capture = |name: &str, weather: Option<&str>| {
+        let text_of = match weather {
+            Some(w) => source.replace(anchor, &format!("{anchor}  weather: \"{w}\",\n")),
+            None => source.clone(),
+        };
+        let scenario = dir.join(format!("{name}.json5"));
+        std::fs::write(&scenario, text_of).expect("the scenario copy");
+        let output = shot(&[
+            scenario.to_str().expect("a UTF-8 path"),
+            "--name",
+            name,
+            "--tick",
+            "200",
+            "--out",
+            out,
+            "--adapter",
+            "software",
+        ]);
+        assert_eq!(code(&output), 0, "{name}: {}", text(&output.stderr));
+        let (_, _, rgba) = decode(&dir.join(format!("{name}.png")));
+        let pixels = (rgba.len() / 4) as f64;
+        let mean = |channel: usize| {
+            rgba.as_chunks::<4>()
+                .0
+                .iter()
+                .map(|p| f64::from(p[channel]))
+                .sum::<f64>()
+                / pixels
+        };
+        let side = sidecar(&dir, name);
+        (
+            [mean(0), mean(1), mean(2)],
+            side["battle"]["weather"].as_str().unwrap().to_string(),
+            side["battle"]["state_hash"].as_str().unwrap().to_string(),
+            rgba,
+        )
+    };
+    let (plain, plain_weather, plain_hash, plain_rgba) = capture("plain", None);
+    let (clear, clear_weather, clear_hash, clear_rgba) = capture("clear", Some("clear"));
+    let (rain, rain_weather, _, _) = capture("rain", Some("rain"));
+    let (fog, fog_weather, _, _) = capture("fog", Some("fog"));
+    assert_eq!(
+        [&plain_weather, &clear_weather, &rain_weather, &fog_weather],
+        ["clear", "clear", "rain", "fog"]
+    );
+    assert_eq!(plain_hash, clear_hash);
+    assert!(plain_rgba == clear_rgba, "clear weather draws no tint");
+    assert_eq!(plain, clear);
+    let light = |c: [f64; 3]| c[0] + c[1] + c[2];
+    assert!(
+        light(rain) < light(clear) - 6.0,
+        "rain darkens the field: {rain:?} against {clear:?}"
+    );
+    assert!(
+        light(fog) > light(clear) + 6.0,
+        "fog pales the field: {fog:?} against {clear:?}"
+    );
+    // Rain's tint is bluer than it is red; the field in rain leans so too.
+    assert!(
+        rain[2] - rain[0] > clear[2] - clear[0],
+        "rain cools the field: {rain:?} against {clear:?}"
+    );
+}
+
 /// T5-087: a road 8 m wide, laid at 45 degrees by a map script, is drawn
 /// 8 m wide at 24 px/m and its edge is a straight line. The zone raster is
 /// 2 m cells; read cell by cell its edge was a staircase of 48 px squares,

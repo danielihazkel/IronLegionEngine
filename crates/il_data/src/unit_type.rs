@@ -250,6 +250,17 @@ pub struct UnitType {
 }
 
 impl UnitType {
+    /// SIM-CMBT-017 / SIM-CAMP-042 (T5-030): the `experience_tiers` entry
+    /// that applies to a regiment of `level` (0 to 9), the one with the
+    /// greatest `xp` not above it (of two with the same `xp`, the later in
+    /// the file); `None` when every entry asks for more.
+    pub fn experience_tier(&self, level: u8) -> Option<&ExperienceTier> {
+        self.experience_tiers
+            .iter()
+            .filter(|t| t.xp <= u32::from(level))
+            .max_by_key(|t| t.xp)
+    }
+
     /// The sprite set handle; set by `resolve`, which every loaded item
     /// passes through.
     pub fn sprite_set(&self) -> Handle<SpriteSet> {

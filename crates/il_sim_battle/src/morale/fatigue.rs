@@ -74,14 +74,9 @@ pub fn activity(
     })
 }
 
-/// SIM-FAT-002: `weather.fatigue_mult` is `1` until the weather rules of
-/// Phase 5 (the status multiplier of SIM-ABIL-005 already applies, T2-050).
-pub fn weather_fatigue_mult() -> S {
-    S::ONE
-}
-
 /// SIM-FAT-002: the per-second rate of `activity` for a unit with
-/// `armour` and `fatigue_rate_mult` on ground with `zone_fatigue_mult`.
+/// `armour` and `fatigue_rate_mult` on ground with `zone_fatigue_mult` in
+/// weather with `weather_fatigue_mult` (SIM-WTH-003, `WeatherRes`, T5-030).
 /// Armour adds `armour_rate × armour` to every positive base rate before
 /// the multipliers.
 pub fn fatigue_rate(
@@ -89,6 +84,7 @@ pub fn fatigue_rate(
     armour: S,
     fatigue_rate_mult: S,
     zone_fatigue_mult: S,
+    weather_fatigue_mult: S,
     r: &FatigueRules,
 ) -> S {
     let base = match activity {
@@ -104,7 +100,7 @@ pub fn fatigue_rate(
     } else {
         base
     };
-    base * fatigue_rate_mult * zone_fatigue_mult * weather_fatigue_mult()
+    base * fatigue_rate_mult * zone_fatigue_mult * weather_fatigue_mult
 }
 
 /// SIM-FAT-003: the state of fatigue `f` by the three upper bounds.
@@ -140,8 +136,10 @@ pub fn fatigue_tick(
     ids: Res<Ids>,
     regs: Res<Regs>,
     map: Res<MapRes>,
+    weather: Res<crate::resources::WeatherRes>,
 ) {
     let dt = tick_dt();
+    let weather = weather.fatigue_mult;
     let regs = &regs.0;
     let map = &map.0;
     let ids = &ids;
@@ -177,8 +175,14 @@ pub fn fatigue_tick(
             .map_or(S::ONE, |h| regs.zones.get(h).fatigue_mult);
         let unit = regs.units.get(soldier.unit);
         // SIM-ABIL-002 `fatigue_rate` (T2-050) scales the accumulation.
-        let rate =
-            fatigue_rate(act, unit.armour, unit.fatigue_rate_mult, zone, rules) * status_rate;
+        let rate = fatigue_rate(
+            act,
+            unit.armour,
+            unit.fatigue_rate_mult,
+            zone,
+            weather,
+            rules,
+        ) * status_rate;
         fatigue.f = (fatigue.f + rate * dt).clamp(S::ZERO, S::ONE);
     };
     let parallel = bevy_tasks::ComputeTaskPool::try_get().is_some_and(|p| p.thread_num() > 1);
@@ -276,24 +280,24 @@ mod tests {
         let sf = S::from_f32_data;
         let (hastati, velites) = (sf(8.0), sf(2.0));
         assert_eq!(
-            fatigue_rate(Activity::Run, hastati, S::ONE, S::ONE, &r),
+            fatigue_rate(Activity::Run, hastati, S::ONE, S::ONE, S::ONE, &r),
             sf(0.020) + sf(0.0002) * hastati
         );
         assert_eq!(
-            fatigue_rate(Activity::Run, velites, S::ONE, S::ONE, &r),
+            fatigue_rate(Activity::Run, velites, S::ONE, S::ONE, S::ONE, &r),
             sf(0.020) + sf(0.0002) * velites
         );
         assert_eq!(
-            fatigue_rate(Activity::Idle, hastati, S::ONE, S::ONE, &r),
+            fatigue_rate(Activity::Idle, hastati, S::ONE, S::ONE, S::ONE, &r),
             sf(-0.010)
         );
         // Zone and unit multipliers scale the whole rate, recovery included.
         assert_eq!(
-            fatigue_rate(Activity::Idle, hastati, sf(2.0), S::HALF, &r),
+            fatigue_rate(Activity::Idle, hastati, sf(2.0), S::HALF, S::ONE, &r),
             sf(-0.010) * sf(2.0) * S::HALF
         );
         assert_eq!(
-            fatigue_rate(Activity::March, velites, S::ONE, S::from_i32(2), &r),
+            fatigue_rate(Activity::March, velites, S::ONE, S::from_i32(2), S::ONE, &r),
             (sf(0.002) + sf(0.0002) * velites) * S::from_i32(2)
         );
     }

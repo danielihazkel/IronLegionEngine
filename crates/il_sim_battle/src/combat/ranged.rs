@@ -334,6 +334,8 @@ struct Ctx<'a, 'w, 's> {
     tick: Tick,
     seed: u64,
     volley: bool,
+    /// SIM-WTH-002 (T5-030): the weather's scatter multiplier.
+    accuracy_penalty: S,
     out: &'a Mutex<Vec<Shot>>,
 }
 
@@ -448,6 +450,7 @@ impl Ctx<'_, '_, '_> {
                 d0,
                 rg.accuracy * st_i.accuracy,
                 c.scatter_scale,
+                self.accuracy_penalty,
                 hash_draw::<S>(self.seed, self.tick, soldier.id.0, 0),
             );
 
@@ -513,6 +516,7 @@ pub fn ranged_fire(
     gate: Res<RangedGateRes>,
     melee_gate: Res<MeleeGateRes>,
     shots: Res<Shots>,
+    weather: Res<crate::resources::WeatherRes>,
 ) {
     if gate.may_fire.len() != ids.regiment_entities.len() || !gate.may_fire.iter().any(|m| *m) {
         return;
@@ -539,6 +543,7 @@ pub fn ranged_fire(
         tick: clock.tick,
         seed: rng.draw_seed(StreamId::CombatRanged),
         volley: regs.0.rules.combat.volley,
+        accuracy_penalty: weather.accuracy_penalty,
         out: &shots.0,
     };
     let ctx = &ctx;

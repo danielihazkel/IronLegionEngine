@@ -22,6 +22,7 @@
     "bounds": { "min": { "x": 157.538, "y": 132.923 }, "max": { "x": 354.462, "y": 379.077 } },
     "request": { "fit": "armies", "margin_m": 40 },
     "tier": "aggregation",
+    "weather": "clear",
     "observer": null,
     "side_colours": ["#b03a2e", "#3a6fb0"],
     "overlays": ["ai"],

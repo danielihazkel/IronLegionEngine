@@ -96,6 +96,7 @@ impl BattleWorld {
         world.insert_resource(LastHash::default());
         world.insert_resource(ThreadCount(1));
         world.insert_resource(SetupRes(None));
+        world.insert_resource(crate::resources::WeatherRes::default());
         let flat_map = LoadedMap::flat(S::from_i32(FLAT_MAP_SIZE), S::from_i32(FLAT_MAP_SIZE));
         world.insert_resource(NavGridRes(NavGrid::from_map(
             &flat_map,
@@ -144,6 +145,13 @@ impl BattleWorld {
     }
 
     pub(crate) fn set_setup(&mut self, setup: BattleSetup) {
+        // SIM-WTH-001..003 (T5-030): the weather's numbers, from the setup
+        // on a new battle and on a restored one alike.
+        let weather = crate::resources::WeatherRes::of(
+            setup.weather,
+            self.world.resource::<Regs>().0.rules.weather.as_ref(),
+        );
+        self.world.insert_resource(weather);
         self.world.resource_mut::<SetupRes>().0 = Some(setup);
     }
 

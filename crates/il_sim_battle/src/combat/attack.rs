@@ -214,7 +214,16 @@ impl Ctx<'_, '_, '_> {
         let ri = self.ids.regiment_index(soldier.regiment);
         let st_i = self.gate.status(ri);
         let st_j = self.gate.status(self.ids.regiment_index(other.regiment));
-        let a = unit_i.attack
+        // SIM-CMBT-017 (T5-030): each soldier's unit adds the `attack` or
+        // `defence` of its experience tier at its regiment's level, before
+        // every multiplier.
+        let tier_attack = unit_i
+            .experience_tier(combat_i.experience)
+            .map_or(S::ZERO, |t| t.attack);
+        let tier_defence = unit_j
+            .experience_tier(combat_j.experience)
+            .map_or(S::ZERO, |t| t.defence);
+        let a = (unit_i.attack + tier_attack)
             * fm_i.attack
             * mm_i.attack
             * (S::ONE + template_i.integrity_bonus_attack * form_i.integrity)
@@ -229,7 +238,7 @@ impl Ctx<'_, '_, '_> {
             * anti_cav_i;
         let (dmg_mult, def_mult) = arc_mults(arc, c);
         let terrain = terrain_defence_at(self.map, self.regs, p_i, p_j);
-        let d = unit_j.defence
+        let d = (unit_j.defence + tier_defence)
             * fm_j.defence
             * mm_j.defence
             * (S::ONE + template_j.integrity_bonus_defence * form_j.integrity)

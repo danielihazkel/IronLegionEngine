@@ -846,6 +846,7 @@ pub(crate) fn battle_block(d: &Drawn<'_>) -> BattleBlock {
         },
         "request": d.request,
         "tier": snapshot.tier.label(),
+        "weather": weather_label(d.frame),
         "observer": d.observer,
         "side_colours": (0..d.frame.sides().len())
             .map(|s| {
@@ -896,6 +897,16 @@ struct Stage {
     snapshot: RenderSnapshot,
     sprites: SpriteScene,
     lines: LineScene,
+}
+
+/// The battle's weather as a sidecar names it; a frame without a setup
+/// (none in a capture) is clear.
+fn weather_label(frame: &BattleFrame) -> &'static str {
+    match frame.setup().map(|s| s.weather) {
+        Some(il_sim_battle::Weather::Rain) => "rain",
+        Some(il_sim_battle::Weather::Fog) => "fog",
+        Some(il_sim_battle::Weather::Clear) | None => "clear",
+    }
 }
 
 /// One capture as written: its sidecar and the checks that did not hold.
@@ -957,6 +968,7 @@ fn capture(shot: &Shot, stage: &mut Stage) -> anyhow::Result<Captured> {
                 camera: Some(camera),
                 sprites: &stage.sprites,
                 lines: &stage.lines,
+                tint: il_render::FieldTint::of_battle(&frame, &stage.regs),
             },
             None,
         )

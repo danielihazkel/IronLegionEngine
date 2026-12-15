@@ -228,7 +228,7 @@ impl TerrainMesh {
     }
 }
 
-/// Camera uniform of the terrain shader (64 bytes).
+/// Camera uniform of the terrain shader, with the weather's tint (80 bytes).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct TerrainGlobals {
@@ -242,6 +242,9 @@ pub(crate) struct TerrainGlobals {
     pub zone_dims: [u32; 2],
     pub contour: f32,
     pub _pad: f32,
+    /// `FieldTint::uniform` (T5-030): linear rgb and the strength; zero
+    /// from `new`, set by the renderer for the frame.
+    pub weather: [f32; 4],
 }
 
 /// The 2×2 view rotation of `camera` as the shader reads it
@@ -268,6 +271,7 @@ impl TerrainGlobals {
             zone_dims,
             contour: CONTOUR_METRES,
             _pad: 0.0,
+            weather: [0.0; 4],
         }
     }
 }
@@ -588,7 +592,7 @@ mod tests {
         assert_eq!(mesh.zone_texels.len(), 256);
         assert_eq!(TerrainMesh::padded_row_bytes(400), 512);
         assert_eq!(TerrainMesh::padded_row_bytes(512), 512);
-        assert_eq!(std::mem::size_of::<TerrainGlobals>(), 64);
+        assert_eq!(std::mem::size_of::<TerrainGlobals>(), 80);
         assert_eq!(std::mem::size_of::<TerrainVertex>(), 16);
         assert!(mesh.palette[usize::from(WATER_INDEX)][2] > 0.3);
     }

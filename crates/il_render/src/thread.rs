@@ -89,6 +89,8 @@ pub struct FrameJob {
     /// The caller's mark on this frame, handed back in its [`FrameSample`]
     /// (T4-032: the zoom step a measured frame belongs to; 0 otherwise).
     pub tag: u32,
+    /// The weather's tint over the field (T5-030); none by default.
+    pub tint: crate::colours::FieldTint,
 }
 
 impl Default for FrameJob {
@@ -105,6 +107,7 @@ impl Default for FrameJob {
             clear_terrain: false,
             atlases: Vec::new(),
             tag: 0,
+            tint: crate::colours::FieldTint::NONE,
         }
     }
 }

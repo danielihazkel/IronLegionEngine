@@ -25,6 +25,8 @@ struct Globals {
     zone_dims: vec2<u32>,
     contour: f32,
     _pad: f32,
+    // T5-030: the weather's tint, linear rgb and its strength (0 none).
+    weather: vec4<f32>,
 };
 
 struct Palette {
@@ -114,5 +116,6 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let f = fract(level);
     let line = 1.0 - smoothstep(0.0, w, min(f, 1.0 - f));
     colour = colour * (1.0 - 0.22 * line);
+    colour = mix(colour, globals.weather.rgb, globals.weather.a);
     return vec4<f32>(colour, 1.0);
 }

@@ -1056,6 +1056,7 @@ pub(crate) fn run_offscreen(
     );
     let mut handle = BattleHandle::new_measured(session, inputs.sim_thread);
     renderer.set_terrain(&TerrainMesh::build(handle.view().map(), &regs));
+    let tint = il_render::FieldTint::of_battle(handle.view(), &regs);
     let mut camera = scene::first_camera(handle.view(), screen);
     let selected = std::collections::BTreeSet::new();
     let (mut snapshot, mut sprites, mut lines) = (
@@ -1075,6 +1076,7 @@ pub(crate) fn run_offscreen(
                 camera: Some(camera),
                 sprites: &sprites,
                 lines: &lines,
+                tint,
             },
             None,
         )
@@ -1137,6 +1139,7 @@ pub(crate) fn run_offscreen(
                     camera: Some(camera),
                     sprites: &sprites,
                     lines: &lines,
+                    tint,
                 },
                 None,
             )

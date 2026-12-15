@@ -43,6 +43,7 @@ fn draw(renderer: &mut Renderer, sprites: &SpriteScene) -> Rgba8Image {
         camera: None,
         sprites,
         lines: &lines,
+        tint: il_render::FieldTint::NONE,
     };
     assert!(renderer.render(&scene, None).expect("the frame draws"));
     renderer.read_back().expect("the frame reads back")

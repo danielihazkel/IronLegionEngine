@@ -269,42 +269,6 @@ const AWAITED: &[(&str, &str)] = &[
         "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
     ),
     (
-        "clear.los_mult",
-        "T5-030: weather in a battle (SIM-WTH-001..003)",
-    ),
-    (
-        "clear.accuracy_penalty",
-        "T5-030: weather in a battle (SIM-WTH-001..003)",
-    ),
-    (
-        "clear.fatigue_mult",
-        "T5-030: weather in a battle (SIM-WTH-001..003)",
-    ),
-    (
-        "rain.los_mult",
-        "T5-030: weather in a battle (SIM-WTH-001..003)",
-    ),
-    (
-        "rain.accuracy_penalty",
-        "T5-030: weather in a battle (SIM-WTH-001..003)",
-    ),
-    (
-        "rain.fatigue_mult",
-        "T5-030: weather in a battle (SIM-WTH-001..003)",
-    ),
-    (
-        "fog.los_mult",
-        "T5-030: weather in a battle (SIM-WTH-001..003)",
-    ),
-    (
-        "fog.accuracy_penalty",
-        "T5-030: weather in a battle (SIM-WTH-001..003)",
-    ),
-    (
-        "fog.fatigue_mult",
-        "T5-030: weather in a battle (SIM-WTH-001..003)",
-    ),
-    (
         "clear.tint",
         "render-only: the screen tint of a weather, laid over the field by il_app from T5-030 (SIM-WTH-003)",
     ),
