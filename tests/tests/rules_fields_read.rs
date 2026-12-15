@@ -3,6 +3,8 @@
 //! system, or carry a recorded reason for not being read yet.
 //!
 //! "Read" is a whole-word match of the property's leaf name in the source
+//! (for the campaign's files: the leaf name as a field, `.name`, since
+//! T5-021, when a word of a comment such as `peace` began to count)
 //! of `il_sim_battle` or `il_ai`. The three files of the campaign (T5-010)
 //! have their own list, `AWAITED`, and their own readers. The allow-list names the fields read
 //! elsewhere or by a later phase; a field that is neither read nor listed
@@ -57,42 +59,6 @@ const ALLOWED_UNREAD: &[(&str, &str)] = &[
 /// (`WeatherKindRules`).
 const AWAITED: &[(&str, &str)] = &[
     (
-        "base_movement",
-        "T5-021: movement, interception and the battle's setup (SIM-CAMP-011..015, 044)",
-    ),
-    (
-        "no_road_mult",
-        "T5-021: movement, interception and the battle's setup (SIM-CAMP-011..015, 044)",
-    ),
-    (
-        "river_crossing_mult",
-        "T5-021: movement, interception and the battle's setup (SIM-CAMP-011..015, 044)",
-    ),
-    (
-        "mountain_pass_mult",
-        "T5-021: movement, interception and the battle's setup (SIM-CAMP-011..015, 044)",
-    ),
-    (
-        "max_regiments_per_army",
-        "T5-021: movement, interception and the battle's setup (SIM-CAMP-011..015, 044)",
-    ),
-    (
-        "reinforce_delay_ticks",
-        "T5-021: movement, interception and the battle's setup (SIM-CAMP-011..015, 044)",
-    ),
-    (
-        "garrison_per_tier",
-        "T5-021: movement, interception and the battle's setup (SIM-CAMP-011..015, 044)",
-    ),
-    (
-        "battle_time_limit",
-        "T5-021: movement, interception and the battle's setup (SIM-CAMP-011..015, 044)",
-    ),
-    (
-        "weather_by_season",
-        "T5-021: movement, interception and the battle's setup (SIM-CAMP-011..015, 044)",
-    ),
-    (
         "tax_rate",
         "T5-022: the economy, public order and population (SIM-CAMP-020..024)",
     ),
@@ -106,10 +72,6 @@ const AWAITED: &[(&str, &str)] = &[
     ),
     (
         "free_upkeep",
-        "T5-022: the economy, public order and population (SIM-CAMP-020..024)",
-    ),
-    (
-        "debt_morale",
         "T5-022: the economy, public order and population (SIM-CAMP-020..024)",
     ),
     (
@@ -312,6 +274,15 @@ fn mentions(text: &str, word: &str) -> bool {
     })
 }
 
+/// `word` read as a field: `.word`, with no more of an identifier after it.
+fn reads_field(text: &str, word: &str) -> bool {
+    let is_ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    text.match_indices(word).any(|(i, _)| {
+        let after = text[i + word.len()..].chars().next();
+        text[..i].ends_with('.') && !after.is_some_and(is_ident)
+    })
+}
+
 #[test]
 fn every_rule_field_is_read_by_a_system_or_listed() {
     let root = workspace_root();
@@ -345,7 +316,9 @@ fn every_rule_field_is_read_by_a_system_or_listed() {
         let leaf = path.rsplit('.').next().unwrap();
         let read = match kind {
             il_data::KindTag::RulesWeather => weather_read && leaf != "tint",
-            _ => mentions(&campaign_src, leaf),
+            // As a field of the rules, `.leaf`: a word of a comment or of
+            // a test's name (`at peace`, `war`) is no read.
+            _ => reads_field(&campaign_src, leaf),
         };
         let listed = AWAITED.iter().any(|(p, _)| p == path);
         match (read, listed) {

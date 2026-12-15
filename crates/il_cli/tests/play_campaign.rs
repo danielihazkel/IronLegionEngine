@@ -371,7 +371,7 @@ fn a_restore_in_the_middle_continues_to_the_same_hashes() {
 }
 
 /// The keys only a row's owner may read, each under the `own` of a row.
-const OWN_ONLY: [&str; 18] = [
+const OWN_ONLY: [&str; 19] = [
     "treasury",
     "research",
     "technologies",
@@ -389,6 +389,7 @@ const OWN_ONLY: [&str; 18] = [
     "general_name_key",
     "movement_left",
     "path",
+    "reach",
     "came_from",
 ];
 
@@ -549,9 +550,8 @@ fn the_fair_campaign_view_never_contains_what_its_faction_may_not_know() {
     for key in OWN_ONLY {
         let rows_of_rome = match key {
             "treasury" | "research" | "technologies" | "next_seq" | "ended" => 1,
-            "general_wins" | "general_name_key" | "movement_left" | "path" | "came_from" => {
-                own_armies
-            }
+            "general_wins" | "general_name_key" | "movement_left" | "path" | "reach"
+            | "came_from" => own_armies,
             _ => own_provinces.len(),
         };
         assert_eq!(
@@ -570,7 +570,7 @@ fn the_fair_campaign_view_never_contains_what_its_faction_may_not_know() {
 /// goes on; the two kinds of session keep their own requests.
 #[test]
 fn what_a_campaign_session_refuses() {
-    let move_army = json!({ "MoveArmy": { "army": 0, "path": ["etruria"] } });
+    let move_army = json!({ "MoveArmy": { "army": 0, "path": ["attica"] } });
     let requests = [
         json!({ "id": 0, "request": "end_turn" }),
         json!({ "id": 1, "request": "load", "campaign": "rome:atlantis" }),
@@ -614,7 +614,7 @@ fn what_a_campaign_session_refuses() {
     refused(&responses[7], "order.not_your_province");
     refused(&responses[8], "order.unknown_province");
     refused(&responses[9], "order.bad_tax_level");
-    refused(&responses[10], "order.not_built");
+    refused(&responses[10], "order.path_not_connected");
     refused(&responses[11], "play.bad_field");
     refused(&responses[12], "order.no_battle_pending");
     refused(&responses[13], "order.bad_target");

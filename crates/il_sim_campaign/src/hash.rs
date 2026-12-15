@@ -131,6 +131,14 @@ impl CampaignWorld {
                 h.write(&battle.attacker);
                 h.write(&battle.province);
                 h.write(&battle.defender);
+                write_option(&mut h, &battle.defender_army);
+                h.write_u8(u8::from(battle.garrison));
+                for joined in [&battle.attackers, &battle.defenders] {
+                    write_len(&mut h, joined.len());
+                    for army in joined {
+                        h.write(army);
+                    }
+                }
             }
         }
         h.write_u16(self.battles_this_turn);

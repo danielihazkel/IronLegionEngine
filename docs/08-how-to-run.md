@@ -406,6 +406,7 @@ cargo run -q -p il_cli -- play
 {"request": "load", "campaign": "rome:mediterranean", "faction": "rome:rome"}
 {"request": "observe", "as": "rome:rome"}
 {"request": "command", "faction": "rome:rome", "kind": {"SetTax": {"province": "latium", "level": 2}}}
+{"request": "command", "faction": "rome:rome", "kind": {"MoveArmy": {"army": 0, "to": "etruria"}}}
 {"request": "end_turn"}
 {"request": "end_turn", "turns": 3}
 {"request": "record", "campaign": "target/play/mediterranean.json5"}
@@ -418,8 +419,9 @@ cargo test -p il_cli --test play_campaign
 ```
 
 - **`load`** takes the campaign map's Content ID, the faction you play (`factions` for several; neither, and the engine plays them all) and a `seed` (1). The response lists the campaign's factions and who gives each its orders, and `waiting` says whose move it is.
-- Every response has `turn`, `campaign_phase` and the campaign's `hash`; `tick` and `phase` are null. This session ends at turn 4 with the hash `99be5e2d5b34ebdd`, which is the last line `campaign run --commands` prints for its recording (§5o). `docs/schemas/examples/play.campaign.jsonl` is a longer session with its responses, requests and responses on alternate lines.
-- **`command`** is answered at once: `applied`, or `ok: false` with the reason's code (`order.not_your_province`, `order.not_built`; `il_cli explain <code>`). `describe commands` lists the campaign's commands after the battle's, and marks those whose rule is not built yet: today only `SetTax` and `EndTurn` are carried out, and the others are refused with `order.not_built`.
+- Every response has `turn`, `campaign_phase` and the campaign's `hash`; `tick` and `phase` are null. This session ends at turn 4 with the hash `8c66ffb32c36273a`, which is the last line `campaign run --commands` prints for its recording (§5o). `docs/schemas/examples/play.campaign.jsonl` is a longer session with its responses, requests and responses on alternate lines.
+- **`command`** is answered at once: `applied`, or `ok: false` with the reason's code (`order.not_your_province`, `order.not_built`; `il_cli explain <code>`). `describe commands` lists the campaign's commands after the battle's, and marks those whose rule is not built yet: today `SetTax`, `EndTurn` and the armies' own (`MoveArmy`, `MergeArmies`, `SplitArmy`, `DisbandRegiment`) are carried out, and the others are refused with `order.not_built`.
+- **An army moves when the turn ends** (T5-021). `MoveArmy` takes the provinces to walk as `path`, or the destination as `to`; the response's `march` gives the path, how many of its steps this turn covers and the turns all of it takes, and the army's row of the observation has the same under `own` (`path`, `reach`, `turns`). An army has 300 points a turn (`campaign.base_movement`); an edge costs its length, half as much again off a road or over a river, twice over a pass, and a sea crossing what the map says. A march into a province that is defended stops the turn at a battle: `waiting` names it and the observation's `pending_battle` shows the map, the weather and every regiment of both sides, the settlement's garrison and the armies that will arrive as reinforcements included. The battle's answer is the next task's (T5-025), so until then try such a march from a `snapshot`.
 - **`end_turn`** ends the turn for your factions and lets the engine's play; with `turns` it ends that many. `events` lists what happened that your factions may know, each with its turn.
 - **`observe`** with a faction you play is what that faction may know: the whole map and its owners, its own books, provinces and armies in full, and other armies only in its own provinces, its allies' and the ones next to them. `"as": "debug"` is everything, and ends the session's `fair` mark.
 - **`snapshot`**, **`restore`** and **`record`** work as in a battle. The recording is a JSON5 file of the session's commands with their turns, which `campaign run --commands` plays to the same hashes (§5o).

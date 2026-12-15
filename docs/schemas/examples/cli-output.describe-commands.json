@@ -6,7 +6,7 @@
   "data": {
     "campaign_commands": [
       {
-        "built": false,
+        "built": true,
         "example": {
           "MoveArmy": {
             "army": 0,
@@ -24,10 +24,16 @@
             "type": "army number"
           },
           {
-            "description": "The provinces in the order they are walked, the first a neighbour of the one the army stands in.",
+            "description": "The provinces in the order they are walked, the army's own left out: the first a neighbour of the one it stands in, each a neighbour of the one before.",
             "name": "path",
-            "required": true,
+            "required": false,
             "type": "[province id]"
+          },
+          {
+            "description": "The province to go to, in place of `path`: the engine finds the cheapest path over the provinces the army may enter.",
+            "name": "to",
+            "required": false,
+            "type": "province id"
           }
         ],
         "kind": "MoveArmy",
@@ -46,9 +52,17 @@
           {
             "code": "order.unknown_province",
             "title": "A command that names a province the map has not"
+          },
+          {
+            "code": "order.path_not_connected",
+            "title": "A path whose steps are not neighbours"
+          },
+          {
+            "code": "order.path_closed",
+            "title": "A path through a province the army may not enter"
           }
         ],
-        "summary": "Gives an army the provinces to walk, each a neighbour of the one before; it walks them when the turn ends, as far as its movement reaches (SIM-CAMP-010, 011). An empty path cancels the order."
+        "summary": "Gives an army the provinces to walk, by `path` or by its destination `to`; it walks them when the turn ends, as far as its movement reaches, and stops for a battle where it meets an enemy (SIM-CAMP-011, 012). With neither, the army halts. The response's `march` gives the path, the steps this turn covers and the turns all of it takes."
       },
       {
         "built": false,
@@ -191,7 +205,7 @@
         "summary": "Sets a province's tax level, which the turn's end reads for income, growth and public order (SIM-CAMP-020)."
       },
       {
-        "built": false,
+        "built": true,
         "example": {
           "MergeArmies": {
             "from": 3,
@@ -224,12 +238,20 @@
           {
             "code": "order.not_your_army",
             "title": "A command for another faction's army"
+          },
+          {
+            "code": "order.not_same_province",
+            "title": "A merge of armies that do not stand together"
+          },
+          {
+            "code": "order.too_many_regiments",
+            "title": "A merge into an army that would be too large"
           }
         ],
-        "summary": "Joins two of the faction's armies that stand in one province; the general of higher rank leads (SIM-CAMP-013)."
+        "summary": "Joins two of the faction's armies that stand in one province. The general of the higher rank leads the merged army and the other leaves, `into`'s on a tie; the event `ArmiesMerged` names whose leads. The merged army has the lesser movement of the two and no path (SIM-CAMP-002)."
       },
       {
-        "built": false,
+        "built": true,
         "example": {
           "SplitArmy": {
             "army": 0,
@@ -269,12 +291,16 @@
           {
             "code": "order.unknown_regiment",
             "title": "A command for a regiment the army has not"
+          },
+          {
+            "code": "order.last_regiment",
+            "title": "A split that takes none or all of an army's regiments"
           }
         ],
-        "summary": "Takes regiments out of an army into a new one in the same province, under a captain of rank 0 (SIM-CAMP-013)."
+        "summary": "Takes regiments out of an army into a new one in the same province, under a captain of rank 0 and with the movement the army has; the event `ArmySplit` gives its number (SIM-CAMP-002)."
       },
       {
-        "built": false,
+        "built": true,
         "example": {
           "DisbandRegiment": {
             "army": 0,
@@ -313,7 +339,7 @@
             "title": "A command for a regiment the army has not"
           }
         ],
-        "summary": "Dismisses a regiment of an army; its upkeep ends (SIM-CAMP-013)."
+        "summary": "Dismisses a regiment of an army; its upkeep ends. An army whose last regiment is dismissed is gone (SIM-CAMP-002)."
       },
       {
         "built": false,

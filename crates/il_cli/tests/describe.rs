@@ -310,8 +310,19 @@ fn the_campaign_commands_are_listed_with_what_is_built() {
             built.push(kind);
         }
     }
-    // The skeleton's two; each system task (T5-021 to T5-025) adds its own.
-    assert_eq!(built, ["SetTax", "EndTurn"]);
+    // The skeleton's two and the armies' own (T5-021); each system task
+    // after it adds its own.
+    assert_eq!(
+        built,
+        [
+            "MoveArmy",
+            "SetTax",
+            "MergeArmies",
+            "SplitArmy",
+            "DisbandRegiment",
+            "EndTurn"
+        ]
+    );
     assert_eq!(
         strings(&commands["campaign_common_rejections"], "code"),
         [
@@ -329,9 +340,10 @@ fn the_campaign_commands_are_listed_with_what_is_built() {
         .expect("il_cli runs");
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(
-        text.contains("MoveArmy  [PlayerPhase, not built yet]"),
+        text.contains("Recruit  [PlayerPhase, not built yet]"),
         "{text}"
     );
+    assert!(text.contains("MoveArmy  [PlayerPhase]"), "{text}");
     assert!(text.contains("SetTax  [PlayerPhase]"), "{text}");
 }
 

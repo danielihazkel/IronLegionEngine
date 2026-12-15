@@ -154,6 +154,10 @@ pub fn event_name(event: &CampaignEvent) -> &'static str {
         CampaignEvent::BattleRequested { .. } => "BattleRequested",
         CampaignEvent::BattleResolved { .. } => "BattleResolved",
         CampaignEvent::ProvinceCaptured { .. } => "ProvinceCaptured",
+        CampaignEvent::ArmyMoved { .. } => "ArmyMoved",
+        CampaignEvent::ArmiesMerged { .. } => "ArmiesMerged",
+        CampaignEvent::ArmySplit { .. } => "ArmySplit",
+        CampaignEvent::RegimentDisbanded { .. } => "RegimentDisbanded",
         CampaignEvent::ArmyCreated { .. } => "ArmyCreated",
         CampaignEvent::ArmyDestroyed { .. } => "ArmyDestroyed",
         CampaignEvent::GeneralDied { .. } => "GeneralDied",
@@ -203,8 +207,23 @@ fn event_known(world: &CampaignWorld, event: &CampaignEvent, agent: &[FactionId]
         CampaignEvent::BattleResolved { .. } => true,
         CampaignEvent::ArmyCreated { army }
         | CampaignEvent::ArmyDestroyed { army }
+        | CampaignEvent::ArmySplit { army, .. }
         | CampaignEvent::RegimentRecruited { army, .. } => my_army(army),
-        CampaignEvent::GeneralDied { faction, .. } => mine(faction),
+        CampaignEvent::ArmiesMerged { into, .. } => my_army(into),
+        // A march is seen where an army is: by its own faction, and by
+        // those who see the province it left or the one it entered.
+        CampaignEvent::ArmyMoved {
+            army,
+            came_from,
+            province,
+        } => {
+            my_army(army)
+                || agent.iter().any(|f| {
+                    world.sees_province(*f, *came_from) || world.sees_province(*f, *province)
+                })
+        }
+        CampaignEvent::RegimentDisbanded { faction, .. }
+        | CampaignEvent::GeneralDied { faction, .. } => mine(faction),
         CampaignEvent::GeneralRansomed { faction, by, .. } => mine(faction) || mine(by),
         CampaignEvent::ProposalReceived { from, to, .. }
         | CampaignEvent::ProposalAnswered { from, to, .. } => mine(from) || mine(to),
@@ -230,7 +249,7 @@ pub fn event_json(world: &CampaignWorld, event: &CampaignEvent) -> Value {
                 if let Some(n) = number.filter(|n| (*n as usize) < world.factions().len()) {
                     *field = faction_id(world, FactionId(n as u8));
                 }
-            } else if key == "province" {
+            } else if key == "province" || key == "came_from" {
                 if let Some(n) = number {
                     *field = province_name(world, il_core::ProvinceId(n as u16));
                 }
@@ -353,6 +372,8 @@ pub fn observation(world: &CampaignWorld, view: &CampaignView, agent: &[FactionI
                         "general_name_key": own.general_name_key,
                         "movement_left": own.movement_left,
                         "path": own.path.iter().map(|p| province(*p)).collect::<Vec<_>>(),
+                        "reach": own.reach,
+                        "turns": own.turns,
                         "came_from": option(own.came_from, province),
                     }),
                 );
@@ -408,11 +429,33 @@ pub fn observation(world: &CampaignWorld, view: &CampaignView, agent: &[FactionI
         "relations": relations,
         "proposals": proposals,
         "pending_battle": option(view.pending_battle.as_ref(), |b| {
+            let forces = |side: &[il_sim_campaign::BattleForceView]| -> Vec<Value> {
+                side.iter()
+                    .map(|force| {
+                        json!({
+                            "army": force.army.map(|a| a.0),
+                            "faction": faction(force.faction),
+                            "general_rank": force.general_rank,
+                            "reinforcement": force.reinforcement,
+                            "regiments": force.regiments.iter().map(|r| json!({
+                                "id": r.id,
+                                "unit": r.unit.as_str(),
+                                "count": r.count,
+                                "experience_points": r.experience_points,
+                            })).collect::<Vec<_>>(),
+                        })
+                    })
+                    .collect()
+            };
             json!({
                 "battle": b.id.0,
                 "province": province(b.province),
                 "attacker": faction(b.attacker),
                 "defender": faction(b.defender),
+                "map": b.map.as_str(),
+                "weather": b.weather,
+                "attackers": forces(&b.attackers),
+                "defenders": forces(&b.defenders),
             })
         }),
     })
@@ -601,8 +644,15 @@ impl CampaignSession {
             }
             WireError::UnknownUnit(_)
             | WireError::UnknownBuilding(_)
-            | WireError::UnknownTechnology(_) => PlayError::bad_field(format!("kind: {e}")),
+            | WireError::UnknownTechnology(_)
+            | WireError::PathAndTo => PlayError::bad_field(format!("kind: {e}")),
         })?;
+        // A move ordered by its destination is recorded as the path the
+        // engine found, so a replay walks the same provinces.
+        let wire = match wire {
+            WireCommand::MoveArmy { to: Some(_), .. } => self.world.wire(&kind),
+            other => other,
+        };
         let command = self.world.command(faction, kind);
         let turn = self.world.turn().0;
         let output = self.world.apply(&command).map_err(|rejection| {
@@ -636,9 +686,26 @@ impl CampaignSession {
             .map_err(|e| PlayError::bad_field(format!("kind: not a campaign command ({e})")))?;
         let faction = self.seat("faction", &faction)?;
         let turn = self.world.turn().0;
+        let moved = match &wire {
+            WireCommand::MoveArmy { army, .. } => Some(il_core::ArmyId(*army)),
+            _ => None,
+        };
         let (seq, events) = self.give(faction, wire)?;
         let mut body = Map::new();
         body.insert("applied".into(), json!({ "turn": turn, "seq": seq }));
+        // A move answers with the path the army now has, how much of it
+        // this turn covers and the turns all of it takes.
+        if let Some(army) = moved.and_then(|id| self.world.army(id)) {
+            let march = self.world.march(army, &army.path);
+            body.insert(
+                "march".into(),
+                json!({
+                    "path": army.path.iter().map(|p| province_name(&self.world, *p)).collect::<Vec<_>>(),
+                    "reach": march.reach,
+                    "turns": march.turns,
+                }),
+            );
+        }
         body.insert("events".into(), self.events(turn, &events));
         body.insert("waiting".into(), waiting(&self.world));
         Ok(body)

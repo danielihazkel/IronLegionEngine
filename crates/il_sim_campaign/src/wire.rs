@@ -28,8 +28,14 @@ use crate::world::{CampaignStart, CampaignWorld, SetupError};
 pub enum WireCommand {
     MoveArmy {
         army: u16,
-        /// Province ids in the order they are walked.
+        /// Province ids in the order they are walked, the army's own left
+        /// out. Empty, and without `to`, it halts the army.
+        #[serde(default)]
         path: Vec<String>,
+        /// Or the province to go to: the engine finds the cheapest path
+        /// over what the army may enter (SIM-CAMP-011).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to: Option<String>,
     },
     Recruit {
         province: String,
@@ -110,6 +116,8 @@ pub enum WireError {
     UnknownFaction(ContentId),
     #[error("the campaign map has no province {0:?}")]
     UnknownProvince(String),
+    #[error("MoveArmy takes `path` or `to`, and this one has both")]
+    PathAndTo,
 }
 
 /// One command of a recording.
@@ -236,10 +244,20 @@ impl CampaignWorld {
                 .ok_or_else(|| WireError::UnknownProvince(name.clone()))
         };
         Ok(match wire {
-            WireCommand::MoveArmy { army, path } => CampaignCommandKind::MoveArmy {
-                army: ArmyId(*army),
-                path: path.iter().map(province).collect::<Result<_, _>>()?,
-            },
+            WireCommand::MoveArmy { army, path, to } => {
+                let army = ArmyId(*army);
+                let path = match to {
+                    None => path.iter().map(province).collect::<Result<_, _>>()?,
+                    Some(_) if !path.is_empty() => return Err(WireError::PathAndTo),
+                    // Where no way leads, the destination alone is the
+                    // path, and `apply` says why it cannot be walked.
+                    Some(to) => {
+                        let to = province(to)?;
+                        self.route(army, to).unwrap_or_else(|| vec![to])
+                    }
+                };
+                CampaignCommandKind::MoveArmy { army, path }
+            }
             WireCommand::Recruit { province: p, unit } => CampaignCommandKind::Recruit {
                 province: province(p)?,
                 unit: regs
@@ -320,6 +338,7 @@ impl CampaignWorld {
             CampaignCommandKind::MoveArmy { army, path } => WireCommand::MoveArmy {
                 army: army.0,
                 path: path.iter().map(province).collect(),
+                to: None,
             },
             CampaignCommandKind::Recruit { province: p, unit } => WireCommand::Recruit {
                 province: province(p),

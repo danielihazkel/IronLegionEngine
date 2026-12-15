@@ -352,6 +352,17 @@
             "seq": { "type": "integer", "minimum": 0, "description": "Its number among the faction's commands that were taken, counted from 0." }
           }
         },
+        "march": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path", "reach", "turns"],
+          "description": "A campaign's `command` with `MoveArmy`: the march the army now has.",
+          "properties": {
+            "path": { "type": "array", "items": { "type": "string" }, "description": "The provinces it will walk, the next first: the path given, or the cheapest one to the `to` given. Empty for a halt." },
+            "reach": { "type": "integer", "minimum": 0, "description": "How many steps of the path its movement covers when this turn is resolved, if nothing stops it." },
+            "turns": { "type": "integer", "minimum": 0, "description": "The turns the whole path takes; 1 when it arrives as this turn is resolved, 0 for a halt." }
+          }
+        },
         "ended": { "type": "integer", "minimum": 0, "description": "`end_turn`: how many turns ended by this request; 0 when a played faction has yet to end its turn or a battle waits." },
         "snapshot_turn": { "type": "integer", "minimum": 0, "description": "A campaign's `snapshot` and `restore`: the turn of the snapshot." }
       },

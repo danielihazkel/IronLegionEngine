@@ -164,7 +164,17 @@ pub struct PendingBattle {
     /// The army whose move met the enemy; the turn goes on from it.
     pub attacker: ArmyId,
     pub province: ProvinceId,
+    /// The faction that leads the defence.
     pub defender: FactionId,
+    /// Its army; none when the settlement's garrison stands alone.
+    pub defender_army: Option<ArmyId>,
+    /// The settlement's garrison fights beside the defender
+    /// (SIM-CAMP-015).
+    pub garrison: bool,
+    /// The armies that join the attacker as reinforcements, ascending.
+    pub attackers: Vec<ArmyId>,
+    /// The armies that join the defender as reinforcements, ascending.
+    pub defenders: Vec<ArmyId>,
 }
 
 /// Every pair of factions: `n × n` tables indexed `a × n + b`.

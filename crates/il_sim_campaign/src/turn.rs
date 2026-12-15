@@ -5,26 +5,29 @@
 //! runs on by itself through the `AiPhase`, `Resolution` and `TurnEnd` and
 //! rests again in the next turn's `PlayerPhase`.
 //!
-//! As built by T5-020 the steps below are named and ordered and do
-//! nothing, each until the task its comment names; the one that works is
-//! the last, destruction and victory.
+//! The steps below are named and ordered; one that does nothing yet waits
+//! for the task its comment names. Built so far: the armies' movement,
+//! where a battle stops the turn (T5-021), and the last step, destruction
+//! and victory.
+//!
+//! Resolution is the one phase that can stop in the middle. A move that
+//! meets an enemy leaves a `PendingBattle` and returns; the battle's
+//! answer goes on from the army after the attacker (`resolve_on`). Nothing
+//! else is kept for it: the armies still to move are those of a greater id.
 
-use il_core::{FactionId, S, Scalar};
+use il_core::{ArmyId, BattleId, FactionId, ProvinceId, S, Scalar};
 
+use crate::battle::Meeting;
 use crate::command::{CampaignCommand, CampaignCommandKind, RejectReason, Rejection};
 use crate::event::{CampaignEvent, CampaignOutput};
 use crate::phase::TurnPhase;
-use crate::world::{CampaignWorld, Relation};
+use crate::world::{Army, CampaignWorld, General, PendingBattle, Relation};
 
 type Events = Vec<CampaignEvent>;
 type Step = fn(&mut CampaignWorld, &mut Events);
 
-/// `Resolution`, in order. `move_armies` is where a battle will stop the
-/// turn (T5-021).
-const RESOLUTION: [(&str, Step); 2] = [
-    ("apply_diplomacy", apply_diplomacy),
-    ("move_armies", move_armies),
-];
+/// `Resolution`, in order. `move_armies` is where a battle stops the turn.
+const RESOLUTION: [&str; 2] = ["apply_diplomacy", "move_armies"];
 
 /// `TurnEnd`, in order.
 const TURN_END: [(&str, Step); 10] = [
@@ -44,7 +47,7 @@ const TURN_END: [(&str, Step); 10] = [
 /// test and the tools.
 pub fn step_names() -> Vec<&'static str> {
     core::iter::once("ai_phase")
-        .chain(RESOLUTION.iter().map(|(name, _)| *name))
+        .chain(RESOLUTION.iter().copied())
         .chain(TURN_END.iter().map(|(name, _)| *name))
         .collect()
 }
@@ -136,7 +139,7 @@ impl CampaignWorld {
     fn carry_out(
         &mut self,
         command: &CampaignCommand,
-        _events: &mut Events,
+        events: &mut Events,
     ) -> Result<(), RejectReason> {
         let me = command.faction;
         let own_army = |world: &CampaignWorld, id| match world.armies.get(id) {
@@ -165,40 +168,114 @@ impl CampaignWorld {
                 self.provinces[usize::from(province.0)].tax_level = *level;
                 Ok(())
             }
-            // T5-021: movement and the armies' own commands.
+            // The path is kept; the army walks it in Resolution
+            // (SIM-CAMP-011). An empty path halts.
             CampaignCommandKind::MoveArmy { army, path } => {
                 own_army(self, army)?;
-                if path
-                    .iter()
-                    .any(|p| usize::from(p.0) >= self.provinces.len())
-                {
-                    return Err(RejectReason::UnknownProvince);
-                }
-                Err(RejectReason::NotBuilt)
+                self.check_path(&self.armies[army], path)?;
+                self.armies
+                    .get_mut(army)
+                    .expect("checked above")
+                    .path
+                    .clone_from(path);
+                Ok(())
             }
+            // `from` joins `into` and is gone. The general of the higher
+            // rank leads, `into`'s on a tie (decision of 2026-12-15).
             CampaignCommandKind::MergeArmies { into, from } => {
                 own_army(self, into)?;
                 own_army(self, from)?;
-                Err(RejectReason::NotBuilt)
+                let (kept, gone) = (&self.armies[into], &self.armies[from]);
+                if into == from || kept.province != gone.province {
+                    return Err(RejectReason::NotSameProvince);
+                }
+                let most = usize::from(self.rules().max_regiments_per_army);
+                if kept.regiments.len() + gone.regiments.len() > most {
+                    return Err(RejectReason::TooManyRegiments);
+                }
+                let gone = self.armies.remove(from).expect("checked above");
+                let kept = self.armies.get_mut(into).expect("checked above");
+                let leader = if gone.general.rank > kept.general.rank {
+                    kept.general = gone.general;
+                    *from
+                } else {
+                    *into
+                };
+                kept.regiments.extend(gone.regiments);
+                if gone.movement_left < kept.movement_left {
+                    kept.movement_left = gone.movement_left;
+                }
+                kept.path.clear();
+                events.push(CampaignEvent::ArmiesMerged {
+                    into: *into,
+                    merged: *from,
+                    leader,
+                });
+                Ok(())
             }
+            // The named regiments leave as a new army under a rank-0
+            // captain, where the army stands and with the movement it has.
             CampaignCommandKind::SplitArmy { army, regiments } => {
                 own_army(self, army)?;
                 let has = &self.armies[army].regiments;
                 if regiments.iter().any(|r| !has.iter().any(|x| x.id == *r)) {
                     return Err(RejectReason::UnknownRegiment);
                 }
-                Err(RejectReason::NotBuilt)
+                let mut named = regiments.clone();
+                named.sort_unstable();
+                named.dedup();
+                if named.is_empty() || named.len() >= has.len() {
+                    return Err(RejectReason::LastRegiment);
+                }
+                let captain = self.captain_unit(me);
+                let id = ArmyId(self.next_army);
+                self.next_army += 1;
+                let source = self.armies.get_mut(army).expect("checked above");
+                let (taken, kept): (Vec<_>, Vec<_>) = core::mem::take(&mut source.regiments)
+                    .into_iter()
+                    .partition(|r| named.binary_search(&r.id).is_ok());
+                source.regiments = kept;
+                let split = Army {
+                    id,
+                    faction: me,
+                    province: source.province,
+                    general: General {
+                        unit: captain.unwrap_or(source.general.unit),
+                        rank: 0,
+                        wins: 0,
+                        name_key: None,
+                    },
+                    regiments: taken,
+                    movement_left: source.movement_left,
+                    path: Vec::new(),
+                    came_from: source.came_from,
+                };
+                self.armies.insert(id, split);
+                events.push(CampaignEvent::ArmySplit {
+                    army: *army,
+                    new_army: id,
+                });
+                Ok(())
             }
+            // An army whose last regiment is disbanded is gone.
             CampaignCommandKind::DisbandRegiment { army, regiment } => {
                 own_army(self, army)?;
-                if !self.armies[army]
-                    .regiments
-                    .iter()
-                    .any(|x| x.id == *regiment)
-                {
+                let source = self.armies.get_mut(army).expect("checked above");
+                let Some(at) = source.regiments.iter().position(|x| x.id == *regiment) else {
                     return Err(RejectReason::UnknownRegiment);
+                };
+                source.regiments.remove(at);
+                let empty = source.regiments.is_empty();
+                events.push(CampaignEvent::RegimentDisbanded {
+                    faction: me,
+                    army: *army,
+                    regiment: *regiment,
+                });
+                if empty {
+                    self.armies.remove(army);
+                    events.push(CampaignEvent::ArmyDestroyed { army: *army });
                 }
-                Err(RejectReason::NotBuilt)
+                Ok(())
             }
             // T5-022: the economy's commands.
             CampaignCommandKind::Recruit { province, .. }
@@ -225,8 +302,21 @@ impl CampaignWorld {
         self.phase = TurnPhase::AiPhase;
         ai_phase(self, events);
         self.phase = TurnPhase::Resolution;
-        for (_, step) in RESOLUTION {
-            step(self, events);
+        apply_diplomacy(self, events);
+        self.resolve_on(None, events);
+    }
+
+    /// Resolution from the army after `after` on (from the first with
+    /// `None`), then the rest of the turn. A move that meets an enemy
+    /// stops it here with the battle pending; the battle's answer calls
+    /// this again with the attacker (SIM-CAMP-001).
+    pub(crate) fn resolve_on(&mut self, after: Option<ArmyId>, events: &mut Events) {
+        if move_armies(self, after, events) {
+            return;
+        }
+        // Points left at TurnEnd are lost (SIM-CAMP-011).
+        for army in self.armies.values_mut() {
+            army.movement_left = S::ZERO;
         }
         self.phase = TurnPhase::TurnEnd;
         for (_, step) in TURN_END {
@@ -242,18 +332,138 @@ impl CampaignWorld {
         turn_start(self, events);
         events.push(CampaignEvent::TurnStarted { turn: self.turn });
     }
+
+    /// One army's move in Resolution: its path edge by edge while its
+    /// points last (SIM-CAMP-011). True when it met an enemy and a battle
+    /// now waits (SIM-CAMP-012).
+    fn move_army(&mut self, id: ArmyId, events: &mut Events) -> bool {
+        let Some(army) = self.armies.get(&id) else {
+            return false;
+        };
+        let faction = army.faction;
+        // A rebel army standing in a province the rebels do not own
+        // attacks it at its turn, as if it had just entered.
+        if army.path.is_empty() {
+            if self.factions[usize::from(faction.0)].rebels
+                && let Some(meeting) = self.meeting(army)
+            {
+                return self.meet(id, meeting, events);
+            }
+            return false;
+        }
+        // An edge is crossed when the points cover it, or when none were
+        // spent this turn: an edge dearer than a whole turn is crossed
+        // alone.
+        let mut fresh = true;
+        loop {
+            let army = &self.armies[&id];
+            let Some(&next) = army.path.first() else {
+                break;
+            };
+            let from = army.province;
+            // A path that a treaty has closed since it was ordered ends
+            // before the closed province.
+            let cost = match self.edge(from, next) {
+                Some(edge) if self.may_enter(faction, next) => self.edge_cost(edge),
+                _ => {
+                    self.armies.get_mut(&id).expect("read above").path.clear();
+                    break;
+                }
+            };
+            if !(army.movement_left >= cost || fresh) {
+                break;
+            }
+            let army = self.armies.get_mut(&id).expect("read above");
+            army.movement_left = if army.movement_left > cost {
+                army.movement_left - cost
+            } else {
+                S::ZERO
+            };
+            army.came_from = Some(from);
+            army.province = next;
+            army.path.remove(0);
+            fresh = false;
+            events.push(CampaignEvent::ArmyMoved {
+                army: id,
+                came_from: from,
+                province: next,
+            });
+            if let Some(meeting) = self.meeting(&self.armies[&id]) {
+                return self.meet(id, meeting, events);
+            }
+        }
+        false
+    }
+
+    /// The army's move is over where it met the enemy. With a defender a
+    /// battle is requested and the turn waits (true); a hostile province
+    /// that nothing defends is taken at once.
+    fn meet(&mut self, id: ArmyId, meeting: Meeting, events: &mut Events) -> bool {
+        let army = self.armies.get_mut(&id).expect("the army that moved");
+        army.path.clear();
+        army.movement_left = S::ZERO;
+        let (province, faction) = (army.province, army.faction);
+        if meeting.undefended() {
+            self.capture(province, faction, events);
+            return false;
+        }
+        let battle = PendingBattle {
+            id: BattleId::new(self.turn.0, self.battles_this_turn),
+            attacker: id,
+            province,
+            defender: meeting.defender,
+            defender_army: meeting.defender_army,
+            garrison: meeting.garrison,
+            attackers: meeting.attackers,
+            defenders: meeting.defenders,
+        };
+        self.battles_this_turn += 1;
+        events.push(CampaignEvent::BattleRequested {
+            id: battle.id,
+            province,
+            attacker: faction,
+            defender: battle.defender,
+            setup: Box::new(self.battle_setup(&battle)),
+        });
+        self.pending = Some(battle);
+        true
+    }
+
+    /// SIM-CAMP-012: the province changes owner. What was being built and
+    /// recruited there is dropped without refund, its tax level is the
+    /// default again and the turn is noted.
+    pub(crate) fn capture(&mut self, province: ProvinceId, by: FactionId, events: &mut Events) {
+        let tax = self.rules().tax_default_level;
+        let turn = self.turn;
+        let state = &mut self.provinces[usize::from(province.0)];
+        let from = state.owner;
+        state.owner = by;
+        state.construction = None;
+        state.recruiting.clear();
+        state.tax_level = tax;
+        state.captured_turn = Some(turn);
+        events.push(CampaignEvent::ProvinceCaptured { province, by, from });
+    }
 }
 
-/// `TurnStart`: every faction may order again, and the world rests in the
-/// `PlayerPhase`. Movement points are given here from T5-021
-/// (SIM-CAMP-011).
+/// `TurnStart`: every army gets its movement points (SIM-CAMP-011), every
+/// faction may order again, and the world rests in the `PlayerPhase`.
 pub(crate) fn turn_start(world: &mut CampaignWorld, _events: &mut Events) {
     world.phase = TurnPhase::TurnStart;
     for faction in &mut world.factions {
         faction.ended = false;
     }
-    for army in world.armies.values_mut() {
-        army.movement_left = S::ZERO;
+    let points: Vec<(ArmyId, S)> = world
+        .armies
+        .values()
+        .map(|army| (army.id, world.movement_points(army)))
+        .collect();
+    for (id, points) in points {
+        world
+            .armies
+            .get_mut(&id)
+            .expect("listed above")
+            .movement_left = points;
     }
     world.phase = TurnPhase::PlayerPhase;
 }
@@ -266,9 +476,18 @@ fn ai_phase(_world: &mut CampaignWorld, _events: &mut Events) {}
 /// `(faction, seq)` order (SIM-CAMP-030).
 fn apply_diplomacy(_world: &mut CampaignWorld, _events: &mut Events) {}
 
-/// T5-021: every army with a path, in ascending id, each finishing its
-/// move before the next begins (SIM-CAMP-011, 012).
-fn move_armies(_world: &mut CampaignWorld, _events: &mut Events) {}
+/// Every army with an id above `after`, ascending, each finishing its
+/// move before the next begins (SIM-CAMP-011, 012). True when a move met
+/// an enemy and the turn waits for that battle.
+fn move_armies(world: &mut CampaignWorld, after: Option<ArmyId>, events: &mut Events) -> bool {
+    let ids: Vec<ArmyId> = world
+        .armies
+        .keys()
+        .copied()
+        .filter(|id| after.is_none_or(|a| *id > a))
+        .collect();
+    ids.into_iter().any(|id| world.move_army(id, events))
+}
 
 /// T5-022: income and expenses (SIM-CAMP-020, 021).
 fn economy(_world: &mut CampaignWorld, _events: &mut Events) {}

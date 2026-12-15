@@ -442,12 +442,17 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `order.bad_tax_level` | A tax level that does not exist |
 | `order.battle_pending` | A command while a battle waits for its result |
 | `order.faction_destroyed` | A command of a destroyed faction |
+| `order.last_regiment` | A split that takes none or all of an army's regiments |
 | `order.no_battle_pending` | An answer to a battle that does not wait |
 | `order.not_built` | A command whose rule is not built yet |
+| `order.not_same_province` | A merge of armies that do not stand together |
 | `order.not_your_army` | A command for another faction's army |
 | `order.not_your_phase` | A command given outside its faction's phase |
 | `order.not_your_province` | A command for another faction's province |
 | `order.out_of_sequence` | A command with the wrong sequence number |
+| `order.path_closed` | A path through a province the army may not enter |
+| `order.path_not_connected` | A path whose steps are not neighbours |
+| `order.too_many_regiments` | A merge into an army that would be too large |
 | `order.unknown_army` | A command for an army that does not exist |
 | `order.unknown_faction` | A command of a faction the campaign has not |
 | `order.unknown_province` | A command that names a province the map has not |

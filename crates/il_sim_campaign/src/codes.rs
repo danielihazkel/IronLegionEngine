@@ -47,6 +47,21 @@ il_data::codes! {
     BAD_TAX_LEVEL = "order.bad_tax_level", "A tax level that does not exist",
         "A province is taxed at level 0, 1 or 2.",
         "Send 0, 1 or 2.";
+    PATH_NOT_CONNECTED = "order.path_not_connected", "A path whose steps are not neighbours",
+        "A path names the provinces an army walks, in order, its own province left out: the first must be next to the province the army stands in and each next to the one before. A step of this path is no neighbour of the one before it; or the move named a destination with `to` and no way leads there over provinces the army may enter (SIM-CAMP-011).",
+        "Read `neighbours` of each province in the observation, or name the destination with `to` and let the engine find the cheapest path.";
+    PATH_CLOSED = "order.path_closed", "A path through a province the army may not enter",
+        "An army may enter a province of its own faction, of an ally, or of a faction it is at war with. A step of this path is a province of a faction it is merely at peace or trading with (SIM-CAMP-011).",
+        "Walk round it, or change what stands between the two factions first: `relations` in the observation says what does.";
+    NOT_SAME_PROVINCE = "order.not_same_province", "A merge of armies that do not stand together",
+        "`MergeArmies` joins two different armies of the faction that stand in the same province. These two are one army, or stand in different provinces.",
+        "Move one to the other first: an army's `province` is in its row of the observation.";
+    TOO_MANY_REGIMENTS = "order.too_many_regiments", "A merge into an army that would be too large",
+        "An army holds at most `campaign.max_regiments_per_army` regiments (20), and the two together have more.",
+        "Split regiments off one of the two first (`SplitArmy`), or leave them as two armies: both fight a battle in their province, the second as reinforcements.";
+    LAST_REGIMENT = "order.last_regiment", "A split that takes none or all of an army's regiments",
+        "`SplitArmy` makes a new army of the regiments it names and leaves the rest. It must name at least one regiment and leave at least one.",
+        "Name some of the army's regiments and not all of them. To move the whole army, order the army itself.";
     BAD_TARGET = "order.bad_target", "A diplomacy action with no one to receive it",
         "A diplomacy action is aimed at another faction of the campaign. This one was aimed at the faction itself, at a faction the campaign has not, or at the rebels, who make no treaties (SIM-CAMP-030).",
         "Aim it at another faction of the observation's `factions` that is not the rebels.";
@@ -71,6 +86,11 @@ impl RejectReason {
             RejectReason::NotYourProvince => NOT_YOUR_PROVINCE,
             RejectReason::UnknownRegiment => UNKNOWN_REGIMENT,
             RejectReason::BadTaxLevel => BAD_TAX_LEVEL,
+            RejectReason::PathNotConnected => PATH_NOT_CONNECTED,
+            RejectReason::PathClosed => PATH_CLOSED,
+            RejectReason::NotSameProvince => NOT_SAME_PROVINCE,
+            RejectReason::TooManyRegiments => TOO_MANY_REGIMENTS,
+            RejectReason::LastRegiment => LAST_REGIMENT,
             RejectReason::BadTarget => BAD_TARGET,
             RejectReason::NotBuilt => NOT_BUILT,
         }
@@ -96,6 +116,11 @@ mod tests {
             RejectReason::NotYourProvince,
             RejectReason::UnknownRegiment,
             RejectReason::BadTaxLevel,
+            RejectReason::PathNotConnected,
+            RejectReason::PathClosed,
+            RejectReason::NotSameProvince,
+            RejectReason::TooManyRegiments,
+            RejectReason::LastRegiment,
             RejectReason::BadTarget,
             RejectReason::NotBuilt,
         ];
