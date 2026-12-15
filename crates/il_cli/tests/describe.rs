@@ -310,8 +310,8 @@ fn the_campaign_commands_are_listed_with_what_is_built() {
             built.push(kind);
         }
     }
-    // The skeleton's two and the armies' own (T5-021); each system task
-    // after it adds its own.
+    // The skeleton's two, the armies' own (T5-021) and the answers to a
+    // battle (T5-025); each system task after them adds its own.
     assert_eq!(
         built,
         [
@@ -320,7 +320,9 @@ fn the_campaign_commands_are_listed_with_what_is_built() {
             "MergeArmies",
             "SplitArmy",
             "DisbandRegiment",
-            "EndTurn"
+            "EndTurn",
+            "AutoResolve",
+            "ApplyBattleResult"
         ]
     );
     assert_eq!(

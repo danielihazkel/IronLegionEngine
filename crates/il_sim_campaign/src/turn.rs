@@ -18,7 +18,9 @@
 use il_core::{ArmyId, BattleId, FactionId, ProvinceId, S, Scalar};
 
 use crate::battle::Meeting;
-use crate::command::{CampaignCommand, CampaignCommandKind, RejectReason, Rejection};
+use crate::command::{
+    AutoResolveMode, CampaignCommand, CampaignCommandKind, RejectReason, Rejection,
+};
 use crate::event::{CampaignEvent, CampaignOutput};
 use crate::phase::TurnPhase;
 use crate::world::{Army, CampaignWorld, General, PendingBattle, Relation};
@@ -80,10 +82,45 @@ impl CampaignWorld {
             else {
                 unreachable!("matched above");
             };
-            return match &self.pending {
-                Some(pending) if pending.id == *battle => refuse(RejectReason::NotBuilt), // T5-025
-                _ => refuse(RejectReason::NoBattlePending),
+            let Some(pending) = self.pending.clone().filter(|p| p.id == *battle) else {
+                return refuse(RejectReason::NoBattlePending);
             };
+            // Either leader that a person plays may answer; the first
+            // valid answer decides.
+            let attacker = self.army(pending.attacker).map(|a| a.faction);
+            let leads = attacker == Some(command.faction) || pending.defender == command.faction;
+            if !faction.human || !leads {
+                return refuse(RejectReason::NotYourBattle);
+            }
+            if command.seq != faction.next_seq {
+                return refuse(RejectReason::OutOfSequence);
+            }
+            let (result, mode) = match &command.kind {
+                CampaignCommandKind::AutoResolve {
+                    mode: AutoResolveMode::Simulated,
+                    ..
+                } => return refuse(RejectReason::SimulatedElsewhere),
+                CampaignCommandKind::AutoResolve { mode, .. } => {
+                    (self.formula_result(&pending), Some(*mode))
+                }
+                CampaignCommandKind::ApplyBattleResult { result, .. } => {
+                    if !crate::apply_result::result_fits(&self.battle_setup(&pending), result) {
+                        return refuse(RejectReason::BadResult);
+                    }
+                    ((**result).clone(), None)
+                }
+                _ => unreachable!("matched above"),
+            };
+            let mut events = Vec::new();
+            self.pending = None;
+            self.settle(&pending, &result, mode, &mut events);
+            self.factions[usize::from(command.faction.0)].next_seq += 1;
+            // The turn goes on from the army after the attacker.
+            self.resolve_on(Some(pending.attacker), &mut events);
+            return Ok(CampaignOutput {
+                events,
+                waiting: self.waiting(),
+            });
         }
         if self.pending.is_some() {
             return refuse(RejectReason::BattlePending);
@@ -121,6 +158,23 @@ impl CampaignWorld {
                 }
             }
             self.play_on(&mut events);
+        }
+        CampaignOutput {
+            events,
+            waiting: self.waiting(),
+        }
+    }
+
+    /// The battle that waits, answered by the formula whoever leads it:
+    /// what `il_cli campaign run` does where a recording says no more of a
+    /// turn. With no battle waiting it does nothing.
+    pub fn resolve_waiting(&mut self) -> CampaignOutput {
+        let mut events = Vec::new();
+        if let Some(pending) = self.pending.take() {
+            let result = self.formula_result(&pending);
+            let mode = Some(AutoResolveMode::Statistical);
+            self.settle(&pending, &result, mode, &mut events);
+            self.resolve_on(Some(pending.attacker), &mut events);
         }
         CampaignOutput {
             events,
@@ -418,6 +472,13 @@ impl CampaignWorld {
             defenders: meeting.defenders,
         };
         self.battles_this_turn += 1;
+        // A battle no person leads is resolved by the formula on the spot
+        // and the turn goes on (SIM-CAMP-045, decision of 2026-12-15).
+        if self.battle_players(&battle) == [false, false] {
+            let result = self.formula_result(&battle);
+            self.settle(&battle, &result, Some(AutoResolveMode::Statistical), events);
+            return false;
+        }
         events.push(CampaignEvent::BattleRequested {
             id: battle.id,
             province,
@@ -427,6 +488,18 @@ impl CampaignWorld {
         });
         self.pending = Some(battle);
         true
+    }
+
+    /// The statistical resolver's result of a battle of this turn.
+    fn formula_result(&self, battle: &PendingBattle) -> il_sim_battle::BattleResult {
+        crate::autoresolve::statistical(
+            &self.battle_setup(battle),
+            self.regs(),
+            self.seed,
+            battle.id.turn(),
+            battle.id.index(),
+        )
+        .expect("a campaign has its rules and a battle two sides")
     }
 
     /// SIM-CAMP-012: the province changes owner. What was being built and

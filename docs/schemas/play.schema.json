@@ -30,7 +30,7 @@
       "description": "One request. Unknown fields are refused (`play.bad_field`).",
       "properties": {
         "id": { "$ref": "#/$defs/id", "description": "Echoed in the response, so a batch file's lines can be matched." },
-        "request": { "enum": ["load", "step", "command", "observe", "snapshot", "restore", "result", "record", "end_turn", "quit"], "description": "What is asked." },
+        "request": { "enum": ["load", "step", "command", "observe", "snapshot", "restore", "result", "record", "end_turn", "resolve", "quit"], "description": "What is asked." },
         "v": false
       },
       "oneOf": [
@@ -191,6 +191,18 @@
           }
         },
         {
+          "title": "resolve",
+          "description": "A campaign: the answer to the battle the turn waits for (`waiting: { for: \"battle\" }`), from a faction the agent plays that leads one of its two sides. `Statistical` takes the formula's result, whose chance the observation's `pending_battle` shows; `Simulated` runs the battle here with the engine on both sides and takes its result; both apply it and let the turn run on. `Play` opens the battle inside the session: until its `result` the session answers a battle's requests (`step`, `command`, `observe`, `snapshot`, `restore` by name, `record`), with the agent on the sides its factions lead, and `end_turn` and `resolve` are refused (`play.battle_open`).",
+          "additionalProperties": false,
+          "required": ["mode"],
+          "properties": {
+            "id": true,
+            "request": { "const": "resolve", "description": "Answer the battle that waits." },
+            "mode": { "enum": ["Statistical", "Simulated", "Play"], "description": "By the formula, by a battle the engine plays for both sides, or by fighting it." },
+            "faction": { "$ref": "#/$defs/faction", "description": "The faction that answers. Left out, it is the first of the factions the agent plays that leads a side of the battle." }
+          }
+        },
+        {
           "title": "quit",
           "description": "Ends the session; the process exits 0 after the response. The end of the input does the same without a response.",
           "additionalProperties": false,
@@ -211,12 +223,12 @@
         "id": { "$ref": "#/$defs/id", "description": "The request's `id`, or null." },
         "ok": { "type": "boolean", "description": "Whether the request was carried out." },
         "request": { "type": ["string", "null"], "description": "The request's name; null when the line could not be read as a request." },
-        "tick": { "type": ["integer", "null"], "minimum": 0, "description": "Ticks completed; null before a `load` and in a campaign session." },
-        "hash": { "oneOf": [{ "$ref": "#/$defs/hash" }, { "type": "null" }], "description": "The state hash of that tick, or of the campaign as it stands; null before a `load`." },
-        "phase": { "oneOf": [{ "$ref": "#/$defs/phase" }, { "type": "null" }], "description": "The battle phase; null before a `load` and in a campaign session." },
-        "turn": { "type": "integer", "minimum": 0, "description": "A campaign session only: the campaign's turn, counted from 0." },
+        "tick": { "type": ["integer", "null"], "minimum": 0, "description": "Ticks completed; null before a `load` and in a campaign session, except while a battle of the campaign is being fought (`resolve` with `Play`)." },
+        "hash": { "oneOf": [{ "$ref": "#/$defs/hash" }, { "type": "null" }], "description": "The state hash of that tick, or of the campaign as it stands (of the battle while a battle of the campaign is being fought); null before a `load`." },
+        "phase": { "oneOf": [{ "$ref": "#/$defs/phase" }, { "type": "null" }], "description": "The battle phase; null before a `load` and in a campaign session, except while a battle of the campaign is being fought." },
+        "turn": { "type": "integer", "minimum": 0, "description": "A campaign session only: the campaign's turn, counted from 0. It stays while a battle of the campaign is being fought." },
         "campaign_phase": { "$ref": "#/$defs/campaign_phase", "description": "A campaign session only: the phase of the turn." },
-        "fair": { "type": "boolean", "description": "True until the session first uses a debug observation, debug events or a restore. A recording carries the mark it had when written." },
+        "fair": { "type": "boolean", "description": "True until the session first uses a debug observation, debug events or a restore, or gives a campaign a battle's result by hand (`command` with `ApplyBattleResult`; `resolve` keeps the mark). A recording carries the mark it had when written." },
         "error": {
           "type": "object",
           "additionalProperties": false,
@@ -230,7 +242,7 @@
         },
         "players": {
           "type": "array",
-          "description": "`load`, and `restore` of a save file: the setup's players.",
+          "description": "`load`, `restore` of a save file, and a campaign's `resolve` with `Play`: the setup's players. In a battle of a campaign side 0 is the attacker's and side 1 the defender's, and the agent holds the players of the sides its factions lead.",
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -242,7 +254,8 @@
             }
           }
         },
-        "warnings": { "type": "array", "items": { "type": "string" }, "description": "`load`: the setup check's soft findings." },
+        "warnings": { "type": "array", "items": { "type": "string" }, "description": "`load`, and a campaign's `resolve` with `Play`: the setup check's soft findings." },
+        "battle": { "type": "integer", "minimum": 0, "description": "A campaign's `resolve` with `Play`: the number of the battle that is now open in the session." },
         "stepped": { "type": "integer", "minimum": 0, "description": "`step`: ticks stepped by this request." },
         "stopped": { "enum": ["ticks", "tick", "phase", "event", "ended", "max_ticks"], "description": "`step`: why it stopped: the count was reached, the `until` condition came, the battle ended, or `max_ticks` ran out first. With `ended` or `max_ticks` after an `until`, `unmet` names the condition that never came." },
         "unmet": {
@@ -325,7 +338,7 @@
         },
         "observation": { "type": "object", "description": "`observe`: the observation (observation.schema.json; a campaign's is campaign-observation.schema.json)." },
         "snapshot_tick": { "type": "integer", "minimum": 0, "description": "`snapshot` and `restore`: the tick of the snapshot." },
-        "result": { "type": "object", "description": "`result`: the `BattleResult`, as `il_cli autoresolve` prints it." },
+        "result": { "type": "object", "description": "`result`: the `BattleResult`, as `il_cli autoresolve` prints it. A campaign's `resolve` with `Statistical` or `Simulated`, and the `result` of a battle of a campaign: the result that was applied, with `applied`, `events` and `waiting` as a campaign's `command` answers." },
         "written": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "`snapshot` with a path, and `record`: the files written." },
         "factions": {
           "type": "array",
@@ -341,7 +354,7 @@
             }
           }
         },
-        "waiting": { "$ref": "#/$defs/waiting", "description": "A campaign's `load`, `command`, `end_turn` and `restore`: whose move it is now." },
+        "waiting": { "$ref": "#/$defs/waiting", "description": "A campaign's `load`, `command`, `end_turn`, `resolve` and `restore`, and the `result` of a battle of a campaign: whose move it is now." },
         "applied": {
           "type": "object",
           "additionalProperties": false,

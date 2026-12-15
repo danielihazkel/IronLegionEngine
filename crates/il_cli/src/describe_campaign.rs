@@ -265,19 +265,23 @@ pub fn campaign_command_doc(command: &WireCommand) -> CampaignCommandDoc {
         },
         WireCommand::AutoResolve { .. } => CampaignCommandDoc {
             kind: "AutoResolve",
-            summary: "Answers the battle the turn waits for without fighting it (SIM-CAMP-045).",
+            summary: "Answers the battle the turn waits for by the formula, without a battle (SIM-CAMP-045). In `il_cli play` the request `resolve` gives it for you.",
             fields: &[
                 BATTLE,
                 FieldDoc {
                     name: "mode",
                     ty: "\"Statistical\" | \"Simulated\"",
                     required: true,
-                    meaning: "By the strengths of the two sides, or by a battle the engine plays for both.",
+                    meaning: "`Statistical`: by the strengths of the two sides. `Simulated` is refused here: the campaign steps no battle, and `resolve { mode: \"Simulated\" }` runs it and sends its result.",
                 },
             ],
             phase: ANSWERS,
-            rejections: &[order::NO_BATTLE_PENDING],
-            built: false,
+            rejections: &[
+                order::NO_BATTLE_PENDING,
+                order::NOT_YOUR_BATTLE,
+                order::SIMULATED_ELSEWHERE,
+            ],
+            built: true,
         },
         WireCommand::ApplyBattleResult { .. } => CampaignCommandDoc {
             kind: "ApplyBattleResult",
@@ -288,12 +292,16 @@ pub fn campaign_command_doc(command: &WireCommand) -> CampaignCommandDoc {
                     name: "result",
                     ty: "a battle's result",
                     required: true,
-                    meaning: "The `result` a battle session answers with once the battle has ended.",
+                    meaning: "The `result` a battle session answers with once the battle has ended: the battle of the `BattleRequested` setup, with exactly its regiments. Sent by hand it ends the session's `fair` flag; `resolve` with `Play` or `Simulated` sends it for you.",
                 },
             ],
             phase: ANSWERS,
-            rejections: &[order::NO_BATTLE_PENDING],
-            built: false,
+            rejections: &[
+                order::NO_BATTLE_PENDING,
+                order::NOT_YOUR_BATTLE,
+                order::BAD_RESULT,
+            ],
+            built: true,
         },
     }
 }

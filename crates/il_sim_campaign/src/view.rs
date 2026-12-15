@@ -156,6 +156,11 @@ pub struct PendingBattleView {
     /// The battle map it is fought on (SIM-CAMP-013).
     pub map: ContentId,
     pub weather: Weather,
+    /// Each side's strength as the statistical resolver counts it, and
+    /// the attacker's chance of winning by it (SIM-CAMP-045).
+    pub strength_attacker: S,
+    pub strength_defender: S,
+    pub attacker_chance: S,
     /// The attacker's side, the army that leads it first.
     pub attackers: Vec<BattleForceView>,
     /// The defender's side: the army that leads it, the garrison, then
@@ -398,7 +403,11 @@ impl CampaignWorld {
                     .any(|side| side.faction == f)
                     || f == battle.defender
             };
+            let odds = crate::autoresolve::odds(&setup, regs)?;
             me.is_none_or(fights).then_some(PendingBattleView {
+                strength_attacker: odds.attacker,
+                strength_defender: odds.defender,
+                attacker_chance: odds.attacker_chance,
                 id: battle.id,
                 province: battle.province,
                 attacker: attacker.faction,

@@ -1,0 +1,28 @@
+// Simulation Spec §15.3, the auto-resolve rows (T5-025, SIM-CAMP-045): the
+// campaign's two auto-resolve producers held to each other on the battle of
+// `melee_hoplites_vs_hastati.json5`, 160 hoplites against 160 hastati on open ground.
+// Side 0 is the attacker and side 1 the defender. For each seed the formula
+// resolves the setup and the simulated resolver fights it with the engine on
+// both sides (the named file's own commands are left out); the formula's
+// share of attacker wins must be within 20 points of the battles', and each
+// side's mean loss, as the campaign applies a result, within 20 points too.
+//
+// The battle is the named file's, moved to the open plain: the test field
+// carries the campaign tag `river`, which would give the defender a bonus
+// for a river these armies do not fight across. Its determinism is held in
+// the named file, so the budget here is a token one, and the harness's own
+// run of each seed is one tick (the clause runs the battles itself, to
+// their end).
+{
+  scenario: "melee_hoplites_vs_hastati.json5",
+  map_id: "rome:wide_field",
+  determinism: { ticks: 200, snapshot_at: 100 },
+  bands: {
+    seeds: 50,
+    seed_base: 5000,
+    tick_limit: 1,
+    assertions: [
+      { name: "the formula agrees with the battles", kind: "autoresolve_matches", win_tolerance: 0.2, loss_tolerance: 0.2 },
+    ],
+  },
+}

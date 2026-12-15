@@ -228,7 +228,7 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["battle", "province", "attacker", "defender", "map", "weather", "attackers", "defenders"],
+          "required": ["battle", "province", "attacker", "defender", "map", "weather", "strength_attacker", "strength_defender", "attacker_chance", "attackers", "defenders"],
           "description": "The battle the turn waits for, with both forces whole.",
           "properties": {
             "battle": { "type": "integer", "minimum": 0, "description": "Its number." },
@@ -237,6 +237,9 @@
             "defender": { "$ref": "#/$defs/content_id", "description": "The faction that leads the defence: that of the army that stood there, or the province's owner when the garrison stands alone." },
             "map": { "$ref": "#/$defs/content_id", "description": "The battle map it is fought on, drawn from those of the province's terrain." },
             "weather": { "enum": ["clear", "rain", "fog"], "description": "The weather of the battle, drawn from the season's weights among those the map allows." },
+            "strength_attacker": { "type": "integer", "minimum": 0, "description": "The attacker's strength as the statistical resolver counts it (SIM-CAMP-045): soldiers by their unit's cost and level, times the general's rank bonus; rounded down." },
+            "strength_defender": { "type": "integer", "minimum": 0, "description": "The defender's strength by the same count, the garrison and the reinforcements included, times the defender's bonus and that of the ground." },
+            "attacker_chance": { "type": "number", "minimum": 0, "maximum": 1, "description": "The chance that `resolve` with the mode `Statistical` gives the battle to the attacker, to three decimals. A battle that is fought or simulated is not bound by it." },
             "attackers": { "type": "array", "items": { "$ref": "#/$defs/force" }, "description": "The attacker's side: the army that marched in, then the armies that join it." },
             "defenders": { "type": "array", "items": { "$ref": "#/$defs/force" }, "description": "The defender's side: the army that leads it if there is one, the settlement's garrison if it fights, then the armies that join." }
           }

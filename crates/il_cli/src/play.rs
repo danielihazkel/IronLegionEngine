@@ -20,9 +20,10 @@ use std::sync::Arc;
 use il_core::{PlayerId, RegimentId, SoldierId};
 use il_data::Registries;
 use il_sim_battle::{
-    BattleEvent, BattleFrame, BattlePhase, BattleView, CommandKind, FrameStatics, NoopObserver,
-    Scenario, components::MoraleState,
+    BattleEvent, BattleFrame, BattlePhase, BattleView, BattleWorld, CommandKind, FrameStatics,
+    NoopObserver, Scenario, ScriptedCommands, components::MoraleState,
 };
+use il_sim_campaign::{AutoResolveMode, WireCommand};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
@@ -46,9 +47,9 @@ pub const TICK_CAP: u32 = 200_000;
 pub const DEFAULT_MAX_TICKS: u32 = 12_000;
 
 /// The requests this build answers.
-const REQUESTS: [&str; 10] = [
+const REQUESTS: [&str; 11] = [
     "load", "step", "command", "observe", "snapshot", "restore", "result", "record", "end_turn",
-    "quit",
+    "resolve", "quit",
 ];
 
 /// The most snapshots a session keeps by name: each holds a whole world.
@@ -671,7 +672,18 @@ pub struct Protocol {
     /// The campaign loaded, if the session is a campaign's (T5-028). At
     /// most one of the two is there: a `load` of either replaces both.
     campaign: Option<CampaignSession>,
+    /// The battle of the campaign that is being fought in `session`
+    /// (`resolve` with the mode `Play`, T5-025): there with both.
+    nested: Option<Nested>,
     quit: bool,
+}
+
+/// A campaign's battle opened as a battle session.
+#[derive(Clone, Copy)]
+struct Nested {
+    battle: u32,
+    /// The faction of the agent's that answers it.
+    faction: il_core::FactionId,
 }
 
 impl Protocol {
@@ -680,6 +692,7 @@ impl Protocol {
             regs,
             session: None,
             campaign: None,
+            nested: None,
             quit: false,
         }
     }
@@ -695,6 +708,10 @@ impl Protocol {
         let mut id = Value::Null;
         let mut name = None;
         let result = self.carry_out(line, &mut id, &mut name);
+        // A battle of a campaign is open only while both are held.
+        if self.session.is_none() || self.campaign.is_none() {
+            self.nested = None;
+        }
         let (tick, hash, phase, fair) = match &self.session {
             Some(s) => (
                 Some(s.core.world.tick().0),
@@ -704,11 +721,16 @@ impl Protocol {
             ),
             None => (None, None, None, true),
         };
-        // A campaign has a turn where a battle has a tick.
+        // A campaign has a turn where a battle has a tick. While a battle
+        // of the campaign is fought the response carries both, with the
+        // battle's hash.
         let (turn, campaign_phase, hash, fair) = match &self.campaign {
             Some(c) => {
-                let (turn, hash, phase) = c.header();
-                (Some(turn), Some(phase), Some(hash), c.fair)
+                let (turn, campaign_hash, phase) = c.header();
+                match &self.session {
+                    Some(_) => (Some(turn), Some(phase), hash, fair && c.fair),
+                    None => (Some(turn), Some(phase), Some(campaign_hash), c.fair),
+                }
             }
             None => (None, None, hash, fair),
         };
@@ -784,18 +806,45 @@ impl Protocol {
             self.campaign = Some(session);
             return Ok(body);
         }
-        if request == "end_turn" {
+        if matches!(request, "end_turn" | "resolve") {
+            if self.nested.is_some() {
+                return Err(PlayError::new(
+                    codes::PLAY_BATTLE_OPEN,
+                    format!(
+                        "`{request}` waits for the battle that is being fought: step it to its end and send `result`"
+                    ),
+                ));
+            }
             return match (&mut self.campaign, &self.session) {
+                (Some(_), _) if request == "resolve" => self.resolve(fields),
                 (Some(campaign), _) => campaign.end_turn(fields),
                 (None, Some(_)) => Err(PlayError::new(
                     codes::PLAY_NOT_A_CAMPAIGN,
-                    "`end_turn` ends a campaign's turn, and this session holds a battle: `step` advances it",
+                    format!(
+                        "`{request}` is a campaign's request, and this session holds a battle: `step` advances it"
+                    ),
                 )),
                 (None, None) => Err(PlayError::new(
                     codes::PLAY_NO_SESSION,
-                    "`end_turn` needs a campaign: no `load` has succeeded yet",
+                    format!("`{request}` needs a campaign: no `load` has succeeded yet"),
                 )),
             };
+        }
+        if self.nested.is_some() {
+            // The battle the campaign opened answers a battle's requests;
+            // its result goes back to the campaign. A `load`, a `restore`
+            // of a file and `quit` are the campaign session's own.
+            let by_name = request == "restore" && !fields.has("path");
+            match request {
+                "step" => return self.step(fields),
+                "command" => return self.command(fields),
+                "observe" => return self.observe(fields),
+                "snapshot" => return self.snapshot(fields),
+                "record" => return self.record(fields),
+                "result" => return self.nested_result(fields),
+                "restore" if by_name => return self.restore(fields),
+                _ => {}
+            }
         }
         if self.campaign.is_some() {
             let restores_a_file = request == "restore" && fields.has("path");
@@ -870,6 +919,94 @@ impl Protocol {
                 Ok(Map::new())
             }
         }
+    }
+
+    /// `resolve { mode, faction? }`: the answer to the battle a campaign's
+    /// turn waits for (T5-025, Agent Interface Spec §6.9). `Statistical`
+    /// takes the formula's result and `Simulated` that of the battle
+    /// stepped here with the engine on both sides; `Play` opens the battle
+    /// in this session, to be fought with a battle's requests.
+    fn resolve(&mut self, mut f: Fields) -> Result<Map<String, Value>, PlayError> {
+        const MODES: [&str; 3] = ["Statistical", "Simulated", "Play"];
+        let faction = f.take("faction");
+        let mode = f.word("mode", &MODES)?.ok_or_else(|| {
+            PlayError::bad_field("mode: `resolve` needs one of Statistical, Simulated, Play")
+        })?;
+        f.done("resolve")?;
+        let regs = self.regs.clone();
+        let campaign = self.campaign.as_mut().expect("the caller holds a campaign");
+        let (pending, faction) = campaign.battle_to_answer(faction.as_ref())?;
+        let setup = campaign.world.battle_setup(&pending);
+        let battle = pending.id.0;
+        let failed = |e: anyhow::Error| PlayError::of(&e, &[]);
+        if mode == "Play" {
+            // The sides no person leads are the engine's from tick 1.
+            let played = campaign.world.battle_players(&pending);
+            let engine: Vec<PlayerId> = setup
+                .sides
+                .iter()
+                .zip(played)
+                .filter(|(_, played)| !played)
+                .map(|(side, _)| side.player)
+                .collect();
+            let world = BattleWorld::new(&setup, regs).map_err(|e| failed(e.into()))?;
+            let warnings: Vec<String> = world
+                .setup_warnings()
+                .iter()
+                .map(ToString::to_string)
+                .collect();
+            let core = SessionCore::new(world, ScriptedCommands::default(), engine)
+                .with_stem(format!("battle_{battle}"));
+            let mut body = Map::new();
+            body.insert("battle".to_string(), json!(battle));
+            body.insert("players".to_string(), self.open(core, true));
+            body.insert("warnings".to_string(), json!(warnings));
+            self.nested = Some(Nested { battle, faction });
+            return Ok(body);
+        }
+        let (result, wire) = if mode == "Simulated" {
+            let result = crate::autoresolve::simulate(&setup, regs).map_err(failed)?;
+            let wire = WireCommand::ApplyBattleResult {
+                battle,
+                result: Box::new(result.clone()),
+            };
+            (Some(result), wire)
+        } else {
+            let world = &campaign.world;
+            let (turn, index) = (pending.id.turn(), pending.id.index());
+            let result = il_sim_campaign::statistical(&setup, &regs, world.seed(), turn, index);
+            let mode = AutoResolveMode::Statistical;
+            (result, WireCommand::AutoResolve { battle, mode })
+        };
+        let mut body = campaign.answer(faction, wire)?;
+        body.insert(
+            "result".to_string(),
+            serde_json::to_value(result).unwrap_or(Value::Null),
+        );
+        Ok(body)
+    }
+
+    /// `result` of a battle of a campaign: once the battle has ended its
+    /// result is applied as `ApplyBattleResult` applies it, the battle is
+    /// closed and the session is the campaign's again.
+    fn nested_result(&mut self, f: Fields) -> Result<Map<String, Value>, PlayError> {
+        let mut body = self.result(f)?;
+        let (Some(nested), Some(session), Some(campaign)) =
+            (self.nested, &self.session, &mut self.campaign)
+        else {
+            return Ok(body);
+        };
+        let wire = WireCommand::ApplyBattleResult {
+            battle: nested.battle,
+            result: Box::new(session.core.world.result()),
+        };
+        body.extend(campaign.answer(nested.faction, wire)?);
+        // What was seen of the battle by a debug view was seen of the
+        // campaign.
+        campaign.fair &= session.fair;
+        self.session = None;
+        self.nested = None;
+        Ok(body)
     }
 
     fn session(&mut self, request: &str) -> Result<&mut Session, PlayError> {

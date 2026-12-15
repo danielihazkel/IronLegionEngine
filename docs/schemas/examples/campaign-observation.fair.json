@@ -87,6 +87,7 @@
   "map": "rome:mediterranean",
   "pending_battle": {
     "attacker": "rome:rome",
+    "attacker_chance": 0.997,
     "attackers": [
       {
         "army": 0,
@@ -141,6 +142,8 @@
     ],
     "map": "rome:valley_crossing",
     "province": "samnium",
+    "strength_attacker": 3233,
+    "strength_defender": 631,
     "weather": "rain"
   },
   "phase": "Resolution",

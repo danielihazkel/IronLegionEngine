@@ -100,41 +100,11 @@ impl CampaignWorld {
     /// the walk will stop for a battle, so the path may run through one.
     pub fn route(&self, army: ArmyId, to: ProvinceId) -> Option<Vec<ProvinceId>> {
         let army = self.army(army)?;
-        let n = self.provinces().len();
-        if usize::from(to.0) >= n {
+        if usize::from(to.0) >= self.provinces().len() {
             return None;
         }
         let start = usize::from(army.province.0);
-        let mut cost: Vec<Option<S>> = vec![None; n];
-        let mut before: Vec<Option<u16>> = vec![None; n];
-        let mut settled = vec![false; n];
-        cost[start] = Some(S::ZERO);
-        loop {
-            // The unsettled province of least cost, the lower id first.
-            let mut next: Option<(usize, S)> = None;
-            for (i, c) in cost.iter().enumerate() {
-                let Some(c) = c else { continue };
-                if !settled[i] && next.is_none_or(|(_, least)| *c < least) {
-                    next = Some((i, *c));
-                }
-            }
-            let Some((at, so_far)) = next else { break };
-            if at == usize::from(to.0) {
-                break;
-            }
-            settled[at] = true;
-            for edge in &self.map().provinces[at].neighbours {
-                let other = usize::from(edge.to);
-                if settled[other] || !self.may_enter(army.faction, ProvinceId(edge.to)) {
-                    continue;
-                }
-                let through = so_far + self.edge_cost(edge);
-                if cost[other].is_none_or(|known| through < known) {
-                    cost[other] = Some(through);
-                    before[other] = Some(at as u16);
-                }
-            }
-        }
+        let (cost, before) = self.costs_from(army.faction, army.province, Some(to));
         cost[usize::from(to.0)]?;
         let mut path = Vec::new();
         let mut at = to.0;
@@ -144,6 +114,53 @@ impl CampaignWorld {
         }
         path.reverse();
         Some(path)
+    }
+
+    /// The least cost from `from` to every province an army of `faction`
+    /// can reach over what it may enter, and for each the province before
+    /// it on that way. With `until` the scan ends once that province is
+    /// settled. The unsettled province of least cost is settled next, the
+    /// lower id of two as near, and a neighbour is taken only by a
+    /// strictly lower cost.
+    pub(crate) fn costs_from(
+        &self,
+        faction: FactionId,
+        from: ProvinceId,
+        until: Option<ProvinceId>,
+    ) -> (Vec<Option<S>>, Vec<Option<u16>>) {
+        let n = self.provinces().len();
+        let mut cost: Vec<Option<S>> = vec![None; n];
+        let mut before: Vec<Option<u16>> = vec![None; n];
+        let mut settled = vec![false; n];
+        if let Some(start) = cost.get_mut(usize::from(from.0)) {
+            *start = Some(S::ZERO);
+        }
+        loop {
+            let mut next: Option<(usize, S)> = None;
+            for (i, c) in cost.iter().enumerate() {
+                let Some(c) = c else { continue };
+                if !settled[i] && next.is_none_or(|(_, least)| *c < least) {
+                    next = Some((i, *c));
+                }
+            }
+            let Some((at, so_far)) = next else { break };
+            if until.is_some_and(|u| usize::from(u.0) == at) {
+                break;
+            }
+            settled[at] = true;
+            for edge in &self.map().provinces[at].neighbours {
+                let other = usize::from(edge.to);
+                if settled[other] || !self.may_enter(faction, ProvinceId(edge.to)) {
+                    continue;
+                }
+                let through = so_far + self.edge_cost(edge);
+                if cost[other].is_none_or(|known| through < known) {
+                    cost[other] = Some(through);
+                    before[other] = Some(at as u16);
+                }
+            }
+        }
+        (cost, before)
     }
 
     /// How far `path` takes the army in the turn at hand and how many

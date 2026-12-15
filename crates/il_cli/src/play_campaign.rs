@@ -14,12 +14,12 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use il_core::FactionId;
+use il_core::{FactionId, Scalar};
 use il_data::json5::{FileId, parse_json5};
 use il_data::{ContentId, Registries};
 use il_sim_campaign::{
-    CampaignEvent, CampaignRecording, CampaignStart, CampaignView, CampaignWorld, RecordedCommand,
-    SetupError, Viewer, Waiting, WireCommand, WireError,
+    CampaignEvent, CampaignRecording, CampaignStart, CampaignView, CampaignWorld, PendingBattle,
+    RecordedCommand, SetupError, Viewer, Waiting, WireCommand, WireError,
 };
 use serde_json::{Map, Value, json};
 
@@ -454,6 +454,11 @@ pub fn observation(world: &CampaignWorld, view: &CampaignView, agent: &[FactionI
                 "defender": faction(b.defender),
                 "map": b.map.as_str(),
                 "weather": b.weather,
+                // The formula's reading of the two sides (SIM-CAMP-045):
+                // whole strengths, the chance to three decimals.
+                "strength_attacker": b.strength_attacker.floor_i32(),
+                "strength_defender": b.strength_defender.floor_i32(),
+                "attacker_chance": crate::observe::rounded(b.attacker_chance.to_f32_render(), 3),
                 "attackers": forces(&b.attackers),
                 "defenders": forces(&b.defenders),
             })
@@ -677,6 +682,55 @@ impl CampaignSession {
         Ok((command.seq, output.events))
     }
 
+    /// The battle the turn waits for and which of the agent's factions
+    /// answers it: the one `faction` names, or the first that leads a side
+    /// of it.
+    pub(crate) fn battle_to_answer(
+        &self,
+        faction: Option<&Value>,
+    ) -> Result<(PendingBattle, FactionId), PlayError> {
+        let Some(pending) = self.world.pending().cloned() else {
+            return Err(PlayError::new(
+                il_sim_campaign::codes::NO_BATTLE_PENDING,
+                "no battle waits for an answer: the turn is not stopped at one",
+            ));
+        };
+        let attacker = self.world.army(pending.attacker).map(|a| a.faction);
+        let leads = |f: &FactionId| attacker == Some(*f) || pending.defender == *f;
+        let faction = match faction {
+            Some(value) => Some(self.seat("faction", value)?).filter(leads),
+            None => self.agent.iter().copied().find(leads),
+        };
+        match faction {
+            Some(faction) => Ok((pending, faction)),
+            None => Err(PlayError::new(
+                il_sim_campaign::codes::NOT_YOUR_BATTLE,
+                format!(
+                    "the battle is led by {} and {}, and no faction you named or play leads it",
+                    attacker
+                        .map_or_else(String::new, |f| self.world.faction_content(f).to_string()),
+                    self.world.faction_content(pending.defender),
+                ),
+            )),
+        }
+    }
+
+    /// Gives one command of `faction` and answers as `command` does:
+    /// `applied`, the events and what the campaign waits for.
+    pub(crate) fn answer(
+        &mut self,
+        faction: FactionId,
+        wire: WireCommand,
+    ) -> Result<Map<String, Value>, PlayError> {
+        let turn = self.world.turn().0;
+        let (seq, events) = self.give(faction, wire)?;
+        let mut body = Map::new();
+        body.insert("applied".into(), json!({ "turn": turn, "seq": seq }));
+        body.insert("events".into(), self.events(turn, &events));
+        body.insert("waiting".into(), waiting(&self.world));
+        Ok(body)
+    }
+
     /// `command { faction, kind }`.
     pub(crate) fn command(&mut self, mut f: Fields) -> Result<Map<String, Value>, PlayError> {
         let faction = f.need("faction")?;
@@ -690,7 +744,14 @@ impl CampaignSession {
             WireCommand::MoveArmy { army, .. } => Some(il_core::ArmyId(*army)),
             _ => None,
         };
+        // A result written by hand is taken when it is of the battle that
+        // waits, and the session is no longer a fair one: `resolve` is how
+        // a battle is fought or simulated.
+        let by_hand = matches!(wire, WireCommand::ApplyBattleResult { .. });
         let (seq, events) = self.give(faction, wire)?;
+        if by_hand {
+            self.fair = false;
+        }
         let mut body = Map::new();
         body.insert("applied".into(), json!({ "turn": turn, "seq": seq }));
         // A move answers with the path the army now has, how much of it

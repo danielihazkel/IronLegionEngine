@@ -183,52 +183,8 @@ const AWAITED: &[(&str, &str)] = &[
         "T5-024: diplomacy (SIM-CAMP-030, 031)",
     ),
     (
-        "ransom_per_rank",
-        "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
-    ),
-    (
-        "autoresolve.k",
-        "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
-    ),
-    (
-        "autoresolve.general_bonus",
-        "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
-    ),
-    (
-        "autoresolve.defender_bonus",
-        "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
-    ),
-    (
-        "autoresolve.hills_bonus",
-        "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
-    ),
-    (
-        "autoresolve.river_bonus",
-        "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
-    ),
-    (
-        "autoresolve.winner_loss",
-        "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
-    ),
-    (
-        "autoresolve.loser_loss",
-        "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
-    ),
-    (
-        "autoresolve.loser_loss_max",
-        "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
-    ),
-    (
-        "autoresolve.fled_share",
-        "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
-    ),
-    (
-        "autoresolve.general_death_chance",
-        "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
-    ),
-    (
         "autoresolve.max_ticks",
-        "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
+        "tools-only: the cap of the simulated resolver, which il_cli runs and the campaign simulation never does (il_cli::autoresolve::simulate, SIM-CAMP-045)",
     ),
     (
         "clear.tint",

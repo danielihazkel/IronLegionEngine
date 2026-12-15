@@ -10,6 +10,8 @@
 //! snapshots and is viewed. Every step of a turn but the last, destruction
 //! and victory, does nothing until its task (see [`turn`]).
 
+pub mod apply_result;
+pub mod autoresolve;
 pub mod battle;
 pub mod codes;
 pub mod command;
@@ -23,6 +25,8 @@ pub mod view;
 pub mod wire;
 pub mod world;
 
+pub use apply_result::result_fits;
+pub use autoresolve::{Odds, odds, statistical};
 pub use command::{
     AutoResolveMode, CampaignCommand, CampaignCommandKind, DiplomacyAction, RejectReason, Rejection,
 };

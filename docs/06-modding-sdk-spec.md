@@ -438,6 +438,7 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `mod.namespaces_ignored` | `namespaces` on a mod that is not the game |
 | `mod.soft_edge_dropped` | A load-order preference that was dropped |
 | `mod.unknown_enabled` | An enabled mod that was not found |
+| `order.bad_result` | A result that is not of the battle that waits |
 | `order.bad_target` | A diplomacy action with no one to receive it |
 | `order.bad_tax_level` | A tax level that does not exist |
 | `order.battle_pending` | A command while a battle waits for its result |
@@ -447,11 +448,13 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `order.not_built` | A command whose rule is not built yet |
 | `order.not_same_province` | A merge of armies that do not stand together |
 | `order.not_your_army` | A command for another faction's army |
+| `order.not_your_battle` | An answer to a battle the faction does not lead |
 | `order.not_your_phase` | A command given outside its faction's phase |
 | `order.not_your_province` | A command for another faction's province |
 | `order.out_of_sequence` | A command with the wrong sequence number |
 | `order.path_closed` | A path through a province the army may not enter |
 | `order.path_not_connected` | A path whose steps are not neighbours |
+| `order.simulated_elsewhere` | A simulated auto-resolve asked of the campaign itself |
 | `order.too_many_regiments` | A merge into an army that would be too large |
 | `order.unknown_army` | A command for an army that does not exist |
 | `order.unknown_faction` | A command of a faction the campaign has not |
@@ -460,6 +463,7 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `play.bad_field` | A request with a field it cannot take |
 | `play.bad_request` | A line that is not a request |
 | `play.battle_ended` | A command after the battle ended |
+| `play.battle_open` | A campaign's request while its battle is being fought |
 | `play.no_result` | A result asked for before the battle ended |
 | `play.no_session` | A request before any battle is loaded |
 | `play.not_a_battle` | A battle's request in a campaign session |
@@ -560,6 +564,7 @@ Schema: [`schemas/unit-type.schema.json`](schemas/unit-type.schema.json). Satisf
 | `tier` | i | 1..5 | 1 | Recruitment tier: a settlement recruits the faction's units whose tier is at most its recruit tier, which buildings raise (§4.6, SIM-CAMP-041) |
 | `experience_tiers` | [object] | | `[]` | `{xp, attack, defence, morale}` per tier; additive bonuses. `xp` is the experience level (0..9) from which the tier applies; the entry with the greatest `xp` not above the regiment's level counts (SIM-CAMP-042; read by the battle since T5-030: `attack` and `defence` add to the unit's own before every multiplier, `morale` to its `morale_base`, SIM-CMBT-017, SIM-MOR-001) |
 | `campaign_speed_mult` | f | > 0 | 1.0 | An army moves on the campaign map at the pace of its slowest unit: its movement points are multiplied by the least of these (SIM-CAMP-011; from T5-010) |
+| `strength` | f | > 0 | none | What one soldier counts for when a campaign battle is resolved by the formula (SIM-CAMP-045; from T5-025). Left out, he counts by his fighting numbers, `hp × (attack + defence + armour) / 1000` (7.3 for 100 hp with 35, 30 and 8). Set it for a unit whose battles are won by what those numbers do not hold: a second rank that fights, a charge, missiles. The band kind `autoresolve_matches` says when it is off (Simulation Spec §15.3). Price is never counted |
 
 Worked example: a Thracian peltast derived from the flagship Velites by merge.
 

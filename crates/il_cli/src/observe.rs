@@ -76,7 +76,7 @@ pub fn frame_detail(view: View) -> FrameDetail {
 }
 
 /// `x` rounded to `places` decimals, as a JSON number.
-fn rounded(x: f32, places: i32) -> Value {
+pub(crate) fn rounded(x: f32, places: i32) -> Value {
     let scale = 10f64.powi(places);
     json!((f64::from(x) * scale).round() / scale)
 }

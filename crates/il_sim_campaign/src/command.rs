@@ -153,6 +153,15 @@ pub enum RejectReason {
     /// A diplomacy action aimed at the faction itself, at no faction, or at
     /// the rebels.
     BadTarget,
+    /// An answer to a battle from a faction that leads neither side of
+    /// it, or that the engine plays.
+    NotYourBattle,
+    /// A result that is not of the battle that waits: other regiments,
+    /// other counts, or numbers that do not add up.
+    BadResult,
+    /// `AutoResolve` with the mode `Simulated`: the campaign steps no
+    /// battle; the tools run it and send its result.
+    SimulatedElsewhere,
     /// The command's rule is built by a later task (Phase 5): until then it
     /// is refused after the checks above.
     NotBuilt,
@@ -180,6 +189,9 @@ impl RejectReason {
             Self::TooManyRegiments => "too_many_regiments",
             Self::LastRegiment => "last_regiment",
             Self::BadTarget => "bad_target",
+            Self::NotYourBattle => "not_your_battle",
+            Self::BadResult => "bad_result",
+            Self::SimulatedElsewhere => "simulated_elsewhere",
             Self::NotBuilt => "not_built",
         }
     }

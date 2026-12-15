@@ -531,7 +531,7 @@ mod tests {
     fn an_army_met_in_a_friendly_province_is_fought_without_the_garrison() {
         // A Greek army stands in Rome's campus beside Rome's army 1; army 0
         // marches in from roma.
-        let mut w = marches(&[]);
+        let mut w = marches(&["rome:rome"]);
         place(&mut w, 3, CAMPUS);
         place(&mut w, 1, CAMPUS);
         walk(&mut w, 0, &[VIA, CAMPUS]);
@@ -561,7 +561,7 @@ mod tests {
         // Persia's army stands in ripa with the Greeks. At war with Rome and
         // allied to Greece it joins the defence.
         let assault = |prepare: &dyn Fn(&mut CampaignWorld)| {
-            let mut w = marches(&[]);
+            let mut w = marches(&["rome:rome"]);
             place(&mut w, 5, RIPA);
             prepare(&mut w);
             walk(&mut w, 2, &[RIPA]);
@@ -614,7 +614,7 @@ mod tests {
 
     #[test]
     fn a_rebel_army_attacks_the_province_it_stands_in() {
-        let mut w = marches(&[]);
+        let mut w = marches(&["persia:persia"]);
         w.armies.get_mut(&ArmyId(5)).expect("the army").faction = REBELS;
         let out = w.end_turn();
         let pending = w.pending().expect("the rebels assault satrap").clone();
@@ -636,7 +636,7 @@ mod tests {
 
     #[test]
     fn a_regiment_carries_its_level_and_its_factions_debt_into_the_battle() {
-        let mut w = marches(&[]);
+        let mut w = marches(&["rome:rome"]);
         w.factions[usize::from(ROME.0)].treasury = -1;
         let per_level = w.rules().exp_per_level;
         w.armies.get_mut(&ArmyId(2)).expect("the army").regiments[1].experience_points =
