@@ -335,16 +335,11 @@ impl CampaignWorld {
                 own_province(self, *province)?;
                 self.build(*province, *building)
             }
-            // T5-023: until then only the treasury is asked.
-            CampaignCommandKind::Recruit { province, .. } => {
+            CampaignCommandKind::Recruit { province, unit } => {
                 own_province(self, *province)?;
-                if self.in_debt(me) {
-                    return Err(RejectReason::InDebt);
-                }
-                Err(RejectReason::NotBuilt)
+                self.recruit(*province, *unit)
             }
-            // T5-023.
-            CampaignCommandKind::Research { .. } => Err(RejectReason::NotBuilt),
+            CampaignCommandKind::Research { tech } => self.set_research(me, *tech),
             // T5-024: kept for Resolution once it is built.
             CampaignCommandKind::Diplomacy { target, .. } => {
                 match self.factions.get(usize::from(target.0)) {
@@ -646,17 +641,42 @@ fn construction(world: &mut CampaignWorld, events: &mut Events) {
     }
 }
 
-/// T5-023 (SIM-CAMP-040).
-fn research(_world: &mut CampaignWorld, _events: &mut Events) {}
+/// SIM-CAMP-040: each faction's research gains its points, in ascending
+/// id, and a technology that has its cost is known. Points beyond the
+/// cost are lost, and a faction researching nothing gathers none.
+fn research(world: &mut CampaignWorld, events: &mut Events) {
+    for i in 0..world.factions.len() {
+        let Some((tech, points)) = world.factions[i].research else {
+            continue;
+        };
+        let points = points.saturating_add(world.research_points(FactionId(i as u8)));
+        if points < world.regs.technologies.get(tech).cost_turns {
+            world.factions[i].research = Some((tech, points));
+            continue;
+        }
+        world.factions[i].research = None;
+        world.factions[i].known.insert(tech);
+        events.push(CampaignEvent::TechResearched {
+            faction: FactionId(i as u8),
+            tech: world.regs.technologies.id_of(tech).clone(),
+        });
+    }
+}
 
-/// T5-023 (SIM-CAMP-041).
-fn recruitment(_world: &mut CampaignWorld, _events: &mut Events) {}
+/// SIM-CAMP-041.
+fn recruitment(world: &mut CampaignWorld, events: &mut Events) {
+    world.recruitment_step(events);
+}
 
-/// T5-023 (SIM-CAMP-043).
-fn replenish(_world: &mut CampaignWorld, _events: &mut Events) {}
+/// SIM-CAMP-043.
+fn replenish(world: &mut CampaignWorld, _events: &mut Events) {
+    world.replenish_step();
+}
 
-/// T5-023: winter attrition (SIM-CAMP-003).
-fn winter(_world: &mut CampaignWorld, _events: &mut Events) {}
+/// Winter attrition (SIM-CAMP-003).
+fn winter(world: &mut CampaignWorld, events: &mut Events) {
+    world.winter_step(events);
+}
 
 /// T5-024 (SIM-CAMP-031).
 fn attitudes(_world: &mut CampaignWorld, _events: &mut Events) {}

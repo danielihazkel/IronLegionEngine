@@ -175,6 +175,14 @@ pub enum RejectReason {
     CannotBuild,
     /// `Build` in a settlement that is building already.
     AlreadyBuilding,
+    /// `Research` of a technology the faction may not research now: it is
+    /// of another tree or culture, known already, or a prerequisite is
+    /// not known.
+    CannotResearch,
+    /// `Recruit` of a unit type the settlement's pool does not hold.
+    NotInPool,
+    /// `Recruit` in a settlement whose recruitment slots are all in use.
+    NoRecruitSlot,
 }
 
 impl RejectReason {
@@ -207,6 +215,9 @@ impl RejectReason {
             Self::CannotAfford => "cannot_afford",
             Self::CannotBuild => "cannot_build",
             Self::AlreadyBuilding => "already_building",
+            Self::CannotResearch => "cannot_research",
+            Self::NotInPool => "not_in_pool",
+            Self::NoRecruitSlot => "no_recruit_slot",
         }
     }
 }

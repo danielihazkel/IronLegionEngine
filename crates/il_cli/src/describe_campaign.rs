@@ -98,14 +98,14 @@ pub fn campaign_command_doc(command: &WireCommand) -> CampaignCommandDoc {
         },
         WireCommand::Recruit { .. } => CampaignCommandDoc {
             kind: "Recruit",
-            summary: "Queues a regiment of a unit type in a province's settlement, paid for at once; it joins the faction's army there when its turns have passed (SIM-CAMP-040).",
+            summary: "Queues a regiment of a unit type in a province's settlement, paid for at once; after the unit's `recruit_turns` TurnEnds it appears at full size in the faction's army of the lowest id there that has room, else in a new army under a captain (SIM-CAMP-041).",
             fields: &[
                 PROVINCE,
                 FieldDoc {
                     name: "unit",
                     ty: "content id of a unit type",
                     required: true,
-                    meaning: "A unit type of the faction whose `tier` the settlement's buildings allow.",
+                    meaning: "A unit type of the province's `recruit_pool` in the observation.",
                 },
             ],
             phase: ORDERS,
@@ -113,8 +113,11 @@ pub fn campaign_command_doc(command: &WireCommand) -> CampaignCommandDoc {
                 order::UNKNOWN_PROVINCE,
                 order::NOT_YOUR_PROVINCE,
                 order::IN_DEBT,
+                order::NOT_IN_POOL,
+                order::NO_RECRUIT_SLOT,
+                order::CANNOT_AFFORD,
             ],
-            built: false,
+            built: true,
         },
         WireCommand::Build { .. } => CampaignCommandDoc {
             kind: "Build",
@@ -141,16 +144,16 @@ pub fn campaign_command_doc(command: &WireCommand) -> CampaignCommandDoc {
         },
         WireCommand::Research { .. } => CampaignCommandDoc {
             kind: "Research",
-            summary: "Sets the technology the faction's research points go to (SIM-CAMP-023).",
+            summary: "Sets the technology the faction's research points go to from this turn's end; one under way is dropped with its points (SIM-CAMP-040).",
             fields: &[FieldDoc {
                 name: "tech",
                 ty: "content id of a technology",
                 required: true,
-                meaning: "A technology of the faction's tree whose prerequisites are known.",
+                meaning: "A technology of the faction's `researchable` in the observation.",
             }],
             phase: ORDERS,
-            rejections: &[],
-            built: false,
+            rejections: &[order::CANNOT_RESEARCH],
+            built: true,
         },
         WireCommand::SetTax { .. } => CampaignCommandDoc {
             kind: "SetTax",

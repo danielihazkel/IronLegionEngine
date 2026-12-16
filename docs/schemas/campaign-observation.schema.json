@@ -45,7 +45,7 @@
           "own": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["treasury", "research", "technologies", "budget", "next_seq", "ended"],
+            "required": ["treasury", "research", "technologies", "budget", "research_points", "researchable", "next_seq", "ended"],
             "description": "The faction's books: in the fair view only in the row of the faction observing.",
             "properties": {
               "treasury": { "type": "integer", "description": "Its gold." },
@@ -92,6 +92,8 @@
                   "net": { "type": "integer", "description": "What the treasury changes by: tax, goods and trade, less upkeep and maintenance." }
                 }
               },
+              "research_points": { "type": "integer", "minimum": 0, "description": "The points its research gains at each TurnEnd: `campaign.research_base`, its buildings' `research` and its technologies' (SIM-CAMP-040). Gathered only while a technology is being researched." },
+              "researchable": { "type": "array", "items": { "$ref": "#/$defs/content_id" }, "description": "The technologies a `Research` would be taken for now: of its tree, allowed to its culture, not known, with every prerequisite known." },
               "next_seq": { "type": "integer", "minimum": 0, "description": "The sequence number its next command takes (the protocol numbers commands itself)." },
               "ended": { "type": "boolean", "description": "Whether it has ended this turn." }
             }
@@ -113,7 +115,7 @@
           "own": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["population", "tax_level", "public_order", "buildings", "construction", "recruiting", "unrest_turns", "captured_turn", "income", "growth", "order", "buildable"],
+            "required": ["population", "tax_level", "public_order", "buildings", "construction", "recruiting", "unrest_turns", "captured_turn", "income", "growth", "order", "buildable", "recruit_pool", "recruit_slots_free"],
             "description": "What its owner knows of it: in the fair view only in the provinces of the faction observing.",
             "properties": {
               "population": { "type": "integer", "minimum": 0, "description": "The settlement's people." },
@@ -179,7 +181,9 @@
                   "garrison_wanted": { "type": "integer", "minimum": 0, "description": "The regiments its settlement's tier wants (`campaign.garrison_wanted`)." }
                 }
               },
-              "buildable": { "type": "array", "items": { "$ref": "#/$defs/content_id" }, "description": "The buildings a `Build` there would be taken for now, gold aside (SIM-CAMP-022); empty while something is under construction." }
+              "buildable": { "type": "array", "items": { "$ref": "#/$defs/content_id" }, "description": "The buildings a `Build` there would be taken for now, gold aside (SIM-CAMP-022); empty while something is under construction." },
+              "recruit_pool": { "type": "array", "items": { "$ref": "#/$defs/content_id" }, "description": "The unit types a `Recruit` there would be taken for, gold and slots aside: the owner's units of a `tier` within the settlement's recruit tier, no general, none a technology still locks (SIM-CAMP-041)." },
+              "recruit_slots_free": { "type": "integer", "minimum": 0, "description": "The recruitments the settlement could still take on now: its slots less those under way (`recruiting`)." }
             }
           }
         }

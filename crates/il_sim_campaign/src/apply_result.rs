@@ -140,6 +140,8 @@ impl CampaignWorld {
             let faction = leaders[s];
             let captain = self.captain_unit(faction);
             let treasury = self.factions[usize::from(faction.0)].treasury;
+            let wins_per_rank = self.rules().wins_per_rank.max(1);
+            let max_rank = self.rules().general_max_rank;
             let Some(army) = self.armies.get_mut(&id) else {
                 continue;
             };
@@ -158,8 +160,13 @@ impl CampaignWorld {
                 };
                 events.push(CampaignEvent::GeneralDied { faction, army: id });
             } else {
+                // A win is counted, and every `wins_per_rank`th raises
+                // his rank, up to `general_max_rank` (SIM-CAMP-041).
                 if s == winner {
                     army.general.wins = army.general.wins.saturating_add(1);
+                    if army.general.wins % wins_per_rank == 0 && army.general.rank < max_rank {
+                        army.general.rank += 1;
+                    }
                 }
                 if result.sides[s].general_fate == GeneralFate::Captured {
                     let by = leaders[1 - s];
@@ -289,12 +296,22 @@ mod tests {
     const POLIS: ProvinceId = ProvinceId(5);
     const SATRAP: ProvinceId = ProvinceId(6);
 
+    /// The flagship with the test maps. These tests read what a battle
+    /// leaves of each regiment, so their rules replenish nothing at the
+    /// turn's end (T5-023; `recruit::tests` holds replenishment).
     fn regs() -> Arc<Registries> {
         static REGS: OnceLock<Arc<Registries>> = OnceLock::new();
         Arc::clone(REGS.get_or_init(|| {
             let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
             let roots = [root.join("game"), root.join("tests/mods/campaign_marches")];
-            Arc::new(il_data::load_roots(&roots).expect("the flagship loads with the test maps"))
+            let mut regs =
+                il_data::load_roots(&roots).expect("the flagship loads with the test maps");
+            regs.rules
+                .campaign
+                .as_mut()
+                .expect("the flagship has campaign rules")
+                .replenish_rate = S::ZERO;
+            Arc::new(regs)
         }))
     }
 
@@ -557,6 +574,30 @@ mod tests {
         let events = answer(&mut w, result(&setup, Some(1), ALIVE, &[]));
         assert!(w.army(ArmyId(2)).is_none());
         assert!(events.contains(&CampaignEvent::ArmyDestroyed { army: ArmyId(2) }));
+    }
+
+    /// SIM-CAMP-041: with `wins_per_rank` 2 the second, fourth, ... win
+    /// each raise the rank, and none above `general_max_rank`, 5.
+    #[test]
+    fn every_second_win_raises_the_generals_rank_up_to_the_highest() {
+        let (mut w, setup) = assault(&["rome:rome"]);
+        w.armies.get_mut(&ArmyId(2)).expect("army 2").general.wins = 1;
+        answer(&mut w, result(&setup, Some(0), ALIVE, &[]));
+        let general = &w.armies[&ArmyId(2)].general;
+        assert_eq!((general.rank, general.wins), (3, 2));
+        // The loser's general keeps what he had.
+        assert_eq!(w.armies[&ArmyId(3)].general.rank, 1);
+
+        let (mut w, setup) = assault(&["rome:rome"]);
+        let general = &mut w.armies.get_mut(&ArmyId(2)).expect("army 2").general;
+        (general.rank, general.wins) = (5, 3);
+        let setup = BattleSetup {
+            sides: w.pending_setup().expect("it waits").sides,
+            ..setup
+        };
+        answer(&mut w, result(&setup, Some(0), ALIVE, &[]));
+        let general = &w.armies[&ArmyId(2)].general;
+        assert_eq!((general.rank, general.wins), (5, 4));
     }
 
     #[test]

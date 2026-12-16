@@ -398,10 +398,10 @@ Simulation tick rate and render frame rate are independent. The simulation runs 
 
 | ID | Requirement | Priority | Phase |
 |---|---|---|---|
-| REQ-CAMP-040 | Technologies shall be data-defined with prerequisites, cost in turns, and effects (unit unlocks, modifiers). Categories are data (military, economic, political for antiquity; magic for Phase 6). | M | 5 |
+| REQ-CAMP-040 | Technologies shall be data-defined with prerequisites, a cost in research points (`cost_turns`: the turns it takes at one point a turn), and effects (unit unlocks, modifiers). Categories are data (military, economic, political for antiquity; magic for Phase 6). | M | 5 |
 | REQ-CAMP-041 | Recruitment shall depend on settlement buildings and faction; unit types have recruitment cost, upkeep, turns to recruit, and tier. | M | 5 |
 | REQ-CAMP-042 | Regiments shall carry experience gained in battle across the campaign, modifying stats via data-defined tiers. | S | 5 |
-| REQ-CAMP-043 | Regiments shall replenish losses over turns in friendly provinces. | S | 5 |
+| REQ-CAMP-043 | Regiments shall replenish losses over turns in provinces their own faction owns (not an ally's: decision of 2026-12-16), at a cost in gold. | S | 5 |
 
 ## 19. Artificial intelligence
 

@@ -58,34 +58,6 @@ const ALLOWED_UNREAD: &[(&str, &str)] = &[
 /// battle names the struct that holds the three of a kind
 /// (`WeatherKindRules`).
 const AWAITED: &[(&str, &str)] = &[
-    (
-        "winter_attrition",
-        "T5-023: seasons, research, recruitment, experience and replenishment (SIM-CAMP-003, 040..043)",
-    ),
-    (
-        "research_base",
-        "T5-023: seasons, research, recruitment, experience and replenishment (SIM-CAMP-003, 040..043)",
-    ),
-    (
-        "recruit_tier_base",
-        "T5-023: seasons, research, recruitment, experience and replenishment (SIM-CAMP-003, 040..043)",
-    ),
-    (
-        "recruit_slots_base",
-        "T5-023: seasons, research, recruitment, experience and replenishment (SIM-CAMP-003, 040..043)",
-    ),
-    (
-        "general_max_rank",
-        "T5-023: seasons, research, recruitment, experience and replenishment (SIM-CAMP-003, 040..043)",
-    ),
-    (
-        "wins_per_rank",
-        "T5-023: seasons, research, recruitment, experience and replenishment (SIM-CAMP-003, 040..043)",
-    ),
-    (
-        "replenish_rate",
-        "T5-023: seasons, research, recruitment, experience and replenishment (SIM-CAMP-003, 040..043)",
-    ),
     ("initial_att.war", "T5-024: diplomacy (SIM-CAMP-030, 031)"),
     ("initial_att.peace", "T5-024: diplomacy (SIM-CAMP-030, 031)"),
     ("initial_att.trade", "T5-024: diplomacy (SIM-CAMP-030, 031)"),

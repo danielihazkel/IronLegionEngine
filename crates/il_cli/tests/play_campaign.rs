@@ -371,7 +371,7 @@ fn a_restore_in_the_middle_continues_to_the_same_hashes() {
 }
 
 /// The keys only a row's owner may read, each under the `own` of a row.
-const OWN_ONLY: [&str; 24] = [
+const OWN_ONLY: [&str; 28] = [
     "treasury",
     "research",
     "technologies",
@@ -390,6 +390,10 @@ const OWN_ONLY: [&str; 24] = [
     "growth",
     "order",
     "buildable",
+    "recruit_pool",
+    "recruit_slots_free",
+    "research_points",
+    "researchable",
     "general_wins",
     "general_name_key",
     "movement_left",
@@ -554,7 +558,8 @@ fn the_fair_campaign_view_never_contains_what_its_faction_may_not_know() {
         .count();
     for key in OWN_ONLY {
         let rows_of_rome = match key {
-            "treasury" | "research" | "technologies" | "budget" | "next_seq" | "ended" => 1,
+            "treasury" | "research" | "technologies" | "budget" | "research_points"
+            | "researchable" | "next_seq" | "ended" => 1,
             "general_wins" | "general_name_key" | "movement_left" | "path" | "reach"
             | "came_from" => own_armies,
             _ => own_provinces.len(),
@@ -685,7 +690,9 @@ fn the_worked_campaign_session_is_what_the_binary_answers() {
         .iter()
         .filter_map(|r| r["error"]["code"].as_str())
         .collect();
-    assert!(codes.contains(&"order.not_built") && codes.contains(&"order.not_your_province"));
+    assert!(
+        codes.contains(&"order.path_not_connected") && codes.contains(&"order.not_your_province")
+    );
     assert!(
         expected
             .iter()

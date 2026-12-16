@@ -63,6 +63,12 @@
         "ended": true,
         "next_seq": 2,
         "research": null,
+        "research_points": 1,
+        "researchable": [
+          "rome:citizenship",
+          "rome:manipular_drill",
+          "rome:roads"
+        ],
         "technologies": [],
         "treasury": 2000
       },
@@ -188,6 +194,11 @@
         },
         "population": 40000,
         "public_order": 0,
+        "recruit_pool": [
+          "rome:hastati",
+          "rome:velites"
+        ],
+        "recruit_slots_free": 1,
         "recruiting": [],
         "tax_level": 1,
         "unrest_turns": 0
@@ -224,6 +235,11 @@
         },
         "population": 14000,
         "public_order": 0,
+        "recruit_pool": [
+          "rome:hastati",
+          "rome:velites"
+        ],
+        "recruit_slots_free": 1,
         "recruiting": [],
         "tax_level": 1,
         "unrest_turns": 0
@@ -262,6 +278,11 @@
         },
         "population": 16000,
         "public_order": 0,
+        "recruit_pool": [
+          "rome:hastati",
+          "rome:velites"
+        ],
+        "recruit_slots_free": 1,
         "recruiting": [],
         "tax_level": 1,
         "unrest_turns": 0

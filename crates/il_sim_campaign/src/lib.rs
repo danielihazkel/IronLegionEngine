@@ -20,6 +20,8 @@ pub mod event;
 pub mod hash;
 pub mod order;
 pub mod phase;
+pub mod recruit;
+pub mod research;
 pub mod route;
 pub mod snapshot;
 pub mod turn;

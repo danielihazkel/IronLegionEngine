@@ -89,6 +89,15 @@ il_data::codes! {
     ALREADY_BUILDING = "order.already_building", "A second building ordered in one settlement",
         "A settlement builds one thing at a time, and this one is building already (SIM-CAMP-022). There is no order that cancels a construction.",
         "Wait until the province's `construction` in the observation is empty: it names the building and the TurnEnds left.";
+    CANNOT_RESEARCH = "order.cannot_research", "A technology the faction may not research now",
+        "A faction researches the technologies of its own tree whose `cultures` allow it, once every technology in their `prerequisites` is known, and each only once (SIM-CAMP-040). This one is of another tree or culture, is known already, or waits for a prerequisite.",
+        "Order one of the technologies the faction's `researchable` in the observation lists.";
+    NOT_IN_POOL = "order.not_in_pool", "A unit type the settlement cannot recruit",
+        "A settlement recruits the units of its owner's faction whose `tier` is within its recruit tier (`campaign.recruit_tier_base`, or the greatest `recruit_tier` of its buildings), that are no general, and that no technology of the faction's tree still locks (SIM-CAMP-041). This unit type is none of them.",
+        "Order one of the unit types the province's `recruit_pool` in the observation lists; a higher barracks or the technology that unlocks the unit widens the pool.";
+    NO_RECRUIT_SLOT = "order.no_recruit_slot", "A recruitment with every slot of the settlement in use",
+        "A settlement has `campaign.recruit_slots_base` recruitments under way at once, more with a building's `recruit_slots`, and all of them are in use (SIM-CAMP-041).",
+        "Wait for a recruitment there to finish (the province's `recruiting` names each unit and the TurnEnds left; `recruit_slots_free` counts what is open), or recruit in another settlement.";
 }
 
 impl RejectReason {
@@ -121,6 +130,9 @@ impl RejectReason {
             RejectReason::CannotAfford => CANNOT_AFFORD,
             RejectReason::CannotBuild => CANNOT_BUILD,
             RejectReason::AlreadyBuilding => ALREADY_BUILDING,
+            RejectReason::CannotResearch => CANNOT_RESEARCH,
+            RejectReason::NotInPool => NOT_IN_POOL,
+            RejectReason::NoRecruitSlot => NO_RECRUIT_SLOT,
         }
     }
 }
@@ -158,6 +170,9 @@ mod tests {
             RejectReason::CannotAfford,
             RejectReason::CannotBuild,
             RejectReason::AlreadyBuilding,
+            RejectReason::CannotResearch,
+            RejectReason::NotInPool,
+            RejectReason::NoRecruitSlot,
         ];
         assert_eq!(reasons.len(), ALL.len());
         for (reason, info) in reasons.iter().zip(ALL) {

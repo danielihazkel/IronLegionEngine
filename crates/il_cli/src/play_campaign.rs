@@ -310,6 +310,8 @@ pub fn observation(world: &CampaignWorld, view: &CampaignView, agent: &[FactionI
                             "maintenance": own.budget.maintenance,
                             "net": own.budget.net(),
                         },
+                        "research_points": own.research_points,
+                        "researchable": own.researchable.iter().map(ContentId::as_str).collect::<Vec<_>>(),
                         "next_seq": own.next_seq,
                         "ended": own.ended,
                     }),
@@ -357,6 +359,8 @@ pub fn observation(world: &CampaignWorld, view: &CampaignView, agent: &[FactionI
                             "garrison_wanted": own.order.garrison_wanted,
                         },
                         "buildable": own.buildable.iter().map(ContentId::as_str).collect::<Vec<_>>(),
+                        "recruit_pool": own.recruit_pool.iter().map(ContentId::as_str).collect::<Vec<_>>(),
+                        "recruit_slots_free": own.recruit_slots_free,
                     }),
                 );
             }

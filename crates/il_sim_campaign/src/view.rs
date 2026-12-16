@@ -38,6 +38,10 @@ pub struct FactionOwnView {
     /// What the next TurnEnd pays and costs it as things stand
     /// (SIM-CAMP-020, 021).
     pub budget: Budget,
+    /// The points its research gains at a TurnEnd (SIM-CAMP-040).
+    pub research_points: u16,
+    /// The technologies a `Research` of it would be taken for now.
+    pub researchable: Vec<ContentId>,
     /// The sequence number its next command carries.
     pub next_seq: u32,
     pub ended: bool,
@@ -73,6 +77,10 @@ pub struct ProvinceOwnView {
     pub order: OrderTerms,
     /// The buildings its owner may order there now.
     pub buildable: Vec<ContentId>,
+    /// The unit types its owner may recruit there (SIM-CAMP-041).
+    pub recruit_pool: Vec<ContentId>,
+    /// The recruitments it could still take on now.
+    pub recruit_slots_free: u16,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -254,6 +262,12 @@ impl CampaignWorld {
                         .map(|&t| regs.technologies.id_of(t).clone())
                         .collect(),
                     budget: self.budget(f.id),
+                    research_points: self.research_points(f.id),
+                    researchable: self
+                        .researchable(f.id)
+                        .into_iter()
+                        .map(|t| regs.technologies.id_of(t).clone())
+                        .collect(),
                     next_seq: f.next_seq,
                     ended: f.ended,
                 }),
@@ -294,6 +308,14 @@ impl CampaignWorld {
                         .into_iter()
                         .map(|b| regs.buildings.id_of(b).clone())
                         .collect(),
+                    recruit_pool: self
+                        .recruit_pool(p.id)
+                        .into_iter()
+                        .map(|u| regs.units.id_of(u).clone())
+                        .collect(),
+                    recruit_slots_free: self
+                        .recruit_slots(p.id)
+                        .saturating_sub(p.recruiting.len() as u16),
                 }),
             })
             .collect();
