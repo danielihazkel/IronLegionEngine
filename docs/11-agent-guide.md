@@ -212,6 +212,7 @@ The push starts CI: the guard on Windows and on Linux. The nightly accepts every
 | `il_cli bench --scenario games/demo/scenarios/first_battle.json5 --content-root games/demo --ticks 300` | stage timings | 5 |
 | `il_cli accept games/demo --only strings`, `il_cli guard --only dep_rules` | is the game complete; is the engine whole | 5k, 5l |
 | `il_cli genart --content-root games/demo`, `il_cli gensound --content-root games/demo`, `il_cli genmap --content-root games/demo --id demo:plain --preset plains` | the older generators; prefer recipes and map scripts | 5 |
+| `il_cli gencampaign --out target/gen_campaign` | the engine's own test campaign, many powers on a generated map over the flagship; a game writes its map script | 5o |
 
 `il_app` with no `shot` and no `--offscreen` opens the window a player uses. Its flags (docs/08 §2, §5a, §5b, §5g, §5m):
 

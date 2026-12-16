@@ -1,0 +1,6 @@
+{
+  "by": "il_cli campaign map apply",
+  "files": {
+    "content/campaign/generated.json5": "maps_src/campaign/generated.json5"
+  }
+}

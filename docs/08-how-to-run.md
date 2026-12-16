@@ -380,6 +380,8 @@ A campaign's turns ended one after another with no window, every faction the eng
 
 ```
 cargo run -q -p il_cli -- campaign run rome:mediterranean --turns 20
+cargo run -q -p il_cli -- campaign run c30:generated --mod tests/mods/campaign_30 --turns 20   # the 30-power test campaign
+cargo run -q -p il_cli -- gencampaign --id c30 --provinces 90 --factions 30 --seed 30 --out tests/mods/campaign_30   # writes that mod again, the same bytes (T5-012)
 cargo run -q -p il_cli -- campaign run rome:mediterranean --turns 20 --table target/campaign/table.jsonl
 cargo run -q -p il_cli -- campaign run rome:mediterranean --turns 20 --snapshot-at 10
 cargo run -q -p il_cli -- campaign run rome:mediterranean --turns 20 --restore-from target/campaign/snapshot.bin

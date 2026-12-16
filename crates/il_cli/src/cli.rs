@@ -39,6 +39,9 @@ enum Command {
     Genart(GenartArgs),
     /// Regenerate the Phase 1 test map and its heightmap (T1-030).
     Genmap(GenmapArgs),
+    /// Generate a test campaign as a mod over a game: powers copied from
+    /// its factions, a campaign map script and the map it makes (T5-012).
+    Gencampaign(GencampaignArgs),
     /// Regenerate a game's battle sounds from its sound recipes (T2-100;
     /// since T4-042 what `assets gen` does for the recipes under
     /// `assets_src/sounds/`, every file written).
@@ -886,6 +889,36 @@ struct GenmapArgs {
 }
 
 #[derive(Args)]
+struct GencampaignArgs {
+    /// The game the mod is made over.
+    #[arg(long, default_value = "game")]
+    content_root: PathBuf,
+    /// The mod's folder; made when it is not there.
+    #[arg(long)]
+    out: PathBuf,
+    /// The mod's id: the namespace of its powers and of its map,
+    /// `<id>:generated`.
+    #[arg(long, default_value = "gen")]
+    id: String,
+    /// Provinces of the map, 2 to 500, on a hex grid moved by the seed.
+    #[arg(long, default_value_t = 90)]
+    provinces: u32,
+    /// Powers, 2 to 200, each with a capital; the other provinces are the
+    /// rebels'.
+    #[arg(long, default_value_t = 30)]
+    factions: u32,
+    #[arg(long, default_value_t = 30)]
+    seed: u64,
+    /// A faction of the game the powers are copies of (`$from`), in turn;
+    /// may be given more than once. Default: the flagship's three.
+    #[arg(long = "base")]
+    bases: Vec<String>,
+    /// The faction that holds every province no power starts with.
+    #[arg(long, default_value = "rome:rebels")]
+    rebels: String,
+}
+
+#[derive(Args)]
 struct RunArgs {
     /// Scenario file: a BattleSetup in JSON5.
     scenario: PathBuf,
@@ -933,6 +966,7 @@ impl Command {
             Command::Bench(_) => "bench",
             Command::Genart(_) => "genart",
             Command::Genmap(_) => "genmap",
+            Command::Gencampaign(_) => "gencampaign",
             Command::Gensound(_) => "gensound",
             Command::Validate(_) => "validate",
             Command::Bands(_) => "bands",
@@ -1007,6 +1041,7 @@ impl Command {
             Command::Autoresolve(a) => with_content(&[&a.scenario], &a.content_root, &a.mods),
             Command::Replay(a) => with_content(&[&a.file], &a.content_root, &a.mods),
             Command::Validate(a) => a.roots.clone(),
+            Command::Gencampaign(a) => vec![a.content_root.clone()],
             Command::Play(a) => {
                 let script: Vec<&PathBuf> = a.script.iter().collect();
                 with_content(&script, &a.content_root, &a.mods)
@@ -1359,6 +1394,27 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
                 size: a.size.map(|v| [v[0], v[1]]),
             };
             generated(out, |w| crate::genmap::generate(&opts, w))
+        }
+        Command::Gencampaign(a) => {
+            require_dirs([&a.content_root])?;
+            let bases = if a.bases.is_empty() {
+                ["rome:rome", "greece:greece", "persia:persia"]
+                    .map(String::from)
+                    .to_vec()
+            } else {
+                a.bases
+            };
+            let opts = crate::gencampaign::GencampaignOptions {
+                content_root: a.content_root,
+                out: a.out,
+                id: a.id,
+                provinces: a.provinces,
+                factions: a.factions,
+                seed: a.seed,
+                bases,
+                rebels: a.rebels,
+            };
+            crate::gencampaign::generate(&opts, out)
         }
         Command::Bands(a) => {
             require_dirs(std::iter::once(&a.content_root).chain(&a.mods))?;

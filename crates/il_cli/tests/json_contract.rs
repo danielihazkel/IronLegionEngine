@@ -107,6 +107,9 @@ fn every_subcommand_speaks_the_envelope() {
         .unwrap();
     }
     let mod_root = mod_root.to_str().unwrap();
+    // `gencampaign` makes a mod over the flagship in a folder of its own.
+    let gen_campaign = scratch.join("gen_campaign");
+    let gen_campaign = gen_campaign.to_str().unwrap();
     let gen_game = gen_game.to_str().unwrap();
     let band = "tests/scenarios/bands/melee_cavalry_rear_charge.json5";
     // A play session in batch mode: two requests answered, one refused.
@@ -209,6 +212,18 @@ fn every_subcommand_speaks_the_envelope() {
         (vec!["genart", "--mod-root", mod_root], 0),
         (vec!["gensound", "--mod-root", mod_root], 0),
         (vec!["genmap", "--mod-root", mod_root], 0),
+        (
+            vec![
+                "gencampaign",
+                "--provinces",
+                "6",
+                "--factions",
+                "3",
+                "--out",
+                gen_campaign,
+            ],
+            0,
+        ),
         (vec!["explain", "--list"], 0),
         // A session's standard output is its responses, so `--json` goes
         // with a script only (the refusal without one is in `play.rs`); a
@@ -445,7 +460,7 @@ fn every_subcommand_speaks_the_envelope() {
                 assert!(e["data"]["verify"]["divergence"].is_null());
                 assert!(e["data"]["verify"]["final_hash"].is_string());
             }
-            "genart" | "gensound" | "genmap" => {
+            "genart" | "gensound" | "genmap" | "gencampaign" => {
                 let written = e["data"]["written"].as_array().unwrap();
                 assert!(!written.is_empty(), "{}", args[0]);
                 for w in written {
