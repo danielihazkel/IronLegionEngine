@@ -244,11 +244,16 @@ impl CampaignWorld {
         (d != V2::ZERO).then_some(d)
     }
 
+    /// SIM-CAMP-042: the level of a regiment with these experience points,
+    /// `min(9, floor(points / exp_per_level))`.
+    pub fn level(&self, experience_points: u32) -> u8 {
+        (experience_points / self.rules().exp_per_level.max(1)).min(9) as u8
+    }
+
     fn regiment_setup(&self, regiment: &CampaignRegiment, faction: FactionId) -> RegimentSetup {
-        let per_level = self.rules().exp_per_level.max(1);
         RegimentSetup {
-            experience: Some((regiment.experience_points / per_level).min(9) as u8),
-            morale_mod: self.debt_morale_mod(faction),
+            experience: Some(self.level(regiment.experience_points)),
+            morale_mod: self.morale_mod(faction),
             ..RegimentSetup::single(
                 regiment.id,
                 self.regs().units.id_of(regiment.unit).clone(),
@@ -265,6 +270,15 @@ impl CampaignWorld {
         } else {
             0
         }
+    }
+
+    /// What a faction's regiments carry into a battle on top of their
+    /// own morale: the debt's cost and its technologies' `morale`
+    /// (SIM-CAMP-021, 040).
+    pub fn morale_mod(&self, faction: FactionId) -> i16 {
+        let learnt = crate::economy::whole(self.tech_sum(faction, il_data::FactionStat::Morale));
+        self.debt_morale_mod(faction)
+            .saturating_add(learnt.clamp(-1000, 1000) as i16)
     }
 
     fn army_regiments(&self, army: &Army) -> Vec<RegimentSetup> {
@@ -284,7 +298,7 @@ impl CampaignWorld {
         (0..self.garrison_regiments(province))
             .map(|i| RegimentSetup {
                 experience: Some(0),
-                morale_mod: self.debt_morale_mod(owner),
+                morale_mod: self.morale_mod(owner),
                 ..RegimentSetup::single(
                     GARRISON_ID_BASE + u32::from(i),
                     self.regs().units.id_of(militia).clone(),

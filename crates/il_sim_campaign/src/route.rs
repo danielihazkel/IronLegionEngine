@@ -24,7 +24,8 @@ pub struct March {
 
 impl CampaignWorld {
     /// The points an army has at the start of a turn: `base_movement`
-    /// times the least `campaign_speed_mult` among its regiments' units.
+    /// times the least `campaign_speed_mult` among its regiments' units,
+    /// times the `movement` of its faction's technologies (SIM-CAMP-040).
     pub fn movement_points(&self, army: &Army) -> S {
         let slowest = army
             .regiments
@@ -35,7 +36,19 @@ impl CampaignWorld {
                 _ => Some(m),
             })
             .unwrap_or(S::ONE);
-        self.rules().base_movement * slowest
+        let mut points = self.rules().base_movement * slowest;
+        for &tech in &self.factions()[usize::from(army.faction.0)].known {
+            for effect in &self.regs().technologies.get(tech).effects {
+                if let il_data::TechEffect::Modifier {
+                    stat: il_data::FactionStat::Movement,
+                    value,
+                } = effect
+                {
+                    points = points * *value;
+                }
+            }
+        }
+        points
     }
 
     /// The edge from `from` to `to`, if the two are neighbours.

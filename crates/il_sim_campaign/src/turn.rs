@@ -23,7 +23,7 @@ use crate::command::{
 };
 use crate::event::{CampaignEvent, CampaignOutput};
 use crate::phase::TurnPhase;
-use crate::world::{Army, CampaignWorld, General, PendingBattle, Relation};
+use crate::world::{Army, CampaignWorld, DiplomacyOrder, General, PendingBattle, Relation};
 
 type Events = Vec<CampaignEvent>;
 type Step = fn(&mut CampaignWorld, &mut Events);
@@ -331,21 +331,27 @@ impl CampaignWorld {
                 }
                 Ok(())
             }
-            // T5-022: the economy's commands.
-            CampaignCommandKind::Recruit { province, .. }
-            | CampaignCommandKind::Build { province, .. } => {
+            CampaignCommandKind::Build { province, building } => {
                 own_province(self, *province)?;
-                Err(RejectReason::NotBuilt)
+                self.build(*province, *building)
             }
-            // T5-023.
-            CampaignCommandKind::Research { .. } => Err(RejectReason::NotBuilt),
-            // T5-024: kept for Resolution once it is built.
-            CampaignCommandKind::Diplomacy { target, .. } => {
-                match self.factions.get(usize::from(target.0)) {
-                    Some(other) if other.id != me && !other.rebels => Err(RejectReason::NotBuilt),
-                    _ => Err(RejectReason::BadTarget),
-                }
+            CampaignCommandKind::Recruit { province, unit } => {
+                own_province(self, *province)?;
+                self.recruit(*province, *unit)
             }
+            CampaignCommandKind::Research { tech } => self.set_research(me, *tech),
+            // Checked now, kept for Resolution (SIM-CAMP-030).
+            CampaignCommandKind::Diplomacy {
+                target,
+                action,
+                gold,
+            } => self.order_diplomacy(DiplomacyOrder {
+                faction: me,
+                seq: command.seq,
+                target: *target,
+                action: *action,
+                gold: *gold,
+            }),
             CampaignCommandKind::AutoResolve { .. }
             | CampaignCommandKind::ApplyBattleResult { .. } => Err(RejectReason::NoBattlePending),
         }
@@ -504,7 +510,9 @@ impl CampaignWorld {
 
     /// SIM-CAMP-012: the province changes owner. What was being built and
     /// recruited there is dropped without refund, its tax level is the
-    /// default again and the turn is noted.
+    /// default again, its count of unruly turns starts anew and the turn
+    /// is noted. Its buildings stand and work for the new owner (decision
+    /// of 2026-12-16).
     pub(crate) fn capture(&mut self, province: ProvinceId, by: FactionId, events: &mut Events) {
         let tax = self.rules().tax_default_level;
         let turn = self.turn;
@@ -514,6 +522,7 @@ impl CampaignWorld {
         state.construction = None;
         state.recruiting.clear();
         state.tax_level = tax;
+        state.unrest_turns = 0;
         state.captured_turn = Some(turn);
         events.push(CampaignEvent::ProvinceCaptured { province, by, from });
     }
@@ -545,9 +554,11 @@ pub(crate) fn turn_start(world: &mut CampaignWorld, _events: &mut Events) {
 /// view and gives the commands a person would (SIM-CAMP-050).
 fn ai_phase(_world: &mut CampaignWorld, _events: &mut Events) {}
 
-/// T5-024: the diplomacy actions kept during the phases, in
-/// `(faction, seq)` order (SIM-CAMP-030).
-fn apply_diplomacy(_world: &mut CampaignWorld, _events: &mut Events) {}
+/// The diplomacy orders kept during the phases, in `(faction, seq)`
+/// order (SIM-CAMP-030).
+fn apply_diplomacy(world: &mut CampaignWorld, events: &mut Events) {
+    world.apply_diplomacy(events);
+}
 
 /// Every army with an id above `after`, ascending, each finishing its
 /// move before the next begins (SIM-CAMP-011, 012). True when a move met
@@ -562,32 +573,123 @@ fn move_armies(world: &mut CampaignWorld, after: Option<ArmyId>, events: &mut Ev
     ids.into_iter().any(|id| world.move_army(id, events))
 }
 
-/// T5-022: income and expenses (SIM-CAMP-020, 021).
-fn economy(_world: &mut CampaignWorld, _events: &mut Events) {}
+/// Income and expenses (SIM-CAMP-020, 021): every faction's treasury
+/// changes by its budget, in ascending id. The rebels have no economy.
+fn economy(world: &mut CampaignWorld, _events: &mut Events) {
+    for i in 0..world.factions.len() {
+        let net = world.budget(FactionId(i as u8)).net();
+        world.factions[i].treasury += net;
+    }
+}
 
-/// T5-022 (SIM-CAMP-024).
-fn population(_world: &mut CampaignWorld, _events: &mut Events) {}
+/// SIM-CAMP-024: every province's people grow or shrink by its rate.
+fn population(world: &mut CampaignWorld, _events: &mut Events) {
+    for i in 0..world.provinces.len() {
+        let change = world.growth(ProvinceId(i as u16));
+        let people = &mut world.provinces[i].population;
+        *people = u32::try_from(i64::from(*people) + change).unwrap_or(0);
+    }
+}
 
-/// T5-022: public order and rebellions (SIM-CAMP-023).
-fn public_order(_world: &mut CampaignWorld, _events: &mut Events) {}
+/// Public order and rebellions (SIM-CAMP-023): each province's order is
+/// set anew, and one that has been below zero at `rebel_turns` TurnEnds in
+/// a row raises a rebel army and counts again. Provinces the rebels own
+/// are not counted.
+fn public_order(world: &mut CampaignWorld, events: &mut Events) {
+    let rebel_turns = world.rules().rebel_turns.max(1);
+    for i in 0..world.provinces.len() {
+        let id = ProvinceId(i as u16);
+        if world.factions[usize::from(world.provinces[i].owner.0)].rebels {
+            world.provinces[i].public_order = 0;
+            world.provinces[i].unrest_turns = 0;
+            continue;
+        }
+        let order = world.order_terms(id).total;
+        let state = &mut world.provinces[i];
+        state.public_order = order as i16;
+        if order >= 0 {
+            state.unrest_turns = 0;
+            continue;
+        }
+        state.unrest_turns = state.unrest_turns.saturating_add(1);
+        if u16::from(state.unrest_turns) >= rebel_turns {
+            state.unrest_turns = 0;
+            world.rebellion(id, events);
+        }
+    }
+}
 
-/// T5-022 (SIM-CAMP-022).
-fn construction(_world: &mut CampaignWorld, _events: &mut Events) {}
+/// SIM-CAMP-022: a building whose last TurnEnd this is stands, in the
+/// place of the level below it.
+fn construction(world: &mut CampaignWorld, events: &mut Events) {
+    for i in 0..world.provinces.len() {
+        let Some((building, turns)) = world.provinces[i].construction else {
+            continue;
+        };
+        if turns > 1 {
+            world.provinces[i].construction = Some((building, turns - 1));
+            continue;
+        }
+        let chain = &world.regs.buildings.get(building).chain;
+        let below = world.provinces[i]
+            .buildings
+            .iter()
+            .position(|&b| world.regs.buildings.get(b).chain == *chain);
+        let state = &mut world.provinces[i];
+        state.construction = None;
+        match below {
+            Some(at) => state.buildings[at] = building,
+            None => state.buildings.push(building),
+        }
+        events.push(CampaignEvent::BuildingCompleted {
+            province: ProvinceId(i as u16),
+            building: world.regs.buildings.id_of(building).clone(),
+        });
+    }
+}
 
-/// T5-023 (SIM-CAMP-040).
-fn research(_world: &mut CampaignWorld, _events: &mut Events) {}
+/// SIM-CAMP-040: each faction's research gains its points, in ascending
+/// id, and a technology that has its cost is known. Points beyond the
+/// cost are lost, and a faction researching nothing gathers none.
+fn research(world: &mut CampaignWorld, events: &mut Events) {
+    for i in 0..world.factions.len() {
+        let Some((tech, points)) = world.factions[i].research else {
+            continue;
+        };
+        let points = points.saturating_add(world.research_points(FactionId(i as u8)));
+        if points < world.regs.technologies.get(tech).cost_turns {
+            world.factions[i].research = Some((tech, points));
+            continue;
+        }
+        world.factions[i].research = None;
+        world.factions[i].known.insert(tech);
+        events.push(CampaignEvent::TechResearched {
+            faction: FactionId(i as u8),
+            tech: world.regs.technologies.id_of(tech).clone(),
+        });
+    }
+}
 
-/// T5-023 (SIM-CAMP-041).
-fn recruitment(_world: &mut CampaignWorld, _events: &mut Events) {}
+/// SIM-CAMP-041.
+fn recruitment(world: &mut CampaignWorld, events: &mut Events) {
+    world.recruitment_step(events);
+}
 
-/// T5-023 (SIM-CAMP-043).
-fn replenish(_world: &mut CampaignWorld, _events: &mut Events) {}
+/// SIM-CAMP-043.
+fn replenish(world: &mut CampaignWorld, _events: &mut Events) {
+    world.replenish_step();
+}
 
-/// T5-023: winter attrition (SIM-CAMP-003).
-fn winter(_world: &mut CampaignWorld, _events: &mut Events) {}
+/// Winter attrition (SIM-CAMP-003).
+fn winter(world: &mut CampaignWorld, events: &mut Events) {
+    world.winter_step(events);
+}
 
-/// T5-024 (SIM-CAMP-031).
-fn attitudes(_world: &mut CampaignWorld, _events: &mut Events) {}
+/// SIM-CAMP-031, and the offers nobody answered (SIM-CAMP-030).
+fn attitudes(world: &mut CampaignWorld, events: &mut Events) {
+    world.lapse_offers(events);
+    world.attitudes_step();
+}
 
 /// SIM-CAMP-005. A faction other than the rebels that owns no province and
 /// has no army is destroyed: its treaties end. Then a faction wins, once,

@@ -140,6 +140,8 @@ impl CampaignWorld {
             let faction = leaders[s];
             let captain = self.captain_unit(faction);
             let treasury = self.factions[usize::from(faction.0)].treasury;
+            let wins_per_rank = self.rules().wins_per_rank.max(1);
+            let max_rank = self.rules().general_max_rank;
             let Some(army) = self.armies.get_mut(&id) else {
                 continue;
             };
@@ -158,8 +160,13 @@ impl CampaignWorld {
                 };
                 events.push(CampaignEvent::GeneralDied { faction, army: id });
             } else {
+                // A win is counted, and every `wins_per_rank`th raises
+                // his rank, up to `general_max_rank` (SIM-CAMP-041).
                 if s == winner {
                     army.general.wins = army.general.wins.saturating_add(1);
+                    if army.general.wins % wins_per_rank == 0 && army.general.rank < max_rank {
+                        army.general.rank += 1;
+                    }
                 }
                 if result.sides[s].general_fate == GeneralFate::Captured {
                     let by = leaders[1 - s];
@@ -230,7 +237,7 @@ impl CampaignWorld {
 
     /// A province an army of `faction` can fall back to: friendly to it,
     /// with no army hostile to it standing there.
-    fn refuge(&self, faction: FactionId, province: ProvinceId) -> bool {
+    pub(crate) fn refuge(&self, faction: FactionId, province: ProvinceId) -> bool {
         self.province_friendly_to(province, faction)
             && !self
                 .armies
@@ -289,12 +296,22 @@ mod tests {
     const POLIS: ProvinceId = ProvinceId(5);
     const SATRAP: ProvinceId = ProvinceId(6);
 
+    /// The flagship with the test maps. These tests read what a battle
+    /// leaves of each regiment, so their rules replenish nothing at the
+    /// turn's end (T5-023; `recruit::tests` holds replenishment).
     fn regs() -> Arc<Registries> {
         static REGS: OnceLock<Arc<Registries>> = OnceLock::new();
         Arc::clone(REGS.get_or_init(|| {
             let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
             let roots = [root.join("game"), root.join("tests/mods/campaign_marches")];
-            Arc::new(il_data::load_roots(&roots).expect("the flagship loads with the test maps"))
+            let mut regs =
+                il_data::load_roots(&roots).expect("the flagship loads with the test maps");
+            regs.rules
+                .campaign
+                .as_mut()
+                .expect("the flagship has campaign rules")
+                .replenish_rate = S::ZERO;
+            Arc::new(regs)
         }))
     }
 
@@ -407,6 +424,19 @@ mod tests {
 
     const ALIVE: [GeneralFate; 2] = [GeneralFate::Alive, GeneralFate::Alive];
 
+    /// What the end of the battle's turn paid a faction (T5-022): its
+    /// budget as the battle left things, with the people each province had
+    /// before they grew at that same TurnEnd. The treasuries below are
+    /// read after that TurnEnd, so each sum adds it.
+    fn paid(w: &CampaignWorld, faction: FactionId) -> i64 {
+        let mut then = w.clone();
+        let people: Vec<u32> = w.map().provinces.iter().map(|p| p.population).collect();
+        for (province, people) in then.provinces.iter_mut().zip(people) {
+            province.population = people;
+        }
+        then.budget(faction).net()
+    }
+
     #[test]
     fn the_attacker_wins_takes_the_province_and_ransoms_the_general() {
         let (mut w, setup) = assault(&["rome:rome"]);
@@ -435,8 +465,8 @@ mod tests {
         assert_eq!(counts(&w, 3), [(6, 40, 2)]);
         assert!(w.army(ArmyId(4)).is_none());
         // Loot and the ransom, 100 a rank, from the loser to the winner.
-        assert_eq!(w.factions[0].treasury, 2000 + 50 + 100);
-        assert_eq!(w.factions[1].treasury, 2000 - 100);
+        assert_eq!(w.factions[0].treasury, 2000 + 50 + 100 + paid(&w, ROME));
+        assert_eq!(w.factions[1].treasury, 2000 - 100 + paid(&w, GREECE));
         let (rome, greek) = (&w.armies[&ArmyId(2)], &w.armies[&ArmyId(3)]);
         assert_eq!((rome.general.rank, rome.general.wins), (2, 1));
         assert_eq!((greek.general.rank, greek.general.wins), (1, 0));
@@ -503,7 +533,7 @@ mod tests {
         assert_eq!((rome.general.rank, rome.general.wins), (0, 0), "a captain");
         assert_eq!(w.provinces[usize::from(RIPA.0)].owner, GREECE);
         assert_eq!(w.armies[&ArmyId(3)].general.wins, 1, "wounded, and he won");
-        assert_eq!(w.factions[1].treasury, 2050);
+        assert_eq!(w.factions[1].treasury, 2050 + paid(&w, GREECE));
         assert_eq!(
             events[..3],
             [
@@ -546,6 +576,30 @@ mod tests {
         assert!(events.contains(&CampaignEvent::ArmyDestroyed { army: ArmyId(2) }));
     }
 
+    /// SIM-CAMP-041: with `wins_per_rank` 2 the second, fourth, ... win
+    /// each raise the rank, and none above `general_max_rank`, 5.
+    #[test]
+    fn every_second_win_raises_the_generals_rank_up_to_the_highest() {
+        let (mut w, setup) = assault(&["rome:rome"]);
+        w.armies.get_mut(&ArmyId(2)).expect("army 2").general.wins = 1;
+        answer(&mut w, result(&setup, Some(0), ALIVE, &[]));
+        let general = &w.armies[&ArmyId(2)].general;
+        assert_eq!((general.rank, general.wins), (3, 2));
+        // The loser's general keeps what he had.
+        assert_eq!(w.armies[&ArmyId(3)].general.rank, 1);
+
+        let (mut w, setup) = assault(&["rome:rome"]);
+        let general = &mut w.armies.get_mut(&ArmyId(2)).expect("army 2").general;
+        (general.rank, general.wins) = (5, 3);
+        let setup = BattleSetup {
+            sides: w.pending_setup().expect("it waits").sides,
+            ..setup
+        };
+        answer(&mut w, result(&setup, Some(0), ALIVE, &[]));
+        let general = &w.armies[&ArmyId(2)].general;
+        assert_eq!((general.rank, general.wins), (5, 4));
+    }
+
     #[test]
     fn a_captured_general_is_lost_when_his_faction_cannot_pay() {
         let captured = [GeneralFate::Captured, GeneralFate::Alive];
@@ -556,7 +610,7 @@ mod tests {
         assert_eq!(w.armies[&ArmyId(2)].general.rank, 0);
         assert_eq!(
             (w.factions[0].treasury, w.factions[1].treasury),
-            (199, 2050)
+            (199 + paid(&w, ROME), 2050 + paid(&w, GREECE))
         );
         assert!(events.contains(&CampaignEvent::GeneralDied {
             faction: ROME,
@@ -567,7 +621,10 @@ mod tests {
         w.factions[0].treasury = 200;
         let events = answer(&mut w, result(&setup, Some(1), captured, &[]));
         assert_eq!(w.armies[&ArmyId(2)].general.rank, 2);
-        assert_eq!((w.factions[0].treasury, w.factions[1].treasury), (0, 2250));
+        assert_eq!(
+            (w.factions[0].treasury, w.factions[1].treasury),
+            (paid(&w, ROME), 2250 + paid(&w, GREECE))
+        );
         assert!(events.contains(&CampaignEvent::GeneralRansomed {
             faction: ROME,
             army: ArmyId(2),
@@ -582,7 +639,7 @@ mod tests {
             ..setup
         };
         let events = answer(&mut w, result(&setup, Some(1), captured, &[]));
-        assert_eq!(w.factions[0].treasury, 2000);
+        assert_eq!(w.factions[0].treasury, 2000 + paid(&w, ROME));
         assert!(events.contains(&CampaignEvent::GeneralDied {
             faction: ROME,
             army: ArmyId(2),
@@ -615,8 +672,14 @@ mod tests {
         }
         // The ally's regiments are its own still; the loot was the leader's.
         assert_eq!(counts(&w, 5).len(), 2);
-        assert_eq!(w.factions[usize::from(PERSIA.0)].treasury, 2000);
-        assert_eq!(w.factions[usize::from(ROME.0)].treasury, 2050);
+        assert_eq!(
+            w.factions[usize::from(PERSIA.0)].treasury,
+            2000 + paid(&w, PERSIA)
+        );
+        assert_eq!(
+            w.factions[usize::from(ROME.0)].treasury,
+            2050 + paid(&w, ROME)
+        );
 
         // With satrap gone too there is nowhere to go.
         let (w, events) = beaten(&[POLIS, SATRAP]);

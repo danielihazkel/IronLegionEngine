@@ -371,7 +371,7 @@ fn a_restore_in_the_middle_continues_to_the_same_hashes() {
 }
 
 /// The keys only a row's owner may read, each under the `own` of a row.
-const OWN_ONLY: [&str; 19] = [
+const OWN_ONLY: [&str; 28] = [
     "treasury",
     "research",
     "technologies",
@@ -385,6 +385,15 @@ const OWN_ONLY: [&str; 19] = [
     "recruiting",
     "unrest_turns",
     "captured_turn",
+    "budget",
+    "income",
+    "growth",
+    "order",
+    "buildable",
+    "recruit_pool",
+    "recruit_slots_free",
+    "research_points",
+    "researchable",
     "general_wins",
     "general_name_key",
     "movement_left",
@@ -530,12 +539,32 @@ fn the_fair_campaign_view_never_contains_what_its_faction_may_not_know() {
         let mine = f["a"] == ROME || f["b"] == ROME;
         assert_eq!(f.get("attitude_ab").is_some(), mine, "{f}");
         assert_eq!(f.get("attitude_ba").is_some(), mine, "{f}");
+        // What an offer would take: only of the offers Rome could make,
+        // never of those another faction could.
+        assert_eq!(f.get("offers_ab").is_some(), f["a"] == ROME, "{f}");
+        assert_eq!(f.get("offers_ba").is_some(), f["b"] == ROME, "{f}");
+        assert!(d.get("offers_ab").is_some() && d.get("offers_ba").is_some());
         if !mine {
             assert!(d.get("attitude_ab").is_some());
             foreign_pairs += 1;
         }
     }
     assert!(foreign_pairs >= 3);
+    // Rome and Greece are at peace and Greece is the engine's: a trade
+    // may be proposed, and the view says what it would take.
+    let greece = rows(fair, "relations")
+        .into_iter()
+        .find(|r| r["a"] == ROME && r["b"] == "greece:greece")
+        .expect("the pair of Rome and Greece");
+    assert_eq!(greece["offers_ab"][0]["action"], "ProposeTrade");
+    assert_eq!(greece["offers_ab"][0]["accepted_now"], false);
+    assert!(greece["offers_ab"][0]["gold_needed"].as_i64().unwrap() > 0);
+    // The rebels take no part in diplomacy.
+    let rebels = rows(fair, "relations")
+        .into_iter()
+        .find(|r| r["a"] == ROME && r["b"] == "rome:rebels")
+        .expect("the pair of Rome and the rebels");
+    assert_eq!(rebels["offers_ab"], json!([]));
 
     // And by count: each of those keys occurs once per row of Rome's, and
     // nowhere else in the fair view.
@@ -549,7 +578,8 @@ fn the_fair_campaign_view_never_contains_what_its_faction_may_not_know() {
         .count();
     for key in OWN_ONLY {
         let rows_of_rome = match key {
-            "treasury" | "research" | "technologies" | "next_seq" | "ended" => 1,
+            "treasury" | "research" | "technologies" | "budget" | "research_points"
+            | "researchable" | "next_seq" | "ended" => 1,
             "general_wins" | "general_name_key" | "movement_left" | "path" | "reach"
             | "came_from" => own_armies,
             _ => own_provinces.len(),
@@ -649,9 +679,97 @@ fn what_a_campaign_session_refuses() {
 /// answers to its requests in batch mode, on every system.
 #[test]
 fn the_worked_campaign_session_is_what_the_binary_answers() {
-    let dir = scratch("worked");
-    let text =
-        std::fs::read_to_string(root().join("docs/schemas/examples/play.campaign.jsonl")).unwrap();
+    let expected = replayed("play.campaign.jsonl", "worked");
+    // The session shows a refusal, a restore and both views.
+    let codes: Vec<&str> = expected
+        .iter()
+        .filter_map(|r| r["error"]["code"].as_str())
+        .collect();
+    assert!(
+        codes.contains(&"order.path_not_connected") && codes.contains(&"order.not_your_province")
+    );
+    assert!(
+        expected
+            .iter()
+            .any(|r| r["request"] == "restore" && r["ok"] == true)
+    );
+    let views: BTreeSet<&str> = expected
+        .iter()
+        .filter_map(|r| r["observation"]["view"].as_str())
+        .collect();
+    assert_eq!(views, BTreeSet::from(["fair", "debug"]));
+}
+
+/// The worked session of T5-024
+/// (`docs/schemas/examples/play.campaign-treaty.jsonl`): Rome builds a
+/// library and researches roads, reads what a trade with Greece would
+/// take, is refused an alliance and gold on a declaration of war, offers
+/// the trade a coin short and then in full, and is paid for it.
+#[test]
+fn the_worked_treaty_session_is_what_the_binary_answers() {
+    let expected = replayed("play.campaign-treaty.jsonl", "treaty");
+    let codes: Vec<&str> = expected
+        .iter()
+        .filter_map(|r| r["error"]["code"].as_str())
+        .collect();
+    assert_eq!(codes, ["order.bad_diplomacy", "order.bad_gold"]);
+    let observations: Vec<&Value> = expected
+        .iter()
+        .filter(|r| r["observation"].is_object())
+        .map(|r| &r["observation"])
+        .collect();
+    let with_greece = |o: &Value| -> Value {
+        o["relations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["a"] == ROME && r["b"] == "greece:greece")
+            .unwrap()
+            .clone()
+    };
+    let books = |o: &Value| o["factions"][0]["own"].clone();
+    // Before: peace, and the view names the 500 gold a trade takes.
+    let before = with_greece(observations[0]);
+    assert_eq!(before["state"], "Peace");
+    assert_eq!(
+        before["offers_ab"],
+        json!([{ "action": "ProposeTrade", "accepted_now": false, "gold_needed": 500 }])
+    );
+    assert_eq!(books(observations[0])["budget"]["trade"], json!([]));
+    // The turn's end answers both offers in the order given.
+    let answers: Vec<bool> = expected
+        .iter()
+        .flat_map(|r| r["events"].as_array().cloned().unwrap_or_default())
+        .filter_map(|e| e["event"]["ProposalAnswered"]["accepted"].as_bool())
+        .collect();
+    assert_eq!(answers, [false, true]);
+    // After: trade, paid each turn; the library and the gold are paid
+    // for, and the research has its first point.
+    let after = with_greece(observations[1]);
+    assert_eq!(after["state"], "Trade");
+    assert_eq!(after["offers_ab"][0]["action"], "ProposeAlliance");
+    let own = books(observations[1]);
+    assert_eq!(own["budget"]["trade"][0]["partner"], "greece:greece");
+    let trade = own["budget"]["trade"][0]["gold"].as_i64().unwrap();
+    assert!(trade > 0);
+    let net = books(observations[0])["budget"]["net"].as_i64().unwrap();
+    assert_eq!(own["treasury"], json!(2000 - 500 - 500 + net + trade));
+    assert_eq!(
+        own["research"],
+        json!({ "tech": "rome:roads", "points": 1 })
+    );
+    // Two turns on the library stands and adds its point of research.
+    let last = books(observations[2]);
+    assert_eq!(last["research_points"], 2);
+    assert_eq!(last["research"]["points"], 5);
+}
+
+/// A worked session of `docs/schemas/examples/`, a request and its
+/// response by turns: the binary's answers to the requests in batch mode
+/// are the responses of the file, which are returned.
+fn replayed(name: &str, scratch_name: &str) -> Vec<Value> {
+    let dir = scratch(scratch_name);
+    let text = std::fs::read_to_string(root().join("docs/schemas/examples").join(name)).unwrap();
     let lines: Vec<&str> = text.lines().collect();
     let requests: String = lines.iter().step_by(2).map(|l| format!("{l}\n")).collect();
     let expected: Vec<Value> = lines
@@ -673,24 +791,8 @@ fn the_worked_campaign_session_is_what_the_binary_answers() {
         .collect();
     assert_eq!(answered.len(), expected.len());
     for (i, (got, want)) in answered.iter().zip(&expected).enumerate() {
-        assert_eq!(got, want, "response {}", i + 1);
+        assert_eq!(got, want, "{name}: response {}", i + 1);
     }
-    // The session shows a refusal, a restore and both views.
-    let codes: Vec<&str> = expected
-        .iter()
-        .filter_map(|r| r["error"]["code"].as_str())
-        .collect();
-    assert!(codes.contains(&"order.not_built") && codes.contains(&"order.not_your_province"));
-    assert!(
-        expected
-            .iter()
-            .any(|r| r["request"] == "restore" && r["ok"] == true)
-    );
-    let views: BTreeSet<&str> = expected
-        .iter()
-        .filter_map(|r| r["observation"]["view"].as_str())
-        .collect();
-    assert_eq!(views.len(), 2);
     // The recording the session wrote plays to the session's last hash.
     let recorded = expected
         .iter()
@@ -699,5 +801,10 @@ fn the_worked_campaign_session_is_what_the_binary_answers() {
     let file = recorded["written"][0].as_str().unwrap();
     let turn = recorded["turn"].as_u64().unwrap();
     let ran = run_lines(&["--turns", &turn.to_string(), "--commands", file]);
-    assert_eq!(ran.last().unwrap().1, recorded["hash"].as_str().unwrap());
+    assert_eq!(
+        ran.last().unwrap().1,
+        recorded["hash"].as_str().unwrap(),
+        "{name}"
+    );
+    expected
 }

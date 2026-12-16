@@ -52,9 +52,23 @@
       "destroyed": false,
       "faction": "rome:rome",
       "own": {
+        "budget": {
+          "goods": 120,
+          "maintenance": 20,
+          "net": 720,
+          "tax": 840,
+          "trade": [],
+          "upkeep": 220
+        },
         "ended": true,
         "next_seq": 2,
         "research": null,
+        "research_points": 1,
+        "researchable": [
+          "rome:citizenship",
+          "rome:manipular_drill",
+          "rome:roads"
+        ],
         "technologies": [],
         "treasury": 2000
       },
@@ -151,13 +165,40 @@
   "provinces": [
     {
       "own": {
+        "buildable": [
+          "rome:barracks_2",
+          "rome:farm_1",
+          "rome:library_1",
+          "rome:market_1",
+          "rome:walls_1"
+        ],
         "buildings": [
           "rome:barracks_1"
         ],
         "captured_turn": null,
         "construction": null,
+        "growth": 400,
+        "income": {
+          "goods": 30,
+          "tax": 480
+        },
+        "order": {
+          "base": 20,
+          "capture": 0,
+          "effects": 0,
+          "garrison": -30,
+          "garrison_regiments": 0,
+          "garrison_wanted": 3,
+          "tax": 0,
+          "total": -10
+        },
         "population": 40000,
         "public_order": 0,
+        "recruit_pool": [
+          "rome:hastati",
+          "rome:velites"
+        ],
+        "recruit_slots_free": 1,
         "recruiting": [],
         "tax_level": 1,
         "unrest_turns": 0
@@ -167,11 +208,38 @@
     },
     {
       "own": {
+        "buildable": [
+          "rome:barracks_1",
+          "rome:farm_1",
+          "rome:library_1",
+          "rome:market_1",
+          "rome:walls_1"
+        ],
         "buildings": [],
         "captured_turn": null,
         "construction": null,
+        "growth": 140,
+        "income": {
+          "goods": 40,
+          "tax": 168
+        },
+        "order": {
+          "base": 20,
+          "capture": 0,
+          "effects": 0,
+          "garrison": -20,
+          "garrison_regiments": 0,
+          "garrison_wanted": 2,
+          "tax": 0,
+          "total": 0
+        },
         "population": 14000,
         "public_order": 0,
+        "recruit_pool": [
+          "rome:hastati",
+          "rome:velites"
+        ],
+        "recruit_slots_free": 1,
         "recruiting": [],
         "tax_level": 1,
         "unrest_turns": 0
@@ -181,13 +249,40 @@
     },
     {
       "own": {
+        "buildable": [
+          "rome:barracks_1",
+          "rome:farm_2",
+          "rome:library_1",
+          "rome:market_1",
+          "rome:walls_1"
+        ],
         "buildings": [
           "rome:farm_1"
         ],
         "captured_turn": null,
         "construction": null,
+        "growth": 240,
+        "income": {
+          "goods": 50,
+          "tax": 192
+        },
+        "order": {
+          "base": 20,
+          "capture": 0,
+          "effects": 0,
+          "garrison": -20,
+          "garrison_regiments": 0,
+          "garrison_wanted": 2,
+          "tax": 0,
+          "total": 0
+        },
         "population": 16000,
         "public_order": 0,
+        "recruit_pool": [
+          "rome:hastati",
+          "rome:velites"
+        ],
+        "recruit_slots_free": 1,
         "recruiting": [],
         "tax_level": 1,
         "unrest_turns": 0
@@ -270,6 +365,13 @@
       "attitude_ab": 0.0,
       "attitude_ba": 0.0,
       "b": "greece:greece",
+      "offers_ab": [
+        {
+          "accepted_now": false,
+          "action": "ProposeTrade",
+          "gold_needed": 500
+        }
+      ],
       "state": "Peace"
     },
     {
@@ -277,6 +379,13 @@
       "attitude_ab": 0.0,
       "attitude_ba": 0.0,
       "b": "persia:persia",
+      "offers_ab": [
+        {
+          "accepted_now": false,
+          "action": "ProposeTrade",
+          "gold_needed": 500
+        }
+      ],
       "state": "Peace"
     },
     {
@@ -284,6 +393,7 @@
       "attitude_ab": 0.0,
       "attitude_ba": 0.0,
       "b": "rome:rebels",
+      "offers_ab": [],
       "state": "War"
     },
     {

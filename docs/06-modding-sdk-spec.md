@@ -438,14 +438,24 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `mod.namespaces_ignored` | `namespaces` on a mod that is not the game |
 | `mod.soft_edge_dropped` | A load-order preference that was dropped |
 | `mod.unknown_enabled` | An enabled mod that was not found |
+| `order.already_building` | A second building ordered in one settlement |
+| `order.bad_diplomacy` | A diplomacy action the relation of the two does not allow |
+| `order.bad_gold` | Gold on a diplomacy action that carries none |
 | `order.bad_result` | A result that is not of the battle that waits |
 | `order.bad_target` | A diplomacy action with no one to receive it |
 | `order.bad_tax_level` | A tax level that does not exist |
 | `order.battle_pending` | A command while a battle waits for its result |
+| `order.cannot_afford` | Recruiting or building that the treasury does not cover |
+| `order.cannot_build` | A building the settlement may not have now |
+| `order.cannot_research` | A technology the faction may not research now |
 | `order.faction_destroyed` | A command of a destroyed faction |
+| `order.in_debt` | Recruiting or building with a treasury below zero |
 | `order.last_regiment` | A split that takes none or all of an army's regiments |
 | `order.no_battle_pending` | An answer to a battle that does not wait |
+| `order.no_offer` | An answer to an offer that is not open |
+| `order.no_recruit_slot` | A recruitment with every slot of the settlement in use |
 | `order.not_built` | A command whose rule is not built yet |
+| `order.not_in_pool` | A unit type the settlement cannot recruit |
 | `order.not_same_province` | A merge of armies that do not stand together |
 | `order.not_your_army` | A command for another faction's army |
 | `order.not_your_battle` | An answer to a battle the faction does not lead |

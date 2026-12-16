@@ -167,6 +167,7 @@ pub fn event_name(event: &CampaignEvent) -> &'static str {
         CampaignEvent::WarDeclared { .. } => "WarDeclared",
         CampaignEvent::ProposalReceived { .. } => "ProposalReceived",
         CampaignEvent::ProposalAnswered { .. } => "ProposalAnswered",
+        CampaignEvent::DiplomacyLapsed { .. } => "DiplomacyLapsed",
         CampaignEvent::TechResearched { .. } => "TechResearched",
         CampaignEvent::BuildingCompleted { .. } => "BuildingCompleted",
         CampaignEvent::RegimentRecruited { .. } => "RegimentRecruited",
@@ -226,7 +227,8 @@ fn event_known(world: &CampaignWorld, event: &CampaignEvent, agent: &[FactionId]
         | CampaignEvent::GeneralDied { faction, .. } => mine(faction),
         CampaignEvent::GeneralRansomed { faction, by, .. } => mine(faction) || mine(by),
         CampaignEvent::ProposalReceived { from, to, .. }
-        | CampaignEvent::ProposalAnswered { from, to, .. } => mine(from) || mine(to),
+        | CampaignEvent::ProposalAnswered { from, to, .. }
+        | CampaignEvent::DiplomacyLapsed { from, to, .. } => mine(from) || mine(to),
         CampaignEvent::TechResearched { faction, .. } => mine(faction),
         CampaignEvent::BuildingCompleted { province, .. }
         | CampaignEvent::RebellionSpawned { province, .. } => my_province(province),
@@ -297,6 +299,21 @@ pub fn observation(world: &CampaignWorld, view: &CampaignView, agent: &[FactionI
                             json!({ "tech": tech.as_str(), "points": points })
                         }),
                         "technologies": own.known.iter().map(ContentId::as_str).collect::<Vec<_>>(),
+                        "budget": {
+                            "tax": own.budget.tax,
+                            "goods": own.budget.goods,
+                            "trade": own
+                                .budget
+                                .trading
+                                .iter()
+                                .map(|(partner, gold)| json!({ "partner": faction(*partner), "gold": gold }))
+                                .collect::<Vec<_>>(),
+                            "upkeep": own.budget.upkeep,
+                            "maintenance": own.budget.maintenance,
+                            "net": own.budget.net(),
+                        },
+                        "research_points": own.research_points,
+                        "researchable": own.researchable.iter().map(ContentId::as_str).collect::<Vec<_>>(),
                         "next_seq": own.next_seq,
                         "ended": own.ended,
                     }),
@@ -331,6 +348,21 @@ pub fn observation(world: &CampaignWorld, view: &CampaignView, agent: &[FactionI
                             .collect::<Vec<_>>(),
                         "unrest_turns": own.unrest_turns,
                         "captured_turn": own.captured_turn.map(|t| t.0),
+                        "income": { "tax": own.income.tax, "goods": own.income.goods },
+                        "growth": own.growth,
+                        "order": {
+                            "base": own.order.base,
+                            "effects": own.order.effects,
+                            "tax": own.order.tax,
+                            "garrison": own.order.garrison,
+                            "capture": own.order.capture,
+                            "total": own.order.total,
+                            "garrison_regiments": own.order.garrison_regiments,
+                            "garrison_wanted": own.order.garrison_wanted,
+                        },
+                        "buildable": own.buildable.iter().map(ContentId::as_str).collect::<Vec<_>>(),
+                        "recruit_pool": own.recruit_pool.iter().map(ContentId::as_str).collect::<Vec<_>>(),
+                        "recruit_slots_free": own.recruit_slots_free,
                     }),
                 );
             }
@@ -393,6 +425,23 @@ pub fn observation(world: &CampaignWorld, view: &CampaignView, agent: &[FactionI
             if let (Some(ab), Some(ba)) = (r.attitude_ab, r.attitude_ba) {
                 row.insert("attitude_ab".into(), json!(ab));
                 row.insert("attitude_ba".into(), json!(ba));
+            }
+            // What the first could propose to the second, and what it
+            // would take (decision of 2026-12-16).
+            for (key, offers) in [("offers_ab", &r.offers_ab), ("offers_ba", &r.offers_ba)] {
+                if let Some(offers) = offers {
+                    let rows: Vec<Value> = offers
+                        .iter()
+                        .map(|o| {
+                            json!({
+                                "action": o.action,
+                                "accepted_now": o.accepted_now,
+                                "gold_needed": o.gold_needed,
+                            })
+                        })
+                        .collect();
+                    row.insert(key.into(), Value::Array(rows));
+                }
             }
             Value::Object(row)
         })

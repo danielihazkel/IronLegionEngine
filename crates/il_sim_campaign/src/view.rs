@@ -17,6 +17,9 @@ use il_sim_battle::Weather;
 use serde::{Deserialize, Serialize};
 
 use crate::command::DiplomacyAction;
+use crate::diplomacy::OfferNeed;
+use crate::economy::{Budget, ProvinceIncome};
+use crate::order::OrderTerms;
 use crate::phase::{TurnPhase, Waiting};
 use crate::world::{CampaignWorld, Relation};
 
@@ -33,6 +36,13 @@ pub struct FactionOwnView {
     /// The technology being researched and the points gathered.
     pub research: Option<(ContentId, u16)>,
     pub known: Vec<ContentId>,
+    /// What the next TurnEnd pays and costs it as things stand
+    /// (SIM-CAMP-020, 021).
+    pub budget: Budget,
+    /// The points its research gains at a TurnEnd (SIM-CAMP-040).
+    pub research_points: u16,
+    /// The technologies a `Research` of it would be taken for now.
+    pub researchable: Vec<ContentId>,
     /// The sequence number its next command carries.
     pub next_seq: u32,
     pub ended: bool,
@@ -60,6 +70,18 @@ pub struct ProvinceOwnView {
     pub recruiting: Vec<(ContentId, u16)>,
     pub unrest_turns: u8,
     pub captured_turn: Option<Turn>,
+    /// What it pays its owner at the next TurnEnd as things stand.
+    pub income: ProvinceIncome,
+    /// What its population changes by at the next TurnEnd.
+    pub growth: i64,
+    /// Its public order as the next TurnEnd would set it, term by term.
+    pub order: OrderTerms,
+    /// The buildings its owner may order there now.
+    pub buildable: Vec<ContentId>,
+    /// The unit types its owner may recruit there (SIM-CAMP-041).
+    pub recruit_pool: Vec<ContentId>,
+    /// The recruitments it could still take on now.
+    pub recruit_slots_free: u16,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -118,6 +140,11 @@ pub struct RelationView {
     pub attitude_ab: Option<S>,
     /// What `b` thinks of `a`.
     pub attitude_ba: Option<S>,
+    /// What `a` could propose to `b` now and what it would take: known
+    /// to `a`.
+    pub offers_ab: Option<Vec<OfferNeed>>,
+    /// What `b` could propose to `a`: known to `b`.
+    pub offers_ba: Option<Vec<OfferNeed>>,
 }
 
 /// An open proposal made by or to the viewer.
@@ -240,6 +267,13 @@ impl CampaignWorld {
                         .iter()
                         .map(|&t| regs.technologies.id_of(t).clone())
                         .collect(),
+                    budget: self.budget(f.id),
+                    research_points: self.research_points(f.id),
+                    researchable: self
+                        .researchable(f.id)
+                        .into_iter()
+                        .map(|t| regs.technologies.id_of(t).clone())
+                        .collect(),
                     next_seq: f.next_seq,
                     ended: f.ended,
                 }),
@@ -272,6 +306,22 @@ impl CampaignWorld {
                         .collect(),
                     unrest_turns: p.unrest_turns,
                     captured_turn: p.captured_turn,
+                    income: self.province_income(p.id),
+                    growth: self.growth(p.id),
+                    order: self.order_terms(p.id),
+                    buildable: self
+                        .buildable(p.id)
+                        .into_iter()
+                        .map(|b| regs.buildings.id_of(b).clone())
+                        .collect(),
+                    recruit_pool: self
+                        .recruit_pool(p.id)
+                        .into_iter()
+                        .map(|u| regs.units.id_of(u).clone())
+                        .collect(),
+                    recruit_slots_free: self
+                        .recruit_slots(p.id)
+                        .saturating_sub(p.recruiting.len() as u16),
                 }),
             })
             .collect();
@@ -325,6 +375,8 @@ impl CampaignWorld {
                     state: self.relations.state(a, b),
                     attitude_ab: party.then(|| self.relations.attitude(a, b)),
                     attitude_ba: party.then(|| self.relations.attitude(b, a)),
+                    offers_ab: me.is_none_or(|f| f == a).then(|| self.offer_needs(a, b)),
+                    offers_ba: me.is_none_or(|f| f == b).then(|| self.offer_needs(b, a)),
                 });
             }
         }

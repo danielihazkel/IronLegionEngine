@@ -989,15 +989,25 @@ fn commands(out: &mut dyn Write) -> anyhow::Result<Value> {
         }));
     }
     let orders: Vec<Value> = ORDER_REJECTIONS.iter().map(|c| code_row(*c)).collect();
+    // Every command's rule is built since T5-024; the note on one that
+    // is not comes back with the first command a later task adds.
+    let waiting = campaign.iter().any(|row| row["built"] == false);
+    let not_built = if waiting {
+        format!(
+            "; one whose rule is not built yet for {}",
+            il_sim_campaign::codes::NOT_BUILT
+        )
+    } else {
+        String::new()
+    };
     writeln!(
         out,
-        "every campaign command can also be refused for: {}; one whose rule is not built yet for {}",
+        "every campaign command can also be refused for: {}{not_built}",
         ORDER_REJECTIONS
             .iter()
             .map(|c| c.as_str())
             .collect::<Vec<_>>()
             .join(", "),
-        il_sim_campaign::codes::NOT_BUILT
     )?;
     Ok(json!({
         "commands": rows,
