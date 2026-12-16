@@ -40,6 +40,13 @@ jobs:
       - name: The engine's two sides find each other on every campaign battle
         run: cargo test --release -p il_cli --test campaign_battles -- --ignored --nocapture
 
+      # T5-029 (REQ-PERF-009): thirty powers play a hundred turns, each turn
+      # timed. The runner's time is no criterion (the target PC's run with the
+      # threshold is docs/evidence/phase5/campaign_30.md), so no `--assert`
+      # here: the step fails only if the campaign does not play.
+      - name: Thirty powers play a hundred campaign turns, timed
+        run: cargo run --release -q -p il_cli -- campaign run c30:generated --mod tests/mods/campaign_30 --turns 100 --hash-every 10 --time
+
       # T2-101 (REQ-SAVE-005): record a full AI-versus-AI battle and verify
       # its replay by re-simulation on eight threads. Nothing binary is
       # committed; this is the `tests/replays/` of TDD §17.

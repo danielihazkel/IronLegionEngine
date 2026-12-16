@@ -397,6 +397,17 @@ struct CampaignRunArgs {
     /// its turn; the engine ends a turn the recording says no more of.
     #[arg(long, conflicts_with_all = ["restore_from", "seed"])]
     commands: Option<PathBuf>,
+    /// Measure each turn: a `# turn_ms turn=T ms=M` line a turn on
+    /// standard error, and the mean, the 95th percentile and the longest
+    /// after the hash lines. The times are this machine's and this
+    /// run's; the hashes are not touched by them.
+    #[arg(long)]
+    time: bool,
+    /// A threshold the turns' times must hold (repeatable):
+    /// `turn_ms.max <= 5000`, `turn_ms.p95 < 200`, `turn_ms.mean <= 50`.
+    /// One that fails ends the command with exit code 1.
+    #[arg(long = "assert", value_name = "EXPR")]
+    asserts: Vec<String>,
     #[command(flatten)]
     content: ContentArgs,
 }
@@ -1280,7 +1291,14 @@ fn generated(
 /// `campaign run`: the hash lines go to `out`, the rest into the envelope.
 fn campaign_run(a: CampaignRunArgs, out: &mut dyn Write) -> anyhow::Result<Outcome> {
     require_dirs(std::iter::once(&a.content.content_root).chain(&a.content.mods))?;
+    let asserts = a
+        .asserts
+        .iter()
+        .map(|text| crate::campaign::parse_turn_assert(text))
+        .collect::<anyhow::Result<Vec<_>>>()?;
     let opts = crate::campaign::CampaignRunOptions {
+        time: a.time,
+        asserts,
         map: a.map,
         turns: a.turns,
         hash_every: a.hash_every,
@@ -1301,7 +1319,7 @@ fn campaign_run(a: CampaignRunArgs, out: &mut dyn Write) -> anyhow::Result<Outco
         .map(|(turn, hash)| json!({ "turn": turn.0, "hash": hash.to_string() }))
         .collect();
     let met = |(turn, faction): &(u32, il_data::ContentId)| json!({ "turn": turn, "faction": faction.as_str() });
-    Ok(Outcome::ok(json!({
+    let data = json!({
         "map": report.map.as_str(),
         "seed": report.seed,
         "from_turn": report.from_turn,
@@ -1318,7 +1336,28 @@ fn campaign_run(a: CampaignRunArgs, out: &mut dyn Write) -> anyhow::Result<Outco
         "snapshot": report.snapshot.as_deref().map(display_path),
         "table": report.table.as_deref().map(display_path),
         "rows": report.rows,
-    })))
+        "turn_ms": report.turn_ms.as_ref().map(|t| json!({
+            "mean": t.mean,
+            "p95": t.p95,
+            "max": t.max,
+            "turns": t.ms,
+        })),
+        "asserts": report
+            .asserts
+            .iter()
+            .map(|a| json!({ "expr": a.expr, "measured": a.measured, "passed": a.passed }))
+            .collect::<Vec<_>>(),
+    });
+    let mut failed = report.asserts.iter().filter(|a| !a.passed).map(|a| {
+        DiagnosticOut::error(
+            codes::PERF_THRESHOLD,
+            format!("{} did not hold: measured {:.2}", a.expr, a.measured),
+        )
+    });
+    Ok(match failed.next() {
+        Some(first) => Outcome::failed(ExitClass::GameFault, data, first).with(failed),
+        None => Outcome::ok(data),
+    })
 }
 
 fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result<Outcome> {

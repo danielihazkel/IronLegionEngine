@@ -236,3 +236,134 @@ fn a_map_the_content_has_not_is_named_with_what_it_has() {
     );
     assert_eq!(e["diagnostics"][0]["code"], "cli.not_found");
 }
+
+/// T5-029 (REQ-PERF-009): `--time` measures each turn and changes no hash;
+/// a threshold that holds is printed, one that does not fails the command
+/// with `check.perf_threshold`, and one that does not parse is the line's
+/// fault.
+#[test]
+fn the_turns_are_timed_and_a_threshold_is_held() {
+    let plain = il_cli(&["campaign", "run", "rome:mediterranean", "--turns", "5"]);
+    let timed = il_cli(&[
+        "campaign",
+        "run",
+        "rome:mediterranean",
+        "--turns",
+        "5",
+        "--time",
+        "--assert",
+        "turn_ms.max <= 600000",
+        "--assert",
+        "turn_ms.p95<600000",
+    ]);
+    assert_eq!(timed.status.code(), Some(0), "{}", text(&timed.stderr));
+    let (stdout, stderr) = (text(&timed.stdout), text(&timed.stderr));
+    // The hash lines first, exactly those of the run that was not timed.
+    let hashes: Vec<&str> = stdout.lines().take(5).collect();
+    assert_eq!(hashes, text(&plain.stdout).lines().collect::<Vec<_>>());
+    let rest: Vec<&str> = stdout.lines().skip(5).collect();
+    assert_eq!(rest.len(), 3, "{stdout}");
+    assert!(rest[0].starts_with("turn_ms: mean "), "{stdout}");
+    assert!(rest[0].ends_with(" over 5 turns"), "{stdout}");
+    assert!(
+        rest[1].starts_with("assert turn_ms.max <= 600000: ") && rest[1].ends_with(", holds"),
+        "{stdout}"
+    );
+    assert!(
+        rest[2].starts_with("assert turn_ms.p95 < 600000: ") && rest[2].ends_with(", holds"),
+        "{stdout}"
+    );
+    // A line a turn on standard error, the turn that was ended first.
+    let lines: Vec<&str> = stderr
+        .lines()
+        .filter(|l| l.starts_with("# turn_ms "))
+        .collect();
+    assert_eq!(lines.len(), 5, "{stderr}");
+    assert!(lines[0].starts_with("# turn_ms turn=0 ms="), "{stderr}");
+    assert!(lines[4].starts_with("# turn_ms turn=4 ms="), "{stderr}");
+    // Without `--time` nothing of it is printed.
+    assert!(!text(&plain.stderr).contains("turn_ms"));
+    assert!(!text(&plain.stdout).contains("turn_ms"));
+
+    // The envelope carries the times and the verdicts; a threshold alone
+    // measures too, and prints no line a turn.
+    let held = [
+        "campaign",
+        "run",
+        "rome:mediterranean",
+        "--turns",
+        "3",
+        "--assert",
+        "turn_ms.mean >= 0",
+    ];
+    let e = envelope(&held, 0);
+    let t = &e["data"]["turn_ms"];
+    assert_eq!(t["turns"].as_array().unwrap().len(), 3);
+    assert!(t["max"].as_f64().unwrap() >= t["p95"].as_f64().unwrap());
+    assert!(t["p95"].as_f64().unwrap() >= 0.0 && t["mean"].as_f64().unwrap() >= 0.0);
+    let a = &e["data"]["asserts"][0];
+    assert_eq!(a["expr"], "turn_ms.mean >= 0");
+    assert_eq!(a["passed"], true);
+    let mut line = held.to_vec();
+    line.push("--json");
+    assert!(!text(&il_cli(&line).stderr).contains("# turn_ms"));
+    // A run that is not timed says so with a null.
+    let e = envelope(
+        &["campaign", "run", "rome:mediterranean", "--turns", "2"],
+        0,
+    );
+    assert!(e["data"]["turn_ms"].is_null());
+    assert_eq!(e["data"]["asserts"].as_array().unwrap().len(), 0);
+
+    // A threshold no run can hold: exit 1, the code, and the run's data
+    // all the same.
+    let e = envelope(
+        &[
+            "campaign",
+            "run",
+            "rome:mediterranean",
+            "--turns",
+            "3",
+            "--assert",
+            "turn_ms.max < 0",
+            "--assert",
+            "turn_ms.mean >= 0",
+        ],
+        1,
+    );
+    assert_eq!(e["diagnostics"].as_array().unwrap().len(), 1);
+    let d = &e["diagnostics"][0];
+    assert_eq!(d["code"], "check.perf_threshold");
+    assert!(
+        d["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("turn_ms.max < 0 did not hold: measured "),
+        "{d}"
+    );
+    assert_eq!(e["data"]["turn"], 3);
+    assert_eq!(e["data"]["asserts"][0]["passed"], false);
+    assert_eq!(e["data"]["asserts"][1]["passed"], true);
+
+    // What does not parse: a battle's metric, no comparison, no number.
+    for bad in [
+        "tick_ms.max <= 50",
+        "turn_ms.max 50",
+        "turn_ms.max <= fast",
+        "turn_ms.max <= 5 s",
+    ] {
+        let e = envelope(
+            &[
+                "campaign",
+                "run",
+                "rome:mediterranean",
+                "--turns",
+                "1",
+                "--assert",
+                bad,
+            ],
+            2,
+        );
+        assert_eq!(e["diagnostics"][0]["code"], "cli.bad_argument", "{bad}");
+    }
+}
