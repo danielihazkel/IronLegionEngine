@@ -310,9 +310,9 @@ fn the_campaign_commands_are_listed_with_what_is_built() {
             built.push(kind);
         }
     }
-    // The skeleton's two, the armies' own (T5-021), the answers to a
-    // battle (T5-025), `Build` (T5-022), `Recruit` and `Research`
-    // (T5-023); diplomacy waits for T5-024.
+    // Every command's rule is built: the skeleton's two, the armies' own
+    // (T5-021), the answers to a battle (T5-025), `Build` (T5-022),
+    // `Recruit` and `Research` (T5-023), `Diplomacy` (T5-024).
     assert_eq!(
         built,
         [
@@ -324,6 +324,7 @@ fn the_campaign_commands_are_listed_with_what_is_built() {
             "MergeArmies",
             "SplitArmy",
             "DisbandRegiment",
+            "Diplomacy",
             "EndTurn",
             "AutoResolve",
             "ApplyBattleResult"
@@ -346,7 +347,7 @@ fn the_campaign_commands_are_listed_with_what_is_built() {
         .expect("il_cli runs");
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(
-        text.contains("Diplomacy  [PlayerPhase, not built yet]"),
+        text.contains("Diplomacy  [PlayerPhase]") && !text.contains("not built yet"),
         "{text}"
     );
     assert!(text.contains("Recruit  [PlayerPhase]"), "{text}");

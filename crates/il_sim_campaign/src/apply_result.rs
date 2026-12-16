@@ -237,7 +237,7 @@ impl CampaignWorld {
 
     /// A province an army of `faction` can fall back to: friendly to it,
     /// with no army hostile to it standing there.
-    fn refuge(&self, faction: FactionId, province: ProvinceId) -> bool {
+    pub(crate) fn refuge(&self, faction: FactionId, province: ProvinceId) -> bool {
         self.province_friendly_to(province, faction)
             && !self
                 .armies

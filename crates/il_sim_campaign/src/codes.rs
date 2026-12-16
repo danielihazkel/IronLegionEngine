@@ -81,7 +81,7 @@ il_data::codes! {
         "A faction whose treasury is below zero recruits nothing, builds nothing and replenishes no regiment, and its regiments enter a battle with lower morale (SIM-CAMP-021).",
         "Bring the treasury back to zero or above first: raise a tax level (`SetTax`), disband a regiment whose upkeep the faction cannot carry (`DisbandRegiment`), or wait for income. The observation's `budget` of the faction shows what a turn earns and costs.";
     CANNOT_AFFORD = "order.cannot_afford", "Recruiting or building that the treasury does not cover",
-        "The cost of a recruit or of a building is paid when it is ordered, and the treasury holds less than that cost (SIM-CAMP-021).",
+        "The cost of a recruit or of a building is paid when it is ordered, and the treasury holds less than that cost (SIM-CAMP-021). The same holds for the gold of diplomacy: a proposal that offers more gold than the treasury holds, or an `Accept` of an offer that asks for more (SIM-CAMP-030).",
         "Order something cheaper or wait a turn: the faction's `treasury` and `budget` are in the observation, a building's `cost` and a unit's `cost` in their files.";
     CANNOT_BUILD = "order.cannot_build", "A building the settlement may not have now",
         "A building of level n needs a settlement of tier n or more and the building of level n − 1 of its chain standing there (a first level: none of its chain yet); every entry of its `prerequisites` standing there or known to the faction; `cultures` empty or holding the faction's culture; and no technology of the faction's tree that still locks it (SIM-CAMP-022, 040). One of these does not hold.",
@@ -98,6 +98,15 @@ il_data::codes! {
     NO_RECRUIT_SLOT = "order.no_recruit_slot", "A recruitment with every slot of the settlement in use",
         "A settlement has `campaign.recruit_slots_base` recruitments under way at once, more with a building's `recruit_slots`, and all of them are in use (SIM-CAMP-041).",
         "Wait for a recruitment there to finish (the province's `recruiting` names each unit and the TurnEnds left; `recruit_slots_free` counts what is open), or recruit in another settlement.";
+    BAD_DIPLOMACY = "order.bad_diplomacy", "A diplomacy action the relation of the two does not allow",
+        "Each action starts from a relation: `DeclareWar` from peace or trade (an ally is left by `Break` first), `Break` from trade or alliance, `ProposePeace` from war, `ProposeTrade` from peace, `ProposeAlliance` from trade (SIM-CAMP-030). The two factions stand in another one. The order is checked against the relation as it is when given, not as an order still waiting for the turn's end would leave it.",
+        "Read the pair's `state` in the observation's `relations`; `offers_ab` or `offers_ba` there names the proposal the relation allows and what it would take.";
+    NO_OFFER = "order.no_offer", "An answer to an offer that is not open",
+        "`Accept` and `Decline` answer the open offer of the target faction to this one, and there is none: none was made, it was answered, the relation of the two changed, or it lapsed at the end of the turn after it was made (SIM-CAMP-030).",
+        "Read `proposals` in the observation: each open offer with who made it, to whom, its action and its gold.";
+    BAD_GOLD = "order.bad_gold", "Gold on a diplomacy action that carries none",
+        "Only a proposal (`ProposePeace`, `ProposeTrade`, `ProposeAlliance`) carries `gold`: above zero the proposer pays it on acceptance, below zero it asks for it. Every other action takes `gold: 0` or no `gold` (SIM-CAMP-030).",
+        "Leave `gold` out of the action, or send the gold with a proposal.";
 }
 
 impl RejectReason {
@@ -133,6 +142,9 @@ impl RejectReason {
             RejectReason::CannotResearch => CANNOT_RESEARCH,
             RejectReason::NotInPool => NOT_IN_POOL,
             RejectReason::NoRecruitSlot => NO_RECRUIT_SLOT,
+            RejectReason::BadDiplomacy => BAD_DIPLOMACY,
+            RejectReason::NoOffer => NO_OFFER,
+            RejectReason::BadGold => BAD_GOLD,
         }
     }
 }
@@ -173,6 +185,9 @@ mod tests {
             RejectReason::CannotResearch,
             RejectReason::NotInPool,
             RejectReason::NoRecruitSlot,
+            RejectReason::BadDiplomacy,
+            RejectReason::NoOffer,
+            RejectReason::BadGold,
         ];
         assert_eq!(reasons.len(), ALL.len());
         for (reason, info) in reasons.iter().zip(ALL) {

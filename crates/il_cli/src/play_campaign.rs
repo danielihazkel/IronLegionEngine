@@ -167,6 +167,7 @@ pub fn event_name(event: &CampaignEvent) -> &'static str {
         CampaignEvent::WarDeclared { .. } => "WarDeclared",
         CampaignEvent::ProposalReceived { .. } => "ProposalReceived",
         CampaignEvent::ProposalAnswered { .. } => "ProposalAnswered",
+        CampaignEvent::DiplomacyLapsed { .. } => "DiplomacyLapsed",
         CampaignEvent::TechResearched { .. } => "TechResearched",
         CampaignEvent::BuildingCompleted { .. } => "BuildingCompleted",
         CampaignEvent::RegimentRecruited { .. } => "RegimentRecruited",
@@ -226,7 +227,8 @@ fn event_known(world: &CampaignWorld, event: &CampaignEvent, agent: &[FactionId]
         | CampaignEvent::GeneralDied { faction, .. } => mine(faction),
         CampaignEvent::GeneralRansomed { faction, by, .. } => mine(faction) || mine(by),
         CampaignEvent::ProposalReceived { from, to, .. }
-        | CampaignEvent::ProposalAnswered { from, to, .. } => mine(from) || mine(to),
+        | CampaignEvent::ProposalAnswered { from, to, .. }
+        | CampaignEvent::DiplomacyLapsed { from, to, .. } => mine(from) || mine(to),
         CampaignEvent::TechResearched { faction, .. } => mine(faction),
         CampaignEvent::BuildingCompleted { province, .. }
         | CampaignEvent::RebellionSpawned { province, .. } => my_province(province),
@@ -423,6 +425,23 @@ pub fn observation(world: &CampaignWorld, view: &CampaignView, agent: &[FactionI
             if let (Some(ab), Some(ba)) = (r.attitude_ab, r.attitude_ba) {
                 row.insert("attitude_ab".into(), json!(ab));
                 row.insert("attitude_ba".into(), json!(ba));
+            }
+            // What the first could propose to the second, and what it
+            // would take (decision of 2026-12-16).
+            for (key, offers) in [("offers_ab", &r.offers_ab), ("offers_ba", &r.offers_ba)] {
+                if let Some(offers) = offers {
+                    let rows: Vec<Value> = offers
+                        .iter()
+                        .map(|o| {
+                            json!({
+                                "action": o.action,
+                                "accepted_now": o.accepted_now,
+                                "gold_needed": o.gold_needed,
+                            })
+                        })
+                        .collect();
+                    row.insert(key.into(), Value::Array(rows));
+                }
             }
             Value::Object(row)
         })

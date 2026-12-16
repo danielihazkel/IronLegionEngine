@@ -15,6 +15,7 @@ pub mod autoresolve;
 pub mod battle;
 pub mod codes;
 pub mod command;
+pub mod diplomacy;
 pub mod economy;
 pub mod event;
 pub mod hash;
@@ -34,6 +35,7 @@ pub use autoresolve::{Odds, odds, statistical};
 pub use command::{
     AutoResolveMode, CampaignCommand, CampaignCommandKind, DiplomacyAction, RejectReason, Rejection,
 };
+pub use diplomacy::OfferNeed;
 pub use economy::{Budget, ProvinceIncome};
 pub use event::{CampaignEvent, CampaignOutput, TreatyKind};
 pub use order::OrderTerms;

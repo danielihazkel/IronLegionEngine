@@ -365,6 +365,13 @@
       "attitude_ab": 0.0,
       "attitude_ba": 0.0,
       "b": "greece:greece",
+      "offers_ab": [
+        {
+          "accepted_now": false,
+          "action": "ProposeTrade",
+          "gold_needed": 500
+        }
+      ],
       "state": "Peace"
     },
     {
@@ -372,6 +379,13 @@
       "attitude_ab": 0.0,
       "attitude_ba": 0.0,
       "b": "persia:persia",
+      "offers_ab": [
+        {
+          "accepted_now": false,
+          "action": "ProposeTrade",
+          "gold_needed": 500
+        }
+      ],
       "state": "Peace"
     },
     {
@@ -379,6 +393,7 @@
       "attitude_ab": 0.0,
       "attitude_ba": 0.0,
       "b": "rome:rebels",
+      "offers_ab": [],
       "state": "War"
     },
     {

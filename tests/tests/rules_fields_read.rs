@@ -58,38 +58,6 @@ const ALLOWED_UNREAD: &[(&str, &str)] = &[
 /// battle names the struct that holds the three of a kind
 /// (`WeatherKindRules`).
 const AWAITED: &[(&str, &str)] = &[
-    ("initial_att.war", "T5-024: diplomacy (SIM-CAMP-030, 031)"),
-    ("initial_att.peace", "T5-024: diplomacy (SIM-CAMP-030, 031)"),
-    ("initial_att.trade", "T5-024: diplomacy (SIM-CAMP-030, 031)"),
-    (
-        "initial_att.alliance",
-        "T5-024: diplomacy (SIM-CAMP-030, 031)",
-    ),
-    ("w.border", "T5-024: diplomacy (SIM-CAMP-030, 031)"),
-    ("w.common_enemy", "T5-024: diplomacy (SIM-CAMP-030, 031)"),
-    ("w.trade", "T5-024: diplomacy (SIM-CAMP-030, 031)"),
-    ("w.alliance", "T5-024: diplomacy (SIM-CAMP-030, 031)"),
-    ("w.war_weariness", "T5-024: diplomacy (SIM-CAMP-030, 031)"),
-    ("w.grudge", "T5-024: diplomacy (SIM-CAMP-030, 031)"),
-    ("w.fear", "T5-024: diplomacy (SIM-CAMP-030, 031)"),
-    ("w.personality", "T5-024: diplomacy (SIM-CAMP-030, 031)"),
-    ("w.drift", "T5-024: diplomacy (SIM-CAMP-030, 031)"),
-    ("grudge_turns", "T5-024: diplomacy (SIM-CAMP-030, 031)"),
-    ("fear_ratio", "T5-024: diplomacy (SIM-CAMP-030, 031)"),
-    ("broken_treaty", "T5-024: diplomacy (SIM-CAMP-030, 031)"),
-    ("offer_scale", "T5-024: diplomacy (SIM-CAMP-030, 031)"),
-    (
-        "accept_threshold.peace",
-        "T5-024: diplomacy (SIM-CAMP-030, 031)",
-    ),
-    (
-        "accept_threshold.trade",
-        "T5-024: diplomacy (SIM-CAMP-030, 031)",
-    ),
-    (
-        "accept_threshold.alliance",
-        "T5-024: diplomacy (SIM-CAMP-030, 031)",
-    ),
     (
         "autoresolve.max_ticks",
         "tools-only: the cap of the simulated resolver, which il_cli runs and the campaign simulation never does (il_cli::autoresolve::simulate, SIM-CAMP-045)",

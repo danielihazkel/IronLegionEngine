@@ -113,6 +113,14 @@ pub enum CampaignEvent {
         action: DiplomacyAction,
         accepted: bool,
     },
+    /// A diplomacy order that came to nothing: what was ordered no longer
+    /// held when Resolution reached it, or an offer found no answer in
+    /// time (SIM-CAMP-030).
+    DiplomacyLapsed {
+        from: FactionId,
+        to: FactionId,
+        action: DiplomacyAction,
+    },
     TechResearched {
         faction: FactionId,
         tech: ContentId,

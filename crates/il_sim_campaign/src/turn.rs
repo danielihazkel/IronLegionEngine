@@ -23,7 +23,7 @@ use crate::command::{
 };
 use crate::event::{CampaignEvent, CampaignOutput};
 use crate::phase::TurnPhase;
-use crate::world::{Army, CampaignWorld, General, PendingBattle, Relation};
+use crate::world::{Army, CampaignWorld, DiplomacyOrder, General, PendingBattle, Relation};
 
 type Events = Vec<CampaignEvent>;
 type Step = fn(&mut CampaignWorld, &mut Events);
@@ -340,13 +340,18 @@ impl CampaignWorld {
                 self.recruit(*province, *unit)
             }
             CampaignCommandKind::Research { tech } => self.set_research(me, *tech),
-            // T5-024: kept for Resolution once it is built.
-            CampaignCommandKind::Diplomacy { target, .. } => {
-                match self.factions.get(usize::from(target.0)) {
-                    Some(other) if other.id != me && !other.rebels => Err(RejectReason::NotBuilt),
-                    _ => Err(RejectReason::BadTarget),
-                }
-            }
+            // Checked now, kept for Resolution (SIM-CAMP-030).
+            CampaignCommandKind::Diplomacy {
+                target,
+                action,
+                gold,
+            } => self.order_diplomacy(DiplomacyOrder {
+                faction: me,
+                seq: command.seq,
+                target: *target,
+                action: *action,
+                gold: *gold,
+            }),
             CampaignCommandKind::AutoResolve { .. }
             | CampaignCommandKind::ApplyBattleResult { .. } => Err(RejectReason::NoBattlePending),
         }
@@ -549,9 +554,11 @@ pub(crate) fn turn_start(world: &mut CampaignWorld, _events: &mut Events) {
 /// view and gives the commands a person would (SIM-CAMP-050).
 fn ai_phase(_world: &mut CampaignWorld, _events: &mut Events) {}
 
-/// T5-024: the diplomacy actions kept during the phases, in
-/// `(faction, seq)` order (SIM-CAMP-030).
-fn apply_diplomacy(_world: &mut CampaignWorld, _events: &mut Events) {}
+/// The diplomacy orders kept during the phases, in `(faction, seq)`
+/// order (SIM-CAMP-030).
+fn apply_diplomacy(world: &mut CampaignWorld, events: &mut Events) {
+    world.apply_diplomacy(events);
+}
 
 /// Every army with an id above `after`, ascending, each finishing its
 /// move before the next begins (SIM-CAMP-011, 012). True when a move met
@@ -678,8 +685,11 @@ fn winter(world: &mut CampaignWorld, events: &mut Events) {
     world.winter_step(events);
 }
 
-/// T5-024 (SIM-CAMP-031).
-fn attitudes(_world: &mut CampaignWorld, _events: &mut Events) {}
+/// SIM-CAMP-031, and the offers nobody answered (SIM-CAMP-030).
+fn attitudes(world: &mut CampaignWorld, events: &mut Events) {
+    world.lapse_offers(events);
+    world.attitudes_step();
+}
 
 /// SIM-CAMP-005. A faction other than the rebels that owns no province and
 /// has no army is destroyed: its treaties end. Then a faction wins, once,

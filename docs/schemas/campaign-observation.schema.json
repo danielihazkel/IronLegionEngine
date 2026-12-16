@@ -259,7 +259,9 @@
           "b": { "$ref": "#/$defs/content_id", "description": "The second faction." },
           "state": { "enum": ["War", "Peace", "Trade", "Alliance"], "description": "War, peace, a trade agreement or an alliance, which everyone knows." },
           "attitude_ab": { "type": "number", "description": "How `a` regards `b`, from -100 to 100. Fair: only in the pairs the observing faction is part of." },
-          "attitude_ba": { "type": "number", "description": "How `b` regards `a`. Present with `attitude_ab`." }
+          "attitude_ba": { "type": "number", "description": "How `b` regards `a`. Present with `attitude_ab`." },
+          "offers_ab": { "$ref": "#/$defs/offers", "description": "What `a` could propose to `b` as they stand, and what it would take (SIM-CAMP-030, 031). Fair: only where the observing faction is `a`." },
+          "offers_ba": { "$ref": "#/$defs/offers", "description": "What `b` could propose to `a`. Fair: only where the observing faction is `b`." }
         }
       }
     },
@@ -307,6 +309,21 @@
     }
   },
   "$defs": {
+    "offers": {
+      "type": "array",
+      "description": "The proposal the relation of two factions allows: peace from war, trade from peace, alliance from trade. Empty between allies, and with the rebels or a destroyed faction.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["action", "accepted_now", "gold_needed"],
+        "description": "A proposal and what it would take.",
+        "properties": {
+          "action": { "enum": ["ProposePeace", "ProposeTrade", "ProposeAlliance"], "description": "The `action` of the `Diplomacy` command that makes the proposal." },
+          "accepted_now": { "type": ["boolean", "null"], "description": "Whether an engine faction would accept it with no gold: its attitude toward the proposer reaches `diplomacy.accept_threshold` for the action. Null where a person or an agent plays the faction asked." },
+          "gold_needed": { "type": ["integer", "null"], "description": "The least `gold` with which it is accepted, by `diplomacy.offer_scale` attitude points a coin: above zero is what must be paid, below zero is what may be asked for (sent as a negative `gold`). The faction asked still declines a request for gold its treasury, which is never shown, does not hold. Null where no gold tips it or a person answers." }
+        }
+      }
+    },
     "force": {
       "type": "object",
       "additionalProperties": false,

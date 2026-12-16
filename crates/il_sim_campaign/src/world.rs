@@ -202,7 +202,7 @@ impl Relations {
         }
     }
 
-    fn at(&self, a: FactionId, b: FactionId) -> usize {
+    pub(crate) fn at(&self, a: FactionId, b: FactionId) -> usize {
         usize::from(a.0) * self.n + usize::from(b.0)
     }
 
@@ -489,6 +489,29 @@ impl CampaignWorld {
                     StartRelationState::Alliance => Relation::Alliance,
                 },
             );
+        }
+
+        // SIM-CAMP-031: what two powers think of each other starts from
+        // their relation.
+        let initial = regs
+            .rules
+            .diplomacy
+            .as_ref()
+            .map(|d| d.initial_att)
+            .ok_or(SetupError::MissingRules("diplomacy"))?;
+        for a in 0..rebels {
+            for b in 0..rebels {
+                let (a, b) = (FactionId(a as u8), FactionId(b as u8));
+                if a != b {
+                    let at = relations.at(a, b);
+                    relations.attitude[at] = S::from_i32(i32::from(match relations.state(a, b) {
+                        Relation::War => initial.war,
+                        Relation::Peace => initial.peace,
+                        Relation::Trade => initial.trade,
+                        Relation::Alliance => initial.alliance,
+                    }));
+                }
+            }
         }
 
         let mut world = CampaignWorld {

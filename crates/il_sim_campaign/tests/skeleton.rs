@@ -19,7 +19,7 @@ use il_sim_campaign::{
 /// The hash of the flagship's campaign, seed 1, the engine playing every
 /// faction, after one `end_turn`. It moves whenever a step of the turn is
 /// built or the flagship's start changes; say which in the commit.
-const AFTER_ONE_TURN: u64 = 0x82a3_eea8_980d_3210;
+const AFTER_ONE_TURN: u64 = 0xf7d8_a716_ac2c_675d;
 
 fn flagship() -> Arc<Registries> {
     static REGS: OnceLock<Arc<Registries>> = OnceLock::new();
@@ -306,7 +306,13 @@ fn a_command_out_of_its_phase_is_refused_with_the_reason() {
         refused(&mut w, greece, to(FactionId(3))),
         RejectReason::BadTarget
     );
-    assert_eq!(refused(&mut w, greece, to(rome)), RejectReason::NotBuilt);
+    // Peace is proposed from a war; the two are at peace.
+    let peace = CampaignCommandKind::Diplomacy {
+        target: rome,
+        action: DiplomacyAction::ProposePeace,
+        gold: 0,
+    };
+    assert_eq!(refused(&mut w, greece, peace), RejectReason::BadDiplomacy);
 
     // A command in its phase is carried out at once.
     let tax = w.command(greece, set_tax(attica, 0));
