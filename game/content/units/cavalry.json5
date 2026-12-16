@@ -41,6 +41,10 @@
   upkeep: 120,
   recruit_turns: 2,
   regiment_size: 60,
+  // What a horseman counts for when a battle is resolved by the formula:
+  // his numbers alone say 11.4, without the charge (fitted to the bands
+  // autoresolve_*, T5-025).
+  strength: 23.7,
   tier: 2,
   experience_tiers: [],
 }

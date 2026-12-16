@@ -139,9 +139,29 @@ pub enum RejectReason {
     UnknownRegiment,
     /// A tax level above 2.
     BadTaxLevel,
+    /// A step of a path that is no neighbour of the one before it.
+    PathNotConnected,
+    /// A step of a path into a province the army may not enter: one of a
+    /// faction it is neither friendly to nor at war with.
+    PathClosed,
+    /// A merge of an army with itself, or of two that stand apart.
+    NotSameProvince,
+    /// A merge that would pass `campaign.max_regiments_per_army`.
+    TooManyRegiments,
+    /// A split that takes none of an army's regiments, or all of them.
+    LastRegiment,
     /// A diplomacy action aimed at the faction itself, at no faction, or at
     /// the rebels.
     BadTarget,
+    /// An answer to a battle from a faction that leads neither side of
+    /// it, or that the engine plays.
+    NotYourBattle,
+    /// A result that is not of the battle that waits: other regiments,
+    /// other counts, or numbers that do not add up.
+    BadResult,
+    /// `AutoResolve` with the mode `Simulated`: the campaign steps no
+    /// battle; the tools run it and send its result.
+    SimulatedElsewhere,
     /// The command's rule is built by a later task (Phase 5): until then it
     /// is refused after the checks above.
     NotBuilt,
@@ -163,7 +183,15 @@ impl RejectReason {
             Self::NotYourProvince => "not_your_province",
             Self::UnknownRegiment => "unknown_regiment",
             Self::BadTaxLevel => "bad_tax_level",
+            Self::PathNotConnected => "path_not_connected",
+            Self::PathClosed => "path_closed",
+            Self::NotSameProvince => "not_same_province",
+            Self::TooManyRegiments => "too_many_regiments",
+            Self::LastRegiment => "last_regiment",
             Self::BadTarget => "bad_target",
+            Self::NotYourBattle => "not_your_battle",
+            Self::BadResult => "bad_result",
+            Self::SimulatedElsewhere => "simulated_elsewhere",
             Self::NotBuilt => "not_built",
         }
     }

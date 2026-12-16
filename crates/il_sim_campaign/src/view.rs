@@ -13,6 +13,7 @@
 
 use il_core::{ArmyId, BattleId, FactionId, ProvinceId, S, Turn};
 use il_data::ContentId;
+use il_sim_battle::Weather;
 use serde::{Deserialize, Serialize};
 
 use crate::command::DiplomacyAction;
@@ -85,6 +86,12 @@ pub struct ArmyOwnView {
     pub general_name_key: Option<String>,
     pub movement_left: S,
     pub path: Vec<ProvinceId>,
+    /// The steps of `path` the army's points cover when this turn is
+    /// resolved, if nothing stops it (SIM-CAMP-011).
+    pub reach: u16,
+    /// The turns the whole path takes, 1 when it arrives as this turn is
+    /// resolved; 0 without a path.
+    pub turns: u16,
     pub came_from: Option<ProvinceId>,
 }
 
@@ -123,12 +130,42 @@ pub struct ProposalView {
     pub turn: Turn,
 }
 
+/// One army of a battle, or the settlement's garrison.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BattleForceView {
+    /// The army; none for the garrison.
+    pub army: Option<ArmyId>,
+    pub faction: FactionId,
+    /// The rank of its general; none for a garrison that fights under an
+    /// army's general.
+    pub general_rank: Option<u8>,
+    /// It enters during the battle (SIM-FLOW-016); false for those
+    /// deployed at its start.
+    pub reinforcement: bool,
+    pub regiments: Vec<RegimentView>,
+}
+
+/// The battle the turn waits for, as those who fight it see it: both
+/// forces whole, the ground and the weather (decision of 2026-12-15).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PendingBattleView {
     pub id: BattleId,
     pub province: ProvinceId,
     pub attacker: FactionId,
     pub defender: FactionId,
+    /// The battle map it is fought on (SIM-CAMP-013).
+    pub map: ContentId,
+    pub weather: Weather,
+    /// Each side's strength as the statistical resolver counts it, and
+    /// the attacker's chance of winning by it (SIM-CAMP-045).
+    pub strength_attacker: S,
+    pub strength_defender: S,
+    pub attacker_chance: S,
+    /// The attacker's side, the army that leads it first.
+    pub attackers: Vec<BattleForceView>,
+    /// The defender's side: the army that leads it, the garrison, then
+    /// those that join.
+    pub defenders: Vec<BattleForceView>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -261,12 +298,17 @@ impl CampaignWorld {
                         experience_points: r.experience_points,
                     })
                     .collect(),
-                own: knows(a.faction).then(|| ArmyOwnView {
-                    general_wins: a.general.wins,
-                    general_name_key: a.general.name_key.clone(),
-                    movement_left: a.movement_left,
-                    path: a.path.clone(),
-                    came_from: a.came_from,
+                own: knows(a.faction).then(|| {
+                    let march = self.march(a, &a.path);
+                    ArmyOwnView {
+                        general_wins: a.general.wins,
+                        general_name_key: a.general.name_key.clone(),
+                        movement_left: a.movement_left,
+                        path: a.path.clone(),
+                        reach: march.reach,
+                        turns: march.turns,
+                        came_from: a.came_from,
+                    }
                 }),
             })
             .collect();
@@ -301,16 +343,80 @@ impl CampaignWorld {
             })
             .collect();
 
-        // A battle is shown to those who fight it; the debug view has it.
+        // A battle is shown to those who fight it, whole: both forces, the
+        // ground and the weather. The debug view has it.
         let pending_battle = self.pending.as_ref().and_then(|battle| {
-            let attacker = self.armies.get(&battle.attacker).map(|a| a.faction)?;
-            me.is_none_or(|f| f == attacker || f == battle.defender)
-                .then_some(PendingBattleView {
-                    id: battle.id,
-                    province: battle.province,
-                    attacker,
-                    defender: battle.defender,
+            let attacker = self.armies.get(&battle.attacker)?;
+            let force = |id: &ArmyId, reinforcement: bool| {
+                self.armies.get(id).map(|a| BattleForceView {
+                    army: Some(a.id),
+                    faction: a.faction,
+                    general_rank: Some(a.general.rank),
+                    reinforcement,
+                    regiments: a
+                        .regiments
+                        .iter()
+                        .map(|r| RegimentView {
+                            id: r.id,
+                            unit: regs.units.id_of(r.unit).clone(),
+                            count: r.count,
+                            experience_points: r.experience_points,
+                        })
+                        .collect(),
                 })
+            };
+            let mut attackers: Vec<BattleForceView> =
+                force(&battle.attacker, false).into_iter().collect();
+            attackers.extend(battle.attackers.iter().filter_map(|id| force(id, true)));
+            let mut defenders: Vec<BattleForceView> = battle
+                .defender_army
+                .iter()
+                .filter_map(|id| force(id, false))
+                .collect();
+            let setup = self.battle_setup(battle);
+            if battle.garrison {
+                defenders.push(BattleForceView {
+                    army: None,
+                    faction: self.provinces[usize::from(battle.province.0)].owner,
+                    general_rank: battle.defender_army.is_none().then_some(0),
+                    reinforcement: false,
+                    regiments: setup.sides[1]
+                        .regiments
+                        .iter()
+                        .filter(|r| r.id >= crate::battle::GARRISON_ID_BASE)
+                        .filter_map(|r| {
+                            Some(RegimentView {
+                                id: r.id,
+                                unit: r.first_unit()?.clone(),
+                                count: r.total(),
+                                experience_points: 0,
+                            })
+                        })
+                        .collect(),
+                });
+            }
+            defenders.extend(battle.defenders.iter().filter_map(|id| force(id, true)));
+            let fights = |f: FactionId| {
+                attackers
+                    .iter()
+                    .chain(&defenders)
+                    .any(|side| side.faction == f)
+                    || f == battle.defender
+            };
+            let odds = crate::autoresolve::odds(&setup, regs)?;
+            me.is_none_or(fights).then_some(PendingBattleView {
+                strength_attacker: odds.attacker,
+                strength_defender: odds.defender,
+                attacker_chance: odds.attacker_chance,
+                id: battle.id,
+                province: battle.province,
+                attacker: attacker.faction,
+                defender: battle.defender,
+                map: setup.map_id,
+                weather: setup.weather,
+                attackers,
+                defenders,
+            })
         });
 
         CampaignView {

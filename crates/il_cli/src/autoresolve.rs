@@ -8,10 +8,14 @@
 
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use anyhow::Context;
 use il_core::PlayerId;
-use il_sim_battle::{BattleResult, BattleWorld, Command, NoopObserver, Scenario, ScriptedCommands};
+use il_data::Registries;
+use il_sim_battle::{
+    BattleResult, BattleSetup, BattleWorld, Command, NoopObserver, Scenario, ScriptedCommands,
+};
 
 use crate::session::SessionCore;
 
@@ -110,6 +114,28 @@ pub fn default_max_ticks(world: &BattleWorld) -> u32 {
         .saturating_add(rules.deploy_timeout_ticks)
         .saturating_add(rules.pursuit_ticks)
         .saturating_add(1)
+}
+
+/// The campaign's simulated resolver (SIM-CAMP-045, T5-025): the battle
+/// of `setup` stepped with every side the engine's, its time limit lowered
+/// to `autoresolve.max_ticks`, so a battle that runs out ends as every
+/// battle does that reaches its limit. The campaign simulation steps no
+/// battle itself; the tools run this and send it the result.
+pub fn simulate(setup: &BattleSetup, regs: Arc<Registries>) -> anyhow::Result<BattleResult> {
+    let mut setup = setup.clone();
+    if let Some(rules) = &regs.rules.campaign {
+        setup.time_limit_ticks = setup.time_limit_ticks.min(rules.autoresolve.max_ticks);
+    }
+    let mut players: Vec<PlayerId> = setup.sides.iter().map(|s| s.player).collect();
+    players.sort_unstable();
+    players.dedup();
+    let world = BattleWorld::new(&setup, regs)?;
+    let max_ticks = default_max_ticks(&world);
+    let mut session = SessionCore::new(world, ScriptedCommands::default(), players);
+    while !session.ended() && session.world.tick().0 < max_ticks {
+        session.step(&mut NoopObserver);
+    }
+    Ok(session.world.result())
 }
 
 /// Runs the scenario and returns its result and whether the battle ended.

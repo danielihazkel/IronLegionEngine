@@ -19,7 +19,7 @@ cargo fmt --all --check
 cargo run -p il_cli -- run tests/scenarios/idle_1000.json5 --ticks 10000 --hash-every 1000
 cargo run -p il_cli -- validate game/ --json        # any subcommand: one JSON envelope; exit 0 ok, 1 game files, 2 invocation, 3 capability
 cargo run -p il_cli -- explain <code>               # what a diagnostic code means and how to fix it
-cargo run -q -p il_cli -- play                      # a battle or a campaign played by lines: a JSON request per line in, a response per line out (docs/10 §6; a campaign: `load { campaign, faction }`, `command`, `end_turn`, `observe`, §6.9); --script F --out G plays a file of requests
+cargo run -q -p il_cli -- play                      # a battle or a campaign played by lines: a JSON request per line in, a response per line out (docs/10 §6; a campaign: `load { campaign, faction }`, `command`, `end_turn`, `observe`, and `resolve { mode }` for a battle the turn stops at, §6.9); --script F --out G plays a file of requests
 cargo run -q -p il_cli -- inspect <scenario> --at-tick 2000 --every 500 --events   # the debug observation at ticks, the events, a regiment's trace, as JSON Lines under target/inspect/; `--summary` prints a row per regiment per observation
 cargo run -q -p il_cli -- plot <scenario> --at-tick 2000 --out target/plot/x.png     # a schematic picture without a GPU, with a sidecar that says where each regiment is; --strip K, --fog PLAYER
 cargo run -q -p il_cli -- map apply game/maps_src/valley_crossing.json5 --out game   # a map from a script of editor operations, saved as the editor saves (`--prune` deletes what a removed script of that game had made); `map check <id or script>` prints the editor's diagnostics, `map plot <id or script> --out x.png` draws the map and its nav preview

@@ -151,6 +151,14 @@ pub struct RegimentSetup {
     /// `default_ranks`. It holds until an order or a deployment sets
     /// another depth.
     pub ranks: Option<u8>,
+    /// Added to the regiment's starting morale before the experience term
+    /// (SIM-MOR-001, T5-030): the campaign's `-campaign.debt_morale` for a
+    /// faction in debt (SIM-CAMP-021). `0` when a file leaves it out.
+    pub morale_mod: i16,
+}
+
+fn no_morale_mod(m: &i16) -> bool {
+    *m == 0
 }
 
 /// The human-readable form (JSON5 files): the unset form is left out.
@@ -175,6 +183,8 @@ struct RegimentSetupWire {
     facing_deg: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     ranks: Option<u8>,
+    #[serde(default, skip_serializing_if = "no_morale_mod")]
+    morale_mod: i16,
 }
 
 /// The binary form (postcard): every field, always.
@@ -190,6 +200,7 @@ struct RegimentSetupFull {
     position: Option<[f32; 2]>,
     facing_deg: Option<f32>,
     ranks: Option<u8>,
+    morale_mod: i16,
 }
 
 macro_rules! setup_forms {
@@ -207,6 +218,7 @@ macro_rules! setup_forms {
                     position: r.position,
                     facing_deg: r.facing_deg,
                     ranks: r.ranks,
+                    morale_mod: r.morale_mod,
                 }
             }
         }
@@ -223,6 +235,7 @@ macro_rules! setup_forms {
                     position: w.position,
                     facing_deg: w.facing_deg,
                     ranks: w.ranks,
+                    morale_mod: w.morale_mod,
                 }
             }
         }
@@ -266,6 +279,7 @@ impl RegimentSetup {
             position: None,
             facing_deg: None,
             ranks: None,
+            morale_mod: 0,
         }
     }
 

@@ -1,0 +1,34 @@
+// Simulation Spec §15.3, the auto-resolve rows (T5-025, SIM-CAMP-045): the
+// campaign's two auto-resolve producers held to each other on the battle of
+// `ai_skirmish_300.json5`, two mixed armies of 150, foot, missiles and horse.
+// Side 0 is the attacker and side 1 the defender. For each seed the formula
+// resolves the setup and the simulated resolver fights it with the engine on
+// both sides (the named file's own commands are left out); the formula's
+// share of attacker wins must be within 20 points of the battles', and each
+// side's mean loss, as the campaign applies a result, within 20 points too.
+//
+// The battle is the named file's, moved to the open plain: the test field
+// carries the campaign tag `river`, which would give the defender a bonus
+// for a river these armies do not fight across. Its determinism is held in
+// the named file, so the budget here is a token one, and the harness's own
+// run of each seed is one tick (the clause runs the battles itself, to
+// their end).
+{
+  scenario: "../ai_skirmish_300.json5",
+  map_id: "rome:wide_field",
+  determinism: { ticks: 200, snapshot_at: 100 },
+  // What `il_cli validate` would warn of here, and why the file means it
+  // (T5-084). The list replaces the named file's.
+  lint_allow: [
+    { code: "scenario.two_deaths_break", reason: "The cavalry of 30 a side belongs to the armies the AI tests were tuned on (T2-082); this file fights the same battle." },
+    { code: "scenario.limit_before_contact", reason: "The harness's own run of a seed is a token of one tick: the clause `autoresolve_matches` fights each battle itself, to its end." },
+  ],
+  bands: {
+    seeds: 50,
+    seed_base: 5300,
+    tick_limit: 1,
+    assertions: [
+      { name: "the formula agrees with the battles", kind: "autoresolve_matches", win_tolerance: 0.2, loss_tolerance: 0.2 },
+    ],
+  },
+}

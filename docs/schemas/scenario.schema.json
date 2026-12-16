@@ -28,7 +28,8 @@
         "formation": { "$ref": "#/$defs/contentId", "description": "Default: the unit's first formation (the first group's for a composition)." },
         "position": { "$ref": "#/$defs/point", "description": "Pre-deploy override (PRD OQ-9): a placed regiment starts deployed." },
         "facing_deg": { "type": "number", "description": "Anchor facing in degrees, counter-clockwise from +x, for a pre-deployed regiment; default 0." },
-        "ranks": { "type": "integer", "minimum": 1, "maximum": 255, "description": "The depth the regiment spawns in, in ranks (T5-086): 24 soldiers with `ranks: 2` stand twelve files wide. A request, as an order's is: clamped to the formation template's min_ranks and max_ranks and to the soldier count. Default: the template's default_ranks. It holds until an order or a deployment gives another depth." }
+        "ranks": { "type": "integer", "minimum": 1, "maximum": 255, "description": "The depth the regiment spawns in, in ranks (T5-086): 24 soldiers with `ranks: 2` stand twelve files wide. A request, as an order's is: clamped to the formation template's min_ranks and max_ranks and to the soldier count. Default: the template's default_ranks. It holds until an order or a deployment gives another depth." },
+        "morale_mod": { "type": "integer", "minimum": -100, "maximum": 100, "description": "Added to the regiment's starting morale before its experience counts, the sum clamped to 0..100 (T5-030, SIM-MOR-001): `morale_mod: -10` starts hastati at 50 where they start at 60. A campaign gives it to the regiments of a faction in debt (SIM-CAMP-021). 0 when left out." }
       },
       "required": ["id"]
     },
@@ -60,7 +61,7 @@
         },
         {
           "type": "object",
-          "propertyNames": { "enum": ["id", "unit_type", "count", "experience", "fatigue", "formation", "position", "facing_deg", "ranks", "units"] }
+          "propertyNames": { "enum": ["id", "unit_type", "count", "experience", "fatigue", "formation", "position", "facing_deg", "ranks", "morale_mod", "units"] }
         }
       ]
     },
@@ -160,7 +161,7 @@
     "scenario": { "type": "string", "minLength": 1, "description": "Band files only (T5-081): the path of a scenario file, relative to this one, whose battle this band is about, in place of repeating it. Every field of that file is taken but its `bands` block; a field this file also writes (`commands`, `sides`, `map_id`...) replaces the named file's whole. With it `map_id`, `seed` and `sides` need not be written here. The named file may not name another." },
     "bands": {
       "type": "object",
-      "description": "Band files only (il_cli bands, Simulation Spec 15.3): seeds, seed_base, tick_limit, assertions, plus optional mods, pin_morale and harness lists. The clause kinds are in Simulation Spec 15.3: winner, casualties, routed_before_loss, rout_within, routs_first, mean_loss_matches, mean_loss_below and before.",
+      "description": "Band files only (il_cli bands, Simulation Spec 15.3): seeds, seed_base, tick_limit, assertions, plus optional mods, pin_morale and harness lists. The clause kinds are in Simulation Spec 15.3: winner, casualties, routed_before_loss, rout_within, routs_first, mean_loss_matches, mean_loss_below, before and autoresolve_matches.",
       "properties": {
         "seeds": { "type": "integer", "minimum": 1, "description": "Seeds per run; run i replaces the scenario's seed with seed_base + i." },
         "seed_base": { "type": "integer", "minimum": 0, "description": "The seed of the first run." },

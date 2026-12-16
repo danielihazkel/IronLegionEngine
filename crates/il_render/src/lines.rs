@@ -217,6 +217,8 @@ impl LinePipeline {
             bytemuck::bytes_of(&Globals {
                 screen,
                 _pad: [0.0; 2],
+                // The lines are not tinted; their shader reads the screen.
+                weather: [0.0; 4],
             }),
         );
         self.frame = (self.frame + 1) % RING;

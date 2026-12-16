@@ -175,6 +175,9 @@ pub struct App {
     pub(crate) snapshot: RenderSnapshot,
     pub(crate) scene: SpriteScene,
     pub(crate) lines: LineScene,
+    /// The weather's tint of the battle on screen (T5-030), set with its
+    /// scene and carried by every frame's job.
+    pub(crate) field_tint: il_render::FieldTint,
     pub(crate) bench: Option<SpriteBench>,
     /// The measured run in progress (T4-032, `--perf-report`).
     pub(crate) perf: Option<PerfRun>,
@@ -402,6 +405,7 @@ impl App {
             snapshot: RenderSnapshot::default(),
             scene: SpriteScene::default(),
             lines: LineScene::default(),
+            field_tint: il_render::FieldTint::NONE,
             bench: None,
             perf,
             perf_result: None,
@@ -1377,6 +1381,8 @@ impl App {
             return;
         };
         let view = session.view();
+        // SIM-WTH-003 (T5-030): the battle's weather tints the field.
+        self.field_tint = il_render::FieldTint::of_battle(view, &self.regs);
         let inputs = SceneInputs {
             view,
             regs: &self.regs,
@@ -1438,6 +1444,11 @@ impl App {
         std::mem::swap(&mut job.lines, &mut self.lines);
         job.ui = ui;
         job.clear = ClearColour::FIELD;
+        // A recycled job keeps its last tint: every frame sets its own.
+        job.tint = match (&self.bench, &self.state) {
+            (None, AppState::Battle(_)) => self.field_tint,
+            _ => il_render::FieldTint::NONE,
+        };
         job.resize = self.pending_resize.take();
         job.vsync = self.pending_vsync.take();
         job.terrain = self.pending_terrain.take();

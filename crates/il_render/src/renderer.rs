@@ -113,6 +113,9 @@ pub struct FrameScene<'a> {
     pub camera: Option<Camera>,
     pub sprites: &'a SpriteScene,
     pub lines: &'a LineScene,
+    /// The weather's tint over the terrain and the sprites (T5-030);
+    /// `FieldTint::NONE` outside a battle and in clear weather.
+    pub tint: crate::colours::FieldTint,
 }
 
 /// Where a frame ends up.
@@ -482,6 +485,7 @@ impl Renderer {
             camera: job.camera,
             sprites: &job.sprites,
             lines: &job.lines,
+            tint: job.tint,
         };
         let mut paint = job.ui.as_mut().map(EguiPaint::from);
         self.render(&scene, paint.as_mut())
@@ -549,16 +553,18 @@ impl Renderer {
             self.targets = Targets::new(&self.device, self.format, width, height);
         }
         let screen = [width as f32, height as f32];
+        let weather = frame_scene.tint.uniform();
         let instances = self
             .sprites
-            .upload(&self.device, &self.queue, screen, scene);
+            .upload(&self.device, &self.queue, screen, weather, scene);
         let line_vertices = self
             .lines
             .upload(&self.device, &self.queue, screen, frame_scene.lines);
         let terrain = match (&self.terrain, frame_scene.camera) {
             (Some(t), Some(camera)) => {
-                let globals =
+                let mut globals =
                     TerrainGlobals::new(&camera, Vec2::from(screen), t.zone_cell, t.zone_dims);
+                globals.weather = weather;
                 self.queue
                     .write_buffer(&t.globals, 0, bytemuck::bytes_of(&globals));
                 Some(t)

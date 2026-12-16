@@ -70,14 +70,20 @@ pub fn campaign_command_doc(command: &WireCommand) -> CampaignCommandDoc {
     match command {
         WireCommand::MoveArmy { .. } => CampaignCommandDoc {
             kind: "MoveArmy",
-            summary: "Gives an army the provinces to walk, each a neighbour of the one before; it walks them when the turn ends, as far as its movement reaches (SIM-CAMP-010, 011). An empty path cancels the order.",
+            summary: "Gives an army the provinces to walk, by `path` or by its destination `to`; it walks them when the turn ends, as far as its movement reaches, and stops for a battle where it meets an enemy (SIM-CAMP-011, 012). With neither, the army halts. The response's `march` gives the path, the steps this turn covers and the turns all of it takes.",
             fields: &[
                 ARMY,
                 FieldDoc {
                     name: "path",
                     ty: "[province id]",
-                    required: true,
-                    meaning: "The provinces in the order they are walked, the first a neighbour of the one the army stands in.",
+                    required: false,
+                    meaning: "The provinces in the order they are walked, the army's own left out: the first a neighbour of the one it stands in, each a neighbour of the one before.",
+                },
+                FieldDoc {
+                    name: "to",
+                    ty: "province id",
+                    required: false,
+                    meaning: "The province to go to, in place of `path`: the engine finds the cheapest path over the provinces the army may enter.",
                 },
             ],
             phase: ORDERS,
@@ -85,8 +91,10 @@ pub fn campaign_command_doc(command: &WireCommand) -> CampaignCommandDoc {
                 order::UNKNOWN_ARMY,
                 order::NOT_YOUR_ARMY,
                 order::UNKNOWN_PROVINCE,
+                order::PATH_NOT_CONNECTED,
+                order::PATH_CLOSED,
             ],
-            built: false,
+            built: true,
         },
         WireCommand::Recruit { .. } => CampaignCommandDoc {
             kind: "Recruit",
@@ -155,7 +163,7 @@ pub fn campaign_command_doc(command: &WireCommand) -> CampaignCommandDoc {
         },
         WireCommand::MergeArmies { .. } => CampaignCommandDoc {
             kind: "MergeArmies",
-            summary: "Joins two of the faction's armies that stand in one province; the general of higher rank leads (SIM-CAMP-013).",
+            summary: "Joins two of the faction's armies that stand in one province. The general of the higher rank leads the merged army and the other leaves, `into`'s on a tie; the event `ArmiesMerged` names whose leads. The merged army has the lesser movement of the two and no path (SIM-CAMP-002).",
             fields: &[
                 FieldDoc {
                     name: "into",
@@ -171,12 +179,17 @@ pub fn campaign_command_doc(command: &WireCommand) -> CampaignCommandDoc {
                 },
             ],
             phase: ORDERS,
-            rejections: &[order::UNKNOWN_ARMY, order::NOT_YOUR_ARMY],
-            built: false,
+            rejections: &[
+                order::UNKNOWN_ARMY,
+                order::NOT_YOUR_ARMY,
+                order::NOT_SAME_PROVINCE,
+                order::TOO_MANY_REGIMENTS,
+            ],
+            built: true,
         },
         WireCommand::SplitArmy { .. } => CampaignCommandDoc {
             kind: "SplitArmy",
-            summary: "Takes regiments out of an army into a new one in the same province, under a captain of rank 0 (SIM-CAMP-013).",
+            summary: "Takes regiments out of an army into a new one in the same province, under a captain of rank 0 and with the movement the army has; the event `ArmySplit` gives its number (SIM-CAMP-002).",
             fields: &[
                 ARMY,
                 FieldDoc {
@@ -191,12 +204,13 @@ pub fn campaign_command_doc(command: &WireCommand) -> CampaignCommandDoc {
                 order::UNKNOWN_ARMY,
                 order::NOT_YOUR_ARMY,
                 order::UNKNOWN_REGIMENT,
+                order::LAST_REGIMENT,
             ],
-            built: false,
+            built: true,
         },
         WireCommand::DisbandRegiment { .. } => CampaignCommandDoc {
             kind: "DisbandRegiment",
-            summary: "Dismisses a regiment of an army; its upkeep ends (SIM-CAMP-013).",
+            summary: "Dismisses a regiment of an army; its upkeep ends. An army whose last regiment is dismissed is gone (SIM-CAMP-002).",
             fields: &[
                 ARMY,
                 FieldDoc {
@@ -212,7 +226,7 @@ pub fn campaign_command_doc(command: &WireCommand) -> CampaignCommandDoc {
                 order::NOT_YOUR_ARMY,
                 order::UNKNOWN_REGIMENT,
             ],
-            built: false,
+            built: true,
         },
         WireCommand::Diplomacy { .. } => CampaignCommandDoc {
             kind: "Diplomacy",
@@ -251,19 +265,23 @@ pub fn campaign_command_doc(command: &WireCommand) -> CampaignCommandDoc {
         },
         WireCommand::AutoResolve { .. } => CampaignCommandDoc {
             kind: "AutoResolve",
-            summary: "Answers the battle the turn waits for without fighting it (SIM-CAMP-045).",
+            summary: "Answers the battle the turn waits for by the formula, without a battle (SIM-CAMP-045). In `il_cli play` the request `resolve` gives it for you.",
             fields: &[
                 BATTLE,
                 FieldDoc {
                     name: "mode",
                     ty: "\"Statistical\" | \"Simulated\"",
                     required: true,
-                    meaning: "By the strengths of the two sides, or by a battle the engine plays for both.",
+                    meaning: "`Statistical`: by the strengths of the two sides. `Simulated` is refused here: the campaign steps no battle, and `resolve { mode: \"Simulated\" }` runs it and sends its result.",
                 },
             ],
             phase: ANSWERS,
-            rejections: &[order::NO_BATTLE_PENDING],
-            built: false,
+            rejections: &[
+                order::NO_BATTLE_PENDING,
+                order::NOT_YOUR_BATTLE,
+                order::SIMULATED_ELSEWHERE,
+            ],
+            built: true,
         },
         WireCommand::ApplyBattleResult { .. } => CampaignCommandDoc {
             kind: "ApplyBattleResult",
@@ -274,12 +292,16 @@ pub fn campaign_command_doc(command: &WireCommand) -> CampaignCommandDoc {
                     name: "result",
                     ty: "a battle's result",
                     required: true,
-                    meaning: "The `result` a battle session answers with once the battle has ended.",
+                    meaning: "The `result` a battle session answers with once the battle has ended: the battle of the `BattleRequested` setup, with exactly its regiments. Sent by hand it ends the session's `fair` flag; `resolve` with `Play` or `Simulated` sends it for you.",
                 },
             ],
             phase: ANSWERS,
-            rejections: &[order::NO_BATTLE_PENDING],
-            built: false,
+            rejections: &[
+                order::NO_BATTLE_PENDING,
+                order::NOT_YOUR_BATTLE,
+                order::BAD_RESULT,
+            ],
+            built: true,
         },
     }
 }
@@ -293,6 +315,7 @@ pub fn campaign_command_examples() -> Vec<WireCommand> {
         WireCommand::MoveArmy {
             army: 0,
             path: vec!["etruria".into(), "cisalpina".into()],
+            to: None,
         },
         WireCommand::Recruit {
             province: "latium".into(),
@@ -396,8 +419,23 @@ mod tests {
             let mut named: Vec<&str> = doc.fields.iter().map(|f| f.name).collect();
             named.sort_unstable();
             let written: Vec<&str> = body.keys().map(String::as_str).collect();
+            // A field the example leaves out (`MoveArmy.to`, written only
+            // when it is given) is optional and read all the same.
+            for field in doc.fields.iter().filter(|f| !written.contains(&f.name)) {
+                assert!(!field.required, "{}.{}", doc.kind, field.name);
+                let mut with = body.clone();
+                with.insert(field.name.into(), json!("latium"));
+                with.remove("path");
+                assert!(
+                    serde_json::from_value::<WireCommand>(json!({ name: with })).is_ok(),
+                    "{}.{} is read",
+                    doc.kind,
+                    field.name
+                );
+            }
+            named.retain(|n| written.contains(n));
             assert_eq!(named, written, "{}", doc.kind);
-            for field in doc.fields {
+            for field in doc.fields.iter().filter(|f| written.contains(&f.name)) {
                 let mut without = body.clone();
                 without.remove(field.name);
                 let reads = serde_json::from_value::<WireCommand>(json!({ name: without })).is_ok();

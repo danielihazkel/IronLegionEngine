@@ -186,8 +186,11 @@ il_data::codes! {
         "`step` and `result` belong to a battle. The session holds a campaign, which advances by `end_turn` and has no result to ask for.",
         "Use `end_turn` to advance the campaign and `observe` to read it; `load` with a `scenario` or a `setup` starts a battle.";
     PLAY_NOT_A_CAMPAIGN = "play.not_a_campaign", "A campaign's request in a battle session",
-        "`end_turn` ends a campaign's turn. The session holds a battle, which advances by `step`.",
+        "`end_turn` ends a campaign's turn and `resolve` answers a battle a campaign's turn waits for. The session holds a battle, which advances by `step`.",
         "Use `step` for the battle; `load` with a `campaign` starts a campaign.";
+    PLAY_BATTLE_OPEN = "play.battle_open", "A campaign's request while its battle is being fought",
+        "`resolve` with the mode `Play` opened the battle the turn waits for inside the campaign's session. Until that battle has ended and `result` has applied it, the session answers the battle's requests (`step`, `command`, `observe`, `snapshot`, `restore` by name, `record`, `result`); `end_turn` and `resolve` are refused.",
+        "Step the battle to its end (`step` with `until: { phase: \"Ended\" }`) and send `result`: it applies the result and returns to the campaign.";
     PLAY_UNKNOWN_FACTION = "play.unknown_faction", "A faction the campaign does not have",
         "The request names a faction that is none of the loaded campaign's: its map's start block does not list it.",
         "Use a faction from the `factions` the `load` answered with.";

@@ -438,16 +438,24 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `mod.namespaces_ignored` | `namespaces` on a mod that is not the game |
 | `mod.soft_edge_dropped` | A load-order preference that was dropped |
 | `mod.unknown_enabled` | An enabled mod that was not found |
+| `order.bad_result` | A result that is not of the battle that waits |
 | `order.bad_target` | A diplomacy action with no one to receive it |
 | `order.bad_tax_level` | A tax level that does not exist |
 | `order.battle_pending` | A command while a battle waits for its result |
 | `order.faction_destroyed` | A command of a destroyed faction |
+| `order.last_regiment` | A split that takes none or all of an army's regiments |
 | `order.no_battle_pending` | An answer to a battle that does not wait |
 | `order.not_built` | A command whose rule is not built yet |
+| `order.not_same_province` | A merge of armies that do not stand together |
 | `order.not_your_army` | A command for another faction's army |
+| `order.not_your_battle` | An answer to a battle the faction does not lead |
 | `order.not_your_phase` | A command given outside its faction's phase |
 | `order.not_your_province` | A command for another faction's province |
 | `order.out_of_sequence` | A command with the wrong sequence number |
+| `order.path_closed` | A path through a province the army may not enter |
+| `order.path_not_connected` | A path whose steps are not neighbours |
+| `order.simulated_elsewhere` | A simulated auto-resolve asked of the campaign itself |
+| `order.too_many_regiments` | A merge into an army that would be too large |
 | `order.unknown_army` | A command for an army that does not exist |
 | `order.unknown_faction` | A command of a faction the campaign has not |
 | `order.unknown_province` | A command that names a province the map has not |
@@ -455,6 +463,7 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `play.bad_field` | A request with a field it cannot take |
 | `play.bad_request` | A line that is not a request |
 | `play.battle_ended` | A command after the battle ended |
+| `play.battle_open` | A campaign's request while its battle is being fought |
 | `play.no_result` | A result asked for before the battle ended |
 | `play.no_session` | A request before any battle is loaded |
 | `play.not_a_battle` | A battle's request in a campaign session |
@@ -553,8 +562,9 @@ Schema: [`schemas/unit-type.schema.json`](schemas/unit-type.schema.json). Satisf
 | `recruit_turns` | i | turns | 1 | Turns to recruit |
 | `regiment_size` | i | | 120 | Default soldiers per regiment when recruited or auto-generated |
 | `tier` | i | 1..5 | 1 | Recruitment tier: a settlement recruits the faction's units whose tier is at most its recruit tier, which buildings raise (§4.6, SIM-CAMP-041) |
-| `experience_tiers` | [object] | | `[]` | `{xp, attack, defence, morale}` per tier; additive bonuses. `xp` is the experience level (0..9) from which the tier applies; the entry with the greatest `xp` not above the regiment's level counts (SIM-CAMP-042; applied from T5-030) |
+| `experience_tiers` | [object] | | `[]` | `{xp, attack, defence, morale}` per tier; additive bonuses. `xp` is the experience level (0..9) from which the tier applies; the entry with the greatest `xp` not above the regiment's level counts (SIM-CAMP-042; read by the battle since T5-030: `attack` and `defence` add to the unit's own before every multiplier, `morale` to its `morale_base`, SIM-CMBT-017, SIM-MOR-001) |
 | `campaign_speed_mult` | f | > 0 | 1.0 | An army moves on the campaign map at the pace of its slowest unit: its movement points are multiplied by the least of these (SIM-CAMP-011; from T5-010) |
+| `strength` | f | > 0 | none | What one soldier counts for when a campaign battle is resolved by the formula (SIM-CAMP-045; from T5-025). Left out, he counts by his fighting numbers, `hp × (attack + defence + armour) / 1000` (7.3 for 100 hp with 35, 30 and 8). Set it for a unit whose battles are won by what those numbers do not hold: a second rank that fights, a charge, missiles. The band kind `autoresolve_matches` says when it is off (Simulation Spec §15.3). Price is never counted |
 
 Worked example: a Thracian peltast derived from the flagship Velites by merge.
 
@@ -846,7 +856,7 @@ A scenario file (`tests/scenarios/*.json5`, `il_cli run`, `il_cli autoresolve`, 
 | `sides[].ai_profile` | id | the faction's | The AI profile the engine decides with for this side (§4.8, T2-080) |
 | `sides[].deployment_zone` | i | 0 | Index of the map's deployment polygon |
 | `sides[].general` | object | required | `{ unit_type, rank (1), name_key, bodyguard (the first regiment's id) }` |
-| `sides[].regiments[]` | object | required | `{ id, unit_type, count, experience (0), fatigue (0), formation (the unit's first), position, facing_deg, ranks (the template's `default_ranks`) }`; `ranks` is the depth the regiment spawns in (T5-086: 24 soldiers with `ranks: 2` in a line stand twelve files wide), clamped to the template's `min_ranks` and `max_ranks` as an order's is, so a scenario needs no formation template of its own to start wide or deep; a `position` pre-deploys the regiment (a fully placed side starts confirmed, a fully placed battle starts in the Battle phase), otherwise it is auto-placed at the zone centre and awaits `Deploy`. **Mixed regiments** (T3-002, SIM-FORM-012): `units: [{ unit_type, count, experience (0) }]` lists the unit groups in order (front to back without role zones; a unit type may repeat) and replaces `unit_type`, `count` and `experience`; a regiment gives one form or the other, never both. The composition is laid out by the template's `role_zones` (SIM-FORM-013) and reported per group in `RegimentResult.units` (SIM-FORM-015). Built in T3-040: the flagship's `rome:cohort` template (skirmishers in rank 1, infantry in ranks 2 to 8) is in the hastati's and velites' `formations`, and `tests/scenarios/mixed_cohort.json5` shows the form; a composition whose groups share no formation takes the first group's list with a warning `il_cli run` prints and the app lists in its event panel. |
+| `sides[].regiments[]` | object | required | `{ id, unit_type, count, experience (0), fatigue (0), formation (the unit's first), position, facing_deg, ranks (the template's `default_ranks`), morale_mod (0) }`; `morale_mod` is added to the regiment's starting morale before its experience counts (T5-030, SIM-MOR-001: the campaign's debt, SIM-CAMP-021); `ranks` is the depth the regiment spawns in (T5-086: 24 soldiers with `ranks: 2` in a line stand twelve files wide), clamped to the template's `min_ranks` and `max_ranks` as an order's is, so a scenario needs no formation template of its own to start wide or deep; a `position` pre-deploys the regiment (a fully placed side starts confirmed, a fully placed battle starts in the Battle phase), otherwise it is auto-placed at the zone centre and awaits `Deploy`. **Mixed regiments** (T3-002, SIM-FORM-012): `units: [{ unit_type, count, experience (0) }]` lists the unit groups in order (front to back without role zones; a unit type may repeat) and replaces `unit_type`, `count` and `experience`; a regiment gives one form or the other, never both. The composition is laid out by the template's `role_zones` (SIM-FORM-013) and reported per group in `RegimentResult.units` (SIM-FORM-015). Built in T3-040: the flagship's `rome:cohort` template (skirmishers in rank 1, infantry in ranks 2 to 8) is in the hastati's and velites' `formations`, and `tests/scenarios/mixed_cohort.json5` shows the form; a composition whose groups share no formation takes the first group's list with a warning `il_cli run` prints and the app lists in its event panel. |
 | *schema* | | | `docs/schemas/scenario.schema.json` describes the whole file, band block included; `tests/tests/content.rs` validates every file under `tests/scenarios/` against it on every push (T3-002) |
 | `sides[].reinforcements[]` | object | `[]` | `{ arrival_tick (since the Battle phase began), edge ("north" … as the map lists for the zone), regiments }` (SIM-FLOW-016) |
 | `lint_allow` | [object] | `[]` | `{ code, reason }`: a scenario warning of `il_cli validate` (`scenario.*`, Agent Interface Spec §5.5) this file means to raise, with the reason in writing; the findings of that code become one note. Never read by the simulation (T5-084) |

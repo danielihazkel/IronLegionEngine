@@ -1,0 +1,7 @@
+{
+  "by": "il_cli campaign map apply",
+  "files": {
+    "content/campaign/horde.json5": "maps_src/campaign/horde.json5",
+    "content/campaign/marches.json5": "maps_src/campaign/marches.json5"
+  }
+}

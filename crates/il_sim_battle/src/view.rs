@@ -540,6 +540,9 @@ impl<'w> BattleView<'w> {
         crate::visibility::los_radius(
             regs.units.get(r.unit).los_radius,
             zone_los,
+            self.world
+                .resource::<crate::resources::WeatherRes>()
+                .los_mult,
             map.height_at(a.pos),
             map.mean_height,
             status_los,

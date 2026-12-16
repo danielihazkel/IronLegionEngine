@@ -453,6 +453,12 @@
       "maximum": 10,
       "default": 1.0,
       "description": "An army's movement points on the campaign map are multiplied by the least of these among its regiments' unit types (SIM-CAMP-011)."
+    },
+    "strength": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 1000,
+      "description": "What one soldier of the unit counts for when a campaign battle is resolved by the formula (SIM-CAMP-045). Left out, a soldier counts by his fighting numbers, hp x (attack + defence + armour) / 1000: 7.3 for 100 hp with 35, 30 and 8. Set it for a unit whose battles are won by what those numbers do not hold (a second rank that fights, a charge, missiles), until the band `autoresolve_matches` holds on a battle of it. A unit's price is never counted."
     }
   }
 }

@@ -19,8 +19,9 @@ use crate::world::{
 };
 
 /// Bumped whenever the encoding changes; `il_save` migrations key on it.
-/// 1: the skeleton (T5-020).
-pub const CAMPAIGN_SNAPSHOT_VERSION: u32 = 1;
+/// 1: the skeleton (T5-020). 2: a pending battle keeps the armies that
+/// fight it (T5-021).
+pub const CAMPAIGN_SNAPSHOT_VERSION: u32 = 2;
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum SnapshotError {

@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, bail};
-use il_core::{StateHash, Tick};
+use il_core::{Scalar, StateHash, Tick};
 use il_data::Registries;
 use il_data::json5::{FileId, parse_json5};
 use il_sim_battle::components::{MoraleState, SoldierState};
@@ -187,6 +187,28 @@ pub enum AssertionKind {
     /// "no rout on side 0 before tick 600" is `first: { tick: 600 }, then:
     /// { event: "rout", side: 0 }`.
     Before { first: Moment, then: Moment },
+    /// The campaign's two auto-resolve producers held to each other
+    /// (T5-025, SIM-CAMP-045). For every seed of the file its setup is
+    /// resolved twice, side 0 as the attacker and side 1 as the defender:
+    /// by the formula (`il_sim_campaign::statistical`, the seed as the
+    /// campaign's) and by the simulated resolver (the battle stepped to
+    /// its end with the engine on both sides, the file's own commands
+    /// left out, as `resolve { mode: "Simulated" }` runs it). It holds
+    /// when the share of the seeds the formula gives the attacker is
+    /// within `win_tolerance` of the share the battles give it, and, for
+    /// each side, the mean fraction of its soldiers the formula costs it
+    /// is within `loss_tolerance` of what the battles cost it; both are
+    /// differences of fractions, 0.2 being twenty points (decision of
+    /// 2026-12-15: a formula rolls its own dice, so it cannot name the
+    /// battle's winner seed by seed more often than the battle itself is
+    /// one-sided). A side's loss is counted as the campaign applies a
+    /// result: its dead, and of those who fled the part that does not
+    /// come back when the side lost. Evaluated over the file's seeds at
+    /// once; `min_fraction`/`max_fraction` are ignored.
+    AutoresolveMatches {
+        win_tolerance: f32,
+        loss_tolerance: f32,
+    },
 }
 
 /// One end of a `before` clause.
@@ -390,8 +412,11 @@ impl SeedOutcome {
     /// The per-seed boolean of `kind`.
     pub fn holds(&self, kind: &AssertionKind) -> anyhow::Result<bool> {
         Ok(match kind {
-            // Cross-file: settled by `run_bands`, never per seed.
-            AssertionKind::MeanLossMatches { .. } | AssertionKind::MeanLossBelow { .. } => true,
+            // Cross-file, or over the seeds at once: settled by `run_bands`,
+            // never per seed.
+            AssertionKind::MeanLossMatches { .. }
+            | AssertionKind::MeanLossBelow { .. }
+            | AssertionKind::AutoresolveMatches { .. } => true,
             AssertionKind::Winner { side } => {
                 let mine = self.fraction(*side, None);
                 mine > 0.0
@@ -493,6 +518,9 @@ pub struct AssertionResult {
     pub max_fraction: f32,
     /// `pass`, `FAIL`, `skip` or (cross-file, before settling) `pending`.
     pub status: String,
+    /// A line printed under the row: what `autoresolve_matches` measured.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
     /// Cross-file clauses print this instead of `held/seeds` (the measured
     /// difference) and `detail_need` instead of the seed fraction.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -1064,6 +1092,140 @@ pub fn mean_loss_below(file_mean: f64, reference_mean: f64, ratio: f32) -> bool 
     }
 }
 
+/// What `autoresolve_matches` measured over a file's seeds (T5-025).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct AutoresolveMatch {
+    pub seeds: u32,
+    /// Seeds each producer gave to the attacker.
+    pub attacker_wins_formula: u32,
+    pub attacker_wins_simulated: u32,
+    /// The mean fraction of each side the formula costs it, attacker first.
+    pub formula_loss: [f64; 2],
+    /// The mean fraction of each side the simulated battles cost it.
+    pub simulated_loss: [f64; 2],
+}
+
+impl AutoresolveMatch {
+    /// Whether the two producers agree as the clause asks.
+    pub fn holds(&self, win_tolerance: f32, loss_tolerance: f32) -> bool {
+        const EPS: f64 = 1e-6;
+        let seeds = f64::from(self.seeds.max(1));
+        let share = |wins: u32| f64::from(wins) / seeds;
+        let wins = share(self.attacker_wins_formula) - share(self.attacker_wins_simulated);
+        wins.abs() <= f64::from(win_tolerance) + EPS
+            && (0..2).all(|s| {
+                (self.formula_loss[s] - self.simulated_loss[s]).abs()
+                    <= f64::from(loss_tolerance) + EPS
+            })
+    }
+
+    /// The line under the row.
+    pub fn note(&self, loss_tolerance: f32) -> String {
+        let side = |s: usize| {
+            format!(
+                "side {s}: formula {:.3}, simulated {:.3}",
+                self.formula_loss[s], self.simulated_loss[s]
+            )
+        };
+        format!(
+            "attacker wins: formula / simulated; mean loss, {}; {} (within {:.2})",
+            side(0),
+            side(1),
+            loss_tolerance
+        )
+    }
+}
+
+/// The fraction of each side's soldiers a result costs it as the campaign
+/// applies it (SIM-CAMP-044): the dead, and of the fled those who do not
+/// come back, which is none of the winner's.
+fn campaign_loss(result: &il_sim_battle::BattleResult, returning: f64) -> [f64; 2] {
+    // A battle with no winner is the defender's.
+    let winner = usize::from(result.winner.unwrap_or(1));
+    let mut loss = [0.0; 2];
+    for (s, side) in result.sides.iter().enumerate().take(2) {
+        let (mut gone, mut initial) = (0.0, 0.0);
+        for r in &side.regiments {
+            let back = if s == winner {
+                f64::from(r.fled)
+            } else {
+                (returning * f64::from(r.fled)).floor()
+            };
+            gone += f64::from(r.initial) - f64::from(r.survivors) - back;
+            initial += f64::from(r.initial);
+        }
+        loss[s] = if initial > 0.0 { gone / initial } else { 0.0 };
+    }
+    loss
+}
+
+/// Resolves `setup` by the formula and by the simulated resolver for each
+/// of `seeds`, on `jobs` threads, and holds the one against the other.
+pub fn autoresolve_match(
+    setup: &il_sim_battle::BattleSetup,
+    regs: &Arc<Registries>,
+    seeds: &[u64],
+    jobs: usize,
+) -> anyhow::Result<AutoresolveMatch> {
+    let returning = f64::from(regs.rules.battle_flow.fled_return_fraction.to_f32_render());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    type Pair = (il_sim_battle::BattleResult, il_sim_battle::BattleResult);
+    let results: Mutex<Vec<(u64, anyhow::Result<Pair>)>> = Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for _ in 0..jobs.clamp(1, seeds.len().max(1)) {
+            scope.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let Some(seed) = seeds.get(i).copied() else {
+                        break;
+                    };
+                    let mut seeded = setup.clone();
+                    seeded.seed = seed;
+                    let pair = il_sim_campaign::statistical(&seeded, regs, seed, 0, 0)
+                        .ok_or_else(|| {
+                            game_fault(
+                                il_data::codes::INVALID_VALUE,
+                                "`autoresolve_matches` needs a battle of two sides in a game with the campaign's rules (rules/campaign.json5)",
+                            )
+                        })
+                        .and_then(|formula| {
+                            let simulated = crate::autoresolve::simulate(&seeded, regs.clone())?;
+                            Ok((formula, simulated))
+                        });
+                    results.lock().expect("no poisoned seed").push((seed, pair));
+                }
+            });
+        }
+    });
+    let mut found = AutoresolveMatch {
+        seeds: seeds.len() as u32,
+        attacker_wins_formula: 0,
+        attacker_wins_simulated: 0,
+        formula_loss: [0.0; 2],
+        simulated_loss: [0.0; 2],
+    };
+    for (seed, pair) in results.into_inner().expect("no poisoned seed") {
+        let (formula, simulated) = pair.with_context(|| format!("seed {seed}"))?;
+        let (by_formula, by_battle) = (formula.winner.unwrap_or(1), simulated.winner.unwrap_or(1));
+        found.attacker_wins_formula += u32::from(by_formula == 0);
+        found.attacker_wins_simulated += u32::from(by_battle == 0);
+        let (f, b) = (
+            campaign_loss(&formula, returning),
+            campaign_loss(&simulated, returning),
+        );
+        for s in 0..2 {
+            found.formula_loss[s] += f[s];
+            found.simulated_loss[s] += b[s];
+        }
+    }
+    let n = f64::from(found.seeds.max(1));
+    for s in 0..2 {
+        found.formula_loss[s] /= n;
+        found.simulated_loss[s] /= n;
+    }
+    Ok(found)
+}
+
 /// The cross-file verdicts (T2-032, T2-050), settled by [`run_bands`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum CrossFile {
@@ -1082,7 +1244,9 @@ pub fn evaluate(bands: &Bands, outcomes: &[SeedOutcome]) -> anyhow::Result<Vec<A
         .map(|a| {
             if matches!(
                 a.kind,
-                AssertionKind::MeanLossMatches { .. } | AssertionKind::MeanLossBelow { .. }
+                AssertionKind::MeanLossMatches { .. }
+                    | AssertionKind::MeanLossBelow { .. }
+                    | AssertionKind::AutoresolveMatches { .. }
             ) {
                 return Ok(AssertionResult {
                     name: a.name.clone(),
@@ -1092,6 +1256,7 @@ pub fn evaluate(bands: &Bands, outcomes: &[SeedOutcome]) -> anyhow::Result<Vec<A
                     min_fraction: a.min_fraction,
                     max_fraction: a.max_fraction,
                     status: if a.active { "pending" } else { "skip" }.to_string(),
+                    note: String::new(),
                     detail: String::new(),
                     detail_need: String::new(),
                 });
@@ -1124,6 +1289,7 @@ pub fn evaluate(bands: &Bands, outcomes: &[SeedOutcome]) -> anyhow::Result<Vec<A
                 min_fraction: a.min_fraction,
                 max_fraction: a.max_fraction,
                 status: status.to_string(),
+                note: String::new(),
                 detail: String::new(),
                 detail_need: String::new(),
             })
@@ -1189,7 +1355,41 @@ pub fn run_bands(opts: &BandOptions, out: &mut dyn Write) -> anyhow::Result<Band
             "bands.mods",
         )?;
         let outcomes = run_file(&scenario, &bands, opts, &regs)?;
-        let assertions = evaluate(&bands, &outcomes)?;
+        let mut assertions = evaluate(&bands, &outcomes)?;
+        // The formula against this file's battles (T5-025): settled here,
+        // where the setup and the content are at hand.
+        for (k, a) in assertions.iter_mut().enumerate() {
+            if let AssertionKind::AutoresolveMatches {
+                win_tolerance,
+                loss_tolerance,
+            } = bands.assertions[k].kind
+                && a.status == "pending"
+            {
+                // A run cut short by `--max-ticks` (a smoke run) measures
+                // nothing here: the simulated resolver has its own end.
+                if opts.max_ticks.is_some() {
+                    a.status = "skip".to_string();
+                    a.note = "not measured in a run cut by --max-ticks".to_string();
+                    continue;
+                }
+                let seeds: Vec<u64> = outcomes.iter().map(|o| o.seed).collect();
+                let found = autoresolve_match(&scenario.setup, &regs, &seeds, opts.jobs)
+                    .map_err(|e| in_file(e, &path))?;
+                a.held = found.attacker_wins_formula;
+                a.detail = format!(
+                    "{}/{}",
+                    found.attacker_wins_formula, found.attacker_wins_simulated
+                );
+                a.detail_need = format!(
+                    "+-{:.0} of {}",
+                    f64::from(win_tolerance) * f64::from(found.seeds),
+                    found.seeds
+                );
+                a.note = found.note(loss_tolerance);
+                let ok = found.holds(win_tolerance, loss_tolerance);
+                a.status = if ok { "pass" } else { "FAIL" }.to_string();
+            }
+        }
         let rejected: u32 = outcomes.iter().map(|o| o.rejected).sum();
         report.rejected += rejected;
         let ai = ai_driven(&scenario);
@@ -1228,6 +1428,9 @@ pub fn run_bands(opts: &BandOptions, out: &mut dyn Write) -> anyhow::Result<Band
                 _ => report.skipped += 1,
             }
             write_row(out, &file, a)?;
+            if !a.note.is_empty() {
+                writeln!(out, "{:<34}   {}", "", a.note)?;
+            }
         }
         deferred_bands.push(bands.clone());
         let mean_end =
@@ -1391,6 +1594,85 @@ mod tests {
             fled_counts: vec![vec![0; initial.len()]; 100],
             regiment_side: BTreeMap::from([(0, 0), (1, 1)]),
         }
+    }
+
+    /// T5-025: the two auto-resolve producers are held to each other by
+    /// shares, each within its tolerance and at its edge too.
+    #[test]
+    fn autoresolve_matches_holds_within_both_tolerances() {
+        let measured = AutoresolveMatch {
+            seeds: 50,
+            attacker_wins_formula: 44,
+            attacker_wins_simulated: 34,
+            formula_loss: [0.15, 0.58],
+            simulated_loss: [0.15, 0.38],
+        };
+        // Ten of fifty is twenty points; 0.58 against 0.38 is twenty too.
+        assert!(measured.holds(0.2, 0.2));
+        assert!(!measured.holds(0.19, 0.2), "the win share is 20 points off");
+        assert!(
+            !measured.holds(0.2, 0.19),
+            "the defender's loss is 20 points off"
+        );
+        let other_way = AutoresolveMatch {
+            attacker_wins_formula: 34,
+            attacker_wins_simulated: 44,
+            formula_loss: [0.36, 0.58],
+            ..measured.clone()
+        };
+        assert!(
+            !other_way.holds(0.2, 0.2),
+            "the attacker's loss is 21 points off"
+        );
+        assert!(other_way.holds(0.2, 0.21));
+        assert!(
+            measured
+                .note(0.2)
+                .contains("side 1: formula 0.580, simulated 0.380")
+        );
+    }
+
+    /// T5-025: a side's loss is counted as the campaign applies a result:
+    /// the dead, and of the loser's fled those who do not come back, a
+    /// regiment at a time; a battle with no winner is the defender's.
+    #[test]
+    fn a_loss_is_counted_as_the_campaign_applies_it() {
+        let regiment = |initial: u16, survivors: u16, fled: u16| il_sim_battle::RegimentResult {
+            id: 0,
+            initial,
+            survivors,
+            fled,
+            killed: initial - survivors - fled,
+            experience_gain: 0,
+            ammo_left: 0,
+            arrived: true,
+            units: Vec::new(),
+        };
+        let side = |regiments: Vec<il_sim_battle::RegimentResult>| il_sim_battle::SideResult {
+            regiments,
+            general_fate: il_sim_battle::GeneralFate::Alive,
+            loot: 0,
+        };
+        let mut result = il_sim_battle::BattleResult {
+            winner: Some(0),
+            duration_ticks: 0,
+            sides: vec![
+                // The winner: 10 dead of 200, its 20 fled all come back.
+                side(vec![regiment(100, 80, 20), regiment(100, 90, 0)]),
+                // The loser: 30 dead, and of 25 and 5 fled 12 and 2 return.
+                side(vec![regiment(100, 55, 25), regiment(100, 85, 5)]),
+            ],
+            summary: Default::default(),
+        };
+        let loss = campaign_loss(&result, 0.5);
+        assert!((loss[0] - 0.05).abs() < 1e-9, "{loss:?}");
+        assert!((loss[1] - 0.23).abs() < 1e-9, "{loss:?}");
+        // With no winner the attacker is the one whose fled are halved, and
+        // the defender's 30 fled all come back: its 30 dead remain.
+        result.winner = None;
+        let loss = campaign_loss(&result, 0.5);
+        assert!((loss[0] - 0.10).abs() < 1e-9, "{loss:?}");
+        assert!((loss[1] - 0.15).abs() < 1e-9, "{loss:?}");
     }
 
     #[test]

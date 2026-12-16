@@ -8,13 +8,15 @@
         "unit": "rome:general"
       },
       "own": {
-        "came_from": null,
+        "came_from": "latium",
         "general_name_key": null,
         "general_wins": 0,
         "movement_left": 0.0,
-        "path": []
+        "path": [],
+        "reach": 0,
+        "turns": 0
       },
-      "province": "latium",
+      "province": "samnium",
       "regiments": [
         {
           "count": 120,
@@ -50,8 +52,8 @@
       "destroyed": false,
       "faction": "rome:rome",
       "own": {
-        "ended": false,
-        "next_seq": 0,
+        "ended": true,
+        "next_seq": 2,
         "research": null,
         "technologies": [],
         "treasury": 2000
@@ -81,10 +83,70 @@
       "rebels": true
     }
   ],
-  "hash": "81143bb32adcd760",
+  "hash": "c3c7196fb6cac295",
   "map": "rome:mediterranean",
-  "pending_battle": null,
-  "phase": "PlayerPhase",
+  "pending_battle": {
+    "attacker": "rome:rome",
+    "attacker_chance": 0.997,
+    "attackers": [
+      {
+        "army": 0,
+        "faction": "rome:rome",
+        "general_rank": 1,
+        "regiments": [
+          {
+            "count": 120,
+            "experience_points": 0,
+            "id": 0,
+            "unit": "rome:hastati"
+          },
+          {
+            "count": 120,
+            "experience_points": 0,
+            "id": 1,
+            "unit": "rome:hastati"
+          },
+          {
+            "count": 120,
+            "experience_points": 0,
+            "id": 2,
+            "unit": "rome:hastati"
+          },
+          {
+            "count": 120,
+            "experience_points": 0,
+            "id": 3,
+            "unit": "rome:velites"
+          }
+        ],
+        "reinforcement": false
+      }
+    ],
+    "battle": 0,
+    "defender": "rome:rebels",
+    "defenders": [
+      {
+        "army": null,
+        "faction": "rome:rebels",
+        "general_rank": 0,
+        "regiments": [
+          {
+            "count": 120,
+            "experience_points": 0,
+            "id": 4026531840,
+            "unit": "rome:velites"
+          }
+        ],
+        "reinforcement": false
+      }
+    ],
+    "map": "rome:valley_crossing",
+    "province": "samnium",
+    "strength_attacker": 3233,
+    "strength_defender": 631,
+    "weather": "rain"
+  },
+  "phase": "Resolution",
   "proposals": [],
   "provinces": [
     {
@@ -244,10 +306,8 @@
   "turn": 0,
   "view": "fair",
   "waiting": {
-    "factions": [
-      "rome:rome"
-    ],
-    "for": "orders"
+    "battle": 0,
+    "for": "battle"
   },
   "winner": null,
   "year": -280

@@ -3,6 +3,8 @@
 //! system, or carry a recorded reason for not being read yet.
 //!
 //! "Read" is a whole-word match of the property's leaf name in the source
+//! (for the campaign's files: the leaf name as a field, `.name`, since
+//! T5-021, when a word of a comment such as `peace` began to count)
 //! of `il_sim_battle` or `il_ai`. The three files of the campaign (T5-010)
 //! have their own list, `AWAITED`, and their own readers. The allow-list names the fields read
 //! elsewhere or by a later phase; a field that is neither read nor listed
@@ -57,42 +59,6 @@ const ALLOWED_UNREAD: &[(&str, &str)] = &[
 /// (`WeatherKindRules`).
 const AWAITED: &[(&str, &str)] = &[
     (
-        "base_movement",
-        "T5-021: movement, interception and the battle's setup (SIM-CAMP-011..015, 044)",
-    ),
-    (
-        "no_road_mult",
-        "T5-021: movement, interception and the battle's setup (SIM-CAMP-011..015, 044)",
-    ),
-    (
-        "river_crossing_mult",
-        "T5-021: movement, interception and the battle's setup (SIM-CAMP-011..015, 044)",
-    ),
-    (
-        "mountain_pass_mult",
-        "T5-021: movement, interception and the battle's setup (SIM-CAMP-011..015, 044)",
-    ),
-    (
-        "max_regiments_per_army",
-        "T5-021: movement, interception and the battle's setup (SIM-CAMP-011..015, 044)",
-    ),
-    (
-        "reinforce_delay_ticks",
-        "T5-021: movement, interception and the battle's setup (SIM-CAMP-011..015, 044)",
-    ),
-    (
-        "garrison_per_tier",
-        "T5-021: movement, interception and the battle's setup (SIM-CAMP-011..015, 044)",
-    ),
-    (
-        "battle_time_limit",
-        "T5-021: movement, interception and the battle's setup (SIM-CAMP-011..015, 044)",
-    ),
-    (
-        "weather_by_season",
-        "T5-021: movement, interception and the battle's setup (SIM-CAMP-011..015, 044)",
-    ),
-    (
         "tax_rate",
         "T5-022: the economy, public order and population (SIM-CAMP-020..024)",
     ),
@@ -106,10 +72,6 @@ const AWAITED: &[(&str, &str)] = &[
     ),
     (
         "free_upkeep",
-        "T5-022: the economy, public order and population (SIM-CAMP-020..024)",
-    ),
-    (
-        "debt_morale",
         "T5-022: the economy, public order and population (SIM-CAMP-020..024)",
     ),
     (
@@ -221,88 +183,8 @@ const AWAITED: &[(&str, &str)] = &[
         "T5-024: diplomacy (SIM-CAMP-030, 031)",
     ),
     (
-        "ransom_per_rank",
-        "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
-    ),
-    (
-        "autoresolve.k",
-        "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
-    ),
-    (
-        "autoresolve.general_bonus",
-        "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
-    ),
-    (
-        "autoresolve.defender_bonus",
-        "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
-    ),
-    (
-        "autoresolve.hills_bonus",
-        "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
-    ),
-    (
-        "autoresolve.river_bonus",
-        "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
-    ),
-    (
-        "autoresolve.winner_loss",
-        "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
-    ),
-    (
-        "autoresolve.loser_loss",
-        "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
-    ),
-    (
-        "autoresolve.loser_loss_max",
-        "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
-    ),
-    (
-        "autoresolve.fled_share",
-        "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
-    ),
-    (
-        "autoresolve.general_death_chance",
-        "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
-    ),
-    (
         "autoresolve.max_ticks",
-        "T5-025: the battle's result and auto-resolve (SIM-CAMP-044, 045)",
-    ),
-    (
-        "clear.los_mult",
-        "T5-030: weather in a battle (SIM-WTH-001..003)",
-    ),
-    (
-        "clear.accuracy_penalty",
-        "T5-030: weather in a battle (SIM-WTH-001..003)",
-    ),
-    (
-        "clear.fatigue_mult",
-        "T5-030: weather in a battle (SIM-WTH-001..003)",
-    ),
-    (
-        "rain.los_mult",
-        "T5-030: weather in a battle (SIM-WTH-001..003)",
-    ),
-    (
-        "rain.accuracy_penalty",
-        "T5-030: weather in a battle (SIM-WTH-001..003)",
-    ),
-    (
-        "rain.fatigue_mult",
-        "T5-030: weather in a battle (SIM-WTH-001..003)",
-    ),
-    (
-        "fog.los_mult",
-        "T5-030: weather in a battle (SIM-WTH-001..003)",
-    ),
-    (
-        "fog.accuracy_penalty",
-        "T5-030: weather in a battle (SIM-WTH-001..003)",
-    ),
-    (
-        "fog.fatigue_mult",
-        "T5-030: weather in a battle (SIM-WTH-001..003)",
+        "tools-only: the cap of the simulated resolver, which il_cli runs and the campaign simulation never does (il_cli::autoresolve::simulate, SIM-CAMP-045)",
     ),
     (
         "clear.tint",
@@ -348,6 +230,15 @@ fn mentions(text: &str, word: &str) -> bool {
     })
 }
 
+/// `word` read as a field: `.word`, with no more of an identifier after it.
+fn reads_field(text: &str, word: &str) -> bool {
+    let is_ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    text.match_indices(word).any(|(i, _)| {
+        let after = text[i + word.len()..].chars().next();
+        text[..i].ends_with('.') && !after.is_some_and(is_ident)
+    })
+}
+
 #[test]
 fn every_rule_field_is_read_by_a_system_or_listed() {
     let root = workspace_root();
@@ -381,7 +272,9 @@ fn every_rule_field_is_read_by_a_system_or_listed() {
         let leaf = path.rsplit('.').next().unwrap();
         let read = match kind {
             il_data::KindTag::RulesWeather => weather_read && leaf != "tint",
-            _ => mentions(&campaign_src, leaf),
+            // As a field of the rules, `.leaf`: a word of a comment or of
+            // a test's name (`at peace`, `war`) is no read.
+            _ => reads_field(&campaign_src, leaf),
         };
         let listed = AWAITED.iter().any(|(p, _)| p == path);
         match (read, listed) {

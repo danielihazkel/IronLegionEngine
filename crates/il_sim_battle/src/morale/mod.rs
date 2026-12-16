@@ -16,7 +16,7 @@ pub use factors::{
 };
 pub use fatigue::{
     Activity, FATIGUE_MEAN_PERIOD, FatigueState, activity, fatigue_rate, fatigue_state,
-    fatigue_tick, regiment_fatigue_mean, weather_fatigue_mult,
+    fatigue_tick, regiment_fatigue_mean,
 };
 pub use general::general_fate;
 pub use rout::{enter_routing, follow_centroid, try_rally};

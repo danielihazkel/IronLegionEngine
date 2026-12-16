@@ -73,19 +73,16 @@ impl Visibility {
     }
 }
 
-/// SIM-VIS-001: `weather.los_mult` is `1` until the weather rules of
-/// Phase 5 (like SIM-FAT-002's `weather.fatigue_mult`).
-pub fn weather_los_mult() -> S {
-    S::ONE
-}
-
 /// SIM-VIS-001: a regiment's line-of-sight radius: `unit.los_radius ×
 /// zone.los_mult × weather.los_mult × (1 + height_bonus × sat((h_anchor −
 /// h_mean_map) / combat.height_ref)) × status_los_mult` (SIM-ABIL-005), the
-/// saturation clamped to `[−1, 1]`.
+/// saturation clamped to `[−1, 1]`. `weather_los_mult` is SIM-WTH-001's
+/// (`WeatherRes`, T5-030).
+#[allow(clippy::too_many_arguments)]
 pub fn los_radius(
     unit_los: S,
     zone_los_mult: S,
+    weather_los_mult: S,
     h_anchor: S,
     h_mean: S,
     status_los: S,
@@ -97,7 +94,7 @@ pub fn los_radius(
     } else {
         S::ZERO
     };
-    unit_los * zone_los_mult * weather_los_mult() * (S::ONE + v.height_bonus * sat) * status_los
+    unit_los * zone_los_mult * weather_los_mult * (S::ONE + v.height_bonus * sat) * status_los
 }
 
 /// SIM-VIS-002: whether the sight line from `from` to `to`, both at
@@ -202,6 +199,7 @@ fn rows(world: &World) -> Vec<Row> {
     let ids = world.resource::<Ids>();
     let v = &regs.rules.visibility;
     let c = &regs.rules.combat;
+    let weather_los = world.resource::<crate::resources::WeatherRes>().los_mult;
     ids.regiment_entities
         .iter()
         .map(|(_, entity)| {
@@ -240,6 +238,7 @@ fn rows(world: &World) -> Vec<Row> {
                 los_radius: los_radius(
                     unit_los,
                     zone_los,
+                    weather_los,
                     map.height_at(a.pos),
                     map.mean_height,
                     status_los,
@@ -396,7 +395,16 @@ mod tests {
     fn los_radius_follows_height_zone_and_status() {
         let (v, c) = rules();
         let r = |h: i32, zone: S, st: S| {
-            los_radius(S::from_i32(200), zone, S::from_i32(h), S::ZERO, st, &v, &c)
+            los_radius(
+                S::from_i32(200),
+                zone,
+                S::ONE,
+                S::from_i32(h),
+                S::ZERO,
+                st,
+                &v,
+                &c,
+            )
         };
         assert_eq!(r(0, S::ONE, S::ONE), S::from_i32(200));
         assert_eq!(r(5, S::ONE, S::ONE), S::from_i32(300), "+5 m: × 1.5");
@@ -404,6 +412,18 @@ mod tests {
         assert_eq!(r(-5, S::ONE, S::ONE), S::from_i32(100), "−5 m: × 0.5");
         assert_eq!(r(0, S::HALF, S::ONE), S::from_i32(100), "forest");
         assert_eq!(r(0, S::ONE, S::from_i32(2)), S::from_i32(400), "status");
+        // SIM-WTH-001: fog's 0.5 halves the radius and nothing else.
+        let fog = los_radius(
+            S::from_i32(200),
+            S::ONE,
+            S::HALF,
+            S::from_i32(5),
+            S::ZERO,
+            S::ONE,
+            &v,
+            &c,
+        );
+        assert_eq!(fog, S::from_i32(150), "fog on a +5 m rise: × 0.5 × 1.5");
     }
 
     #[test]

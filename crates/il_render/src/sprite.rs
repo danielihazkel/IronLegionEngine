@@ -112,12 +112,14 @@ impl SpriteScene {
     }
 }
 
-/// Screen-size uniform (16 bytes).
+/// Screen size and the weather's tint (32 bytes).
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct Globals {
     pub screen: [f32; 2],
     pub _pad: [f32; 2],
+    /// `FieldTint::uniform` (T5-030): linear rgb and the strength.
+    pub weather: [f32; 4],
 }
 
 const RING: usize = 3;
@@ -143,7 +145,8 @@ impl SpritePipeline {
             label: Some("globals"),
             entries: &[wgpu::BindGroupLayoutEntry {
                 binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX,
+                // The fragment stage reads the weather's tint (T5-030).
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
                     has_dynamic_offset: false,
@@ -321,6 +324,7 @@ impl SpritePipeline {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         screen: [f32; 2],
+        weather: [f32; 4],
         scene: &SpriteScene,
     ) -> wgpu::Buffer {
         let needed = scene.instances.len() as u64;
@@ -338,6 +342,7 @@ impl SpritePipeline {
             bytemuck::bytes_of(&Globals {
                 screen,
                 _pad: [0.0; 2],
+                weather,
             }),
         );
         self.frame = (self.frame + 1) % RING;

@@ -292,6 +292,11 @@ pub fn run(opts: &CampaignRunOptions, out: &mut dyn Write) -> anyhow::Result<Cam
         if world.turn().0 == ended {
             events.extend(world.end_turn().events);
         }
+        // A battle of a played faction that the recording does not answer
+        // is the formula's, like every battle the engine leads.
+        while world.turn().0 == ended && world.pending().is_some() {
+            events.extend(world.resolve_waiting().events);
+        }
         if world.turn().0 == ended {
             anyhow::bail!(
                 "turn {ended} of `{map}` did not end: the campaign waits for {:?}",

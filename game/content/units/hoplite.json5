@@ -39,6 +39,10 @@
   upkeep: 70,
   recruit_turns: 1,
   regiment_size: 160,
+  // What a hoplite counts for when a battle is resolved by the formula: his
+  // numbers alone say 8.8, and a phalanx whose second rank fights wins more
+  // than that (fitted to the bands autoresolve_*, T5-025).
+  strength: 11.7,
   tier: 1,
   experience_tiers: [],
 }

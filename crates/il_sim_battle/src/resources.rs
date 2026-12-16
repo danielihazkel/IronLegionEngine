@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::combat::formulas::StatMults;
 use crate::command::{Command, RejectReason};
 use crate::events::BattleEvent;
-use crate::interface::BattleSetup;
+use crate::interface::{BattleSetup, Weather};
 use crate::map::LoadedMap;
 use crate::nav::NavGrid;
 use crate::spatial::SpatialGrid;
@@ -405,6 +405,52 @@ impl_hashable_struct!(BattleFlow {
 /// re-resolve content ids (TDD §4.6). `None` only for `BattleWorld::empty`.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct SetupRes(pub Option<BattleSetup>);
+
+/// The battle's weather as the three numbers the simulation reads
+/// (SIM-WTH-001..003, T5-030): the setup's weather looked up in the game's
+/// `weather.json5`. All `1` in a world without a setup, and in clear
+/// weather of a game without the file (a setup that names rain or fog
+/// there is refused, `SetupError::NoWeatherRules`). Derived from the setup
+/// and the rules, which a snapshot carries, so it is neither hashed nor
+/// stored.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct WeatherRes {
+    /// SIM-WTH-001: scales every regiment's sight radius.
+    pub los_mult: S,
+    /// SIM-WTH-002: scales the scatter length of a shot.
+    pub accuracy_penalty: S,
+    /// SIM-WTH-003: scales the whole fatigue rate, recovery included.
+    pub fatigue_mult: S,
+}
+
+impl Default for WeatherRes {
+    fn default() -> Self {
+        Self {
+            los_mult: S::ONE,
+            accuracy_penalty: S::ONE,
+            fatigue_mult: S::ONE,
+        }
+    }
+}
+
+impl WeatherRes {
+    /// The numbers of `weather` in `rules`; `1` each without rules.
+    pub fn of(weather: Weather, rules: Option<&il_data::rules::WeatherRules>) -> Self {
+        let Some(rules) = rules else {
+            return Self::default();
+        };
+        let kind: &il_data::rules::WeatherKindRules = match weather {
+            Weather::Clear => &rules.clear,
+            Weather::Rain => &rules.rain,
+            Weather::Fog => &rules.fog,
+        };
+        Self {
+            los_mult: kind.los_mult,
+            accuracy_penalty: kind.accuracy_penalty,
+            fatigue_mult: kind.fatigue_mult,
+        }
+    }
+}
 
 /// Commands handed to `step`, consumed by Stage 0.
 #[derive(Resource, Debug, Default)]

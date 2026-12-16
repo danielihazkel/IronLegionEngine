@@ -225,6 +225,10 @@ pub fn lint(scenario: &Scenario, tick_limit: Option<u32>, regs: &Registries) -> 
     let map = loaded_map(scenario, regs);
     let all = regiments(scenario, regs, map.as_ref());
     let rules = &regs.rules;
+    // SIM-WTH-003 (T5-030): the scenario's weather tires the walk too.
+    let weather_fatigue =
+        il_sim_battle::resources::WeatherRes::of(scenario.setup.weather, rules.weather.as_ref())
+            .fatigue_mult;
     let mut out = Vec::new();
 
     // ---- tired on arrival ------------------------------------------------
@@ -263,6 +267,7 @@ pub fn lint(scenario: &Scenario, tick_limit: Option<u32>, regs: &Registries) -> 
                     u.armour,
                     u.fatigue_rate_mult,
                     il_core::S::ONE,
+                    weather_fatigue,
                     &rules.fatigue,
                 ));
                 (*u, r.fatigue + rate * d / f(u.speed_walk))

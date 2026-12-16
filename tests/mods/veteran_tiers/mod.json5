@@ -1,0 +1,10 @@
+// T5-030 (SIM-CMBT-017, SIM-CAMP-042): gives one flagship unit experience
+// tiers, which no unit of the flagship has, so the battle's reading of them
+// can be tested.
+{
+  id: "veteran_tiers",
+  name_key: "veteran_tiers.mod.name",
+  version: "0.1.0",
+  engine_version: "*",
+  dependencies: [{ id: "rome", version: ">=0.1.0" }],
+}

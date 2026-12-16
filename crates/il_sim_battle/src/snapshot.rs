@@ -54,7 +54,8 @@ use crate::world::{BattleWorld, InstallMapError};
 ///     snapshot, and each soldier's group.
 /// 12: `RegimentSetup.ranks` (T5-086): the setup a snapshot carries has a
 ///     field more. No state changed.
-pub const SNAPSHOT_VERSION: u32 = 12;
+/// 13: `RegimentSetup.morale_mod` (T5-030): the same, a field more.
+pub const SNAPSHOT_VERSION: u32 = 13;
 
 /// A ranged regiment's `Fire` component.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

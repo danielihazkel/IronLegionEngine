@@ -160,6 +160,8 @@ struct Raw {
     #[serde(default = "d_one_f32")]
     campaign_speed_mult: f32,
     #[serde(default)]
+    strength: Option<f32>,
+    #[serde(default)]
     deprecated: Option<String>,
 }
 
@@ -246,10 +248,35 @@ pub struct UnitType {
     /// SIM-CAMP-011 (T5-010): an army's movement points are multiplied by
     /// the least of these among its unit types.
     pub campaign_speed_mult: S,
+    /// SIM-CAMP-045 (T5-025): what one soldier of the unit counts for in
+    /// the statistical resolver when the file says so; `None` counts him
+    /// by his fighting numbers ([`UnitType::soldier_strength`]).
+    pub strength: Option<S>,
     pub deprecated: Option<String>,
 }
 
 impl UnitType {
+    /// SIM-CAMP-045 (T5-025): what one soldier of the unit counts for in
+    /// the statistical resolver: the file's `strength`, or `hp × (attack +
+    /// defence + armour) / 1000`, so that a soldier of 100 hp with 35, 30
+    /// and 8 counts 7.3. Never the unit's price.
+    pub fn soldier_strength(&self) -> S {
+        self.strength.unwrap_or_else(|| {
+            self.hp * (self.attack + self.defence + self.armour) / S::from_i32(1000)
+        })
+    }
+
+    /// SIM-CMBT-017 / SIM-CAMP-042 (T5-030): the `experience_tiers` entry
+    /// that applies to a regiment of `level` (0 to 9), the one with the
+    /// greatest `xp` not above it (of two with the same `xp`, the later in
+    /// the file); `None` when every entry asks for more.
+    pub fn experience_tier(&self, level: u8) -> Option<&ExperienceTier> {
+        self.experience_tiers
+            .iter()
+            .filter(|t| t.xp <= u32::from(level))
+            .max_by_key(|t| t.xp)
+    }
+
     /// The sprite set handle; set by `resolve`, which every loaded item
     /// passes through.
     pub fn sprite_set(&self) -> Handle<SpriteSet> {
@@ -307,6 +334,7 @@ impl<'de> Deserialize<'de> for UnitType {
             tier: r.tier,
             experience_tiers: r.experience_tiers,
             campaign_speed_mult: s(r.campaign_speed_mult),
+            strength: r.strength.map(s),
             deprecated: r.deprecated,
         })
     }
@@ -422,6 +450,11 @@ impl ContentKind for UnitType {
         if self.campaign_speed_mult != S::ONE {
             h.write_u8(0xE1);
             h.write(&self.campaign_speed_mult);
+        }
+        // T5-025, likewise: only a unit that sets it.
+        if let Some(strength) = &self.strength {
+            h.write_u8(0xE2);
+            h.write(strength);
         }
     }
 }

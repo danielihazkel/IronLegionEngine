@@ -403,7 +403,7 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 100,
-          "description": "Steepness of the win curve: with 1, a side twice as strong wins four times in five (SIM-CAMP-045).",
+          "description": "Steepness of the win curve: with 4, a side stronger by a fifth wins four times in five and one twice as strong nearly always; with 1, a side twice as strong wins four times in five (SIM-CAMP-045).",
           "x-unit": "number"
         },
         "general_bonus": {
@@ -438,14 +438,14 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1,
-          "description": "Share of every regiment the winner loses against an equal enemy, less against a weaker one (SIM-CAMP-045).",
+          "description": "Share of its soldiers the winner loses against an equal enemy, less against a weaker one (SIM-CAMP-045).",
           "x-unit": "fraction"
         },
         "loser_loss": {
           "type": "number",
           "minimum": 0,
           "maximum": 1,
-          "description": "Share of every regiment the loser loses against an equal enemy, more against a stronger one (SIM-CAMP-045).",
+          "description": "Share of its soldiers the loser loses against an equal enemy, more against a stronger one (SIM-CAMP-045).",
           "x-unit": "fraction"
         },
         "loser_loss_max": {

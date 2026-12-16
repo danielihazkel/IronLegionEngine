@@ -172,13 +172,15 @@
           "own": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["general_wins", "general_name_key", "movement_left", "path", "came_from"],
+            "required": ["general_wins", "general_name_key", "movement_left", "path", "reach", "turns", "came_from"],
             "description": "What its faction knows of it: in the fair view only in the armies of the faction observing.",
             "properties": {
               "general_wins": { "type": "integer", "minimum": 0, "description": "Battles its general has won." },
               "general_name_key": { "type": ["string", "null"], "description": "The locale key of the general's name, or null for a captain." },
               "movement_left": { "type": "number", "description": "Movement it has left this turn, in map units." },
-              "path": { "type": "array", "items": { "type": "string" }, "description": "The provinces it has been ordered to walk." },
+              "path": { "type": "array", "items": { "type": "string" }, "description": "The provinces it has been ordered to walk, the next first; it walks them when the turn ends." },
+              "reach": { "type": "integer", "minimum": 0, "description": "How many steps of `path` its movement covers when this turn is resolved, if nothing stops it: a battle on the way ends a move." },
+              "turns": { "type": "integer", "minimum": 0, "description": "The turns the whole of `path` takes; 1 when it arrives as this turn is resolved, 0 without a path." },
               "came_from": { "type": ["string", "null"], "description": "The province it entered its province from, where it retreats to; or null." }
             }
           }
@@ -226,20 +228,55 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["battle", "province", "attacker", "defender"],
-          "description": "The battle the turn waits for.",
+          "required": ["battle", "province", "attacker", "defender", "map", "weather", "strength_attacker", "strength_defender", "attacker_chance", "attackers", "defenders"],
+          "description": "The battle the turn waits for, with both forces whole.",
           "properties": {
             "battle": { "type": "integer", "minimum": 0, "description": "Its number." },
             "province": { "type": "string", "description": "Where it is fought." },
-            "attacker": { "$ref": "#/$defs/content_id", "description": "The faction that marched in." },
-            "defender": { "$ref": "#/$defs/content_id", "description": "The faction that stood there." }
+            "attacker": { "$ref": "#/$defs/content_id", "description": "The faction that marched in; it leads the attacker's side." },
+            "defender": { "$ref": "#/$defs/content_id", "description": "The faction that leads the defence: that of the army that stood there, or the province's owner when the garrison stands alone." },
+            "map": { "$ref": "#/$defs/content_id", "description": "The battle map it is fought on, drawn from those of the province's terrain." },
+            "weather": { "enum": ["clear", "rain", "fog"], "description": "The weather of the battle, drawn from the season's weights among those the map allows." },
+            "strength_attacker": { "type": "integer", "minimum": 0, "description": "The attacker's strength as the statistical resolver counts it (SIM-CAMP-045): soldiers by their unit's cost and level, times the general's rank bonus; rounded down." },
+            "strength_defender": { "type": "integer", "minimum": 0, "description": "The defender's strength by the same count, the garrison and the reinforcements included, times the defender's bonus and that of the ground." },
+            "attacker_chance": { "type": "number", "minimum": 0, "maximum": 1, "description": "The chance that `resolve` with the mode `Statistical` gives the battle to the attacker, to three decimals. A battle that is fought or simulated is not bound by it." },
+            "attackers": { "type": "array", "items": { "$ref": "#/$defs/force" }, "description": "The attacker's side: the army that marched in, then the armies that join it." },
+            "defenders": { "type": "array", "items": { "$ref": "#/$defs/force" }, "description": "The defender's side: the army that leads it if there is one, the settlement's garrison if it fights, then the armies that join." }
           }
         }
       ],
-      "description": "The battle the turn waits for, as its two factions (and the debug view) see it; null when none waits or the observing faction is no part of it."
+      "description": "The battle the turn waits for, as the factions whose armies fight it (and the debug view) see it; null when none waits or the observing faction is no part of it."
     }
   },
   "$defs": {
+    "force": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["army", "faction", "general_rank", "reinforcement", "regiments"],
+      "description": "One army of a battle, or the settlement's garrison.",
+      "properties": {
+        "army": { "type": ["integer", "null"], "minimum": 0, "description": "The army's number; null for the garrison, which exists only in the battle." },
+        "faction": { "$ref": "#/$defs/content_id", "description": "The faction it belongs to: an ally's army fights under the side's leader." },
+        "general_rank": { "type": ["integer", "null"], "minimum": 0, "description": "The rank of its general, 0 a captain; null for a garrison that fights under an army's general." },
+        "reinforcement": { "type": "boolean", "description": "True when it enters during the battle, `campaign.reinforce_delay_ticks` after its start; false when it is deployed at the start." },
+        "regiments": {
+          "type": "array",
+          "description": "Its regiments. A garrison's are numbered from 4026531840 and are whole in every battle.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "unit", "count", "experience_points"],
+            "description": "A regiment.",
+            "properties": {
+              "id": { "type": "integer", "minimum": 0, "description": "The regiment's number; a battle's result names it by this number." },
+              "unit": { "$ref": "#/$defs/content_id", "description": "Its unit type." },
+              "count": { "type": "integer", "minimum": 0, "description": "Its soldiers." },
+              "experience_points": { "type": "integer", "minimum": 0, "description": "The experience it has gathered." }
+            }
+          }
+        }
+      }
+    },
     "hash": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "A state hash: 16 lower-case hex digits." },
     "content_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$", "description": "A Content ID, `mod:item`." }
   }

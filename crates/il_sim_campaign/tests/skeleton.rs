@@ -19,7 +19,7 @@ use il_sim_campaign::{
 /// The hash of the flagship's campaign, seed 1, the engine playing every
 /// faction, after one `end_turn`. It moves whenever a step of the turn is
 /// built or the flagship's start changes; say which in the commit.
-const AFTER_ONE_TURN: u64 = 0xb804_0740_8f22_3c7e;
+const AFTER_ONE_TURN: u64 = 0xc43d_1c4f_a50f_e5a5;
 
 fn flagship() -> Arc<Registries> {
     static REGS: OnceLock<Arc<Registries>> = OnceLock::new();
@@ -283,9 +283,10 @@ fn a_command_out_of_its_phase_is_refused_with_the_reason() {
         refused(&mut w, greece, march(ArmyId(40))),
         RejectReason::UnknownArmy
     );
+    // Its own army stands in Attica: no edge leads from there to itself.
     assert_eq!(
         refused(&mut w, greece, march(ArmyId(1))),
-        RejectReason::NotBuilt
+        RejectReason::PathNotConnected
     );
     let answer = CampaignCommandKind::AutoResolve {
         battle: BattleId::new(0, 0),

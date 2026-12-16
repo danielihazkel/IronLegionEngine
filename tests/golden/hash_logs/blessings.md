@@ -8,3 +8,4 @@ Every time the golden set in this folder was rewritten (`il_cli guard --bless-ha
 | 2026-12-08 | linux | 09353a71254cb505 | 5 | T4-051: the goldens are recorded for the first time; no result changed |
 | 2026-12-09 | windows | 1076cd804de2fc58 | 5 | T4-053: sin, cos and atan2 are the engine's own; the set is one for every system from here on (Ubuntu 24.04 recorded the same bytes) |
 | 2026-12-14 | windows | 1076cd804de2fc58 | 6 | T5-027: the campaign's first golden, twenty turns of the flagship's campaign played by the engine alone; no battle's hashes moved |
+| 2026-12-15 | windows | 1076cd804de2fc58 | 6 | T5-021: an army rests with its movement points, which the campaign's hash covers |

@@ -47,6 +47,30 @@ pub enum CampaignEvent {
         by: FactionId,
         from: FactionId,
     },
+    /// An army crossed an edge in Resolution, from `came_from` into
+    /// `province` (SIM-CAMP-011).
+    ArmyMoved {
+        army: ArmyId,
+        came_from: ProvinceId,
+        province: ProvinceId,
+    },
+    /// `merged` joined `into` and is gone; `leader` is the army of the two
+    /// whose general leads the merged one (SIM-CAMP-002).
+    ArmiesMerged {
+        into: ArmyId,
+        merged: ArmyId,
+        leader: ArmyId,
+    },
+    /// Regiments of `army` left it as the new army `new_army`.
+    ArmySplit {
+        army: ArmyId,
+        new_army: ArmyId,
+    },
+    RegimentDisbanded {
+        faction: FactionId,
+        army: ArmyId,
+        regiment: u32,
+    },
     ArmyCreated {
         army: ArmyId,
     },

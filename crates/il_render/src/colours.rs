@@ -9,7 +9,69 @@
 //! nothing here is read by the simulation or counted in a hash.
 
 use il_data::Registries;
-use il_sim_battle::BattleFrame;
+use il_sim_battle::{BattleFrame, Weather};
+
+/// The weather's tint over the field (SIM-WTH-003, T5-030): the terrain
+/// and the sprites are mixed toward `colour` by `strength`; the ground
+/// outside the map, the lines and the panels are not. Render-only.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FieldTint {
+    /// An sRGB colour, as `weather.json5` writes it.
+    pub colour: [u8; 3],
+    /// 0 none, 1 all.
+    pub strength: f32,
+}
+
+impl Default for FieldTint {
+    fn default() -> Self {
+        Self::NONE
+    }
+}
+
+impl FieldTint {
+    /// No tint: every picture as it is without weather.
+    pub const NONE: FieldTint = FieldTint {
+        colour: [255, 255, 255],
+        strength: 0.0,
+    };
+
+    /// The tint `regs` gives `weather`; none for a game without weather
+    /// rules (it fights in clear weather only).
+    pub fn of(weather: Weather, regs: &Registries) -> Self {
+        let Some(rules) = regs.rules.weather.as_ref() else {
+            return Self::NONE;
+        };
+        let tint = match weather {
+            Weather::Clear => rules.clear.tint,
+            Weather::Rain => rules.rain.tint,
+            Weather::Fog => rules.fog.tint,
+        };
+        Self {
+            colour: tint.color.0,
+            strength: tint.strength.clamp(0.0, 1.0),
+        }
+    }
+
+    /// The tint of the battle `view` shows: its setup's weather.
+    pub fn of_battle(view: &BattleFrame, regs: &Registries) -> Self {
+        view.setup()
+            .map_or(Self::NONE, |setup| Self::of(setup.weather, regs))
+    }
+
+    /// What the shaders read: the colour as linear light, and the strength.
+    pub fn uniform(&self) -> [f32; 4] {
+        let linear = |c: u8| {
+            let c = f32::from(c) / 255.0;
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        let [r, g, b] = self.colour;
+        [linear(r), linear(g), linear(b), self.strength]
+    }
+}
 
 /// Two side colours stand apart from this distance (the sum of the
 /// differences of red, green and blue, the measure of the asset lints).
