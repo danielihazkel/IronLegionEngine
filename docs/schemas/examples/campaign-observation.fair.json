@@ -52,6 +52,14 @@
       "destroyed": false,
       "faction": "rome:rome",
       "own": {
+        "budget": {
+          "goods": 120,
+          "maintenance": 20,
+          "net": 720,
+          "tax": 840,
+          "trade": [],
+          "upkeep": 220
+        },
         "ended": true,
         "next_seq": 2,
         "research": null,
@@ -151,11 +159,33 @@
   "provinces": [
     {
       "own": {
+        "buildable": [
+          "rome:barracks_2",
+          "rome:farm_1",
+          "rome:library_1",
+          "rome:market_1",
+          "rome:walls_1"
+        ],
         "buildings": [
           "rome:barracks_1"
         ],
         "captured_turn": null,
         "construction": null,
+        "growth": 400,
+        "income": {
+          "goods": 30,
+          "tax": 480
+        },
+        "order": {
+          "base": 20,
+          "capture": 0,
+          "effects": 0,
+          "garrison": -30,
+          "garrison_regiments": 0,
+          "garrison_wanted": 3,
+          "tax": 0,
+          "total": -10
+        },
         "population": 40000,
         "public_order": 0,
         "recruiting": [],
@@ -167,9 +197,31 @@
     },
     {
       "own": {
+        "buildable": [
+          "rome:barracks_1",
+          "rome:farm_1",
+          "rome:library_1",
+          "rome:market_1",
+          "rome:walls_1"
+        ],
         "buildings": [],
         "captured_turn": null,
         "construction": null,
+        "growth": 140,
+        "income": {
+          "goods": 40,
+          "tax": 168
+        },
+        "order": {
+          "base": 20,
+          "capture": 0,
+          "effects": 0,
+          "garrison": -20,
+          "garrison_regiments": 0,
+          "garrison_wanted": 2,
+          "tax": 0,
+          "total": 0
+        },
         "population": 14000,
         "public_order": 0,
         "recruiting": [],
@@ -181,11 +233,33 @@
     },
     {
       "own": {
+        "buildable": [
+          "rome:barracks_1",
+          "rome:farm_2",
+          "rome:library_1",
+          "rome:market_1",
+          "rome:walls_1"
+        ],
         "buildings": [
           "rome:farm_1"
         ],
         "captured_turn": null,
         "construction": null,
+        "growth": 240,
+        "income": {
+          "goods": 50,
+          "tax": 192
+        },
+        "order": {
+          "base": 20,
+          "capture": 0,
+          "effects": 0,
+          "garrison": -20,
+          "garrison_regiments": 0,
+          "garrison_wanted": 2,
+          "tax": 0,
+          "total": 0
+        },
         "population": 16000,
         "public_order": 0,
         "recruiting": [],

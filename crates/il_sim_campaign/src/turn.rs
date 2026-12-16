@@ -331,10 +331,16 @@ impl CampaignWorld {
                 }
                 Ok(())
             }
-            // T5-022: the economy's commands.
-            CampaignCommandKind::Recruit { province, .. }
-            | CampaignCommandKind::Build { province, .. } => {
+            CampaignCommandKind::Build { province, building } => {
                 own_province(self, *province)?;
+                self.build(*province, *building)
+            }
+            // T5-023: until then only the treasury is asked.
+            CampaignCommandKind::Recruit { province, .. } => {
+                own_province(self, *province)?;
+                if self.in_debt(me) {
+                    return Err(RejectReason::InDebt);
+                }
                 Err(RejectReason::NotBuilt)
             }
             // T5-023.
@@ -504,7 +510,9 @@ impl CampaignWorld {
 
     /// SIM-CAMP-012: the province changes owner. What was being built and
     /// recruited there is dropped without refund, its tax level is the
-    /// default again and the turn is noted.
+    /// default again, its count of unruly turns starts anew and the turn
+    /// is noted. Its buildings stand and work for the new owner (decision
+    /// of 2026-12-16).
     pub(crate) fn capture(&mut self, province: ProvinceId, by: FactionId, events: &mut Events) {
         let tax = self.rules().tax_default_level;
         let turn = self.turn;
@@ -514,6 +522,7 @@ impl CampaignWorld {
         state.construction = None;
         state.recruiting.clear();
         state.tax_level = tax;
+        state.unrest_turns = 0;
         state.captured_turn = Some(turn);
         events.push(CampaignEvent::ProvinceCaptured { province, by, from });
     }
@@ -562,17 +571,80 @@ fn move_armies(world: &mut CampaignWorld, after: Option<ArmyId>, events: &mut Ev
     ids.into_iter().any(|id| world.move_army(id, events))
 }
 
-/// T5-022: income and expenses (SIM-CAMP-020, 021).
-fn economy(_world: &mut CampaignWorld, _events: &mut Events) {}
+/// Income and expenses (SIM-CAMP-020, 021): every faction's treasury
+/// changes by its budget, in ascending id. The rebels have no economy.
+fn economy(world: &mut CampaignWorld, _events: &mut Events) {
+    for i in 0..world.factions.len() {
+        let net = world.budget(FactionId(i as u8)).net();
+        world.factions[i].treasury += net;
+    }
+}
 
-/// T5-022 (SIM-CAMP-024).
-fn population(_world: &mut CampaignWorld, _events: &mut Events) {}
+/// SIM-CAMP-024: every province's people grow or shrink by its rate.
+fn population(world: &mut CampaignWorld, _events: &mut Events) {
+    for i in 0..world.provinces.len() {
+        let change = world.growth(ProvinceId(i as u16));
+        let people = &mut world.provinces[i].population;
+        *people = u32::try_from(i64::from(*people) + change).unwrap_or(0);
+    }
+}
 
-/// T5-022: public order and rebellions (SIM-CAMP-023).
-fn public_order(_world: &mut CampaignWorld, _events: &mut Events) {}
+/// Public order and rebellions (SIM-CAMP-023): each province's order is
+/// set anew, and one that has been below zero at `rebel_turns` TurnEnds in
+/// a row raises a rebel army and counts again. Provinces the rebels own
+/// are not counted.
+fn public_order(world: &mut CampaignWorld, events: &mut Events) {
+    let rebel_turns = world.rules().rebel_turns.max(1);
+    for i in 0..world.provinces.len() {
+        let id = ProvinceId(i as u16);
+        if world.factions[usize::from(world.provinces[i].owner.0)].rebels {
+            world.provinces[i].public_order = 0;
+            world.provinces[i].unrest_turns = 0;
+            continue;
+        }
+        let order = world.order_terms(id).total;
+        let state = &mut world.provinces[i];
+        state.public_order = order as i16;
+        if order >= 0 {
+            state.unrest_turns = 0;
+            continue;
+        }
+        state.unrest_turns = state.unrest_turns.saturating_add(1);
+        if u16::from(state.unrest_turns) >= rebel_turns {
+            state.unrest_turns = 0;
+            world.rebellion(id, events);
+        }
+    }
+}
 
-/// T5-022 (SIM-CAMP-022).
-fn construction(_world: &mut CampaignWorld, _events: &mut Events) {}
+/// SIM-CAMP-022: a building whose last TurnEnd this is stands, in the
+/// place of the level below it.
+fn construction(world: &mut CampaignWorld, events: &mut Events) {
+    for i in 0..world.provinces.len() {
+        let Some((building, turns)) = world.provinces[i].construction else {
+            continue;
+        };
+        if turns > 1 {
+            world.provinces[i].construction = Some((building, turns - 1));
+            continue;
+        }
+        let chain = &world.regs.buildings.get(building).chain;
+        let below = world.provinces[i]
+            .buildings
+            .iter()
+            .position(|&b| world.regs.buildings.get(b).chain == *chain);
+        let state = &mut world.provinces[i];
+        state.construction = None;
+        match below {
+            Some(at) => state.buildings[at] = building,
+            None => state.buildings.push(building),
+        }
+        events.push(CampaignEvent::BuildingCompleted {
+            province: ProvinceId(i as u16),
+            building: world.regs.buildings.id_of(building).clone(),
+        });
+    }
+}
 
 /// T5-023 (SIM-CAMP-040).
 fn research(_world: &mut CampaignWorld, _events: &mut Events) {}

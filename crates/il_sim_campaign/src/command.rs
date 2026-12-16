@@ -165,6 +165,16 @@ pub enum RejectReason {
     /// The command's rule is built by a later task (Phase 5): until then it
     /// is refused after the checks above.
     NotBuilt,
+    /// `Recruit` or `Build` of a faction whose treasury is below zero.
+    InDebt,
+    /// `Recruit` or `Build` that costs more than the treasury holds.
+    CannotAfford,
+    /// `Build` of a building the settlement may not have now: its tier,
+    /// its chain, a prerequisite, the faction's culture or a technology
+    /// stands in the way.
+    CannotBuild,
+    /// `Build` in a settlement that is building already.
+    AlreadyBuilding,
 }
 
 impl RejectReason {
@@ -193,6 +203,10 @@ impl RejectReason {
             Self::BadResult => "bad_result",
             Self::SimulatedElsewhere => "simulated_elsewhere",
             Self::NotBuilt => "not_built",
+            Self::InDebt => "in_debt",
+            Self::CannotAfford => "cannot_afford",
+            Self::CannotBuild => "cannot_build",
+            Self::AlreadyBuilding => "already_building",
         }
     }
 }

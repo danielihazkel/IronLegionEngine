@@ -77,6 +77,18 @@ il_data::codes! {
     NOT_BUILT = "order.not_built", "A command whose rule is not built yet",
         "The command is one of the campaign's, and what it names is the faction's own, but the rule that carries it out is built by a later task of Phase 5. It was refused and nothing changed.",
         "`il_cli describe commands` says which campaign commands are carried out today.";
+    IN_DEBT = "order.in_debt", "Recruiting or building with a treasury below zero",
+        "A faction whose treasury is below zero recruits nothing, builds nothing and replenishes no regiment, and its regiments enter a battle with lower morale (SIM-CAMP-021).",
+        "Bring the treasury back to zero or above first: raise a tax level (`SetTax`), disband a regiment whose upkeep the faction cannot carry (`DisbandRegiment`), or wait for income. The observation's `budget` of the faction shows what a turn earns and costs.";
+    CANNOT_AFFORD = "order.cannot_afford", "Recruiting or building that the treasury does not cover",
+        "The cost of a recruit or of a building is paid when it is ordered, and the treasury holds less than that cost (SIM-CAMP-021).",
+        "Order something cheaper or wait a turn: the faction's `treasury` and `budget` are in the observation, a building's `cost` and a unit's `cost` in their files.";
+    CANNOT_BUILD = "order.cannot_build", "A building the settlement may not have now",
+        "A building of level n needs a settlement of tier n or more and the building of level n − 1 of its chain standing there (a first level: none of its chain yet); every entry of its `prerequisites` standing there or known to the faction; `cultures` empty or holding the faction's culture; and no technology of the faction's tree that still locks it (SIM-CAMP-022, 040). One of these does not hold.",
+        "Order one of the buildings the province's `buildable` in the observation lists; a building missing from it waits for a lower level, a prerequisite or a technology.";
+    ALREADY_BUILDING = "order.already_building", "A second building ordered in one settlement",
+        "A settlement builds one thing at a time, and this one is building already (SIM-CAMP-022). There is no order that cancels a construction.",
+        "Wait until the province's `construction` in the observation is empty: it names the building and the TurnEnds left.";
 }
 
 impl RejectReason {
@@ -105,6 +117,10 @@ impl RejectReason {
             RejectReason::BadResult => BAD_RESULT,
             RejectReason::SimulatedElsewhere => SIMULATED_ELSEWHERE,
             RejectReason::NotBuilt => NOT_BUILT,
+            RejectReason::InDebt => IN_DEBT,
+            RejectReason::CannotAfford => CANNOT_AFFORD,
+            RejectReason::CannotBuild => CANNOT_BUILD,
+            RejectReason::AlreadyBuilding => ALREADY_BUILDING,
         }
     }
 }
@@ -138,6 +154,10 @@ mod tests {
             RejectReason::BadResult,
             RejectReason::SimulatedElsewhere,
             RejectReason::NotBuilt,
+            RejectReason::InDebt,
+            RejectReason::CannotAfford,
+            RejectReason::CannotBuild,
+            RejectReason::AlreadyBuilding,
         ];
         assert_eq!(reasons.len(), ALL.len());
         for (reason, info) in reasons.iter().zip(ALL) {

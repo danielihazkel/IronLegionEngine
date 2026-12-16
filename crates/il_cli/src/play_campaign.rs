@@ -297,6 +297,19 @@ pub fn observation(world: &CampaignWorld, view: &CampaignView, agent: &[FactionI
                             json!({ "tech": tech.as_str(), "points": points })
                         }),
                         "technologies": own.known.iter().map(ContentId::as_str).collect::<Vec<_>>(),
+                        "budget": {
+                            "tax": own.budget.tax,
+                            "goods": own.budget.goods,
+                            "trade": own
+                                .budget
+                                .trading
+                                .iter()
+                                .map(|(partner, gold)| json!({ "partner": faction(*partner), "gold": gold }))
+                                .collect::<Vec<_>>(),
+                            "upkeep": own.budget.upkeep,
+                            "maintenance": own.budget.maintenance,
+                            "net": own.budget.net(),
+                        },
                         "next_seq": own.next_seq,
                         "ended": own.ended,
                     }),
@@ -331,6 +344,19 @@ pub fn observation(world: &CampaignWorld, view: &CampaignView, agent: &[FactionI
                             .collect::<Vec<_>>(),
                         "unrest_turns": own.unrest_turns,
                         "captured_turn": own.captured_turn.map(|t| t.0),
+                        "income": { "tax": own.income.tax, "goods": own.income.goods },
+                        "growth": own.growth,
+                        "order": {
+                            "base": own.order.base,
+                            "effects": own.order.effects,
+                            "tax": own.order.tax,
+                            "garrison": own.order.garrison,
+                            "capture": own.order.capture,
+                            "total": own.order.total,
+                            "garrison_regiments": own.order.garrison_regiments,
+                            "garrison_wanted": own.order.garrison_wanted,
+                        },
+                        "buildable": own.buildable.iter().map(ContentId::as_str).collect::<Vec<_>>(),
                     }),
                 );
             }

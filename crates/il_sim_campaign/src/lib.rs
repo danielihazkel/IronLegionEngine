@@ -15,8 +15,10 @@ pub mod autoresolve;
 pub mod battle;
 pub mod codes;
 pub mod command;
+pub mod economy;
 pub mod event;
 pub mod hash;
+pub mod order;
 pub mod phase;
 pub mod route;
 pub mod snapshot;
@@ -30,7 +32,9 @@ pub use autoresolve::{Odds, odds, statistical};
 pub use command::{
     AutoResolveMode, CampaignCommand, CampaignCommandKind, DiplomacyAction, RejectReason, Rejection,
 };
+pub use economy::{Budget, ProvinceIncome};
 pub use event::{CampaignEvent, CampaignOutput, TreatyKind};
+pub use order::OrderTerms;
 pub use phase::{TurnPhase, Waiting};
 pub use route::March;
 pub use snapshot::{CAMPAIGN_SNAPSHOT_VERSION, SnapshotError};

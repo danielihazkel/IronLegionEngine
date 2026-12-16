@@ -17,6 +17,8 @@ use il_sim_battle::Weather;
 use serde::{Deserialize, Serialize};
 
 use crate::command::DiplomacyAction;
+use crate::economy::{Budget, ProvinceIncome};
+use crate::order::OrderTerms;
 use crate::phase::{TurnPhase, Waiting};
 use crate::world::{CampaignWorld, Relation};
 
@@ -33,6 +35,9 @@ pub struct FactionOwnView {
     /// The technology being researched and the points gathered.
     pub research: Option<(ContentId, u16)>,
     pub known: Vec<ContentId>,
+    /// What the next TurnEnd pays and costs it as things stand
+    /// (SIM-CAMP-020, 021).
+    pub budget: Budget,
     /// The sequence number its next command carries.
     pub next_seq: u32,
     pub ended: bool,
@@ -60,6 +65,14 @@ pub struct ProvinceOwnView {
     pub recruiting: Vec<(ContentId, u16)>,
     pub unrest_turns: u8,
     pub captured_turn: Option<Turn>,
+    /// What it pays its owner at the next TurnEnd as things stand.
+    pub income: ProvinceIncome,
+    /// What its population changes by at the next TurnEnd.
+    pub growth: i64,
+    /// Its public order as the next TurnEnd would set it, term by term.
+    pub order: OrderTerms,
+    /// The buildings its owner may order there now.
+    pub buildable: Vec<ContentId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -240,6 +253,7 @@ impl CampaignWorld {
                         .iter()
                         .map(|&t| regs.technologies.id_of(t).clone())
                         .collect(),
+                    budget: self.budget(f.id),
                     next_seq: f.next_seq,
                     ended: f.ended,
                 }),
@@ -272,6 +286,14 @@ impl CampaignWorld {
                         .collect(),
                     unrest_turns: p.unrest_turns,
                     captured_turn: p.captured_turn,
+                    income: self.province_income(p.id),
+                    growth: self.growth(p.id),
+                    order: self.order_terms(p.id),
+                    buildable: self
+                        .buildable(p.id)
+                        .into_iter()
+                        .map(|b| regs.buildings.id_of(b).clone())
+                        .collect(),
                 }),
             })
             .collect();

@@ -371,7 +371,7 @@ fn a_restore_in_the_middle_continues_to_the_same_hashes() {
 }
 
 /// The keys only a row's owner may read, each under the `own` of a row.
-const OWN_ONLY: [&str; 19] = [
+const OWN_ONLY: [&str; 24] = [
     "treasury",
     "research",
     "technologies",
@@ -385,6 +385,11 @@ const OWN_ONLY: [&str; 19] = [
     "recruiting",
     "unrest_turns",
     "captured_turn",
+    "budget",
+    "income",
+    "growth",
+    "order",
+    "buildable",
     "general_wins",
     "general_name_key",
     "movement_left",
@@ -549,7 +554,7 @@ fn the_fair_campaign_view_never_contains_what_its_faction_may_not_know() {
         .count();
     for key in OWN_ONLY {
         let rows_of_rome = match key {
-            "treasury" | "research" | "technologies" | "next_seq" | "ended" => 1,
+            "treasury" | "research" | "technologies" | "budget" | "next_seq" | "ended" => 1,
             "general_wins" | "general_name_key" | "movement_left" | "path" | "reach"
             | "came_from" => own_armies,
             _ => own_provinces.len(),

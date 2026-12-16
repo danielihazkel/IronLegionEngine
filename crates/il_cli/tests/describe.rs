@@ -310,12 +310,14 @@ fn the_campaign_commands_are_listed_with_what_is_built() {
             built.push(kind);
         }
     }
-    // The skeleton's two, the armies' own (T5-021) and the answers to a
-    // battle (T5-025); each system task after them adds its own.
+    // The skeleton's two, the armies' own (T5-021), the answers to a
+    // battle (T5-025) and `Build` (T5-022); each system task after them
+    // adds its own.
     assert_eq!(
         built,
         [
             "MoveArmy",
+            "Build",
             "SetTax",
             "MergeArmies",
             "SplitArmy",

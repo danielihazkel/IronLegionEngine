@@ -438,11 +438,15 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `mod.namespaces_ignored` | `namespaces` on a mod that is not the game |
 | `mod.soft_edge_dropped` | A load-order preference that was dropped |
 | `mod.unknown_enabled` | An enabled mod that was not found |
+| `order.already_building` | A second building ordered in one settlement |
 | `order.bad_result` | A result that is not of the battle that waits |
 | `order.bad_target` | A diplomacy action with no one to receive it |
 | `order.bad_tax_level` | A tax level that does not exist |
 | `order.battle_pending` | A command while a battle waits for its result |
+| `order.cannot_afford` | Recruiting or building that the treasury does not cover |
+| `order.cannot_build` | A building the settlement may not have now |
 | `order.faction_destroyed` | A command of a destroyed faction |
+| `order.in_debt` | Recruiting or building with a treasury below zero |
 | `order.last_regiment` | A split that takes none or all of an army's regiments |
 | `order.no_battle_pending` | An answer to a battle that does not wait |
 | `order.not_built` | A command whose rule is not built yet |

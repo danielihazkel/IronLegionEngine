@@ -407,6 +407,19 @@ mod tests {
 
     const ALIVE: [GeneralFate; 2] = [GeneralFate::Alive, GeneralFate::Alive];
 
+    /// What the end of the battle's turn paid a faction (T5-022): its
+    /// budget as the battle left things, with the people each province had
+    /// before they grew at that same TurnEnd. The treasuries below are
+    /// read after that TurnEnd, so each sum adds it.
+    fn paid(w: &CampaignWorld, faction: FactionId) -> i64 {
+        let mut then = w.clone();
+        let people: Vec<u32> = w.map().provinces.iter().map(|p| p.population).collect();
+        for (province, people) in then.provinces.iter_mut().zip(people) {
+            province.population = people;
+        }
+        then.budget(faction).net()
+    }
+
     #[test]
     fn the_attacker_wins_takes_the_province_and_ransoms_the_general() {
         let (mut w, setup) = assault(&["rome:rome"]);
@@ -435,8 +448,8 @@ mod tests {
         assert_eq!(counts(&w, 3), [(6, 40, 2)]);
         assert!(w.army(ArmyId(4)).is_none());
         // Loot and the ransom, 100 a rank, from the loser to the winner.
-        assert_eq!(w.factions[0].treasury, 2000 + 50 + 100);
-        assert_eq!(w.factions[1].treasury, 2000 - 100);
+        assert_eq!(w.factions[0].treasury, 2000 + 50 + 100 + paid(&w, ROME));
+        assert_eq!(w.factions[1].treasury, 2000 - 100 + paid(&w, GREECE));
         let (rome, greek) = (&w.armies[&ArmyId(2)], &w.armies[&ArmyId(3)]);
         assert_eq!((rome.general.rank, rome.general.wins), (2, 1));
         assert_eq!((greek.general.rank, greek.general.wins), (1, 0));
@@ -503,7 +516,7 @@ mod tests {
         assert_eq!((rome.general.rank, rome.general.wins), (0, 0), "a captain");
         assert_eq!(w.provinces[usize::from(RIPA.0)].owner, GREECE);
         assert_eq!(w.armies[&ArmyId(3)].general.wins, 1, "wounded, and he won");
-        assert_eq!(w.factions[1].treasury, 2050);
+        assert_eq!(w.factions[1].treasury, 2050 + paid(&w, GREECE));
         assert_eq!(
             events[..3],
             [
@@ -556,7 +569,7 @@ mod tests {
         assert_eq!(w.armies[&ArmyId(2)].general.rank, 0);
         assert_eq!(
             (w.factions[0].treasury, w.factions[1].treasury),
-            (199, 2050)
+            (199 + paid(&w, ROME), 2050 + paid(&w, GREECE))
         );
         assert!(events.contains(&CampaignEvent::GeneralDied {
             faction: ROME,
@@ -567,7 +580,10 @@ mod tests {
         w.factions[0].treasury = 200;
         let events = answer(&mut w, result(&setup, Some(1), captured, &[]));
         assert_eq!(w.armies[&ArmyId(2)].general.rank, 2);
-        assert_eq!((w.factions[0].treasury, w.factions[1].treasury), (0, 2250));
+        assert_eq!(
+            (w.factions[0].treasury, w.factions[1].treasury),
+            (paid(&w, ROME), 2250 + paid(&w, GREECE))
+        );
         assert!(events.contains(&CampaignEvent::GeneralRansomed {
             faction: ROME,
             army: ArmyId(2),
@@ -582,7 +598,7 @@ mod tests {
             ..setup
         };
         let events = answer(&mut w, result(&setup, Some(1), captured, &[]));
-        assert_eq!(w.factions[0].treasury, 2000);
+        assert_eq!(w.factions[0].treasury, 2000 + paid(&w, ROME));
         assert!(events.contains(&CampaignEvent::GeneralDied {
             faction: ROME,
             army: ArmyId(2),
@@ -615,8 +631,14 @@ mod tests {
         }
         // The ally's regiments are its own still; the loot was the leader's.
         assert_eq!(counts(&w, 5).len(), 2);
-        assert_eq!(w.factions[usize::from(PERSIA.0)].treasury, 2000);
-        assert_eq!(w.factions[usize::from(ROME.0)].treasury, 2050);
+        assert_eq!(
+            w.factions[usize::from(PERSIA.0)].treasury,
+            2000 + paid(&w, PERSIA)
+        );
+        assert_eq!(
+            w.factions[usize::from(ROME.0)].treasury,
+            2050 + paid(&w, ROME)
+        );
 
         // With satrap gone too there is nowhere to go.
         let (w, events) = beaten(&[POLIS, SATRAP]);

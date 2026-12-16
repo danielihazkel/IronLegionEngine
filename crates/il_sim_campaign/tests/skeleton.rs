@@ -19,7 +19,7 @@ use il_sim_campaign::{
 /// The hash of the flagship's campaign, seed 1, the engine playing every
 /// faction, after one `end_turn`. It moves whenever a step of the turn is
 /// built or the flagship's start changes; say which in the commit.
-const AFTER_ONE_TURN: u64 = 0xc43d_1c4f_a50f_e5a5;
+const AFTER_ONE_TURN: u64 = 0x82a3_eea8_980d_3210;
 
 fn flagship() -> Arc<Registries> {
     static REGS: OnceLock<Arc<Registries>> = OnceLock::new();

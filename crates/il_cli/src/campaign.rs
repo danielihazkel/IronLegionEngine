@@ -129,6 +129,8 @@ pub fn table_rows(world: &CampaignWorld) -> Vec<serde_json::Value> {
                         && world.relations().state(faction.id, other.id) == Relation::War
                 })
                 .count();
+            // What the next TurnEnd pays and costs it, as the view shows.
+            let budget = world.budget(faction.id);
             json!({
                 "turn": world.turn().0,
                 "season": season,
@@ -138,6 +140,8 @@ pub fn table_rows(world: &CampaignWorld) -> Vec<serde_json::Value> {
                 "destroyed": faction.destroyed,
                 "provinces": world.provinces_of(faction.id),
                 "treasury": faction.treasury,
+                "income": budget.income(),
+                "expenses": budget.expenses(),
                 "armies": armies,
                 "regiments": regiments,
                 "soldiers": soldiers,

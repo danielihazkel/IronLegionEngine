@@ -45,7 +45,7 @@
           "own": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["treasury", "research", "technologies", "next_seq", "ended"],
+            "required": ["treasury", "research", "technologies", "budget", "next_seq", "ended"],
             "description": "The faction's books: in the fair view only in the row of the faction observing.",
             "properties": {
               "treasury": { "type": "integer", "description": "Its gold." },
@@ -66,6 +66,32 @@
                 "description": "What it researches, or null."
               },
               "technologies": { "type": "array", "items": { "$ref": "#/$defs/content_id" }, "description": "The technologies it knows." },
+              "budget": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["tax", "goods", "trade", "upkeep", "maintenance", "net"],
+                "description": "What the next TurnEnd pays and costs the faction as things stand now (SIM-CAMP-020, 021). What the turn's resolution changes first (a province taken, a treaty) shows a turn later. All zero for the rebels, who have no economy.",
+                "properties": {
+                  "tax": { "type": "integer", "description": "Gold from its provinces' people, by their tax levels." },
+                  "goods": { "type": "integer", "description": "Gold from its provinces' goods." },
+                  "trade": {
+                    "type": "array",
+                    "description": "A row for each faction it trades with or is allied to while a route joins the two (through no land of a faction at war with either; the rebels' land is open).",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["partner", "gold"],
+                      "properties": {
+                        "partner": { "$ref": "#/$defs/content_id", "description": "The partner." },
+                        "gold": { "type": "integer", "description": "Gold a turn from the partner's goods of a kind this faction has in none of its own provinces." }
+                      }
+                    }
+                  },
+                  "upkeep": { "type": "integer", "description": "Gold its regiments cost a turn." },
+                  "maintenance": { "type": "integer", "description": "Gold its standing buildings cost a turn." },
+                  "net": { "type": "integer", "description": "What the treasury changes by: tax, goods and trade, less upkeep and maintenance." }
+                }
+              },
               "next_seq": { "type": "integer", "minimum": 0, "description": "The sequence number its next command takes (the protocol numbers commands itself)." },
               "ended": { "type": "boolean", "description": "Whether it has ended this turn." }
             }
@@ -87,12 +113,12 @@
           "own": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["population", "tax_level", "public_order", "buildings", "construction", "recruiting", "unrest_turns", "captured_turn"],
+            "required": ["population", "tax_level", "public_order", "buildings", "construction", "recruiting", "unrest_turns", "captured_turn", "income", "growth", "order", "buildable"],
             "description": "What its owner knows of it: in the fair view only in the provinces of the faction observing.",
             "properties": {
               "population": { "type": "integer", "minimum": 0, "description": "The settlement's people." },
               "tax_level": { "enum": [0, 1, 2], "description": "Low, normal or high (`SetTax`)." },
-              "public_order": { "type": "integer", "description": "Public order, from -100 to 100 (SIM-CAMP-021)." },
+              "public_order": { "type": "integer", "description": "Public order as the last TurnEnd set it, from -100 to 100 (SIM-CAMP-023); `order` is what the next one would set." },
               "buildings": { "type": "array", "items": { "$ref": "#/$defs/content_id" }, "description": "The buildings that stand in the settlement." },
               "construction": {
                 "oneOf": [
@@ -125,7 +151,35 @@
                 }
               },
               "unrest_turns": { "type": "integer", "minimum": 0, "description": "Turns in a row its public order has been below the rebellion threshold." },
-              "captured_turn": { "type": ["integer", "null"], "description": "The turn it last changed hands, or null." }
+              "captured_turn": { "type": ["integer", "null"], "description": "The turn it last changed hands, or null." },
+              "income": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["tax", "goods"],
+                "description": "What the province pays its owner at the next TurnEnd as things stand (SIM-CAMP-020).",
+                "properties": {
+                  "tax": { "type": "integer", "description": "Gold from its people at its tax level, with its buildings' and the owner's technologies' `tax_mult`." },
+                  "goods": { "type": "integer", "description": "Gold from its goods, with `production`." }
+                }
+              },
+              "growth": { "type": "integer", "description": "What its population changes by at the next TurnEnd (SIM-CAMP-024)." },
+              "order": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["base", "effects", "tax", "garrison", "capture", "total", "garrison_regiments", "garrison_wanted"],
+                "description": "Its public order as the next TurnEnd would set it, term by term, each signed as it enters the sum (SIM-CAMP-023). A province below zero at `campaign.rebel_turns` TurnEnds in a row raises a rebel army.",
+                "properties": {
+                  "base": { "type": "integer", "description": "`campaign.order_base`." },
+                  "effects": { "type": "integer", "description": "The `public_order` of its buildings and of the owner's technologies." },
+                  "tax": { "type": "integer", "description": "Minus `campaign.tax_unrest` of its tax level." },
+                  "garrison": { "type": "integer", "description": "Minus `campaign.garrison_unrest` for each regiment `garrison_regiments` is short of `garrison_wanted`." },
+                  "capture": { "type": "integer", "description": "Minus `campaign.capture_unrest` for `campaign.capture_unrest_turns` TurnEnds from its capture; else 0." },
+                  "total": { "type": "integer", "minimum": -100, "maximum": 100, "description": "The sum, kept within -100 and 100." },
+                  "garrison_regiments": { "type": "integer", "minimum": 0, "description": "The regiments that keep order: of armies of the owner or its allies standing there, plus its buildings' `garrison`." },
+                  "garrison_wanted": { "type": "integer", "minimum": 0, "description": "The regiments its settlement's tier wants (`campaign.garrison_wanted`)." }
+                }
+              },
+              "buildable": { "type": "array", "items": { "$ref": "#/$defs/content_id" }, "description": "The buildings a `Build` there would be taken for now, gold aside (SIM-CAMP-022); empty while something is under construction." }
             }
           }
         }
