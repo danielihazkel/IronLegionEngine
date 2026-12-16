@@ -12,7 +12,7 @@ use il_data::{
     UnitCategory,
 };
 
-use crate::ai::inputs::{RegRow, SideSnapshot, far};
+use crate::ai::inputs::{Duty, RegRow, SideSnapshot, far};
 use crate::ai::{ArmyPlan, Assignment, Decisions, Role, Stance};
 use crate::command::CommandKind;
 use crate::components::OrderKind;
@@ -300,6 +300,102 @@ pub fn highest_ground(map: &LoadedMap, centre: V2, radius: S) -> V2 {
     best.map_or(centre, |(_, p)| p)
 }
 
+/// SIM-AI-015 (T5-032): the ground a side the time limit favours forms
+/// on, and the first place an attacker looks for it: ground the
+/// attacker's way leads over. Of the heightmap samples the nav grid can
+/// stand on that lie within `radius` of the side's own zone centre, not
+/// behind it as seen from `toward` (the attacker's zone) and no farther
+/// than a quarter of `radius` from the straight way between the two, the
+/// highest; of equal heights the one nearest the centre, then the first
+/// in raster order. `centre` when no sample qualifies. Both sides read it
+/// off the map alone.
+pub fn defender_ground(
+    map: &LoadedMap,
+    nav: &crate::nav::NavGrid,
+    centre: V2,
+    toward: V2,
+    radius: S,
+) -> V2 {
+    let cell = map.height_cell;
+    if cell <= S::ZERO || map.height_cols == 0 || map.height_rows == 0 {
+        return centre;
+    }
+    let way = (toward - centre).normalized_or_zero();
+    let corridor = radius * S::HALF * S::HALF;
+    let r_cells = (radius / cell).floor_i32().max(0);
+    let cx = (centre.x / cell).floor_i32();
+    let cy = (centre.y / cell).floor_i32();
+    // (height, distance from the centre, point)
+    let mut best: Option<(S, S, V2)> = None;
+    for j in (cy - r_cells)..=(cy + r_cells) {
+        if j < 0 || j >= map.height_rows as i32 {
+            continue;
+        }
+        for i in (cx - r_cells)..=(cx + r_cells) {
+            if i < 0 || i >= map.height_cols as i32 {
+                continue;
+            }
+            let p = V2::new(S::from_i32(i) * cell, S::from_i32(j) * cell);
+            let from_centre = p.distance(centre);
+            if from_centre > radius || !nav.is_passable_at(p) {
+                continue;
+            }
+            let d = p - centre;
+            let along = d.dot(way);
+            if along < S::ZERO || (d - way * along).length() > corridor {
+                continue;
+            }
+            let h = map.heights[j as usize * map.height_cols as usize + i as usize];
+            if best.is_none_or(|(bh, bd, _)| h > bh || (h == bh && from_centre < bd)) {
+                best = Some((h, from_centre, p));
+            }
+        }
+    }
+    best.map_or(centre, |(_, _, p)| p)
+}
+
+/// SIM-AI-015 (T5-032): where a side that must close marches while it
+/// sees no enemy. The places, in order: the defender's ground as
+/// [`defender_ground`] reads it, the enemy zone's centre, the map's
+/// centre, its own zone's centre (an enemy that came out may stand behind
+/// it), and round again. It keeps to the place its last plan aimed at
+/// until its line's regiments, by their centroid `here`, stand within
+/// half the approach distance of it (the anchor runs ahead of them, and
+/// in fog what the anchor has reached they have not yet seen), then takes
+/// the next; a last aim that is none of the places (an enemy it has lost
+/// sight of) is walked to first. The plan's `target` is the only state.
+fn search_target(
+    map: &LoadedMap,
+    nav: &crate::nav::NavGrid,
+    snap: &SideSnapshot,
+    profile: &AiProfile,
+    prev: Option<&ArmyPlan>,
+    here: V2,
+) -> V2 {
+    let places = [
+        defender_ground(
+            map,
+            nav,
+            snap.enemy_zone,
+            snap.own_zone,
+            profile.defend_search_radius,
+        ),
+        snap.enemy_zone,
+        V2::new(map.width * S::HALF, map.height * S::HALF),
+        snap.own_zone,
+    ];
+    let Some(prev) = prev else {
+        return places[0];
+    };
+    let reached = here.distance(prev.target) <= profile.approach_distance * S::HALF;
+    match places.iter().position(|p| *p == prev.target) {
+        Some(i) if reached => places[(i + 1) % places.len()],
+        Some(i) => places[i],
+        None if reached || prev.stance != Stance::Attack => places[0],
+        None => prev.target,
+    }
+}
+
 /// The nearest point to `wanted` on the segment from `from` that the nav
 /// grid can stand on, stepping back 8 m at a time (a flank slot in a river
 /// or on rock would otherwise draw a `PathNotFound` every period).
@@ -492,7 +588,13 @@ fn plan_and_note(
             snap.enemy_zone
         }
     };
-    let target = snap.enemy_centroid();
+    // SIM-AI-015: a side that must close and sees nobody goes looking.
+    let searching = snap.duty == Duty::MustClose && snap.enemies.is_empty();
+    let target = if searching {
+        search_target(map, nav, snap, profile, prev, ctx_centroid)
+    } else {
+        snap.enemy_centroid()
+    };
     let to_target = target - ctx_centroid;
     let line_facing = if to_target.length_sq() > S::ZERO {
         Angle::from_direction(to_target.normalized_or_zero())
@@ -627,6 +729,8 @@ fn plan_and_note(
     // The stand-off's start is carried while the stance lasts (T3-010).
     let mut standoff_since = prev.filter(|_| same_stance).and_then(|p| p.standoff_since);
     // ---- the line -------------------------------------------------------
+    // SIM-AI-015: the line halts where it stands to get its breath back.
+    let mut pacing = false;
     let line_anchor = match stance {
         Stance::Attack => match prev.filter(|_| same_stance) {
             // Form up where the line stands (decision 22), moved across to
@@ -681,7 +785,20 @@ fn plan_and_note(
                     standoff_max_ticks: profile.standoff_max_ticks,
                     stepped: d > goal && lag <= lag_limit,
                 });
-                if d > goal && lag <= profile.line_tolerance * S::from_i32(2) {
+                // SIM-AI-015: a side that must close has the whole field
+                // to cross, and a line that marched it without a pause
+                // arrives exhausted and is routed by whoever waited, or
+                // breaks by itself, tired and out of order, in the queue
+                // for a crossing. Until its charge begins it marches only
+                // while its line's mean fatigue is no worse than Active
+                // (SIM-FAT-003): above that every line regiment halts
+                // where it stands, so the line crosses in bounds and
+                // arrives able to rest into a charge.
+                pacing = snap.duty == Duty::MustClose
+                    && !charging
+                    && !line.is_empty()
+                    && line_fatigue > regs.rules.fatigue.thresholds[1];
+                if d > goal && !pacing && lag <= profile.line_tolerance * S::from_i32(2) {
                     let step = profile.advance_step.min(d - goal);
                     let dir = (strike - p.line_anchor).normalized_or_zero();
                     p.line_anchor + dir * step
@@ -692,6 +809,15 @@ fn plan_and_note(
         },
         Stance::Defend => match prev.filter(|_| same_stance) {
             Some(p) => p.line_anchor,
+            // SIM-AI-015: the side the time limit favours forms where
+            // the attacker will look for it.
+            None if snap.duty == Duty::Defends => defender_ground(
+                map,
+                nav,
+                snap.own_zone,
+                snap.enemy_zone,
+                profile.defend_search_radius,
+            ),
             None => highest_ground(map, ctx_centroid, profile.defend_search_radius),
         },
         Stance::Hold => prev
@@ -741,10 +867,16 @@ fn plan_and_note(
         // approach to passable ground: the line anchor keeps stepping
         // across, and once the slots emerge on the far bank the regiments
         // path over the crossing (T2-082).
-        let slot = line
-            .iter()
-            .find(|r| r.id == p.id)
-            .map_or(p.anchor, |r| passable_toward(nav, r.anchor, p.anchor));
+        // A pacing line's slots are where its regiments stand: one sent
+        // on toward a slot it cannot reach would march on the spot and
+        // never rest (SIM-AI-015).
+        let slot = line.iter().find(|r| r.id == p.id).map_or(p.anchor, |r| {
+            if pacing {
+                r.anchor
+            } else {
+                passable_toward(nav, r.anchor, p.anchor)
+            }
+        });
         if let Some(r) = line.iter().find(|r| r.id == p.id) {
             err = err + (slot - r.anchor).dot(forward).abs();
             n_err += 1;
@@ -1085,6 +1217,14 @@ pub fn decide_noted(
         profile.stance_margin,
         rng,
     );
+    // SIM-AI-015 (T5-032): a side that must close never waits, and the
+    // side the time limit favours does not leave its ground for an enemy
+    // it cannot see. The stance's score is kept as scored.
+    let stance = match (snap.duty, stance) {
+        (Duty::MustClose, Stance::Defend | Stance::Hold) => Stance::Attack,
+        (Duty::Defends, Stance::Attack) if snap.enemies.is_empty() => Stance::Defend,
+        (_, stance) => stance,
+    };
     Some(plan_and_note(
         &regs,
         &map,

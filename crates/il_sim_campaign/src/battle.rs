@@ -6,7 +6,9 @@
 //! time it is asked for: while a battle waits the campaign takes no other
 //! command, so the same setup comes out every time.
 
-use il_core::{ArmyId, FactionId, PlayerId, ProvinceId, S, Scalar, Tick, V2, hash_draw_bits};
+use il_core::{
+    ArmyId, BattleId, FactionId, PlayerId, ProvinceId, S, Scalar, Tick, V2, hash_draw_bits,
+};
 use il_data::{BuildingEffectKind, ContentId, Handle, MapDef, MapEdge, UnitCategory, UnitType};
 use il_sim_battle::{
     BattleSetup, GeneralSetup, RegimentSetup, ReinforcementGroup, SOLDIER_CAP, SideSetup,
@@ -474,6 +476,43 @@ impl CampaignWorld {
     /// The setup of the battle the turn waits for, if one waits.
     pub fn pending_setup(&self) -> Option<BattleSetup> {
         self.pending().map(|battle| self.battle_setup(battle))
+    }
+
+    /// The battle `army` would fight if it marched into `province` from
+    /// where it stands and were at war with whoever holds it (T5-032): the
+    /// setup the turn would stop with, as battle 0 of this turn. `None`
+    /// when the army or the province does not exist, the province is its
+    /// own faction's or an ally's, or nothing would defend it. The world
+    /// is not changed; the tools and the tests ask this.
+    pub fn battle_at(&self, army: ArmyId, province: ProvinceId) -> Option<BattleSetup> {
+        let me = self.army(army)?.faction;
+        let owner = self.provinces().get(usize::from(province.0))?.owner;
+        if self.relations().friendly(owner, me) {
+            return None;
+        }
+        let mut world = self.clone();
+        world.relations.set_state(me, owner, crate::Relation::War);
+        let moved = world.armies.get_mut(&army)?;
+        if moved.province != province {
+            moved.came_from = Some(moved.province);
+            moved.province = province;
+        }
+        let moved = moved.clone();
+        let meeting = world.meeting(&moved)?;
+        if meeting.undefended() {
+            return None;
+        }
+        let battle = PendingBattle {
+            id: BattleId::new(world.turn().0, 0),
+            attacker: army,
+            province,
+            defender: meeting.defender,
+            defender_army: meeting.defender_army,
+            garrison: meeting.garrison,
+            attackers: meeting.attackers,
+            defenders: meeting.defenders,
+        };
+        Some(world.battle_setup(&battle))
     }
 
     /// Whether a person or an agent plays the attacker's and the

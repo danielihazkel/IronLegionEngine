@@ -1,0 +1,58 @@
+// Simulation Spec §15.3, the auto-resolve rows, on a battle of a campaign
+// (T5-032, SIM-AI-015, SIM-CAMP-045): Rome's first march of the flagship's
+// campaign, its starting army of three regiments of hastati and one of
+// velites on Samnium's garrison of one regiment of velites, on
+// `rome:valley_crossing` in the rain. This is the battle in which the
+// engine's two sides never found each other (T5-025): the simulated
+// resolver ran to its limit with nobody hurt and gave the field to the
+// defender, where the formula gives it to Rome.
+//
+// The file is the setup the campaign builds for that battle
+// (`CampaignWorld::battle_at`; `crates/il_cli/tests/campaign_battles.rs`
+// fights it for every province): side 0 attacks, side 1 defends, and the
+// battle names the side its time limit favours, so the attacker goes
+// looking and the defender keeps to its ground (SIM-AI-015). For each seed
+// the formula resolves the setup and the simulated resolver fights it with
+// the engine on both sides; the formula's share of attacker wins must be
+// within 20 points of the battles', and each side's mean loss, as the
+// campaign applies a result, within 20 points too.
+//
+// The harness's own run of each seed is one tick (the clause runs the
+// battles itself, to their end), and the determinism budget is a token
+// one: with no command the two sides only deploy and stand.
+{
+  map_id: "rome:valley_crossing",
+  seed: 0,
+  weather: "rain",
+  time_limit_ticks: 48000,
+  determinism: { ticks: 200, snapshot_at: 100 },
+  victory: { timeout_winner: 1 },
+  sides: [
+    {
+      faction: "rome:rome", player: 0, deployment_zone: 0,
+      general: { unit_type: "rome:general", rank: 1, name_key: "rome.generals.placeholder" },
+      regiments: [
+        { id: 0, unit_type: "rome:hastati", count: 120, experience: 0 },
+        { id: 1, unit_type: "rome:hastati", count: 120, experience: 0 },
+        { id: 2, unit_type: "rome:hastati", count: 120, experience: 0 },
+        { id: 3, unit_type: "rome:velites", count: 120, experience: 0 },
+      ],
+    },
+    {
+      faction: "rome:rebels", player: 1, deployment_zone: 1,
+      // A garrison is led by a captain: rank 0.
+      general: { unit_type: "rome:general", rank: 0, name_key: "rome.generals.placeholder" },
+      regiments: [
+        { id: 4, unit_type: "rome:velites", count: 120, experience: 0 },
+      ],
+    },
+  ],
+  bands: {
+    seeds: 50,
+    seed_base: 5400,
+    tick_limit: 1,
+    assertions: [
+      { name: "the formula agrees with the battles", kind: "autoresolve_matches", win_tolerance: 0.2, loss_tolerance: 0.2 },
+    ],
+  },
+}

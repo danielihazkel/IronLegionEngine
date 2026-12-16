@@ -33,6 +33,13 @@ jobs:
       - name: Run the bands (50 seeds each)
         run: cargo test --release -p il_tests --test scenarios -- --ignored --nocapture
 
+      # T5-032 (SIM-AI-015): the battle of every province of the flagship's
+      # campaign, on each battle map its terrain allows and in each weather,
+      # with the engine on both sides: every one is decided by arms, none by
+      # the clock. 120 battles, about ten minutes.
+      - name: The engine's two sides find each other on every campaign battle
+        run: cargo test --release -p il_cli --test campaign_battles -- --ignored --nocapture
+
       # T2-101 (REQ-SAVE-005): record a full AI-versus-AI battle and verify
       # its replay by re-simulation on eight threads. Nothing binary is
       # committed; this is the `tests/replays/` of TDD §17.

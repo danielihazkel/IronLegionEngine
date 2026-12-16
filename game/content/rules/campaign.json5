@@ -71,9 +71,9 @@
     river_bonus: 0.15,
     winner_loss: 0.15,
     loser_loss: 0.4,
-    loser_loss_max: 0.7,
+    loser_loss_max: 0.5,
     fled_share: 0.3,
     general_death_chance: 0.15,
-    max_ticks: 12000,
+    max_ticks: 48000,
   },
 }
