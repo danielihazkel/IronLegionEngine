@@ -550,6 +550,34 @@ impl InputProvider for RegimentContext<'_> {
             | InputId::Aggression
             | InputId::CasualtyFraction
             | InputId::EnemyVisible => S::ZERO,
+            // Nor do a campaign's.
+            InputId::ProvinceValue
+            | InputId::AttackOdds
+            | InputId::MarchTurns
+            | InputId::OwnerIsRebels
+            | InputId::Threat
+            | InputId::GarrisonDeficit
+            | InputId::ArmyShortfall
+            | InputId::CompositionNeed
+            | InputId::Affordable
+            | InputId::PaybackTurns
+            | InputId::BuildingWorth
+            | InputId::Unrest
+            | InputId::InDebt
+            | InputId::Attitude
+            | InputId::PowerRatio
+            | InputId::CampaignAggression
+            | InputId::Expansionism
+            | InputId::Greed
+            | InputId::Loyalty
+            | InputId::WarTurns
+            | InputId::WarLosses
+            | InputId::WarGains
+            | InputId::WarsNow
+            | InputId::TradeGain
+            | InputId::Borders
+            | InputId::TechCost
+            | InputId::UpkeepShare => S::ZERO,
         }
     }
 }

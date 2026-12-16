@@ -64,6 +64,12 @@ impl CampaignWorld {
         for last in &r.last_war {
             write_option(&mut h, last);
         }
+        for since in &r.war_since {
+            write_option(&mut h, since);
+        }
+        for taken in &r.war_taken {
+            h.write_u16(*taken);
+        }
         write_len(&mut h, r.offers.len());
         for offer in &r.offers {
             h.write(&offer.from);
@@ -150,6 +156,33 @@ impl CampaignWorld {
             h.write(&order.target);
             h.write(&order.action);
             h.write_i64(order.gold);
+        }
+
+        h.write_u8(u8::from(self.engine_idle));
+        // What each faction chose at its last AiPhase.
+        write_len(&mut h, self.ai_choices.len());
+        for choices in &self.ai_choices {
+            write_len(&mut h, choices.len());
+            for c in choices {
+                h.write(&c.channel);
+                h.write_u16(c.action);
+                h.write(&c.score);
+                match c.subject {
+                    crate::ai::AiSubject::None => h.write_u8(0),
+                    crate::ai::AiSubject::Province(p) => {
+                        h.write_u8(1);
+                        h.write(&p);
+                    }
+                    crate::ai::AiSubject::Faction(f) => {
+                        h.write_u8(2);
+                        h.write(&f);
+                    }
+                    crate::ai::AiSubject::Army(a) => {
+                        h.write_u8(3);
+                        h.write(&a);
+                    }
+                }
+            }
         }
 
         h.write_u16(self.next_army);

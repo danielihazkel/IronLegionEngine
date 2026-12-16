@@ -484,7 +484,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn world_of(map: &str, humans: &[&str]) -> CampaignWorld {
-        CampaignWorld::new(
+        let mut world = CampaignWorld::new(
             &CampaignStart {
                 map: id(map),
                 seed: 1,
@@ -492,7 +492,10 @@ pub(crate) mod tests {
             },
             regs(),
         )
-        .expect("the campaign starts")
+        .expect("the campaign starts");
+        // The engine's factions give no orders here: one rule at a time.
+        world.set_engine_idle(true);
+        world
     }
 
     /// The flagship's campaign with Rome played.

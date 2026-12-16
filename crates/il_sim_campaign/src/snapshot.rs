@@ -21,7 +21,7 @@ use crate::world::{
 /// Bumped whenever the encoding changes; `il_save` migrations key on it.
 /// 1: the skeleton (T5-020). 2: a pending battle keeps the armies that
 /// fight it (T5-021).
-pub const CAMPAIGN_SNAPSHOT_VERSION: u32 = 2;
+pub const CAMPAIGN_SNAPSHOT_VERSION: u32 = 3;
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum SnapshotError {
@@ -101,6 +101,10 @@ struct Snap {
     attitude: Vec<S>,
     last_war: Vec<Option<Turn>>,
     offers: Vec<Offer>,
+    war_since: Vec<Option<Turn>>,
+    war_taken: Vec<u16>,
+    ai_choices: Vec<Vec<crate::ai::AiChoice>>,
+    engine_idle: bool,
     pending: Option<PendingBattle>,
     diplomacy_queue: Vec<DiplomacyOrder>,
     next_army: u16,
@@ -187,6 +191,10 @@ impl CampaignWorld {
             attitude: self.relations.attitude.clone(),
             last_war: self.relations.last_war.clone(),
             offers: self.relations.offers.clone(),
+            war_since: self.relations.war_since.clone(),
+            war_taken: self.relations.war_taken.clone(),
+            ai_choices: self.ai_choices.clone(),
+            engine_idle: self.engine_idle,
             pending: self.pending.clone(),
             diplomacy_queue: self.diplomacy_queue.clone(),
             next_army: self.next_army,
@@ -365,7 +373,11 @@ impl CampaignWorld {
                 attitude: snap.attitude,
                 last_war: snap.last_war,
                 offers: snap.offers,
+                war_since: snap.war_since,
+                war_taken: snap.war_taken,
             },
+            ai_choices: snap.ai_choices,
+            engine_idle: snap.engine_idle,
             pending: snap.pending,
             diplomacy_queue: snap.diplomacy_queue,
             next_army: snap.next_army,

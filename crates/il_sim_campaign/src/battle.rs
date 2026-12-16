@@ -569,7 +569,10 @@ mod tests {
             seed: 1,
             humans: humans.iter().map(|h| id(h)).collect(),
         };
-        CampaignWorld::new(&start, regs()).expect("the campaign starts")
+        let mut world = CampaignWorld::new(&start, regs()).expect("the campaign starts");
+        // The engine's factions give no orders here: one rule at a time.
+        world.set_engine_idle(true);
+        world
     }
 
     fn place(w: &mut CampaignWorld, army: u16, province: ProvinceId) {

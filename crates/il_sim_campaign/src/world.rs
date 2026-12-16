@@ -189,6 +189,12 @@ pub struct Relations {
     pub(crate) last_war: Vec<Option<Turn>>,
     /// At most one from a faction to another, in `(from, to)` order.
     pub(crate) offers: Vec<Offer>,
+    /// Symmetric: the turn the war between the two was first noted
+    /// (T5-026; `ai::note_wars`), none while they are not at war.
+    pub(crate) war_since: Vec<Option<Turn>>,
+    /// `war_taken[a × n + b]` is the provinces `a` has taken from `b` in
+    /// their war.
+    pub(crate) war_taken: Vec<u16>,
 }
 
 impl Relations {
@@ -199,6 +205,8 @@ impl Relations {
             attitude: vec![S::ZERO; n * n],
             last_war: vec![None; n * n],
             offers: Vec::new(),
+            war_since: vec![None; n * n],
+            war_taken: vec![0; n * n],
         }
     }
 
@@ -228,6 +236,16 @@ impl Relations {
 
     pub fn last_war(&self, a: FactionId, b: FactionId) -> Option<Turn> {
         self.last_war[self.at(a, b)]
+    }
+
+    /// The turn the war between the two was first noted by an `AiPhase`.
+    pub fn war_since(&self, a: FactionId, b: FactionId) -> Option<Turn> {
+        self.war_since[self.at(a, b)]
+    }
+
+    /// The provinces `a` has taken from `b` in their war.
+    pub fn war_taken(&self, a: FactionId, b: FactionId) -> u16 {
+        self.war_taken[self.at(a, b)]
     }
 
     pub fn offers(&self) -> &[Offer] {
@@ -291,6 +309,12 @@ pub struct CampaignWorld {
     pub(crate) next_regiment: u32,
     /// Battles met so far this turn: the next battle's index.
     pub(crate) battles_this_turn: u16,
+    /// What each engine faction chose at its last `AiPhase`, by faction
+    /// id (T5-026).
+    pub(crate) ai_choices: Vec<Vec<crate::ai::AiChoice>>,
+    /// The engine's factions give no orders of their own (they still
+    /// answer offers): see `set_engine_idle`.
+    pub(crate) engine_idle: bool,
     pub(crate) rng: CampaignRng,
 }
 
@@ -529,6 +553,8 @@ impl CampaignWorld {
             next_army,
             next_regiment,
             battles_this_turn: 0,
+            ai_choices: Vec::new(),
+            engine_idle: false,
             rng: CampaignRng::new(start.seed),
             regs: Arc::clone(&regs),
         };

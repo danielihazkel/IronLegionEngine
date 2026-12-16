@@ -93,6 +93,12 @@ pub struct CampaignRunReport {
     pub winner: Option<(u32, ContentId)>,
     /// Each faction destroyed in the run, with the turn that ended with it.
     pub destroyed: Vec<(u32, ContentId)>,
+    /// How many events of each kind the run raised, by the event's name.
+    pub events: std::collections::BTreeMap<&'static str, u32>,
+    /// Each command an engine faction gave itself that the rules refused:
+    /// the turn, the faction and the refusal's code. A fault of the
+    /// campaign AI (T5-026); none in a sound run.
+    pub ai_rejected: Vec<(u32, ContentId, &'static str)>,
     pub snapshot: Option<PathBuf>,
     pub table: Option<PathBuf>,
     /// Rows written to the table.
@@ -262,6 +268,8 @@ pub fn run(opts: &CampaignRunOptions, out: &mut dyn Write) -> anyhow::Result<Cam
     let mut hashes = Vec::new();
     let mut winner = None;
     let mut destroyed = Vec::new();
+    let mut counts = std::collections::BTreeMap::new();
+    let mut ai_rejected = Vec::new();
     let mut snapshot = None;
     let mut take_snapshot = |world: &CampaignWorld| -> anyhow::Result<()> {
         if opts.snapshot_at == Some(world.turn().0) {
@@ -308,7 +316,18 @@ pub fn run(opts: &CampaignRunOptions, out: &mut dyn Write) -> anyhow::Result<Cam
             );
         }
         for event in &events {
+            *counts
+                .entry(crate::play_campaign::event_name(event))
+                .or_insert(0u32) += 1;
             match event {
+                CampaignEvent::AiCommandRejected { faction, reason } => {
+                    let id = world.faction_content(*faction).clone();
+                    eprintln!(
+                        "# ai_rejected turn={ended} faction={id} reason={}",
+                        reason.code()
+                    );
+                    ai_rejected.push((ended, id, reason.code().as_str()));
+                }
                 CampaignEvent::FactionDestroyed { faction } => {
                     let id = world.faction_content(*faction).clone();
                     eprintln!("# destroyed turn={ended} faction={id}");
@@ -349,6 +368,8 @@ pub fn run(opts: &CampaignRunOptions, out: &mut dyn Write) -> anyhow::Result<Cam
         hashes,
         winner,
         destroyed,
+        events: counts,
+        ai_rejected,
         snapshot,
         table: opts.table.clone(),
         rows,

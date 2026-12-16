@@ -140,6 +140,12 @@ pub enum CampaignEvent {
     FactionDestroyed {
         faction: FactionId,
     },
+    /// A command an engine faction gave itself was refused (T5-026): a
+    /// fault of the campaign AI, which decides only what the rules take.
+    AiCommandRejected {
+        faction: FactionId,
+        reason: crate::command::RejectReason,
+    },
     CampaignWon {
         faction: FactionId,
     },

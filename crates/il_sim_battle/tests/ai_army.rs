@@ -637,8 +637,14 @@ fn skirmishers_stand_off_from_the_enemy_line_and_aim_at_it() {
 #[test]
 fn standoff_ends_after_its_cap() {
     let regs = common::regs_with_mod("quick_standoff");
-    let cap = regs.ai_profiles.iter().next().unwrap().1.standoff_max_ticks;
-    assert_eq!(cap, 300);
+    // The mod caps the flagship's profile and each power's own copy of it.
+    let caps: Vec<u32> = regs
+        .ai_profiles
+        .iter()
+        .map(|(_, p)| p.standoff_max_ticks)
+        .collect();
+    assert_eq!(caps, [300; 4]);
+    let cap = caps[0];
     let mut w = BattleWorld::new(&screened_enemy(350), regs).unwrap();
     let mut since: Option<(Tick, S)> = None;
     let mut closed_at: Option<Tick> = None;

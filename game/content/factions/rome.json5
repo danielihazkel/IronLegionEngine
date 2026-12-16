@@ -8,7 +8,9 @@
   colour_primary: "#b03a2e",
   colour_secondary: "#e0c060",
   units: ["rome:hastati", "rome:velites", "rome:principes", "rome:general"],
-  ai_profile: "rome:default_ai",
+  ai_profile: "rome:rome_ai",
+  // How it behaves on the campaign map (SIM-CAMP-031, 050; T5-026).
+  diplomacy_personality: { aggression: 0.75, loyalty: 0.55, greed: 0.45, expansionism: 0.85 },
   sound_set: "rome:battle",
   tech_tree: "rome:tree",
 }

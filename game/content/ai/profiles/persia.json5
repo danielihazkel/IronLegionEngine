@@ -1,0 +1,15 @@
+// Persia on the campaign map (T5-026; decision of 2026-12-16): greedy and
+// less loyal, large mixed armies with cavalry.
+{
+  $from: "rome:default_ai",
+  id: "persia:persia_ai",
+  action_sets: ["rome:army_default", "rome:regiment_default", "rome:campaign_default"],
+  campaign: {
+    army_strength_target: 3,
+    composition: [
+      { category: "cavalry", fraction: 0.5 },
+      { category: "ranged", fraction: 0.5 },
+    ],
+    min_garrison: 1,
+  },
+}

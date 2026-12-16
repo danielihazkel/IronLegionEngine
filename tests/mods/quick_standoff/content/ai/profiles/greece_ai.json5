@@ -1,0 +1,8 @@
+// The same cap on a power's own profile: it is a copy of the flagship's
+// made at load (`$from`), so an override of `rome:default_ai` does not
+// reach it (T5-026).
+{
+  id: "greece:greece_ai",
+  $override: "merge",
+  standoff_max_ticks: 300,
+}

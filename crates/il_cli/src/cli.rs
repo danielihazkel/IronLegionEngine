@@ -1309,6 +1309,12 @@ fn campaign_run(a: CampaignRunArgs, out: &mut dyn Write) -> anyhow::Result<Outco
         "hashes": hashes,
         "winner": report.winner.as_ref().map(met),
         "destroyed": report.destroyed.iter().map(met).collect::<Vec<_>>(),
+        "events": report.events,
+        "ai_rejected": report
+            .ai_rejected
+            .iter()
+            .map(|(turn, faction, reason)| json!({ "turn": turn, "faction": faction.as_str(), "reason": reason }))
+            .collect::<Vec<_>>(),
         "snapshot": report.snapshot.as_deref().map(display_path),
         "table": report.table.as_deref().map(display_path),
         "rows": report.rows,

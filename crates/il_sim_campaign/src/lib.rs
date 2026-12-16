@@ -10,6 +10,7 @@
 //! snapshots and is viewed. Every step of a turn but the last, destruction
 //! and victory, does nothing until its task (see [`turn`]).
 
+pub mod ai;
 pub mod apply_result;
 pub mod autoresolve;
 pub mod battle;
@@ -30,6 +31,7 @@ pub mod view;
 pub mod wire;
 pub mod world;
 
+pub use ai::{AiChoice, AiSubject};
 pub use apply_result::result_fits;
 pub use autoresolve::{Odds, odds, statistical};
 pub use command::{
@@ -43,9 +45,9 @@ pub use phase::{TurnPhase, Waiting};
 pub use route::March;
 pub use snapshot::{CAMPAIGN_SNAPSHOT_VERSION, SnapshotError};
 pub use view::{
-    ArmyOwnView, ArmyView, BattleForceView, CampaignView, FactionOwnView, FactionView,
-    PendingBattleView, ProposalView, ProvinceOwnView, ProvinceView, RegimentView, RelationView,
-    Viewer,
+    AiChoiceView, ArmyOwnView, ArmyView, BattleForceView, CampaignView, FactionOwnView,
+    FactionView, PendingBattleView, ProposalView, ProvinceOwnView, ProvinceView, RegimentView,
+    RelationView, Viewer,
 };
 pub use wire::{CampaignRecording, RecordedCommand, ReplayError, WireCommand, WireError};
 pub use world::{

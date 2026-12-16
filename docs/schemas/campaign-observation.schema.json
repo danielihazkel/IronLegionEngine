@@ -42,6 +42,30 @@
           "rebels": { "type": "boolean", "description": "True for the map's rebel faction." },
           "destroyed": { "type": "boolean", "description": "True once it owns no province and has no army." },
           "provinces": { "type": "integer", "minimum": 0, "description": "How many provinces it owns, which everyone knows." },
+          "ai": {
+            "type": "array",
+            "description": "The debug view alone: what the faction chose at its last AiPhase, a row a category in the order it decided (economy, army, research, diplomacy, then the best of its armies' marches as expansion); a category in which nothing reached its threshold has no row. Empty for a faction an agent plays, the rebels and a destroyed faction (SIM-CAMP-050).",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["category", "action", "score", "about"],
+              "properties": {
+                "category": { "enum": ["expansion", "army", "economy", "research", "diplomacy"], "description": "The decision category." },
+                "action": { "type": "string", "description": "The name of the action that won, in the campaign action set of the faction's AI profile." },
+                "score": { "type": "number", "description": "Its score for the candidate it chose, to three places." },
+                "about": {
+                  "type": ["object", "null"],
+                  "additionalProperties": false,
+                  "description": "The candidate: a province (to march on, to build or recruit in, to tax), a faction (of a diplomatic action) or an army (to join, or whose regiment is disbanded); null for research.",
+                  "properties": {
+                    "province": { "type": "string", "description": "The province's id on the map." },
+                    "faction": { "type": "string", "description": "The faction's content id." },
+                    "army": { "type": "integer", "minimum": 0, "description": "The army's id." }
+                  }
+                }
+              }
+            }
+          },
           "own": {
             "type": "object",
             "additionalProperties": false,

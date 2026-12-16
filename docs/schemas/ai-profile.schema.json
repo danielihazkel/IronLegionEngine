@@ -61,15 +61,15 @@
         { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/contentId" } },
         { "$ref": "#/$defs/listOp" }
       ],
-      "description": "One army set and one regiment set under content/ai/actions/, in any order."
+      "description": "One army set and one regiment set under content/ai/actions/, in any order, and at most one campaign set: a faction that plays a campaign needs it and the `campaign` block (`campaign.no_ai`)."
     },
     "campaign": {
       "type": "object",
       "additionalProperties": false,
       "required": ["army_strength_target"],
-      "description": "Campaign personality (Phase 5; parsed and hashed now, unread until then).",
+      "description": "The faction's character on the campaign map (SIM-CAMP-050, 051; T5-026). A faction a campaign map's start names needs it, with a campaign action set in `action_sets` (`campaign.no_ai`).",
       "properties": {
-        "army_strength_target": { "type": "number", "minimum": 0, "maximum": 100, "description": "Army strength the campaign AI recruits toward, relative to its neighbours (SIM-CAMP-050); Phase 5, parsed and hashed but unread." },
+        "army_strength_target": { "type": "number", "minimum": 0, "maximum": 100, "description": "The field army the faction recruits toward, as a multiple of the strongest defence, in regiments, that it sees or guesses next to its land; the floors of its provinces come on top (SIM-CAMP-050, input `army_shortfall`)." },
         "composition": {
           "type": "array", "default": [],
           "items": {
@@ -79,9 +79,9 @@
               "fraction": { "$ref": "#/$defs/unitInterval", "description": "Share of the army, 0 to 1, this category should make up." }
             }
           },
-          "description": "Target share of the army per unit category when recruiting (SIM-CAMP-050); Phase 5, parsed and hashed but unread."
+          "description": "The share of each unit category the faction recruits toward (input `composition_need`); the need of a category it does not list is 0, and with no list every unit's need is 1 (SIM-CAMP-050)."
         },
-        "min_garrison": { "type": "integer", "minimum": 0, "maximum": 255, "default": 0, "description": "Garrison below which the campaign AI never leaves a settlement (SIM-CAMP-051); Phase 5, parsed and hashed but unread." }
+        "min_garrison": { "type": "integer", "minimum": 0, "maximum": 255, "default": 0, "description": "The regiments the faction keeps standing in every province of its own; where public order asks for more, it keeps more (SIM-CAMP-051)." }
       }
     }
   }

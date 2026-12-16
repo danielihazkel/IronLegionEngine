@@ -44,7 +44,7 @@ pub mod zone;
 pub use ability::{Ability, Effect, Stacking, Stat, Targeting};
 pub use ai::{
     ActionDef, ActionKind, AiActionSet, AiProfile, CampaignProfile, Channel, Consideration, Curve,
-    InputId, InputScope,
+    InputId, InputScope, TreatyName,
 };
 pub use campaign_map::{
     CampaignEdge, CampaignEdgeKind, CampaignMap, CampaignSize, Good, ProvinceDef, Resource,

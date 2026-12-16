@@ -376,7 +376,7 @@ cargo test -p il_cli --test campaign_map
 
 ### 5o. A campaign played by the engine (`il_cli campaign run`, T5-027)
 
-A campaign's turns ended one after another with no window, every faction the engine's: the campaign's twin of `il_cli run` (Agent Interface Spec §5.6). Until the campaign's systems are built (T5-021 on) a turn changes little but its number, so the lines below say that the campaign is the same every time, not yet that it is a good one.
+A campaign's turns ended one after another with no window, every faction the engine's: the campaign's twin of `il_cli run` (Agent Interface Spec §5.6). Since T5-026 the engine's factions give their own orders (they build, recruit, research, treat with each other and march), so this is a campaign that plays itself; the lines below say that it is the same campaign every time, and the campaign bands (T5-031) will say whether it is a good one.
 
 ```
 cargo run -q -p il_cli -- campaign run rome:mediterranean --turns 20
@@ -391,7 +391,7 @@ cargo test -p il_tests --test campaign_determinism
 cargo test -p il_cli --test campaign_run
 ```
 
-- **What it prints.** A `turn,hash` line after each turn: the turn the campaign has reached and the world's hash there, sixteen hex digits. The same content, map and `--seed` (1 unless given) print the same lines on every system; `--hash-every K` prints every K-th, `--hash-log F` writes them to a file. A faction destroyed and a campaign won are named on standard error (`# won turn=31 faction=rome:rome`).
+- **What it prints.** A `turn,hash` line after each turn: the turn the campaign has reached and the world's hash there, sixteen hex digits. The same content, map and `--seed` (1 unless given) print the same lines on every system; `--hash-every K` prints every K-th, `--hash-log F` writes them to a file. A faction destroyed and a campaign won are named on standard error (`# won turn=31 faction=rome:rome`). With `--json`, `data.events` counts the run's events by name (`WarDeclared`, `ProvinceCaptured`, `TechResearched`…) and `data.ai_rejected` lists every command an engine faction gave itself that the rules refused, each also a `# ai_rejected` line on standard error: the list is empty in a sound run, and an entry is a fault of the engine to report, not of the game.
 - **`--turns N`** is the turn to play to, as `run --ticks` is a battle's tick: a run restored at turn 10 with `--turns 20` plays ten turns.
 - **`--snapshot-at T`** writes the world when it stands at turn `T` (`target/campaign/snapshot.bin`, or `--snapshot-out F`) and goes on; **`--restore-from F`** starts from such a file, with its seed, and prints the lines of the unbroken run from there. The map named on the line must be the snapshot's.
 - **`--table F`** writes a row a faction a turn as JSON Lines, the start first: `turn`, `season`, `year`, `faction`, `rebels`, `destroyed`, `provinces`, `treasury`, `income`, `expenses` (what the next turn's end pays and costs it as things stand), `armies`, `regiments`, `soldiers`, `wars` (the powers it fights; the rebels, who fight everyone, are not counted). The columns grow with the campaign's systems.

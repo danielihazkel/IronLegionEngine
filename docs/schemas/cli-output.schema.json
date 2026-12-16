@@ -654,7 +654,7 @@
             "required": ["input", "scope", "raw", "description"],
             "properties": {
               "input": { "type": "string", "description": "The input's name, as a consideration's `input` writes it." },
-              "scope": { "enum": ["any", "regiment", "army"], "description": "The action sets that may read it: those of this `scope`; `any` fits both." },
+              "scope": { "enum": ["any", "regiment", "army", "campaign"], "description": "The action sets that may read it: those of this `scope`; `any` fits all three." },
               "raw": { "type": "string", "description": "What the input yields before the consideration divides it by its `scale`: `0 or 1`, `0 to 1`, `metres`." },
               "description": { "type": "string", "description": "What the input measures." }
             }

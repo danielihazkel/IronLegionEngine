@@ -55,7 +55,10 @@ fn world_of(map: &str, seed: u64, humans: &[&str]) -> CampaignWorld {
         seed,
         humans: humans.iter().map(|h| id(h)).collect(),
     };
-    CampaignWorld::new(&start, regs()).expect("the campaign starts")
+    let mut world = CampaignWorld::new(&start, regs()).expect("the campaign starts");
+    // The engine's factions give no orders here: one rule at a time.
+    world.set_engine_idle(true);
+    world
 }
 
 fn marches(humans: &[&str]) -> CampaignWorld {

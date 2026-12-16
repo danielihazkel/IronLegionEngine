@@ -1,0 +1,16 @@
+// Rome on the campaign map (T5-026; decision of 2026-12-16): expansionist
+// and aggressive, heavy infantry. The battle numbers are the default
+// profile's; the campaign bands tune the campaign block (T5-031).
+{
+  $from: "rome:default_ai",
+  id: "rome:rome_ai",
+  action_sets: ["rome:army_default", "rome:regiment_default", "rome:campaign_default"],
+  campaign: {
+    army_strength_target: 2.5,
+    composition: [
+      { category: "infantry", fraction: 0.75 },
+      { category: "skirmisher", fraction: 0.25 },
+    ],
+    min_garrison: 1,
+  },
+}

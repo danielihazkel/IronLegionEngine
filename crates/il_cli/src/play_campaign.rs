@@ -18,8 +18,8 @@ use il_core::{FactionId, Scalar};
 use il_data::json5::{FileId, parse_json5};
 use il_data::{ContentId, Registries};
 use il_sim_campaign::{
-    CampaignEvent, CampaignRecording, CampaignStart, CampaignView, CampaignWorld, PendingBattle,
-    RecordedCommand, SetupError, Viewer, Waiting, WireCommand, WireError,
+    AiSubject, CampaignEvent, CampaignRecording, CampaignStart, CampaignView, CampaignWorld,
+    PendingBattle, RecordedCommand, SetupError, Viewer, Waiting, WireCommand, WireError,
 };
 use serde_json::{Map, Value, json};
 
@@ -168,6 +168,7 @@ pub fn event_name(event: &CampaignEvent) -> &'static str {
         CampaignEvent::ProposalReceived { .. } => "ProposalReceived",
         CampaignEvent::ProposalAnswered { .. } => "ProposalAnswered",
         CampaignEvent::DiplomacyLapsed { .. } => "DiplomacyLapsed",
+        CampaignEvent::AiCommandRejected { .. } => "AiCommandRejected",
         CampaignEvent::TechResearched { .. } => "TechResearched",
         CampaignEvent::BuildingCompleted { .. } => "BuildingCompleted",
         CampaignEvent::RegimentRecruited { .. } => "RegimentRecruited",
@@ -229,7 +230,8 @@ fn event_known(world: &CampaignWorld, event: &CampaignEvent, agent: &[FactionId]
         CampaignEvent::ProposalReceived { from, to, .. }
         | CampaignEvent::ProposalAnswered { from, to, .. }
         | CampaignEvent::DiplomacyLapsed { from, to, .. } => mine(from) || mine(to),
-        CampaignEvent::TechResearched { faction, .. } => mine(faction),
+        CampaignEvent::TechResearched { faction, .. }
+        | CampaignEvent::AiCommandRejected { faction, .. } => mine(faction),
         CampaignEvent::BuildingCompleted { province, .. }
         | CampaignEvent::RebellionSpawned { province, .. } => my_province(province),
     }
@@ -290,6 +292,29 @@ pub fn observation(world: &CampaignWorld, view: &CampaignView, agent: &[FactionI
             row.insert("rebels".into(), json!(f.rebels));
             row.insert("destroyed".into(), json!(f.destroyed));
             row.insert("provinces".into(), json!(f.provinces));
+            // What an engine faction chose at its last AiPhase: the debug
+            // view alone.
+            if !view.fair {
+                let ai: Vec<Value> = f
+                    .ai
+                    .iter()
+                    .map(|c| {
+                        let about = match c.subject {
+                            AiSubject::None => Value::Null,
+                            AiSubject::Province(p) => json!({ "province": province(p) }),
+                            AiSubject::Faction(other) => json!({ "faction": faction(other) }),
+                            AiSubject::Army(a) => json!({ "army": a.0 }),
+                        };
+                        json!({
+                            "category": c.channel.name(),
+                            "action": c.action,
+                            "score": crate::observe::rounded(c.score.to_f32_render(), 3),
+                            "about": about,
+                        })
+                    })
+                    .collect();
+                row.insert("ai".into(), json!(ai));
+            }
             if let Some(own) = &f.own {
                 row.insert(
                     "own".into(),

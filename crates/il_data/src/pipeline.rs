@@ -486,6 +486,26 @@ fn campaign_map_faults(
             }
         }
     }
+    // The engine may play any faction the start names (T5-026).
+    for (i, f) in map.start.factions.iter().enumerate() {
+        let Some(handle) = f.handle else { continue };
+        let faction = regs.factions.get(handle);
+        let played = faction
+            .ai_profile_handle
+            .map(|p| regs.ai_profiles.get(p))
+            .is_some_and(|p| p.campaign.is_some() && p.campaign_set.is_some());
+        if !played {
+            faults.push((
+                codes::CAMPAIGN_NO_AI,
+                format!("start.factions[{i}].faction"),
+                format!(
+                    "{} begins the campaign {} but its AI profile {} lacks a `campaign` block or a campaign action set, so the engine could not play it",
+                    f.faction, map.id, faction.ai_profile
+                ),
+                "an AI profile with a `campaign` block and an action set of scope `campaign` in `action_sets`",
+            ));
+        }
+    }
     for (i, p) in map.provinces.iter().enumerate() {
         if !fought.contains(p.terrain.as_str()) {
             let have: Vec<&str> = fought.iter().copied().collect();
@@ -1199,8 +1219,9 @@ mod tests {
             "line, column, loose, square (T2-080) and the cohort (T3-040)"
         );
         // T2-080: the AI kinds and the faction's resolved profile.
-        assert_eq!(regs.ai_action_sets.len(), 2);
-        assert_eq!(regs.ai_profiles.len(), 1);
+        // T5-026: the campaign action set and a profile for each power.
+        assert_eq!(regs.ai_action_sets.len(), 3);
+        assert_eq!(regs.ai_profiles.len(), 4);
         let profile = regs.ai_profiles.get(
             regs.ai_profiles
                 .lookup(&ContentId::new("rome:default_ai").unwrap())
@@ -1227,7 +1248,7 @@ mod tests {
             regs.ai_profiles
                 .id_of(rome.ai_profile_handle.unwrap())
                 .as_str(),
-            "rome:default_ai"
+            "rome:rome_ai"
         );
         assert_eq!(
             regs.formations.id_of(hastati.default_formation()).as_str(),
