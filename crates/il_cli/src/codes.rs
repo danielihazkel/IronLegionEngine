@@ -96,10 +96,10 @@ il_data::codes! {
         "The file is another kind of save, or a replay written with another replay format version.",
         "Give a `.ilrp` file written by this build (`autoresolve --record-replay`, or the application).";
     CONTENT_DIFFERS = "cli.content_differs", "A replay or a save written with other content",
-        "The loaded content's hash differs from the one stored in the file: a replay's hashes are not expected to match, and a battle save cannot be continued.",
+        "The loaded content's hash differs from the one stored in the file: a replay's hashes are not expected to match, and a battle save cannot be continued. A campaign save loads under changed content with warnings; it is refused only when a mod it was written with is missing and an enabled mod depends on it, or when its format is newer than this build reads (Modding SDK §8).",
         "Load the mods the file names; for a replay, `--force` verifies anyway.";
     NOT_A_SAVE = "cli.not_a_save", "A file that is not a battle save this build reads",
-        "The file is no save file at all, a replay or another kind of save, or a battle save written with another save format version.",
+        "The file is no save file at all, a replay or another kind of save, or a battle save written with another save format version. Of a campaign: the file is no campaign save and no campaign snapshot, its body does not migrate, or it names a faction or a campaign map the loaded content has not.",
         "Give a `.ilsv` file written by this build: the application's quick save, or the `path` of a play session's `snapshot`.";
     UNKNOWN_OVERRIDE = "cli.unknown_override", "An override of a field or an item that does not exist",
         "`il_cli sweep --set` names a content item the loaded content does not have, a rules file that does not exist, a field the kind's schema does not have, or a path that is not in the scenario file. Nothing was run.",

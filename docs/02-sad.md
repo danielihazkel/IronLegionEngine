@@ -185,7 +185,7 @@ Hard rules, whose tables are `il_cli::deprules` since T4-051: `il_cli guard` che
 | `il_render` | wgpu setup, atlases, instance buffers, isometric projection, camera, interpolation, LOD tiers, terrain, projectiles, debug overlays, profiler overlay | REQ-RNDR-*, REQ-TOOL-003 |
 | `il_ui` | egui panels, selection, input mapping, drag-formation gesture, Command emission, minimap, cards | REQ-UI-*, REQ-INP-* |
 | `il_audio` | Event-driven sound playback (the event router with rate limits and a camera listener), zoom mixing between the roar loop and the individual effects, the kira engine (built on Windows only since T4-030; elsewhere the router runs into the null sink); every decision of the router readable through `RouteLog` (T4-033); music state arrives with Phase 5 | REQ-AUD-001, 002, REQ-AGT-023 |
-| `il_save` | Save container, header, versioning, migrations, replay format | REQ-SAVE-*, REQ-TECH-006 |
+| `il_save` | Save container, header, versioning, migrations, replay format; the campaign's save body, its mod compatibility check and its load (T5-040, on `il_sim_campaign`) | REQ-SAVE-*, REQ-TECH-006 |
 | `il_net` | Lockstep session, transport trait, input delay, hash exchange, resync | REQ-NET-004..007 |
 | `il_editor` | Map editor (the view, the panels and the gestures over `il_mapedit`), unit editor, formation editor | REQ-TOOL-004, 005, REQ-MOD-009 |
 | `il_mapedit` | The map editor's core without a renderer or a UI: the document, every edit a tool makes, the diagnostics, the nav preview, the save; map scripts and the terrain operations only scripts have (T4-043) | REQ-AGT-032, REQ-TOOL-004, REQ-MOD-009 |

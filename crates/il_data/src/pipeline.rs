@@ -1029,6 +1029,12 @@ pub fn load_report_with_prev(set: &ModSet, prev: Option<&Registries>) -> LoadRep
             .map(|m| ModInfo {
                 id: m.manifest.id.clone(),
                 version: m.manifest.version.to_string(),
+                dependencies: m
+                    .manifest
+                    .dependencies
+                    .iter()
+                    .map(|d| d.id.clone())
+                    .collect(),
             })
             .collect(),
         mod_list_hash: set.mod_list_hash(),
@@ -1492,6 +1498,46 @@ mod tests {
         assert!(own.input.keys_for("order_halt").is_empty(), "unbound");
         assert_eq!(own.input.keys_for("camera_pan_up"), pan);
         assert_eq!(own.content_registry_hash, plain.content_registry_hash);
+    }
+
+    /// T5-040: the placeholder unit is appended to a copy, after every
+    /// unit, and moves nothing of the game's.
+    #[test]
+    fn the_placeholder_unit_is_appended_to_a_copy_and_moves_nothing() {
+        let regs = load_roots(&[game_dir()]).unwrap();
+        assert!(regs.missing_unit().is_none());
+        let with = regs.with_missing_unit().expect("the flagship has units");
+        let placeholder = with.missing_unit().expect("appended");
+        assert_eq!(with.units.len(), regs.units.len() + 1);
+        assert_eq!(placeholder.index() as usize, regs.units.len());
+        for (h, unit) in regs.units.iter() {
+            assert_eq!(with.units.get(h).id, unit.id);
+        }
+        assert_eq!(with.content_registry_hash, regs.content_registry_hash);
+        let unit = with.units.get(placeholder);
+        assert_eq!(unit.id.as_str(), crate::registries::MISSING_UNIT);
+        assert_ne!(unit.category, crate::UnitCategory::General);
+        let cheapest = regs
+            .units
+            .iter()
+            .filter(|(_, u)| u.category != crate::UnitCategory::General)
+            .map(|(_, u)| u.cost)
+            .min()
+            .unwrap();
+        assert_eq!(unit.cost, cheapest);
+        assert_ne!(
+            with.locale.get(&unit.name_key),
+            unit.name_key,
+            "it has a name"
+        );
+        assert!(
+            regs.factions
+                .iter()
+                .all(|(_, f)| !f.units.contains(&placeholder))
+        );
+        // Asked again, the copy has it already.
+        let again = with.with_missing_unit().unwrap();
+        assert_eq!(again.units.len(), with.units.len());
     }
 
     #[test]

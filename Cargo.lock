@@ -1826,6 +1826,7 @@ dependencies = [
  "il_core",
  "il_data",
  "il_sim_battle",
+ "il_sim_campaign",
  "postcard",
  "serde",
  "serde_json",

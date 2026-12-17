@@ -43,7 +43,7 @@ pub use event::{CampaignEvent, CampaignOutput, TreatyKind};
 pub use order::OrderTerms;
 pub use phase::{TurnPhase, Waiting};
 pub use route::March;
-pub use snapshot::{CAMPAIGN_SNAPSHOT_VERSION, SnapshotError};
+pub use snapshot::{CAMPAIGN_SNAPSHOT_VERSION, RestoreNote, SnapshotError};
 pub use view::{
     AiChoiceView, ArmyOwnView, ArmyView, BattleForceView, CampaignView, FactionOwnView,
     FactionView, PendingBattleView, ProposalView, ProvinceOwnView, ProvinceView, RegimentView,

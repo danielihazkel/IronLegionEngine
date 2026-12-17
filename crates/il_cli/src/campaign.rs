@@ -366,10 +366,19 @@ pub fn run(opts: &CampaignRunOptions, out: &mut dyn Write) -> anyhow::Result<Cam
     let mut next_command = 0usize;
     let mut world = match &opts.restore_from {
         Some(path) => {
-            let bytes = std::fs::read(path)
-                .with_context(|| format!("reading the snapshot {}", path.display()))?;
-            let world = CampaignWorld::restore(&bytes, regs.clone())
-                .with_context(|| format!("restoring the snapshot {}", path.display()))?;
+            // A bare snapshot (`--snapshot-at`), or a campaign save of a
+            // play session or of the application (T5-040).
+            let loaded = crate::play_campaign::read_campaign_file(path, &regs)?;
+            for warning in &loaded.warnings {
+                eprintln!("warning: {}: {warning}", path.display());
+            }
+            if loaded.battle.is_some() {
+                return Err(bad_argument(format!(
+                    "the save {} was written inside a battle, which only `il_cli play` and the application go on with: `restore` it there",
+                    path.display()
+                )));
+            }
+            let world = loaded.world;
             let of = world.map_id().clone();
             if of != map {
                 return Err(bad_argument(format!(

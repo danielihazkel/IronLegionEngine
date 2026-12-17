@@ -1301,17 +1301,20 @@ Satisfies REQ-LOC-001..004.
 
 Satisfies REQ-SAVE-004.
 
-The **Save** header records:
+The **Save** header records (as built, TDD §14: a mod is the pair of its id and version):
 
 ```json5
 {
   engine_version: "0.5.2",
-  schema_version: 7,
+  schema_version: 1,
+  kind: "campaign",
   mods: [
-    { id: "rome",  version: "1.0.0" },
-    { id: "mymod", version: "1.2.0" },
+    ["rome",  "1.0.0"],
+    ["mymod", "1.2.0"],
   ],
   // load order is the array order
+  content_registry_hash: 4532519274681063294,   // over every content field of every mod
+  turn: 12,
 }
 ```
 
@@ -1324,6 +1327,19 @@ On load the engine compares the header to the enabled set:
 | Extra enabled mod not in the save | Warn, load. New content simply exists; new starting provinces are ignored on an existing campaign. |
 | Mod in the save is missing and was not a hard dependency of another present mod | Warn, load. Content IDs the save references that no longer exist are handled per kind: units become the engine placeholder unit `il:missing_unit` and are flagged in the UI; buildings and technologies are dropped; missing factions abort the load. |
 | Mod in the save is missing and is a dependency of a present mod | Refuse: `cannot load: save requires "mymod" 1.2.0 (dependency of "mymod_addon")`. |
+| Same ids and versions, another load order | Warn, load. |
+| Same ids, versions and order, and files that have changed (another content hash) | Warn (`the game's files have changed since the save was written`), load. |
+| The save's schema is newer than the engine reads | Refuse. An older one is migrated (TDD §14). |
+
+As built (T5-040, `il_save::compat::check` and `il_save::load_campaign`; a test a row). Under any content that is not what wrote the save (another content hash) the campaign is restored leniently:
+
+- **A regiment whose unit is gone** is of `il:missing_unit`: a copy of the game's cheapest unit that is no general, under that id and the engine's name for it (`il.units.missing_unit.name`), appended to the registries of that campaign only. It fights and is paid like the unit it copies, no roster names it, and it can be disbanded.
+- **A general whose unit is gone** is replaced by his faction's captain; **a recruitment** of a unit that is gone is dropped with its gold.
+- **A building** that is gone is dropped where it stands or is being built; **a technology** where it is known or being researched.
+- **A faction or the campaign map** that is gone, or a map whose provinces are not the save's, refuses the load.
+- **A battle that was being fought** when the save was written is not continued: it could not go on truly under other rules. The campaign waits at that battle's choice.
+
+Under the content that wrote it a save loads exactly, the battle inside it included. Each warning and each thing replaced or dropped is told to the person (the load screen, T5-041; `warnings` of `il_cli play`'s `restore`).
 | Different load order | Warn, load with the current order. Merged values may differ; this is the modder's responsibility. |
 | `schema_version` newer than the engine | Refuse (REQ-SAVE-003). |
 

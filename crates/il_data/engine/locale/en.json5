@@ -318,5 +318,10 @@
       tired: "tired",
       exhausted: "exhausted",
     },
+    // What a regiment of a save is called when the game no longer has its
+    // unit (Modding SDK 8).
+    units: {
+      missing_unit: { name: "Missing unit" },
+    },
   },
 }

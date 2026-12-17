@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use il_core::FactionId;
 use il_sim_battle::BattleResult;
-use il_sim_campaign::{CampaignCommandKind, CampaignWorld};
+use il_sim_campaign::CampaignCommandKind;
 use serde_json::{Value, json};
 
 const PLAY_SCHEMA: &str = include_str!("../../../docs/schemas/play.schema.json");
@@ -42,6 +42,11 @@ fn scratch(test: &str) -> String {
 /// Runs `il_cli play` with the test campaign's mod and the requests on
 /// standard input; every line it answers is held to the schema.
 fn play(requests: &[Value]) -> Vec<Value> {
+    play_with(&[MOD], requests)
+}
+
+/// [`play`] with these mods after the flagship.
+fn play_with(mods: &[&str], requests: &[Value]) -> Vec<Value> {
     let mut input = Vec::new();
     for line in requests {
         input.extend_from_slice(line.to_string().as_bytes());
@@ -49,7 +54,8 @@ fn play(requests: &[Value]) -> Vec<Value> {
     }
     let mut child = Command::new(env!("CARGO_BIN_EXE_il_cli"))
         .current_dir(root())
-        .args(["play", "--mod", MOD])
+        .arg("play")
+        .args(mods.iter().flat_map(|m| ["--mod", m]))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -247,8 +253,12 @@ fn a_battle_fought_in_the_session_applies_as_apply_battle_result_does_in_process
 
     // In process: the world as it stood before the battle, given the same
     // result as a command of Rome's.
-    let bytes = std::fs::read(&before).expect("the snapshot was written");
-    let mut world = CampaignWorld::restore(&bytes, regs()).expect("it restores");
+    let file = il_save::read(Path::new(&before)).expect("the save was written");
+    assert_eq!(file.header.kind, il_save::SaveKind::Campaign);
+    assert_eq!(file.header.turn, Some(0));
+    let loaded = il_save::load_campaign(&file, &regs()).expect("it loads");
+    assert!(loaded.warnings.is_empty() && loaded.battle.is_none());
+    let mut world = loaded.world;
     assert_eq!(
         world.hash().to_string(),
         at("keep")["hash"].as_str().unwrap()
@@ -291,6 +301,174 @@ fn a_battle_fought_in_the_session_applies_as_apply_battle_result_does_in_process
     );
     let line = format!("1,{}", applied["hash"].as_str().unwrap());
     assert_eq!(String::from_utf8_lossy(&run.stdout).trim(), line);
+}
+
+/// T5-040, and the phase's exit criterion without a window: a campaign
+/// saved at tick 400 of a battle and restored in a fresh session goes on
+/// with the battle's hashes and ends at the campaign's hash, as the
+/// session that was not interrupted does.
+#[test]
+fn a_campaign_saved_inside_a_battle_goes_on_alike_in_a_fresh_session() {
+    let dir = scratch("save");
+    let file = format!("{dir}/mid_battle.ilsv");
+    let on = [
+        json!({ "id": "to_800", "request": "step", "ticks": 400, "events": "none" }),
+        json!({ "id": "fought", "request": "step", "until": { "phase": "Ended" }, "max_ticks": 60000, "events": "none" }),
+        json!({ "id": "result", "request": "result" }),
+        json!({ "id": "after", "request": "observe", "as": ROME }),
+    ];
+    let mut first = to_the_battle();
+    first.extend([
+        json!({ "id": "fight", "request": "resolve", "mode": "Play" }),
+        json!({ "id": "hand_over", "request": "command", "player": 0, "kind": { "TransferControl": { "from": 0, "to": 255 } } }),
+        json!({ "id": "to_400", "request": "step", "ticks": 400, "events": "none" }),
+        json!({ "id": "bad_name", "request": "snapshot", "name": "Mid Battle", "path": format!("{dir}/never.ilsv") }),
+        json!({ "id": "keep", "request": "snapshot", "name": "mid", "path": file }),
+    ]);
+    first.extend(on.iter().cloned());
+    let mut second = vec![json!({ "id": "back", "request": "restore", "path": file })];
+    second.extend(on.iter().cloned());
+    let (a, b) = (play(&first), play(&second));
+    let at = |requests: &[Value], responses: &[Value], id: &str| {
+        let i = requests
+            .iter()
+            .position(|r| r["id"] == id)
+            .expect("a request");
+        responses[i].clone()
+    };
+    let (in_a, in_b) = (
+        |id: &str| at(&first, &a, id),
+        |id: &str| at(&second, &b, id),
+    );
+
+    // The file is the campaign's save with the battle in it; a refused
+    // name wrote nothing.
+    assert_eq!(in_a("bad_name")["ok"], false);
+    assert!(!Path::new(&format!("{dir}/never.ilsv")).exists());
+    let kept = in_a("keep");
+    ok(&kept);
+    assert_eq!(
+        (&kept["snapshot_tick"], &kept["snapshot_turn"]),
+        (&json!(400), &json!(0))
+    );
+    let header = il_save::read_header(Path::new(&file)).expect("a save");
+    assert_eq!(header.kind, il_save::SaveKind::Campaign);
+    assert_eq!(header.schema_version, il_save::CAMPAIGN_SAVE_VERSION);
+    assert_eq!((header.turn, header.tick), (Some(0), Some(400)));
+    assert_eq!(
+        header.summary,
+        "cm:marches, rome:rome, turn 0, battle 0 at tick 400"
+    );
+
+    // The fresh session stands where the save was written: in the battle,
+    // at its tick, with the campaign waiting for it.
+    let back = in_b("back");
+    ok(&back);
+    assert_eq!(back["battle"], 0);
+    assert_eq!(
+        (&back["tick"], &back["snapshot_tick"]),
+        (&json!(400), &json!(400))
+    );
+    assert_eq!(
+        (&back["turn"], &back["snapshot_turn"]),
+        (&json!(0), &json!(0))
+    );
+    assert_eq!(back["hash"], kept["hash"], "the battle's hash at the save");
+    assert_eq!(back["waiting"], json!({ "for": "battle", "battle": 0 }));
+    assert_eq!(back["fair"], false, "a restore ends the mark");
+    assert_eq!(back.get("warnings"), None, "the content has not changed");
+    // Both sides are the engine's: the hand-over is in the save.
+    assert_eq!(
+        back["players"],
+        json!([
+            { "player": 0, "sides": [0], "controller": "engine" },
+            { "player": 1, "sides": [1], "controller": "engine" },
+        ])
+    );
+
+    // The battle's hash at tick 800 and at its end, its result, and the
+    // campaign's hash after the result are the unbroken session's.
+    for id in ["to_800", "fought", "result", "after"] {
+        let (x, y) = (in_a(id), in_b(id));
+        ok(&x);
+        ok(&y);
+        assert_eq!(x["hash"], y["hash"], "{id}");
+        assert_eq!((&x["tick"], &x["turn"]), (&y["tick"], &y["turn"]), "{id}");
+    }
+    assert_eq!(in_a("to_800")["tick"], 800);
+    assert_eq!(in_a("result")["result"], in_b("result")["result"]);
+    assert_eq!(
+        in_a("after")["observation"]["provinces"],
+        in_b("after")["observation"]["provinces"]
+    );
+
+    // `campaign run` goes on with a campaign save, and not from inside a
+    // battle.
+    let run = Command::new(env!("CARGO_BIN_EXE_il_cli"))
+        .current_dir(root())
+        .args([
+            "campaign",
+            "run",
+            "cm:marches",
+            "--turns",
+            "2",
+            "--mod",
+            MOD,
+        ])
+        .args(["--restore-from", &file])
+        .output()
+        .expect("il_cli runs");
+    assert_eq!(run.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(stderr.contains("was written inside a battle"), "{stderr}");
+}
+
+/// The owner's decision 53 in the protocol: the same save under content
+/// that has changed since (a mod more) loads with warnings, and the
+/// battle that was being fought is not continued: the campaign waits at
+/// its choice.
+#[test]
+fn a_save_under_changed_content_loads_with_warnings_at_the_battles_choice() {
+    let dir = scratch("changed");
+    let file = format!("{dir}/mid_battle.ilsv");
+    let mut first = to_the_battle();
+    first.extend([
+        json!({ "id": "fight", "request": "resolve", "mode": "Play" }),
+        json!({ "id": "to_400", "request": "step", "ticks": 400, "events": "none" }),
+        json!({ "id": "keep", "request": "snapshot", "name": "mid", "path": file }),
+    ]);
+    let a = play(&first);
+    ok(a.last().unwrap());
+    let second = [
+        json!({ "id": "back", "request": "restore", "path": file }),
+        json!({ "id": "see", "request": "observe", "as": ROME }),
+        json!({ "id": "no_battle", "request": "step", "ticks": 1 }),
+        json!({ "id": "answer", "request": "resolve", "mode": "Statistical" }),
+    ];
+    let b = play_with(&[MOD, "tests/mods/speed_override"], &second);
+    let back = ok(&b[0]);
+    let warnings: Vec<&str> = back["warnings"]
+        .as_array()
+        .expect("warnings")
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert_eq!(warnings.len(), 2, "{warnings:?}");
+    assert!(
+        warnings[0].contains("is enabled and was not when the save was written"),
+        "{warnings:?}"
+    );
+    assert!(
+        warnings[1].starts_with("the battle in progress is not continued"),
+        "{warnings:?}"
+    );
+    assert_eq!(back.get("battle"), None);
+    assert_eq!(back["tick"], Value::Null, "the session is the campaign's");
+    assert_eq!(back["waiting"], json!({ "for": "battle", "battle": 0 }));
+    assert_ne!(ok(&b[1])["observation"]["pending_battle"], Value::Null);
+    refused(&b[2], "play.not_a_battle");
+    let answered = ok(&b[3]);
+    assert_eq!(events_named(answered, "BattleResolved").len(), 1);
 }
 
 /// The two answers that need no fighting, the refusals of `resolve`, and

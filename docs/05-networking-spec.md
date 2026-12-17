@@ -495,7 +495,7 @@ These are Phase 0–4 obligations. If any is false, Phase 8 becomes a rewrite. E
 | 9 | AI decisions are Commands, tagged `PlayerId(255)`, generated from sim state and the AI RNG stream only. | REQ-AI-005, SAD stage 1 | Replay without re-running AI equals replay re-running AI. |
 | 10 | Pause and speed are Commands, not app-side state. | REQ-SIM-031, SAD §6.1 | Replay reproduces pauses. |
 | 11 | `TransferControl { from, to }` exists as a `CommandKind` (needed for drop-to-AI). | This spec §4.5 (new: add to TDD §4 command list) | Present in enum. |
-| 12 | `il_data` computes `mod_list_hash` and `content_registry_hash` at load. | REQ-SAVE-004 logic, this spec §4.2 | Stored in save headers from Phase 5. |
+| 12 | `il_data` computes `mod_list_hash` and `content_registry_hash` at load. | REQ-SAVE-004 logic, this spec §4.2 | Stored in every save header since T2-101; compared at a campaign save's load since T5-040 (`il_save::compat`). |
 | 13 | The app can run a battle with rendering disabled and Commands fed from a file (replay), so fast-forward after rejoin exists. | REQ-SAVE-005, REQ-TOOL-006 | Replay viewer seeks. |
 | 14 | All peers must run the same build and OS until fixed-point Scalar lands. | REQ-PLAT-003, REQ-PLAT-004 | Cross-machine hash check (REQ-TEST-006). |
 

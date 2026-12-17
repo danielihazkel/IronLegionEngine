@@ -10,6 +10,7 @@ description = "Iron Legion save container (ILSV: JSON header + postcard body), r
 il_core.workspace = true
 il_data.workspace = true
 il_sim_battle.workspace = true
+il_sim_campaign.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 postcard.workspace = true

@@ -72,7 +72,7 @@ pub use map_def::{
 pub use merge::{KindAccumulator, MergedItem, Tombstone};
 pub use music_set::{MusicSet, MusicStates};
 pub use pipeline::{check_campaign_map, discover_set, load, load_report, load_roots};
-pub use registries::{ModInfo, Registries};
+pub use registries::{MISSING_UNIT, MISSING_UNIT_NAME_KEY, ModInfo, Registries};
 pub use registry::{ContentKind, DuplicateId, Lookup, Registry, ResolveError};
 pub use rules::{
     AcceptThreshold, AttitudeWeights, AutoresolveRules, BattleFlowRules, Binding, CampaignRules,
