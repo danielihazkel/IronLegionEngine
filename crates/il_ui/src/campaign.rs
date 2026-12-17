@@ -93,6 +93,8 @@ pub struct CampaignModel<'a> {
     /// The regiments of the selected army ticked for a split.
     pub split: &'a BTreeSet<u32>,
     pub log: &'a [LogLine],
+    /// The marches of the turn are being shown: a click passes over them.
+    pub marching: bool,
     /// The turn is being resolved: no order is taken.
     pub busy: bool,
 }
@@ -875,6 +877,8 @@ pub fn end_turn_panel(ctx: &egui::Context, model: &CampaignModel<'_>) -> Option<
     let orders = may_order(model);
     let phase = if orders {
         "il.campaign.phase.orders"
+    } else if model.marching {
+        "il.campaign.phase.marches"
     } else if matches!(model.view.waiting, Waiting::Battle(_)) {
         "il.campaign.phase.battle"
     } else {

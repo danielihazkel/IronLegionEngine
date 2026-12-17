@@ -611,6 +611,225 @@ fn campaign_panels_show_only_keys() {
     assert!(merged.iter().any(|w| w["key"] == "il.campaign.log.merge"));
 }
 
+/// Rome's campaign with no window, its army sent at Samnium and the turn
+/// ended: it waits at the battle.
+fn rome_at_samnium() -> (
+    il_sim_campaign::CampaignWorld,
+    il_core::FactionId,
+    il_sim_campaign::PendingBattle,
+) {
+    use il_sim_campaign::{CampaignCommandKind as Kind, CampaignStart, CampaignWorld};
+    let regs =
+        Arc::new(il_data::load_roots(&[root().join("game")]).unwrap_or_else(|d| panic!("{d}")));
+    let id = |text: &str| il_data::ContentId::new(text).unwrap();
+    let start = CampaignStart {
+        map: id("rome:mediterranean"),
+        seed: 1,
+        humans: vec![id("rome:rome")],
+    };
+    let mut world = CampaignWorld::new(&start, regs).expect("the campaign starts");
+    let rome = world.faction_of(&id("rome:rome")).unwrap();
+    let samnium = world.province_of("samnium").unwrap();
+    let army = world
+        .armies()
+        .find(|a| a.faction == rome)
+        .map(|a| a.id)
+        .expect("Rome's army");
+    for kind in [
+        Kind::MoveArmy {
+            army,
+            path: vec![samnium],
+        },
+        Kind::EndTurn,
+    ] {
+        let command = world.command(rome, kind);
+        world
+            .apply(&command)
+            .unwrap_or_else(|r| panic!("refused: {r}"));
+    }
+    let pending = world
+        .pending()
+        .cloned()
+        .expect("the turn waits at the battle");
+    assert_eq!(pending.province, samnium);
+    (world, rome, pending)
+}
+
+/// T5-052's Done when: a campaign started from the menu, an army moved
+/// into a hostile province, Fight chosen with the engine commanding the
+/// player's side, Continue on the result screen, and the campaign's map
+/// showing the province taken. The campaign ends on the hash of the same
+/// orders and the same battle given with no window.
+#[test]
+fn campaign_battle_is_fought_and_continued() {
+    use il_sim_campaign::CampaignCommandKind as Kind;
+    let dir = scratch("campaign_battle");
+    let script = root().join("tests/app_scripts/campaign_battle.json5");
+    let run = passed(&run(&["--ai", "0"], &script, &dir));
+    assert_eq!(run.data["state"], "campaign");
+    assert_eq!(run.data["screen"], "map");
+    assert_eq!(run.data["turn"], 1);
+    assert_eq!(run.trees.len(), 4);
+
+    // The form, the choice, the result and the map after.
+    let form: Value = serde_json::from_str(&run.trees["form.tree.json"]).unwrap();
+    assert_eq!(
+        (form["state"].as_str(), form["screen"].as_str()),
+        (Some("main_menu"), Some("new_campaign"))
+    );
+    let choice: Value = serde_json::from_str(&run.trees["choice.tree.json"]).unwrap();
+    assert_eq!(
+        (choice["state"].as_str(), choice["screen"].as_str()),
+        (Some("campaign"), Some("battle_choice"))
+    );
+    assert_eq!(choice["turn"], 0, "the turn has stopped, not ended");
+    let shown = widgets(&run.trees["choice.tree.json"]);
+    let regiments = |side: &str| {
+        shown
+            .iter()
+            .filter(|w| {
+                w["id"].as_str().is_some_and(|id| {
+                    id.starts_with(&format!("campaign_battle.{side}.")) && id.contains(".regiment.")
+                })
+            })
+            .count()
+    };
+    let (world, rome, pending) = rome_at_samnium();
+    let view = world.view(il_sim_campaign::Viewer::Faction(rome));
+    let battle = view
+        .pending_battle
+        .as_ref()
+        .expect("the battle is Rome's to see");
+    let count = |forces: &[il_sim_campaign::BattleForceView]| {
+        forces.iter().map(|f| f.regiments.len()).sum::<usize>()
+    };
+    assert_eq!(regiments("attackers"), count(&battle.attackers));
+    assert_eq!(regiments("defenders"), count(&battle.defenders));
+    let result: Value = serde_json::from_str(&run.trees["result.tree.json"]).unwrap();
+    assert_eq!(
+        (result["state"].as_str(), result["screen"].as_str()),
+        (Some("battle"), Some("result"))
+    );
+    let after = widgets(&run.trees["after.tree.json"]);
+    assert_eq!(widget(&after, "campaign_province.name")["text"], "Samnium");
+    assert_eq!(
+        widget(&after, "campaign_province.owner")["text"],
+        "Held by Rome"
+    );
+
+    // The same battle with no window: the engine on both sides.
+    let mut world = world;
+    let fought = il_cli::play_campaign::fought_battle(&world, &pending).expect("the battle");
+    assert_eq!(
+        fought.played,
+        [true, false],
+        "Rome attacks and is the player's"
+    );
+    let mut session = il_cli::session::SessionCore::new(
+        fought.world,
+        il_sim_battle::ScriptedCommands::default(),
+        fought.players.to_vec(),
+    );
+    let limit = il_cli::autoresolve::default_max_ticks(&session.world);
+    while !session.ended() && session.world.tick().0 < limit {
+        session.step(&mut il_sim_battle::NoopObserver);
+    }
+    let result = session.world.result();
+    assert_eq!(result.winner, Some(0), "Rome takes Samnium");
+    let command = world.command(
+        rome,
+        Kind::ApplyBattleResult {
+            battle: pending.id,
+            result: Box::new(result),
+        },
+    );
+    world
+        .apply(&command)
+        .unwrap_or_else(|r| panic!("refused: {r}"));
+    assert_eq!(world.turn().0, 1);
+    assert_eq!(
+        run.data["state_hash"],
+        il_cli::output::hash_text(world.hash().0),
+        "the battle fought in the application is the battle, and its result what the campaign took"
+    );
+}
+
+/// The campaign's screens outside its panels show keys only under
+/// `--show-keys`; leaving the wait for a battle the engine fights takes
+/// the formula's result, as the formula chosen at once does.
+#[test]
+fn campaign_screens_show_only_keys() {
+    use il_sim_campaign::{AutoResolveMode, CampaignCommandKind as Kind};
+    let (_, run) = twice(
+        "campaign_screens_keys",
+        &["--show-keys"],
+        "tests/app_scripts/campaign_screens_keys.json5",
+        &|| {},
+    );
+    assert_eq!(run.trees.len(), 6, "every tree was written");
+    let mut english = Vec::new();
+    let mut panels = std::collections::BTreeSet::new();
+    let mut screens = Vec::new();
+    for (file, tree) in &run.trees {
+        let whole: Value = serde_json::from_str(tree).unwrap();
+        screens.push(whole["screen"].as_str().unwrap().to_string());
+        for w in widgets(tree) {
+            let id = w["id"].as_str().expect("an id");
+            panels.insert(id.split('.').next().unwrap().to_string());
+            let Some(text) = w["text"].as_str() else {
+                continue;
+            };
+            if without_keys(text).chars().any(|c| c.is_ascii_alphabetic()) {
+                english.push(format!("{file}: {id} shows {text:?}"));
+            }
+        }
+    }
+    assert!(english.is_empty(), "{english:#?}");
+    for panel in [
+        "new_campaign",
+        "campaign_battle",
+        "campaign_simulating",
+        "result",
+        "pause",
+    ] {
+        assert!(panels.contains(panel), "no tree shows {panel}: {panels:?}");
+    }
+    screens.sort();
+    assert_eq!(
+        screens,
+        [
+            "battle_choice",
+            "map",
+            "new_campaign",
+            "pause_menu",
+            "result",
+            "simulating"
+        ]
+    );
+    // How far the battle had come when the wait was left.
+    let fighting = widgets(&run.trees["simulating.tree.json"]);
+    let progress = widget(&fighting, "campaign_simulating.progress");
+    let done = progress["value"].as_f64().expect("the bar's fraction");
+    assert!(done > 0.0 && done < 1.0, "the battle was under way: {done}");
+
+    let (mut world, rome, pending) = rome_at_samnium();
+    let command = world.command(
+        rome,
+        Kind::AutoResolve {
+            battle: pending.id,
+            mode: AutoResolveMode::Statistical,
+        },
+    );
+    world
+        .apply(&command)
+        .unwrap_or_else(|r| panic!("refused: {r}"));
+    assert_eq!(
+        run.data["state_hash"],
+        il_cli::output::hash_text(world.hash().0),
+        "the wait left, the campaign took the formula's result"
+    );
+}
+
 /// The AI's choices are shown only in a session started with
 /// `--debug-view` (the owner's decision of 2026-12-17): there the
 /// `debug_ai` key opens the overlay, elsewhere it does nothing.

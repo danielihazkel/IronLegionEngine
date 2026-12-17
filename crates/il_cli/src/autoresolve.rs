@@ -122,20 +122,76 @@ pub fn default_max_ticks(world: &BattleWorld) -> u32 {
 /// battle does that reaches its limit. The campaign simulation steps no
 /// battle itself; the tools run this and send it the result.
 pub fn simulate(setup: &BattleSetup, regs: Arc<Registries>) -> anyhow::Result<BattleResult> {
-    let mut setup = setup.clone();
-    if let Some(rules) = &regs.rules.campaign {
-        setup.time_limit_ticks = setup.time_limit_ticks.min(rules.autoresolve.max_ticks);
+    let mut simulation = Simulation::new(setup, regs)?;
+    while !simulation.step(u32::MAX) {}
+    Ok(simulation.result())
+}
+
+/// The simulated resolver stepped in parts (T5-052): what [`simulate`]
+/// runs whole, for a caller that shows how far the battle has come and
+/// may stop waiting for it. The result is the same however it is stepped.
+pub struct Simulation {
+    session: SessionCore,
+    max_ticks: u32,
+}
+
+impl Simulation {
+    pub fn new(setup: &BattleSetup, regs: Arc<Registries>) -> anyhow::Result<Self> {
+        let mut setup = setup.clone();
+        if let Some(rules) = &regs.rules.campaign {
+            setup.time_limit_ticks = setup.time_limit_ticks.min(rules.autoresolve.max_ticks);
+        }
+        let mut players: Vec<PlayerId> = setup.sides.iter().map(|s| s.player).collect();
+        players.sort_unstable();
+        players.dedup();
+        let world = BattleWorld::new(&setup, regs)?;
+        let max_ticks = default_max_ticks(&world);
+        let session = SessionCore::new(world, ScriptedCommands::default(), players);
+        Ok(Self { session, max_ticks })
     }
-    let mut players: Vec<PlayerId> = setup.sides.iter().map(|s| s.player).collect();
-    players.sort_unstable();
-    players.dedup();
-    let world = BattleWorld::new(&setup, regs)?;
-    let max_ticks = default_max_ticks(&world);
-    let mut session = SessionCore::new(world, ScriptedCommands::default(), players);
-    while !session.ended() && session.world.tick().0 < max_ticks {
-        session.step(&mut NoopObserver);
+
+    /// Simulation worker threads; the result does not depend on them.
+    pub fn set_threads(&mut self, threads: usize) {
+        self.session.world.set_threads(threads.max(1));
     }
-    Ok(session.world.result())
+
+    /// Steps at most `ticks` ticks. True once the battle is over.
+    pub fn step(&mut self, ticks: u32) -> bool {
+        let mut left = ticks;
+        while !self.over() && left > 0 {
+            self.session.step(&mut NoopObserver);
+            left -= 1;
+        }
+        self.over()
+    }
+
+    pub fn over(&self) -> bool {
+        self.session.ended() || self.session.world.tick().0 >= self.max_ticks
+    }
+
+    pub fn tick(&self) -> u32 {
+        self.session.world.tick().0
+    }
+
+    /// The tick the battle is cut at if it has not ended by itself.
+    pub fn max_ticks(&self) -> u32 {
+        self.max_ticks
+    }
+
+    /// The soldiers each side still has on the field, in side order.
+    pub fn standing(&self) -> Vec<u32> {
+        self.session
+            .world
+            .result()
+            .sides
+            .iter()
+            .map(|s| s.regiments.iter().map(|r| u32::from(r.survivors)).sum())
+            .collect()
+    }
+
+    pub fn result(&self) -> BattleResult {
+        self.session.world.result()
+    }
 }
 
 /// Runs the scenario and returns its result and whether the battle ended.

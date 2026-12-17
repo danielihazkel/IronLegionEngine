@@ -10,39 +10,65 @@
 //! banner before the province under it, `order_move` with an army of the
 //! player's selected sends it to the province under the pointer by the
 //! cheapest way, or halts it when that is where it stands.
+//!
+//! A command that plays the turn on (the end of the turn, the answer to a
+//! battle) runs on a worker in a window and inside the frame where the
+//! clock is fixed (T5-052), as a battle's simulation does; the marches it
+//! made are then shown one after the other before the new view is taken.
+//! A battle of the player's stops the turn at its choice: fought in the
+//! application (the campaign waits beside the battle, `App::parked`),
+//! fought by the engine unseen, or the formula's result.
 
 use std::collections::BTreeSet;
 use std::fmt::Display;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex};
 
 use glam::Vec2;
-use il_core::{ArmyId, FactionId, ProvinceId, StateHash};
+use il_cli::autoresolve::Simulation;
+use il_core::{ArmyId, BattleId, FactionId, PlayerId, ProvinceId, StateHash, Tick};
 use il_data::{ContentId, Registries};
 use il_render::{
     ARMY_HALF, Camera, CampaignMesh, CampaignSnapshot, CampaignSnapshotInput, PolygonScene,
     army_marker, build_campaign_snapshot, campaign_scene, march_scene, settlement_half,
 };
+use il_sim_battle::{BattleResult, BattleSetup, ScriptedCommands};
 use il_sim_campaign::{
-    CampaignCommandKind, CampaignEvent, CampaignStart, CampaignView, CampaignWorld,
-    DiplomacyAction, RejectReason, SetupError, TreatyKind, Viewer, Waiting,
+    AutoResolveMode, CampaignCommandKind, CampaignEvent, CampaignStart, CampaignView,
+    CampaignWorld, DiplomacyAction, PendingBattle, RejectReason, Rejection, SetupError, TreatyKind,
+    Viewer, Waiting,
 };
 use il_ui::campaign::{
     building_name_key, faction_name_key, province_name_key, season_text, unit_name_key, year_text,
 };
 use il_ui::{
-    Action, CampaignAction, CampaignModel, CampaignPick, Gesture, LogLine, MapLabel, UiContext,
-    UiOutput, army_panel, campaign_ai_overlay, campaign_top_bar, end_turn_panel, map_labels,
-    march_label, pick_campaign, pick_province, province_labels, province_panel, turn_log,
+    Action, BattleChoice, BattleChoiceModel, CampaignAction, CampaignModel, CampaignPick,
+    DefeatModel, EndAction, Gesture, LogLine, MapLabel, PauseAction, PauseModel, ResultAction,
+    ResultScreenModel, ResultSide, SettingsAction, SimulatingModel, UiContext, UiOutput,
+    VictoryModel, army_panel, battle_choice, campaign_ai_overlay, campaign_top_bar, defeat_screen,
+    end_turn_panel, map_labels, march_label, pause_menu, pick_campaign, pick_province,
+    province_labels, province_panel, result_screen, simulating, turn_log, victory_screen,
 };
 use winit::window::Window;
 
 use crate::app::App;
-use crate::state::AppState;
+use crate::session::BattleSession;
+use crate::state::{AppState, Transition};
 
 /// Map units kept free around the map by the camera a campaign opens with.
 const FIT_MARGIN: f32 = 40.0;
 /// The lines the turn log keeps.
 const LOG_LINES: usize = 200;
+/// Seconds an army takes from one province to the next when a turn's
+/// marches are shown, and the most the showing of a whole turn lasts.
+const MARCH_SECONDS: f32 = 0.3;
+const REPLAY_SECONDS: f32 = 6.0;
+/// Ticks of a battle the engine fights that a frame steps where no
+/// worker runs it, and those a worker steps between two looks at whether
+/// it is still waited for.
+const SIM_TICKS_A_FRAME: u32 = 300;
+const SIM_TICKS_A_LOOK: u32 = 60;
 
 /// The way an army of the player's would take to the province under the
 /// pointer.
@@ -52,6 +78,177 @@ pub(crate) struct Preview {
     pub(crate) path: Vec<ProvinceId>,
     pub(crate) reach: u16,
     pub(crate) turns: u16,
+}
+
+/// What a command that plays the turn on gave, back from the worker.
+pub(crate) struct Played {
+    world: CampaignWorld,
+    result: Result<Vec<CampaignEvent>, Rejection>,
+}
+
+/// One step of an army that the player's faction saw.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct MarchStep {
+    pub(crate) army: ArmyId,
+    pub(crate) from: ProvinceId,
+    pub(crate) to: ProvinceId,
+}
+
+/// The marches of the turn being shown (decision of 2026-12-17): the map
+/// stays as it was before the turn while each army goes its steps in the
+/// order they were made; the view after the turn is taken at the end.
+pub(crate) struct MarchReplay {
+    pub(crate) steps: Vec<MarchStep>,
+    /// The step being shown.
+    pub(crate) at: usize,
+    /// Seconds into it.
+    t: f32,
+    step_seconds: f32,
+    /// The view after the turn: an army that came into sight is taken
+    /// from it.
+    next: CampaignView,
+}
+
+/// Where a battle the engine fights is stepped.
+enum SimHost {
+    Inline(Box<Simulation>),
+    Worker {
+        /// The tick reached and the soldiers each side has left.
+        shared: Arc<Mutex<(u32, Vec<u32>)>>,
+        stop: Arc<AtomicBool>,
+        done: Receiver<BattleResult>,
+    },
+}
+
+/// A battle of the player's that the engine fights unseen.
+pub(crate) struct SimRun {
+    battle: BattleId,
+    setup: BattleSetup,
+    host: SimHost,
+    pub(crate) tick: u32,
+    pub(crate) max_ticks: u32,
+    pub(crate) standing: Vec<u32>,
+}
+
+impl SimRun {
+    fn start(battle: BattleId, setup: BattleSetup, simulation: Simulation, worker: bool) -> Self {
+        let (tick, max_ticks) = (simulation.tick(), simulation.max_ticks());
+        let standing = simulation.standing();
+        let inline = |simulation| SimHost::Inline(Box::new(simulation));
+        let host = if worker {
+            let shared = Arc::new(Mutex::new((tick, standing.clone())));
+            let stop = Arc::new(AtomicBool::new(false));
+            let (tx, done) = mpsc::channel();
+            let (shared_w, stop_w) = (shared.clone(), stop.clone());
+            let mut simulation = simulation;
+            std::thread::spawn(move || {
+                loop {
+                    if stop_w.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    let over = simulation.step(SIM_TICKS_A_LOOK);
+                    if let Ok(mut shared) = shared_w.lock() {
+                        *shared = (simulation.tick(), simulation.standing());
+                    }
+                    if over {
+                        let _ = tx.send(simulation.result());
+                        return;
+                    }
+                }
+            });
+            SimHost::Worker { shared, stop, done }
+        } else {
+            inline(simulation)
+        };
+        Self {
+            battle,
+            setup,
+            host,
+            tick,
+            max_ticks,
+            standing,
+        }
+    }
+
+    /// Steps the battle, or looks at how far the worker has come. The
+    /// result once it is over.
+    fn advance(&mut self) -> Option<BattleResult> {
+        match &mut self.host {
+            SimHost::Inline(simulation) => {
+                let over = simulation.step(SIM_TICKS_A_FRAME);
+                self.tick = simulation.tick();
+                self.standing = simulation.standing();
+                over.then(|| simulation.result())
+            }
+            SimHost::Worker { shared, done, .. } => {
+                if let Ok(shared) = shared.lock() {
+                    self.tick = shared.0;
+                    self.standing.clone_from(&shared.1);
+                }
+                done.try_recv().ok()
+            }
+        }
+    }
+
+    fn stop(&self) {
+        if let SimHost::Worker { stop, .. } = &self.host {
+            stop.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+/// A battle's result shown before the campaign takes it.
+pub(crate) struct Outcome {
+    pub(crate) result: BattleResult,
+    pub(crate) sides: Vec<ResultSide>,
+    /// The command that hands the result to the campaign.
+    answer: CampaignCommandKind,
+}
+
+/// What the campaign is doing between the player's orders.
+pub(crate) enum Stage {
+    /// Orders are taken, or a battle's choice is up (the view says which).
+    Idle,
+    /// A command that plays the turn on runs on the worker.
+    Playing(Receiver<Played>),
+    Replaying(Box<MarchReplay>),
+    Simulating(Box<SimRun>),
+    Outcome(Box<Outcome>),
+}
+
+/// The screen over the map that waits for the player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Dialog {
+    None,
+    Defeat,
+    Victory,
+    Outcome,
+    Simulating,
+    Choice,
+}
+
+/// Whether `faction` leads a side of `battle`.
+fn leads(world: &CampaignWorld, battle: &PendingBattle, faction: FactionId) -> bool {
+    battle.defender == faction
+        || world
+            .army(battle.attacker)
+            .is_some_and(|a| a.faction == faction)
+}
+
+/// Gives `kind` for `faction` and lets the turn play on. A battle it then
+/// stops at that `faction` leads waits for its choice; any other is
+/// answered by the formula.
+fn play_on(
+    world: &mut CampaignWorld,
+    faction: FactionId,
+    kind: CampaignCommandKind,
+) -> Result<Vec<CampaignEvent>, Rejection> {
+    let command = world.command(faction, kind);
+    let mut events = world.apply(&command)?.events;
+    while world.pending().is_some_and(|p| !leads(world, p, faction)) {
+        events.extend(world.resolve_waiting().events);
+    }
+    Ok(events)
 }
 
 /// A campaign being played in the application.
@@ -82,6 +279,22 @@ pub struct CampaignSession {
     /// Started with `--debug-view`: the AI overlay may be shown.
     pub(crate) debug_view: bool,
     pub(crate) show_ai: bool,
+    pub(crate) stage: Stage,
+    /// Turns and the battles the engine fights run on a worker (a window);
+    /// inside the frame otherwise (a fixed clock, a test).
+    worker: bool,
+    /// The simulation threads of a battle the engine fights.
+    threads: usize,
+    /// The player chose Fight: the application opens the battle.
+    pub(crate) wants_fight: bool,
+    /// Why the battle could not be opened or simulated, shown at its choice.
+    pub(crate) battle_error: Option<String>,
+    /// The most provinces the player's faction held while played here.
+    pub(crate) peak_provinces: u16,
+    /// Who last took a province from the player's faction.
+    pub(crate) fallen_to: Option<FactionId>,
+    /// The victory screen was closed: play goes on (SIM-CAMP-006).
+    pub(crate) victory_seen: bool,
 }
 
 /// The locale key of why an order was refused: the reasons a panel can
@@ -188,7 +401,16 @@ impl CampaignSession {
             markers: Vec::new(),
             debug_view,
             show_ai: false,
+            stage: Stage::Idle,
+            worker: false,
+            threads: 1,
+            wants_fight: false,
+            battle_error: None,
+            peak_provinces: 0,
+            fallen_to: None,
+            victory_seen: false,
         };
+        session.note_provinces();
         let line = session.turn_line();
         session.push(line);
         // The capital is where a campaign begins: the first army's province.
@@ -198,8 +420,65 @@ impl CampaignSession {
         Ok(session)
     }
 
+    /// Where a turn and a battle the engine fights are computed: on a
+    /// worker, so that a window keeps drawing, or inside the frame.
+    pub fn set_workers(&mut self, worker: bool, threads: usize) {
+        self.worker = worker;
+        self.threads = threads.max(1);
+    }
+
     pub fn turn(&self) -> u32 {
         self.world.turn().0
+    }
+
+    /// Nothing is being played, shown or fought: the player's orders or
+    /// the answer to a screen are what the campaign waits for.
+    pub fn idle(&self) -> bool {
+        matches!(self.stage, Stage::Idle)
+    }
+
+    fn me(&self) -> Option<&il_sim_campaign::FactionView> {
+        self.view.factions.get(usize::from(self.faction.0))
+    }
+
+    /// The player's faction has no province and no army left.
+    pub(crate) fn defeated(&self) -> bool {
+        self.me().is_some_and(|f| f.destroyed)
+    }
+
+    fn note_provinces(&mut self) {
+        let held = self.me().map_or(0, |f| f.provinces);
+        self.peak_provinces = self.peak_provinces.max(held);
+    }
+
+    /// The screen that waits for the player, if one does.
+    pub(crate) fn dialog(&self) -> Dialog {
+        match &self.stage {
+            Stage::Outcome(_) => Dialog::Outcome,
+            Stage::Simulating(_) => Dialog::Simulating,
+            Stage::Playing(_) | Stage::Replaying(_) => Dialog::None,
+            Stage::Idle if self.defeated() => Dialog::Defeat,
+            Stage::Idle if self.view.pending_battle.is_some() => Dialog::Choice,
+            Stage::Idle if self.view.winner.is_some() && !self.victory_seen => Dialog::Victory,
+            Stage::Idle => Dialog::None,
+        }
+    }
+
+    /// "Spring, 280 BC · turn 1" of the view.
+    pub(crate) fn date_text(&self) -> String {
+        let regs = self.regs();
+        let per_year = regs.rules.campaign.as_ref().map_or(4, |r| r.turns_per_year);
+        regs.locale.fmt(
+            "il.campaign.date",
+            &[
+                (
+                    "season",
+                    &season_text(&regs.locale, self.view.season, per_year) as &dyn Display,
+                ),
+                ("year", &year_text(&regs.locale, self.view.year)),
+                ("turn", &(self.view.turn.0 + 1)),
+            ],
+        )
     }
 
     pub fn hash(&self) -> StateHash {
@@ -262,6 +541,7 @@ impl CampaignSession {
     fn refresh(&mut self) {
         self.view = self.world.view(Viewer::Faction(self.faction));
         self.debug = self.show_ai.then(|| self.world.view(Viewer::Debug));
+        self.note_provinces();
         if let Some(army) = self.army {
             match self.view.armies.iter().find(|a| a.id == army) {
                 Some(a) => {
@@ -321,6 +601,11 @@ impl CampaignSession {
         for event in events {
             if let CampaignEvent::TurnEnded { hash, .. } = event {
                 self.hashes.push(*hash);
+            }
+            if let CampaignEvent::ProvinceCaptured { by, from, .. } = event
+                && *from == self.faction
+            {
+                self.fallen_to = Some(*by);
             }
             if !il_cli::play_campaign::event_known(&self.world, event, &[self.faction]) {
                 continue;
@@ -461,25 +746,353 @@ impl CampaignSession {
 
     /// Whether the player's faction has orders to give.
     pub(crate) fn may_order(&self) -> bool {
-        matches!(&self.view.waiting, Waiting::Orders(f) if f.contains(&self.faction))
+        self.idle() && matches!(&self.view.waiting, Waiting::Orders(f) if f.contains(&self.faction))
     }
 
     /// Ends the player's turn: the engine's factions order, every army
-    /// marches, the economy turns. Until the battle's choice is built
-    /// (T5-052) a battle the turn stops at is resolved by the formula.
+    /// marches, the economy turns, up to a battle of the player's or the
+    /// next turn's orders.
     pub(crate) fn end_turn(&mut self) {
         if !self.may_order() {
             return;
         }
         let line = self.line("il.campaign.log.end_turn");
-        if !self.order(CampaignCommandKind::EndTurn, line) {
+        self.push(line);
+        self.play(CampaignCommandKind::EndTurn);
+    }
+
+    /// Gives a command that plays the turn on: on the worker, or here.
+    fn play(&mut self, kind: CampaignCommandKind) {
+        let faction = self.faction;
+        self.preview = None;
+        if self.worker {
+            let mut world = self.world.clone();
+            let (tx, rx) = mpsc::channel();
+            let on_worker = kind.clone();
+            let spawned = std::thread::Builder::new()
+                .name("il_campaign".to_string())
+                .spawn(move || {
+                    let result = play_on(&mut world, faction, on_worker);
+                    let _ = tx.send(Played { world, result });
+                });
+            if spawned.is_ok() {
+                self.stage = Stage::Playing(rx);
+                return;
+            }
+        }
+        let result = play_on(&mut self.world, faction, kind);
+        self.played(result);
+    }
+
+    /// The world has played on: the log takes what happened, and the
+    /// marches the player's faction saw are shown before the new view.
+    fn played(&mut self, result: Result<Vec<CampaignEvent>, Rejection>) {
+        self.stage = Stage::Idle;
+        let events = match result {
+            Ok(events) => events,
+            Err(rejection) => {
+                let refused = self
+                    .line(refusal_key(rejection.reason))
+                    .text("reason", rejection.reason.name());
+                self.push(refused);
+                self.refresh();
+                return;
+            }
+        };
+        let steps: Vec<MarchStep> = events
+            .iter()
+            .filter(|e| il_cli::play_campaign::event_known(&self.world, e, &[self.faction]))
+            .filter_map(|e| match e {
+                CampaignEvent::ArmyMoved {
+                    army,
+                    came_from,
+                    province,
+                } => Some(MarchStep {
+                    army: *army,
+                    from: *came_from,
+                    to: *province,
+                }),
+                _ => None,
+            })
+            .collect();
+        self.take_events(&events);
+        if steps.is_empty() {
+            self.refresh();
             return;
         }
-        while matches!(self.world.waiting(), Waiting::Battle(_)) {
-            let output = self.world.resolve_waiting();
-            self.take_events(&output.events);
+        let step_seconds = MARCH_SECONDS.min(REPLAY_SECONDS / steps.len() as f32);
+        self.stage = Stage::Replaying(Box::new(MarchReplay {
+            steps,
+            at: 0,
+            t: 0.0,
+            step_seconds,
+            next: self.world.view(Viewer::Faction(self.faction)),
+        }));
+        self.begin_step();
+    }
+
+    /// Puts the army of the step being shown on its way: it stands in the
+    /// province it goes to and is drawn coming from the one it left. A
+    /// step of an army neither view holds is passed over.
+    fn begin_step(&mut self) {
+        loop {
+            let Stage::Replaying(replay) = &mut self.stage else {
+                return;
+            };
+            let Some(step) = replay.steps.get(replay.at).copied() else {
+                break;
+            };
+            let armies = &mut self.view.armies;
+            let at = armies.iter().position(|a| a.id == step.army).or_else(|| {
+                let army = replay.next.armies.iter().find(|a| a.id == step.army)?;
+                let at = armies.partition_point(|a| a.id < army.id);
+                armies.insert(at, army.clone());
+                Some(at)
+            });
+            match at {
+                Some(at) => {
+                    armies[at].province = step.to;
+                    return;
+                }
+                None => replay.at += 1,
+            }
         }
+        self.end_replay();
+    }
+
+    /// The marches are over, or were skipped: the view after the turn.
+    pub(crate) fn end_replay(&mut self) {
+        self.stage = Stage::Idle;
         self.refresh();
+    }
+
+    /// What a frame does of what is under way: the worker's answer, the
+    /// next piece of a march, the next ticks of a battle the engine fights.
+    pub(crate) fn advance(&mut self, dt: f32) {
+        match &mut self.stage {
+            Stage::Idle | Stage::Outcome(_) => {}
+            Stage::Playing(rx) => match rx.try_recv() {
+                Ok(played) => {
+                    self.world = played.world;
+                    self.played(played.result);
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+                // The worker is gone without an answer: the world is as
+                // it was, and the player may order again.
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.stage = Stage::Idle;
+                    self.refresh();
+                }
+            },
+            Stage::Replaying(replay) => {
+                replay.t += dt;
+                if replay.t >= replay.step_seconds {
+                    replay.t = 0.0;
+                    replay.at += 1;
+                    self.begin_step();
+                }
+            }
+            Stage::Simulating(run) => {
+                if let Some(result) = run.advance()
+                    && let Stage::Simulating(run) = std::mem::replace(&mut self.stage, Stage::Idle)
+                {
+                    let answer = CampaignCommandKind::ApplyBattleResult {
+                        battle: run.battle,
+                        result: Box::new(result.clone()),
+                    };
+                    self.show(&run.setup, result, answer);
+                }
+            }
+        }
+    }
+
+    /// Plays on until the campaign waits for the player: what a frame
+    /// does over many, at once. For a caller with no frames.
+    pub fn settle(&mut self) {
+        while !self.idle() && !matches!(self.stage, Stage::Outcome(_)) {
+            if let Stage::Playing(rx) = &self.stage {
+                // A worker's answer is waited for.
+                if let Ok(played) = rx.recv() {
+                    self.world = played.world;
+                    self.played(played.result);
+                    continue;
+                }
+            }
+            self.advance(MARCH_SECONDS);
+        }
+    }
+
+    /// The player's answer to the battle that waits (SIM-CAMP-044).
+    pub(crate) fn choose(&mut self, choice: BattleChoice) {
+        if !self.idle() {
+            return;
+        }
+        let Some(pending) = self.world.pending().cloned() else {
+            return;
+        };
+        if !leads(&self.world, &pending, self.faction) {
+            return;
+        }
+        let province = self.province_key(pending.province);
+        match choice {
+            BattleChoice::Fight => self.wants_fight = true,
+            BattleChoice::Formula => {
+                let line = self
+                    .line("il.campaign.log.formula")
+                    .key("province", province);
+                self.push(line);
+                self.formula(&pending);
+            }
+            BattleChoice::Simulate => {
+                let setup = self.world.battle_setup(&pending);
+                match Simulation::new(&setup, self.regs().clone()) {
+                    Ok(mut simulation) => {
+                        simulation.set_threads(self.threads);
+                        let line = self
+                            .line("il.campaign.log.simulate")
+                            .key("province", province);
+                        self.push(line);
+                        self.battle_error = None;
+                        self.stage = Stage::Simulating(Box::new(SimRun::start(
+                            pending.id,
+                            setup,
+                            simulation,
+                            self.worker,
+                        )));
+                    }
+                    Err(e) => self.battle_failed(&e),
+                }
+            }
+        }
+    }
+
+    /// The battle could not be opened: said at its choice and in the log.
+    pub(crate) fn battle_failed(&mut self, error: &anyhow::Error) {
+        let text = format!("{error:#}");
+        if let Some(pending) = self.world.pending() {
+            let line = self
+                .line("il.campaign.log.battle_failed")
+                .key("province", self.province_key(pending.province))
+                .text("error", &text);
+            self.push(line);
+        }
+        self.battle_error = Some(text);
+    }
+
+    /// The formula's result of the waiting battle, shown before it is taken.
+    fn formula(&mut self, pending: &PendingBattle) {
+        let setup = self.world.battle_setup(pending);
+        let answer = CampaignCommandKind::AutoResolve {
+            battle: pending.id,
+            mode: AutoResolveMode::Statistical,
+        };
+        let result = il_sim_campaign::statistical(
+            &setup,
+            self.regs(),
+            self.world.seed(),
+            pending.id.turn(),
+            pending.id.index(),
+        );
+        match result {
+            Some(result) => self.show(&setup, result, answer),
+            None => self.play(answer),
+        }
+    }
+
+    /// Shows a result; Continue gives `answer` to the campaign.
+    fn show(&mut self, setup: &BattleSetup, result: BattleResult, answer: CampaignCommandKind) {
+        let regs = self.regs();
+        let factions: Vec<_> = setup
+            .sides
+            .iter()
+            .map(|s| {
+                regs.factions.lookup(&s.faction).map(|h| {
+                    let f = regs.factions.get(h);
+                    [f.colour_primary.0, f.colour_secondary.0]
+                })
+            })
+            .collect();
+        let colours = il_render::SideColours::from_factions(&factions);
+        let sides = crate::battle_ui::result_rows(regs, Some(setup), &colours, &result);
+        self.battle_error = None;
+        self.stage = Stage::Outcome(Box::new(Outcome {
+            result,
+            sides,
+            answer,
+        }));
+    }
+
+    /// Continue on a shown result: the campaign takes it and plays on.
+    pub(crate) fn continue_outcome(&mut self) {
+        if let Stage::Outcome(outcome) = std::mem::replace(&mut self.stage, Stage::Idle) {
+            self.play(outcome.answer);
+        }
+    }
+
+    /// The player stops waiting for the battle the engine fights: the
+    /// formula's result in its place (decision of 2026-12-17).
+    pub(crate) fn stop_waiting(&mut self) {
+        let Stage::Simulating(run) = std::mem::replace(&mut self.stage, Stage::Idle) else {
+            return;
+        };
+        run.stop();
+        let Some(pending) = self.world.pending().cloned() else {
+            return;
+        };
+        let line = self
+            .line("il.campaign.log.stopped_waiting")
+            .key("province", self.province_key(pending.province));
+        self.push(line);
+        self.formula(&pending);
+    }
+
+    /// Opens the waiting battle to be fought in the application: the
+    /// player commands their side, the engine every side nobody plays and
+    /// the players of `also_engine` (`--ai`).
+    pub fn open_battle(
+        &mut self,
+        threads: usize,
+        also_engine: &[PlayerId],
+    ) -> anyhow::Result<(BattleSession, BattleId)> {
+        let pending = self
+            .world
+            .pending()
+            .cloned()
+            .ok_or_else(|| anyhow::anyhow!("no battle waits for an answer"))?;
+        let fought = il_cli::play_campaign::fought_battle(&self.world, &pending)?;
+        let attacking = self
+            .world
+            .army(pending.attacker)
+            .is_some_and(|a| a.faction == self.faction);
+        let local = fought.players[usize::from(!attacking)];
+        let mut world = fought.world;
+        world.set_threads(threads.max(1));
+        let mut engine = fought.engine;
+        engine.extend(
+            also_engine
+                .iter()
+                .copied()
+                .filter(|p| fought.players.contains(p)),
+        );
+        engine.sort_unstable();
+        engine.dedup();
+        let line = self
+            .line("il.campaign.log.fight")
+            .key("province", self.province_key(pending.province));
+        self.push(line);
+        self.battle_error = None;
+        let session = BattleSession::new(world, local, ScriptedCommands::default(), engine)
+            .with_stem(il_cli::play_campaign::battle_stem(&pending));
+        Ok((session, pending.id))
+    }
+
+    /// The battle fought in the application is over: the campaign takes
+    /// its result and the turn goes on from where it stopped.
+    pub fn fought(&mut self, battle: BattleId, result: BattleResult) {
+        self.play(CampaignCommandKind::ApplyBattleResult {
+            battle,
+            result: Box::new(result),
+        });
     }
 
     /// Sends the army to `to` by the cheapest way, or halts it there.
@@ -632,6 +1245,14 @@ impl CampaignSession {
             },
             &mut self.snapshot,
         );
+        // The army whose step is being shown is on its way.
+        if let Stage::Replaying(replay) = &self.stage
+            && let Some(step) = replay.steps.get(replay.at)
+            && let Some(army) = self.snapshot.armies.iter_mut().find(|a| a.id == step.army)
+        {
+            let done = (replay.t / replay.step_seconds).clamp(0.0, 1.0);
+            army.marching = Some((step.from, (done * 255.0) as u8));
+        }
         self.markers.clear();
         self.markers.extend(
             self.snapshot
@@ -664,6 +1285,23 @@ impl CampaignSession {
     ) {
         self.snap(camera, screen);
         let at = |cursor: Vec2| camera.screen_to_world(cursor, screen);
+        // A click or the turn's key passes over the marches being shown.
+        if matches!(self.stage, Stage::Replaying(_)) {
+            let click = matches!(
+                input.gesture(bindings, Action::Select),
+                Some(Gesture::Click { .. })
+            );
+            if (click && pointer.is_some()) || input.pressed(bindings, Action::EndTurn) {
+                self.end_replay();
+            }
+        }
+        // While something is under way or a screen waits, the map takes
+        // no order and no selection.
+        if !self.idle() || self.dialog() != Dialog::None {
+            self.hover = None;
+            self.preview = None;
+            return;
+        }
         self.hover = pointer.and_then(|c| pick_province(self.world.map(), at(c)));
         if let Some(Gesture::Click { pos, .. }) = input.gesture(bindings, Action::Select) {
             match self.pick(pos, camera, screen) {
@@ -739,9 +1377,10 @@ impl CampaignSession {
             &mut self.fills,
             &mut self.overlay,
         );
-        if let Some(army) = self
-            .army
-            .and_then(|id| self.view.armies.iter().find(|a| a.id == id))
+        if self.idle()
+            && let Some(army) = self
+                .army
+                .and_then(|id| self.view.armies.iter().find(|a| a.id == id))
             && let Some(own) = &army.own
         {
             march_scene(
@@ -806,9 +1445,19 @@ impl CampaignSession {
 }
 
 impl App {
-    /// The campaign's part of a frame before the panels: the pointer and
-    /// the keys, then the map's scenes.
-    pub(crate) fn campaign_frame(&mut self, screen: Vec2) {
+    /// The campaign's part of a frame before the panels: what is under
+    /// way, the pointer and the keys, then the map's scenes.
+    pub(crate) fn campaign_frame(&mut self, dt: f32, screen: Vec2) {
+        // A settings screen capturing a chord owns the keys (T2-091).
+        let capturing = self.capturing_chord();
+        if capturing {
+            self.capture_chord();
+        } else if self.input.pressed(&self.bindings, Action::PauseMenu)
+            && self.battle_ui.settings.is_none()
+        {
+            self.battle_ui.pause_open = !self.battle_ui.pause_open;
+        }
+        let menu = capturing || self.battle_ui.pause_open || self.battle_ui.settings.is_some();
         let mut camera = *self.camera_mut();
         // The pointer over a panel is the panel's.
         let pointer = self
@@ -818,13 +1467,22 @@ impl App {
         let AppState::Campaign(session) = &mut self.state else {
             return;
         };
-        session.input(&self.input, &self.bindings, pointer, &mut camera, screen);
+        session.advance(dt);
+        if menu {
+            session.hover = None;
+            session.preview = None;
+        } else {
+            session.input(&self.input, &self.bindings, pointer, &mut camera, screen);
+        }
         session.scene(&camera, screen);
+        if std::mem::take(&mut session.wants_fight) {
+            self.transition = Some(Transition::FightCampaignBattle);
+        }
         self.camera = Some(camera);
     }
 
-    /// The campaign's panels; the clicks on them are applied after the
-    /// frame was drawn.
+    /// The campaign's panels and the screen that waits for the player;
+    /// the clicks on them are applied after the frame was drawn.
     pub(crate) fn campaign_panels(
         &mut self,
         ui: &mut UiContext,
@@ -832,11 +1490,22 @@ impl App {
     ) -> UiOutput {
         let camera = self.camera;
         let screen = self.screen();
+        let pause_open = self.battle_ui.pause_open;
+        let mut settings = self.battle_ui.settings.take();
+        let mut pause_click = None;
+        let mut settings_click: Option<SettingsAction> = None;
+        let mut end_click = None;
         let AppState::Campaign(session) = &mut self.state else {
+            self.battle_ui.settings = settings;
             return ui.run(window, |_| {});
         };
         let regs = session.world.regs().clone();
+        let l = &regs.locale;
+        let dialog = session.dialog();
         let mut actions: Vec<CampaignAction> = Vec::new();
+        let mut choice = None;
+        let mut stop = false;
+        let mut result_click = None;
         let out = {
             let model = CampaignModel {
                 view: &session.view,
@@ -846,7 +1515,8 @@ impl App {
                 army: session.army,
                 split: &session.split,
                 log: &session.log,
-                busy: false,
+                busy: !session.idle() || dialog != Dialog::None,
+                marching: matches!(session.stage, Stage::Replaying(_)),
             };
             // Where the way under the pointer ends, and how long it takes.
             let march = session.preview.as_ref().and_then(|p| {
@@ -856,6 +1526,37 @@ impl App {
             });
             let labels = &session.labels;
             let debug = session.debug.as_ref().filter(|_| session.show_ai);
+            let name = |f| l.get(faction_name_key(&session.view, &regs, f)).to_string();
+            let me = name(session.faction);
+            let date = session.date_text();
+            let fallen_to = session.fallen_to.map(name);
+            let winner = session.view.winner;
+            let winner_name = winner.map(name).unwrap_or_default();
+            // A battle the engine fights: each side's name and its soldiers.
+            let fighting: Vec<(String, u32)> = match &session.stage {
+                Stage::Simulating(run) => run
+                    .setup
+                    .sides
+                    .iter()
+                    .zip(&run.standing)
+                    .map(|(side, standing)| {
+                        let key = regs
+                            .factions
+                            .lookup(&side.faction)
+                            .map_or("il.campaign.unknown", |h| {
+                                regs.factions.get(h).name_key.as_str()
+                            });
+                        (l.get(key).to_string(), *standing)
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            };
+            let stage = &session.stage;
+            let pending = session.view.pending_battle.as_ref();
+            let battle_error = session.battle_error.as_deref();
+            let turns = session.view.turn.0;
+            let peak = session.peak_provinces;
+            let faction = session.faction;
             ui.run(window, |ctx| {
                 map_labels(ctx, &regs.locale, labels);
                 if let Some((at, turns)) = march {
@@ -869,11 +1570,125 @@ impl App {
                 if let Some(debug) = debug {
                     campaign_ai_overlay(ctx, debug, &regs);
                 }
+                match (dialog, stage) {
+                    (Dialog::Choice, _) => {
+                        if let Some(battle) = pending {
+                            choice = battle_choice(
+                                ctx,
+                                &BattleChoiceModel {
+                                    view: model.view,
+                                    map: model.map,
+                                    regs: &regs,
+                                    battle,
+                                    error: battle_error,
+                                },
+                            );
+                        }
+                    }
+                    (Dialog::Simulating, Stage::Simulating(run)) => {
+                        stop = simulating(
+                            ctx,
+                            &SimulatingModel {
+                                tick: run.tick,
+                                max_ticks: run.max_ticks,
+                                sides: &fighting,
+                                locale: l,
+                            },
+                        );
+                    }
+                    (Dialog::Outcome, Stage::Outcome(outcome)) => {
+                        result_click = result_screen(
+                            ctx,
+                            &ResultScreenModel {
+                                winner: outcome.result.winner,
+                                duration: il_ui::clock(Tick(outcome.result.duration_ticks)),
+                                sides: &outcome.sides,
+                                replay_path: None,
+                                can_rematch: false,
+                                continues: true,
+                                locale: l,
+                            },
+                        );
+                    }
+                    (Dialog::Defeat, _) => {
+                        end_click = defeat_screen(
+                            ctx,
+                            &DefeatModel {
+                                faction: &me,
+                                date: &date,
+                                by: fallen_to.as_deref(),
+                                turns,
+                                peak_provinces: peak,
+                                can_load: false,
+                                locale: l,
+                            },
+                        );
+                    }
+                    (Dialog::Victory, _) => {
+                        end_click = victory_screen(
+                            ctx,
+                            &VictoryModel {
+                                winner: &winner_name,
+                                yours: winner == Some(faction),
+                                date: &date,
+                                turns,
+                                locale: l,
+                            },
+                        );
+                    }
+                    _ => {}
+                }
+                if pause_open {
+                    pause_click = pause_menu(
+                        ctx,
+                        &PauseModel {
+                            battle: false,
+                            can_surrender: false,
+                            has_settings: true,
+                            locale: l,
+                        },
+                    );
+                }
+                if let Some(state) = settings.as_mut() {
+                    settings_click = il_ui::settings_screen(ctx, state, l, true);
+                }
             })
         };
         for action in actions {
             session.act(action);
         }
+        if let Some(choice) = choice {
+            session.choose(choice);
+        }
+        if stop {
+            session.stop_waiting();
+        }
+        if result_click == Some(ResultAction::Continue) {
+            session.continue_outcome();
+        }
+        match end_click {
+            Some(EndAction::PlayOn) => session.victory_seen = true,
+            Some(EndAction::Menu) => self.transition = Some(Transition::QuitToMenu),
+            // The load screen comes with the campaign's saves (T5-041).
+            Some(EndAction::Load) | None => {}
+        }
+        match pause_click {
+            Some(PauseAction::Resume) => self.battle_ui.pause_open = false,
+            Some(PauseAction::Settings) => {
+                settings = Some(Box::new(il_ui::SettingsState::new(
+                    crate::menus::draft_from(&self.launch.settings, &self.regs),
+                )));
+            }
+            Some(PauseAction::Quit) => self.transition = Some(Transition::QuitToMenu),
+            Some(PauseAction::Surrender) | None => {}
+        }
+        if let Some(action) = settings_click
+            && let Some(mut state) = settings.take()
+            && !self.settings_action(&mut state, action)
+        {
+            settings = Some(state);
+        }
+        self.battle_ui.settings = settings;
         out
     }
 
@@ -993,11 +1808,282 @@ mod tests {
         s.march(army, to);
 
         s.act(CampaignAction::EndTurn);
+        // The army's march is shown before the next turn's orders.
+        assert!(matches!(s.stage, Stage::Replaying(_)));
+        assert!(!s.may_order());
+        s.settle();
         assert_eq!(s.turn(), 1);
         assert_eq!(s.hashes.len(), 1);
         assert!(s.may_order(), "the next turn waits for the player");
         assert!(has(&s, "il.campaign.log.end_turn"));
         assert!(!has(&s, "il.campaign.refused.other"), "{:?}", s.log);
+    }
+
+    /// Sends Rome's army at Samnium, which the rebels hold, and ends
+    /// turns until the battle's choice is up.
+    fn to_the_battle(s: &mut CampaignSession) -> ProvinceId {
+        let army = s.army.expect("the first army is selected");
+        let samnium = s.world.province_of("samnium").expect("the province");
+        s.march(army, samnium);
+        for _ in 0..4 {
+            s.act(CampaignAction::EndTurn);
+            s.settle();
+            if s.dialog() == Dialog::Choice {
+                return samnium;
+            }
+        }
+        panic!("no battle after four turns: {:?}", s.log);
+    }
+
+    fn army_in(s: &CampaignSession, province: ProvinceId) -> bool {
+        s.view
+            .armies
+            .iter()
+            .any(|a| a.faction == s.faction && a.province == province)
+    }
+
+    /// T5-052's in-process drive: a new campaign, a march into a hostile
+    /// province, the battle fought with no window, and the campaign going
+    /// on with its result.
+    #[test]
+    fn a_battle_is_fought_and_the_campaign_goes_on() {
+        let mut s = session();
+        let samnium = to_the_battle(&mut s);
+        assert!(!s.may_order(), "the turn waits for the battle");
+        let battle = s
+            .view
+            .pending_battle
+            .clone()
+            .expect("the battle is the player's to see");
+        assert_eq!(battle.province, samnium);
+        assert_eq!(battle.attacker, s.faction);
+        assert!(!battle.defenders.is_empty() && !battle.attackers.is_empty());
+        let hash = s.hash();
+
+        // Fight: the application opens the battle, the player the attacker;
+        // here the engine commands that side too.
+        s.choose(BattleChoice::Fight);
+        assert!(std::mem::take(&mut s.wants_fight));
+        assert_eq!(s.hash(), hash, "the choice alone changes nothing");
+        let (mut fight, id) = s.open_battle(1, &[PlayerId(0)]).expect("the battle opens");
+        assert_eq!(id, battle.id);
+        assert_eq!(fight.local_player(), PlayerId(0));
+        assert!(has(&s, "il.campaign.log.fight"));
+        let limit = il_cli::autoresolve::default_max_ticks(&fight.world);
+        fight.step_headless_to(Tick(limit));
+        let result = fight.world.result();
+        assert!(
+            result
+                .sides
+                .iter()
+                .any(|side| side.regiments.iter().any(|r| r.killed > 0 || r.fled > 0)),
+            "somebody fell or fled"
+        );
+
+        // Continue: the campaign takes the result and plays the turn on.
+        s.fought(id, result.clone());
+        s.settle();
+        assert_ne!(s.hash(), hash);
+        assert!(s.view.pending_battle.is_none());
+        assert!(
+            has(&s, "il.campaign.log.battle_won") || has(&s, "il.campaign.log.battle_drawn"),
+            "{:?}",
+            s.log
+        );
+        // The map shows the outcome: the province taken with the army in
+        // it, or the army not there.
+        let owner = s.view.provinces[usize::from(samnium.0)].owner;
+        if result.winner == Some(0) {
+            assert_eq!(owner, s.faction, "the attacker won and holds the province");
+            assert!(army_in(&s, samnium));
+            assert!(has(&s, "il.campaign.log.province_captured"));
+        } else {
+            assert_ne!(owner, s.faction);
+            assert!(!army_in(&s, samnium), "a beaten attacker does not stay");
+        }
+        assert!(!has(&s, "il.campaign.refused.other"), "{:?}", s.log);
+    }
+
+    /// The formula's result is shown before the campaign takes it, and
+    /// is what the campaign then holds.
+    #[test]
+    fn the_formula_is_shown_and_then_taken() {
+        let mut s = session();
+        let samnium = to_the_battle(&mut s);
+        let hash = s.hash();
+        s.choose(BattleChoice::Formula);
+        assert_eq!(s.dialog(), Dialog::Outcome);
+        assert_eq!(s.hash(), hash, "shown, not yet taken");
+        let Stage::Outcome(outcome) = &s.stage else {
+            unreachable!()
+        };
+        let winner = outcome.result.winner;
+        assert_eq!(outcome.sides.len(), 2);
+        s.continue_outcome();
+        s.settle();
+        assert_eq!(s.dialog(), Dialog::None);
+        let owner = s.view.provinces[usize::from(samnium.0)].owner;
+        assert_eq!(owner == s.faction, winner == Some(0));
+        assert!(has(&s, "il.campaign.log.formula"));
+
+        // The same choice in a second campaign of the same seed gives the
+        // same campaign: nothing of the screen is in the result.
+        let mut again = session();
+        to_the_battle(&mut again);
+        again.choose(BattleChoice::Formula);
+        again.continue_outcome();
+        again.settle();
+        assert_eq!(again.hash(), s.hash());
+    }
+
+    /// The engine fights the battle in pieces with its progress told;
+    /// its result is that of the battle simulated whole. Stopping the
+    /// wait takes the formula's result instead.
+    #[test]
+    fn a_simulated_battle_tells_its_progress_and_can_be_left() {
+        let mut s = session();
+        to_the_battle(&mut s);
+        let pending = s.world.pending().cloned().unwrap();
+        let setup = s.world.battle_setup(&pending);
+        let whole = il_cli::autoresolve::simulate(&setup, s.regs().clone()).unwrap();
+
+        s.choose(BattleChoice::Simulate);
+        assert_eq!(s.dialog(), Dialog::Simulating);
+        s.advance(0.0);
+        let Stage::Simulating(run) = &s.stage else {
+            panic!("one frame does not end the battle")
+        };
+        assert_eq!(run.tick, SIM_TICKS_A_FRAME);
+        assert_eq!(run.standing.len(), 2);
+        assert!(run.max_ticks > run.tick);
+        for _ in 0..200 {
+            s.advance(0.0);
+            if s.dialog() == Dialog::Outcome {
+                break;
+            }
+        }
+        let Stage::Outcome(outcome) = &s.stage else {
+            panic!("the battle did not end")
+        };
+        assert_eq!(outcome.result, whole);
+        s.continue_outcome();
+        s.settle();
+        assert!(has(&s, "il.campaign.log.simulate"));
+
+        // Leaving the wait: the formula's result, as if it had been chosen.
+        let mut waiting = session();
+        to_the_battle(&mut waiting);
+        waiting.choose(BattleChoice::Simulate);
+        waiting.advance(0.0);
+        waiting.stop_waiting();
+        assert_eq!(waiting.dialog(), Dialog::Outcome);
+        waiting.continue_outcome();
+        waiting.settle();
+        assert!(has(&waiting, "il.campaign.log.stopped_waiting"));
+        let mut formula = session();
+        to_the_battle(&mut formula);
+        formula.choose(BattleChoice::Formula);
+        formula.continue_outcome();
+        formula.settle();
+        assert_eq!(waiting.hash(), formula.hash());
+    }
+
+    /// A turn played on a worker gives the campaign a turn played in the
+    /// frame gives, and its marches are shown either way.
+    #[test]
+    fn a_turn_on_the_worker_is_the_same_turn() {
+        let mut inline = session();
+        let mut worker = session();
+        worker.set_workers(true, 1);
+        for s in [&mut inline, &mut worker] {
+            let army = s.army.unwrap();
+            let etruria = s.world.province_of("etruria").unwrap();
+            s.march(army, etruria);
+            s.act(CampaignAction::EndTurn);
+        }
+        assert!(matches!(worker.stage, Stage::Playing(_)));
+        assert!(!worker.may_order());
+        inline.settle();
+        worker.settle();
+        assert_eq!(worker.hash(), inline.hash());
+        assert_eq!(worker.turn(), 1);
+        assert_eq!(worker.view, inline.view);
+        assert_eq!(worker.log.len(), inline.log.len());
+    }
+
+    /// The marches of a turn: the army is drawn on its way from the
+    /// province it left, and a skip ends the showing with the new view.
+    #[test]
+    fn a_march_is_shown_step_by_step_and_can_be_skipped() {
+        let mut s = session();
+        let army = s.army.unwrap();
+        let latium = s.province.unwrap();
+        let etruria = s.world.province_of("etruria").unwrap();
+        s.march(army, etruria);
+        s.act(CampaignAction::EndTurn);
+        let Stage::Replaying(replay) = &s.stage else {
+            panic!("the march is shown")
+        };
+        assert_eq!(
+            replay.steps.first(),
+            Some(&MarchStep {
+                army,
+                from: latium,
+                to: etruria
+            })
+        );
+        let screen = Vec2::new(1280.0, 800.0);
+        let camera = s.first_camera(screen);
+        s.advance(MARCH_SECONDS / 2.0);
+        s.snap(&camera, screen);
+        let draw = s.snapshot.armies.iter().find(|a| a.id == army).unwrap();
+        let (from, done) = draw.marching.expect("the army is on its way");
+        assert_eq!((from, draw.province), (latium, etruria));
+        assert!((100..160).contains(&done), "half way: {done}");
+        // Half way between the two settlements.
+        let site = |p: ProvinceId| s.mesh.provinces[usize::from(p.0)].settlement;
+        let at = s.markers.iter().find(|(id, _)| *id == army).unwrap().1;
+        let a = camera.world_to_screen(site(latium), 0.0, screen);
+        let b = camera.world_to_screen(site(etruria), 0.0, screen);
+        assert!(
+            (at.x - (a.x + b.x) / 2.0).abs() < 40.0,
+            "{at:?} between {a:?} and {b:?}"
+        );
+        // The top bar still shows the turn before; the skip takes the new.
+        assert_eq!(s.view.turn.0, 0);
+        s.end_replay();
+        assert!(s.idle() && s.may_order());
+        assert_eq!(s.view.turn.0, 1);
+        s.snap(&camera, screen);
+        assert!(s.snapshot.armies.iter().all(|a| a.marching.is_none()));
+    }
+
+    /// The screen that waits: a fallen faction before anything, a battle
+    /// before a victory, and a victory once.
+    #[test]
+    fn one_screen_waits_at_a_time() {
+        let mut s = session();
+        assert_eq!(s.dialog(), Dialog::None);
+        assert_eq!(s.peak_provinces, 3, "Rome begins with three provinces");
+        let other = FactionId(s.faction.0 + 1);
+        s.view.winner = Some(other);
+        assert_eq!(s.dialog(), Dialog::Victory);
+        assert!(s.may_order(), "a campaign that is won goes on");
+        s.victory_seen = true;
+        assert_eq!(s.dialog(), Dialog::None);
+        s.victory_seen = false;
+        let me = usize::from(s.faction.0);
+        s.view.factions[me].destroyed = true;
+        assert_eq!(s.dialog(), Dialog::Defeat);
+        // Who took the last province is remembered from the turn's events.
+        assert_eq!(s.fallen_to, None);
+        s.take_events(&[CampaignEvent::ProvinceCaptured {
+            province: ProvinceId(0),
+            by: other,
+            from: s.faction,
+        }]);
+        assert_eq!(s.fallen_to, Some(other));
+        assert!(s.date_text().contains("280 BC"), "{}", s.date_text());
     }
 
     /// An order the world refuses is written to the log with its reason

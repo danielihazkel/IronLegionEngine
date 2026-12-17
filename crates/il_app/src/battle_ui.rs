@@ -13,7 +13,7 @@ use il_data::Registries;
 use il_render::Camera;
 use il_sim_battle::components::{MoraleState, OrderKind};
 use il_sim_battle::morale::{FatigueState, fatigue_state};
-use il_sim_battle::{BattleFrame, BattlePhase, BattleResult, GeneralFate};
+use il_sim_battle::{BattleFrame, BattlePhase, BattleResult, BattleSetup, GeneralFate};
 use il_ui::{
     AbilitySlot, CardIcon, CommandCardModel, MiniBlock, Minimap, RegimentCard, ResultRow,
     ResultSide, SelectedRegiment, Selection, SettingsState, SideTally,
@@ -98,10 +98,23 @@ fn ranged_living(view: &BattleFrame, regs: &Registries, id: RegimentId) -> u32 {
 /// name, the general's fate, the loot and a row per regiment, named through
 /// the setup's rosters (`RegimentResult.id` is the setup id).
 pub fn result_sides(session: &BattleHandle, result: &BattleResult) -> Vec<ResultSide> {
-    let view = session.view();
-    let regs = view.regs();
+    result_rows(
+        session.view().regs(),
+        session.setup(),
+        session.side_colours(),
+        result,
+    )
+}
+
+/// The rows of a result that no battle on screen gave (T5-052): a
+/// campaign's battle the engine fought unseen, or the formula's.
+pub fn result_rows(
+    regs: &Registries,
+    setup: Option<&BattleSetup>,
+    colours: &il_render::SideColours,
+    result: &BattleResult,
+) -> Vec<ResultSide> {
     let l = &regs.locale;
-    let setup = session.setup();
     result
         .sides
         .iter()
@@ -127,7 +140,7 @@ pub fn result_sides(session: &BattleHandle, result: &BattleResult) -> Vec<Result
             };
             ResultSide {
                 name,
-                tint: session.side_colours().of(i as u8),
+                tint: colours.of(i as u8),
                 fate: l
                     .get(match s.general_fate {
                         GeneralFate::Alive => "il.fate.alive",

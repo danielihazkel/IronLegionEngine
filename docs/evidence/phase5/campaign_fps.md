@@ -49,3 +49,32 @@ polygons every frame (no mesh is kept on the graphics adapter), which is
 what these times are of. The numbers of this machine say nothing about a
 software adapter, where the command does not evaluate a frame threshold
 (exit code 3).
+
+## In a window, with the panels (T5-052)
+
+The runs above draw the map alone into a texture. With the campaign
+screen built, the same two maps were timed in a window of 1920 by 1080
+with every panel drawn (the top bar, the province and army panels, the
+turn log, the end-turn panel, the names), on the same machine on
+2026-12-17, `il_app` built in release with T5-052's changes on `12fb57d`.
+
+A script that waits a number of frames ends the run; two runs of 300 and
+of 1,500 frames differ by 1,200 frames of the campaign screen and by
+nothing else, so the difference of their wall times is those frames:
+
+```
+il_app --campaign rome:mediterranean --faction rome:rome --script wait_300.json5  --size 1920x1080
+il_app --campaign rome:mediterranean --faction rome:rome --script wait_1500.json5 --size 1920x1080
+```
+
+| Map | Vertical sync | 300 frames | 1,500 frames | 1,200 frames in | Frames a second |
+|---|---|---|---|---|---|
+| `rome:mediterranean`, turn 0, as Rome | on (the default) | 7.13 s | 27.14 s | 20.00 s | 60, the display's rate |
+| `rome:mediterranean`, turn 0, as Rome | off (`--settings` with `vsync: false`) | 2.51 s | 3.58 s | 1.06 s | about 1,130 |
+| `c30:generated`, turn 0, as `c30:f01` | off | 2.67 s | 4.40 s | 1.74 s | about 690 |
+
+A first pair with vertical sync on gave 19.07 s for the 1,200 frames (63 a
+second; the two starts differed by a second). The campaign screen holds
+the display's rate with room to spare; what limits it in a window is the
+display. No report file is written by these runs: the figures are the
+wall times above.

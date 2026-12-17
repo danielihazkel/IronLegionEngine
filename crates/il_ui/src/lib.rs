@@ -10,6 +10,7 @@
 pub mod bindings;
 pub mod campaign;
 pub mod campaign_map;
+pub mod campaign_screens;
 pub mod cards;
 pub mod casualties;
 pub mod command_card;
@@ -39,6 +40,11 @@ pub use campaign::{
     campaign_top_bar, end_turn_panel, province_panel, turn_log,
 };
 pub use campaign_map::{MapLabel, map_labels, march_label, province_labels};
+pub use campaign_screens::{
+    BattleChoice, BattleChoiceModel, CampaignChoice, DefeatModel, EndAction, NewCampaignAction,
+    NewCampaignCatalog, NewCampaignState, SimulatingModel, VictoryModel, battle_choice,
+    defeat_screen, new_campaign_screen, simulating, victory_screen, weather_key,
+};
 pub use cards::{
     CARD_ICON_SIZE, CardAction, CardStripModel, RegimentCard, card_strip, morale_colour,
 };

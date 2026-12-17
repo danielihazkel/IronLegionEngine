@@ -270,6 +270,7 @@ fn the_menu_screens_draw_headless() {
                     sides: &sides,
                     replay_path: Some("replays/x.ilrp"),
                     can_rematch: true,
+                    continues: false,
                     locale: &regs.locale,
                 },
             )

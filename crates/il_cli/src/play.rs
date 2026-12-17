@@ -20,8 +20,8 @@ use std::sync::Arc;
 use il_core::{PlayerId, RegimentId, SoldierId};
 use il_data::Registries;
 use il_sim_battle::{
-    BattleEvent, BattleFrame, BattlePhase, BattleView, BattleWorld, CommandKind, FrameStatics,
-    NoopObserver, Scenario, ScriptedCommands, components::MoraleState,
+    BattleEvent, BattleFrame, BattlePhase, BattleView, CommandKind, FrameStatics, NoopObserver,
+    Scenario, ScriptedCommands, components::MoraleState,
 };
 use il_sim_campaign::{AutoResolveMode, WireCommand};
 use serde::Serialize;
@@ -977,23 +977,14 @@ impl Protocol {
         let battle = pending.id.0;
         let failed = |e: anyhow::Error| PlayError::of(&e, &[]);
         if mode == "Play" {
-            // The sides no person leads are the engine's from tick 1.
-            let played = campaign.world.battle_players(&pending);
-            let engine: Vec<PlayerId> = setup
-                .sides
-                .iter()
-                .zip(played)
-                .filter(|(_, played)| !played)
-                .map(|(side, _)| side.player)
-                .collect();
-            let world = BattleWorld::new(&setup, regs).map_err(|e| failed(e.into()))?;
-            let warnings: Vec<String> = world
-                .setup_warnings()
-                .iter()
-                .map(ToString::to_string)
-                .collect();
+            let crate::play_campaign::FoughtBattle {
+                world,
+                engine,
+                warnings,
+                ..
+            } = crate::play_campaign::fought_battle(&campaign.world, &pending).map_err(failed)?;
             let core = SessionCore::new(world, ScriptedCommands::default(), engine)
-                .with_stem(format!("battle_{battle}"));
+                .with_stem(crate::play_campaign::battle_stem(&pending));
             let mut body = Map::new();
             body.insert("battle".to_string(), json!(battle));
             body.insert("players".to_string(), self.open(core, true));

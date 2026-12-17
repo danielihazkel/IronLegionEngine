@@ -273,7 +273,9 @@ fn without_history(text: &str) -> String {
 fn no_open_task_waits_for_a_person() {
     let text = read(&docs_dir().join(TASKS));
     let mut found = Vec::new();
-    let mut open_tasks = 0;
+    // Every task the list holds, ticked or not: what says the list was
+    // read. The open ones fall to none as the phases close.
+    let mut tasks = 0;
     let mut open_task: Option<String> = None;
     for line in text.lines() {
         let gated = |what: &str| {
@@ -293,7 +295,7 @@ fn no_open_task_waits_for_a_person() {
                 Some(id) => {
                     let id = id.split(' ').next().unwrap_or("");
                     open_task = open.then(|| format!("T{id}"));
-                    open_tasks += usize::from(open);
+                    tasks += 1;
                 }
                 // An exit criterion: the line is the criterion.
                 None => {
@@ -314,8 +316,8 @@ fn no_open_task_waits_for_a_person() {
         }
     }
     assert!(
-        open_tasks > 10,
-        "found only {open_tasks} open tasks: the list's shape changed and this test reads nothing"
+        tasks > 100,
+        "found only {tasks} tasks: the list's shape changed and this test reads nothing"
     );
     assert!(
         found.is_empty(),

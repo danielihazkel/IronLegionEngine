@@ -24,6 +24,8 @@ pub struct MenuModel<'a> {
     pub mods: &'a [String],
     /// The last failure to start a battle.
     pub error: Option<&'a str>,
+    /// The game has a campaign to start (T5-052).
+    pub campaign: bool,
     pub locale: &'a Locale,
 }
 
@@ -31,6 +33,8 @@ pub struct MenuModel<'a> {
 /// settings; T3-060: the map editor) and the scenario list's picks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuChoice {
+    /// Open the New campaign form (T5-052).
+    NewCampaign,
     CustomBattle,
     /// Open the scenario file list.
     Scenarios,
@@ -63,6 +67,11 @@ pub fn main_menu(ctx: &egui::Context, model: &MenuModel<'_>) -> Option<MenuChoic
                 ui.add_space(24.0);
                 widgets::heading_key(ui, l, "title", "il.app.title");
                 ui.add_space(16.0);
+                if model.campaign
+                    && widgets::button_key(ui, l, "new_campaign", "il.menu.new_campaign").clicked()
+                {
+                    choice = Some(MenuChoice::NewCampaign);
+                }
                 for (id, key, c) in [
                     (
                         "custom_battle",

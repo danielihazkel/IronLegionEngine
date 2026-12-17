@@ -57,6 +57,9 @@ pub struct ResultScreenModel<'a> {
     pub replay_path: Option<&'a str>,
     /// A playback has no rematch.
     pub can_rematch: bool,
+    /// A battle of a campaign (T5-052): the one way on is Continue, which
+    /// hands the result to the campaign.
+    pub continues: bool,
     pub locale: &'a Locale,
 }
 
@@ -65,6 +68,8 @@ pub enum ResultAction {
     Menu,
     /// The same setup with the next seed (decision 12).
     Rematch,
+    /// Back to the campaign with this result (T5-052).
+    Continue,
 }
 
 /// Draws the screen; returns the click, if any.
@@ -123,6 +128,14 @@ pub fn result_screen(ctx: &egui::Context, model: &ResultScreenModel<'_>) -> Opti
                         );
                     }
                     ui.horizontal(|ui| {
+                        if model.continues {
+                            if widgets::button_key(ui, l, "continue", "il.result.continue")
+                                .clicked()
+                            {
+                                action = Some(ResultAction::Continue);
+                            }
+                            return;
+                        }
                         if widgets::button_key(ui, l, "back", "il.result.back").clicked() {
                             action = Some(ResultAction::Menu);
                         }

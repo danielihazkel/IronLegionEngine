@@ -9,6 +9,9 @@ use il_data::Locale;
 use crate::widgets::{self, ButtonStyle};
 
 pub struct PauseModel<'a> {
+    /// Over a battle: Surrender is offered. False on a campaign's map
+    /// (T5-052), where there is nothing to surrender.
+    pub battle: bool,
     /// A spectator or an ended battle cannot surrender.
     pub can_surrender: bool,
     /// The settings screen exists (T2-091); hidden until then.
@@ -43,17 +46,18 @@ pub fn pause_menu(ctx: &egui::Context, model: &PauseModel<'_>) -> Option<PauseAc
                 if widgets::button_key(ui, l, "resume", "il.pause.resume").clicked() {
                     action = Some(PauseAction::Resume);
                 }
-                if widgets::button_styled(
-                    ui,
-                    "surrender",
-                    Some("il.pause.surrender"),
-                    l.get("il.pause.surrender"),
-                    ButtonStyle {
-                        enabled: model.can_surrender,
-                        ..ButtonStyle::default()
-                    },
-                )
-                .clicked()
+                if model.battle
+                    && widgets::button_styled(
+                        ui,
+                        "surrender",
+                        Some("il.pause.surrender"),
+                        l.get("il.pause.surrender"),
+                        ButtonStyle {
+                            enabled: model.can_surrender,
+                            ..ButtonStyle::default()
+                        },
+                    )
+                    .clicked()
                 {
                     action = Some(PauseAction::Surrender);
                 }

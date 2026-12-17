@@ -18,10 +18,10 @@
       "kind": "panel",
       "parent": null,
       "rect": {
-        "h": 191.2,
+        "h": 206.7,
         "w": 266.7,
         "x": 507.0,
-        "y": 304.0
+        "y": 297.0
       },
       "text": null,
       "value": null
@@ -36,9 +36,24 @@
         "h": 15.0,
         "w": 256.3,
         "x": 512.2,
-        "y": 327.0
+        "y": 320.0
       },
       "text": "Iron Legion",
+      "value": null
+    },
+    {
+      "enabled": true,
+      "id": "menu.new_campaign",
+      "key": "il.menu.new_campaign",
+      "kind": "button",
+      "parent": "menu",
+      "rect": {
+        "h": 13.3,
+        "w": 256.3,
+        "x": 512.2,
+        "y": 349.0
+      },
+      "text": "New campaign",
       "value": null
     },
     {
@@ -51,7 +66,7 @@
         "h": 13.3,
         "w": 256.3,
         "x": 512.2,
-        "y": 356.0
+        "y": 364.6
       },
       "text": "Custom battle",
       "value": null
@@ -66,7 +81,7 @@
         "h": 13.3,
         "w": 256.3,
         "x": 512.2,
-        "y": 371.6
+        "y": 380.1
       },
       "text": "Scenario file",
       "value": null
@@ -81,7 +96,7 @@
         "h": 13.3,
         "w": 256.3,
         "x": 512.2,
-        "y": 387.2
+        "y": 395.7
       },
       "text": "Load battle",
       "value": null
@@ -96,7 +111,7 @@
         "h": 13.3,
         "w": 256.3,
         "x": 512.2,
-        "y": 402.7
+        "y": 411.3
       },
       "text": "Map editor",
       "value": null
@@ -111,7 +126,7 @@
         "h": 13.3,
         "w": 256.3,
         "x": 512.2,
-        "y": 418.3
+        "y": 426.8
       },
       "text": "Settings",
       "value": null
@@ -126,7 +141,7 @@
         "h": 11.0,
         "w": 256.3,
         "x": 512.2,
-        "y": 445.7
+        "y": 454.2
       },
       "text": "Mods: game",
       "value": null
@@ -141,7 +156,7 @@
         "h": 13.3,
         "w": 256.3,
         "x": 512.2,
-        "y": 476.7
+        "y": 485.2
       },
       "text": "Exit",
       "value": null

@@ -14,9 +14,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use il_core::{FactionId, Scalar};
+use il_core::{FactionId, PlayerId, Scalar};
 use il_data::json5::{FileId, parse_json5};
 use il_data::{ContentId, Registries};
+use il_sim_battle::BattleWorld;
 use il_sim_campaign::{
     AiSubject, CampaignEvent, CampaignRecording, CampaignStart, CampaignView, CampaignWorld,
     PendingBattle, RecordedCommand, SetupError, Viewer, Waiting, WireCommand, WireError,
@@ -246,6 +247,58 @@ pub fn event_name(event: &CampaignEvent) -> &'static str {
         CampaignEvent::FactionDestroyed { .. } => "FactionDestroyed",
         CampaignEvent::CampaignWon { .. } => "CampaignWon",
     }
+}
+
+/// The battle a campaign's turn waits for, made ready to be fought
+/// (T5-052): what `resolve { mode: "Play" }` opens and what the
+/// application's Fight starts.
+pub struct FoughtBattle {
+    pub world: BattleWorld,
+    /// The players nobody leads: the engine's from tick 1.
+    pub engine: Vec<PlayerId>,
+    /// The attacker's player and the defender's.
+    pub players: [PlayerId; 2],
+    /// Which of the two a person or an agent plays.
+    pub played: [bool; 2],
+    pub warnings: Vec<String>,
+}
+
+/// Builds the battle of `pending` on the campaign's registries. Side 0 is
+/// the attacker and side 1 the defender (SIM-CAMP-044); a side whose
+/// leading faction no person plays is the engine's.
+pub fn fought_battle(
+    campaign: &il_sim_campaign::CampaignWorld,
+    pending: &il_sim_campaign::PendingBattle,
+) -> anyhow::Result<FoughtBattle> {
+    let setup = campaign.battle_setup(pending);
+    let played = campaign.battle_players(pending);
+    let side = |i: usize| setup.sides.get(i).map_or(PlayerId(i as u8), |s| s.player);
+    let players = [side(0), side(1)];
+    let engine: Vec<PlayerId> = setup
+        .sides
+        .iter()
+        .zip(played)
+        .filter(|(_, played)| !played)
+        .map(|(side, _)| side.player)
+        .collect();
+    let world = BattleWorld::new(&setup, campaign.regs().clone())?;
+    let warnings = world
+        .setup_warnings()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    Ok(FoughtBattle {
+        world,
+        engine,
+        players,
+        played,
+        warnings,
+    })
+}
+
+/// The name a campaign battle's session, replay and saves go by.
+pub fn battle_stem(pending: &il_sim_campaign::PendingBattle) -> String {
+    format!("battle_{}", pending.id.0)
 }
 
 /// Whether the factions of `agent` may know of an event (Agent Interface

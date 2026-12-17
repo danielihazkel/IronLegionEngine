@@ -127,8 +127,19 @@ pub struct Launch {
     pub audio_log: Option<LogWriter>,
 }
 
+/// The campaign a battle on screen is fought for (T5-052): it waits here
+/// while the state is the battle, and takes the battle's result when the
+/// player continues. Any other way out of the battle drops it.
+pub(crate) struct Parked {
+    pub(crate) session: Box<crate::campaign::CampaignSession>,
+    pub(crate) battle: il_core::BattleId,
+    /// The campaign map's camera, put back on the way out of the battle.
+    pub(crate) camera: Option<Camera>,
+}
+
 pub struct App {
     pub(crate) state: AppState,
+    pub(crate) parked: Option<Parked>,
     pub(crate) launch: Launch,
     pub(crate) regs: Arc<Registries>,
     #[allow(dead_code, reason = "unused without the dev feature")]
@@ -356,11 +367,16 @@ fn speed_mode(run: bool) -> SpeedMode {
 
 impl App {
     pub fn new(
-        state: AppState,
+        mut state: AppState,
         mut launch: Launch,
         regs: Arc<Registries>,
         hot_reload: HotReloadHandle,
     ) -> Self {
+        // T5-052: a campaign given on the command line plays its turns
+        // where the battles of this window step.
+        if let AppState::Campaign(session) = &mut state {
+            session.set_workers(!launch.single_thread_sim, launch.threads);
+        }
         let perf = launch.perf.take();
         let bindings = load_bindings(&regs, &launch.settings);
         let ui_scale_user = launch.settings.ui_scale;
@@ -374,6 +390,7 @@ impl App {
         let card_icons = crate::icons::CardIcons::new(launch.content_root.join("assets"));
         Self {
             state,
+            parked: None,
             launch,
             regs,
             hot_reload,
@@ -1579,8 +1596,10 @@ impl App {
             build_start = Instant::now();
         } else if self.state.is_campaign() {
             // T5-051: the campaign's frame.
-            self.apply_camera_input(dt as f32);
-            self.campaign_frame(screen);
+            if !self.capturing_chord() {
+                self.apply_camera_input(dt as f32);
+            }
+            self.campaign_frame(dt as f32, screen);
             build_start = Instant::now();
         }
 
@@ -1696,6 +1715,7 @@ impl App {
                         viewport: mini.viewport,
                     };
                     let pause = PauseModel {
+                        battle: true,
                         can_surrender: session.observer_side().is_some()
                             && phase != BattlePhase::Ended
                             && !session.is_replay(),
@@ -1706,7 +1726,10 @@ impl App {
                         .result()
                         .map(|r| battle_ui::result_sides(session, r))
                         .unwrap_or_default();
-                    let can_rematch = !session.is_replay() && session.setup().is_some();
+                    // T5-052: a campaign's battle goes back to its campaign.
+                    let continues = self.parked.is_some();
+                    let can_rematch =
+                        !continues && !session.is_replay() && session.setup().is_some();
                     let battle_settings = &mut self.battle_ui.settings;
                     let mut settings_click = None;
                     let pause_open = self.battle_ui.pause_open;
@@ -1754,6 +1777,7 @@ impl App {
                                     sides: &result_sides,
                                     replay_path: replay_path.as_deref(),
                                     can_rematch,
+                                    continues,
                                     locale,
                                 },
                             );
@@ -1778,6 +1802,9 @@ impl App {
                             self.transition = Some(Transition::QuitToMenu);
                         }
                         Some(il_ui::ResultAction::Rematch) => self.rematch(),
+                        Some(il_ui::ResultAction::Continue) => {
+                            self.transition = Some(Transition::ContinueCampaign);
+                        }
                         None => {}
                     }
                     if let Some(action) = settings_click
@@ -1873,6 +1900,22 @@ impl App {
         let Some(transition) = self.transition.take() else {
             return;
         };
+        // T5-052: the campaign's transitions.
+        match transition {
+            Transition::StartCampaign { map, faction, seed } => {
+                self.start_campaign(&map, &faction, seed);
+                return;
+            }
+            Transition::FightCampaignBattle => {
+                self.fight_campaign_battle();
+                return;
+            }
+            Transition::ContinueCampaign => {
+                self.continue_campaign();
+                return;
+            }
+            _ => {}
+        }
         // Leaving a battle writes its replay first (T2-101, decision 17).
         if matches!(transition, Transition::QuitToMenu | Transition::LoadSave(_)) {
             self.write_replay_now();
@@ -1902,7 +1945,78 @@ impl App {
             |map, blank| open_editor(map, blank, regs_editor, mod_roots, target),
             || menu,
         );
+        // Whatever replaced the battle, its campaign is left with it.
+        self.parked = None;
         self.reset_battle_state();
+        self.refresh_title();
+    }
+
+    /// The New campaign form's Start (T5-052): the campaign opens on its
+    /// map; a start the content refuses stays in the menu with the reason.
+    fn start_campaign(&mut self, map: &ContentId, faction: &ContentId, seed: u64) {
+        match crate::campaign::CampaignSession::start(self.regs.clone(), map, faction, seed, false)
+        {
+            Ok(mut session) => {
+                session.set_workers(!self.launch.single_thread_sim, self.launch.threads);
+                self.state = AppState::Campaign(Box::new(session));
+                self.parked = None;
+                self.reset_battle_state();
+            }
+            Err(e) => {
+                if let AppState::MainMenu(menu) = &mut self.state {
+                    menu.error = Some(format!("{map}: {e:#}"));
+                }
+            }
+        }
+        self.refresh_title();
+    }
+
+    /// The battle's choice was Fight (T5-052): the battle the campaign's
+    /// turn waits for opens as a battle of this window, the player on
+    /// their side, and the campaign waits beside it. A battle that cannot
+    /// be opened leaves the campaign at the choice with the reason.
+    fn fight_campaign_battle(&mut self) {
+        let threads = self.launch.threads;
+        let threaded = !self.launch.single_thread_sim;
+        let camera = self.camera;
+        let state = std::mem::replace(&mut self.state, AppState::MainMenu(MenuState::default()));
+        let AppState::Campaign(mut session) = state else {
+            self.state = state;
+            return;
+        };
+        match session.open_battle(threads, &self.launch.ai) {
+            Ok((battle, id)) => {
+                self.state = AppState::Battle(Box::new(BattleHandle::new(battle, threaded)));
+                self.parked = Some(Parked {
+                    session,
+                    battle: id,
+                    camera,
+                });
+                self.reset_battle_state();
+            }
+            Err(e) => {
+                session.battle_failed(&e);
+                self.state = AppState::Campaign(session);
+            }
+        }
+        self.refresh_title();
+    }
+
+    /// Continue on the result screen of a campaign's battle (T5-052): the
+    /// campaign takes the result and the turn goes on where it stopped.
+    fn continue_campaign(&mut self) {
+        let Some(result) = self.state.session().and_then(|s| s.result().cloned()) else {
+            return;
+        };
+        let Some(parked) = self.parked.take() else {
+            return;
+        };
+        self.write_replay_now();
+        let mut session = parked.session;
+        session.fought(parked.battle, result);
+        self.state = AppState::Campaign(session);
+        self.reset_battle_state();
+        self.camera = parked.camera;
         self.refresh_title();
     }
 

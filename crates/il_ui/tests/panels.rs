@@ -222,6 +222,7 @@ fn casualties_hud_and_pause_menu_draw() {
         locale: &regs.locale,
     };
     let pause = PauseModel {
+        battle: true,
         can_surrender: true,
         has_settings: false,
         locale: &regs.locale,

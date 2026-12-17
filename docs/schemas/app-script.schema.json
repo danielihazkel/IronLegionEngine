@@ -126,7 +126,7 @@
           "required": ["op", "screen"],
           "properties": {
             "op": { "const": "open", "description": "Go to a menu screen, as its button would." },
-            "screen": { "enum": ["main_menu", "scenarios", "custom_battle", "settings", "load", "editor"], "description": "The screen. From a battle or the editor `main_menu` quits to the menu." }
+            "screen": { "enum": ["main_menu", "scenarios", "custom_battle", "settings", "load", "editor", "new_campaign"], "description": "The screen. From a battle, the editor or a campaign `main_menu` quits to the menu. `new_campaign` is the form a campaign is started from (T5-052)." }
           }
         },
         {

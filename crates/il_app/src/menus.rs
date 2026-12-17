@@ -401,6 +401,7 @@ impl App {
             "settings" => MenuScreen::Settings(Box::new(SettingsState::new(draft))),
             "load" => MenuScreen::Load(save_entries(&saves_dir, &regs)),
             "editor" => MenuScreen::Editor(Box::new(PickerState::new(&regs, &namespace))),
+            "new_campaign" => MenuScreen::NewCampaign(Box::new(il_ui::NewCampaignState::new(seed))),
             other => return Err(format!("no menu screen is named {other:?}")),
         };
         menu.error = None;
@@ -442,15 +443,23 @@ impl App {
         let scenarios: Vec<String> = menu.scenarios.iter().map(|p| file_name(p)).collect();
         let mods: Vec<String> = menu.mods.iter().map(|p| file_name(p)).collect();
         let error = menu.error.clone();
+        // T5-052: what the New campaign form chooses from.
+        let campaigns = il_ui::NewCampaignCatalog::of(&regs);
         let model = MenuModel {
             scenarios: &scenarios,
             mods: &mods,
             error: error.as_deref(),
+            campaign: !campaigns.maps.is_empty(),
             locale: l,
         };
         let catalog = builder_catalog(&regs);
         let out = ui.run(window, |ctx| match &mut menu.screen {
             MenuScreen::Root => match main_menu(ctx, &model) {
+                Some(MenuChoice::NewCampaign) => {
+                    next_screen = Some(MenuScreen::NewCampaign(Box::new(
+                        il_ui::NewCampaignState::new(first_seed),
+                    )));
+                }
                 Some(MenuChoice::CustomBattle) => {
                     next_screen = Some(MenuScreen::CustomBattle(Box::new(
                         BuilderState::default_for(&catalog, first_seed),
@@ -493,6 +502,17 @@ impl App {
                 None => {}
             },
             MenuScreen::Editor(state) => picker_click = picker_screen(ctx, state, l),
+            MenuScreen::NewCampaign(state) => {
+                match il_ui::new_campaign_screen(ctx, state, &campaigns, l) {
+                    Some(il_ui::NewCampaignAction::Start) => {
+                        if let Some((map, faction, seed)) = state.chosen(&campaigns) {
+                            transition = Some(Transition::StartCampaign { map, faction, seed });
+                        }
+                    }
+                    Some(il_ui::NewCampaignAction::Back) => next_screen = Some(MenuScreen::Root),
+                    None => {}
+                }
+            }
         });
         match picker_click {
             Some(PickerAction::Open(id)) => {

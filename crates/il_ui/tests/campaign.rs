@@ -12,8 +12,11 @@ use il_data::{ContentId, Registries};
 use il_sim_campaign::{CampaignStart, CampaignView, CampaignWorld, Viewer};
 use il_ui::widgets::{Value, WidgetRecord};
 use il_ui::{
-    Button, CampaignAction, CampaignModel, Injected, InputState, LogLine, UiContext, army_panel,
-    campaign_ai_overlay, campaign_top_bar, end_turn_panel, inject, province_panel, turn_log,
+    BattleChoice, BattleChoiceModel, Button, CampaignAction, CampaignModel, DefeatModel, EndAction,
+    Injected, InputState, LogLine, NewCampaignAction, NewCampaignCatalog, NewCampaignState,
+    SimulatingModel, UiContext, VictoryModel, army_panel, battle_choice, campaign_ai_overlay,
+    campaign_top_bar, defeat_screen, end_turn_panel, inject, new_campaign_screen, province_panel,
+    simulating, turn_log, victory_screen,
 };
 
 fn regs() -> Arc<Registries> {
@@ -118,6 +121,7 @@ fn model<'a>(
             .map(|a| a.id),
         split,
         log,
+        marching: false,
         busy: false,
     }
 }
@@ -353,4 +357,370 @@ fn the_ai_overlay_lists_what_the_debug_view_holds() {
             .iter()
             .all(|f| f.ai.is_empty())
     );
+}
+
+/// Draws `screen` until it is laid out, clicks the widget `id` and returns
+/// what the screen answered in the frames of the click.
+fn click_on<T: Clone + PartialEq + std::fmt::Debug>(
+    id: &str,
+    mut screen: impl FnMut(&egui::Context) -> Option<T>,
+) -> Vec<T> {
+    let mut ui = UiContext::headless((1280, 800), 1.0);
+    let mut input = InputState::new();
+    let mut answers = Vec::new();
+    let mut frame = |ui: &mut UiContext, answers: &mut Vec<T>| {
+        let mut out = ui.run(None, |ctx| answers.extend(screen(ctx)));
+        out.textures_delta.clear();
+    };
+    for _ in 0..4 {
+        frame(&mut ui, &mut answers);
+    }
+    assert!(answers.is_empty(), "no click without a pointer");
+    let at = ui
+        .widgets()
+        .iter()
+        .find(|w| w.id == id)
+        .unwrap_or_else(|| panic!("no widget `{id}`"))
+        .clip
+        .center();
+    let scale = ui.ctx().pixels_per_point();
+    for event in [
+        Injected::Move(Vec2::new(at.x * scale, at.y * scale)),
+        Injected::Button {
+            button: Button::Left,
+            pressed: true,
+        },
+        Injected::Button {
+            button: Button::Left,
+            pressed: false,
+        },
+    ] {
+        inject(&mut ui, &mut input, event);
+        frame(&mut ui, &mut answers);
+    }
+    frame(&mut ui, &mut answers);
+    answers
+}
+
+/// The widgets one frame of `screen` draws once it is laid out.
+fn drawn(mut screen: impl FnMut(&egui::Context)) -> Vec<WidgetRecord> {
+    let mut ui = UiContext::headless((1280, 800), 1.0);
+    for _ in 0..3 {
+        let mut out = ui.run(None, |ctx| screen(ctx));
+        out.textures_delta.clear();
+    }
+    ui.widgets().to_vec()
+}
+
+fn text_of<'a>(widgets: &'a [WidgetRecord], id: &str) -> &'a str {
+    widgets
+        .iter()
+        .find(|w| w.id == id)
+        .unwrap_or_else(|| panic!("no widget `{id}`"))
+        .text
+        .as_deref()
+        .unwrap_or_default()
+}
+
+#[test]
+fn the_new_campaign_form_offers_the_games_campaigns_and_their_factions() {
+    let regs = regs();
+    let catalog = NewCampaignCatalog::of(&regs);
+    let flagship = catalog
+        .maps
+        .iter()
+        .position(|m| m.id.as_str() == "rome:mediterranean")
+        .expect("the flagship's campaign");
+    let factions: Vec<&str> = catalog.maps[flagship]
+        .factions
+        .iter()
+        .map(|(id, _)| id.as_str())
+        .collect();
+    assert_eq!(factions, ["rome:rome", "greece:greece", "persia:persia"]);
+    assert!(
+        !factions.contains(&"rome:rebels"),
+        "nobody plays the rebels"
+    );
+
+    let mut state = NewCampaignState::new(7);
+    state.map = flagship;
+    state.faction = 1;
+    assert_eq!(
+        state.chosen(&catalog),
+        Some((
+            ContentId::new("rome:mediterranean").unwrap(),
+            ContentId::new("greece:greece").unwrap(),
+            7
+        ))
+    );
+    let l = &regs.locale;
+    let mut start = state.clone();
+    assert_eq!(
+        click_on("new_campaign.start", |ctx| new_campaign_screen(
+            ctx, &mut start, &catalog, l
+        )),
+        [NewCampaignAction::Start]
+    );
+    assert_eq!(
+        click_on("new_campaign.back", |ctx| new_campaign_screen(
+            ctx, &mut start, &catalog, l
+        )),
+        [NewCampaignAction::Back]
+    );
+    // A seed that is no number: said, and nothing starts.
+    let mut bad = state.clone();
+    bad.seed = "seven".into();
+    assert_eq!(bad.chosen(&catalog), None);
+    let widgets = drawn(|ctx| {
+        new_campaign_screen(ctx, &mut bad, &catalog, l);
+    });
+    assert!(widgets.iter().any(|w| w.id == "new_campaign.bad_seed"));
+    assert!(
+        !widgets
+            .iter()
+            .find(|w| w.id == "new_campaign.start")
+            .unwrap()
+            .enabled
+    );
+    // A game with no campaign says so.
+    let none = NewCampaignCatalog::default();
+    let widgets = drawn(|ctx| {
+        new_campaign_screen(ctx, &mut NewCampaignState::new(1), &none, l);
+    });
+    assert!(widgets.iter().any(|w| w.id == "new_campaign.none"));
+}
+
+/// Rome's army sent at Samnium and the turn ended: the battle waits.
+fn at_the_battle(regs: &Arc<Registries>) -> (CampaignWorld, CampaignView) {
+    use il_sim_campaign::CampaignCommandKind as Kind;
+    let mut world = world(regs);
+    let rome = world
+        .faction_of(&ContentId::new("rome:rome").unwrap())
+        .unwrap();
+    let samnium = world.province_of("samnium").unwrap();
+    let army = world.armies().find(|a| a.faction == rome).unwrap().id;
+    for kind in [
+        Kind::MoveArmy {
+            army,
+            path: vec![samnium],
+        },
+        Kind::EndTurn,
+    ] {
+        let command = world.command(rome, kind);
+        world.apply(&command).unwrap_or_else(|r| panic!("{r}"));
+    }
+    let view = world.view(Viewer::Faction(rome));
+    (world, view)
+}
+
+#[test]
+fn the_battles_choice_shows_both_forces_and_answers_a_click() {
+    let regs = regs();
+    let (world, view) = at_the_battle(&regs);
+    let battle = view.pending_battle.as_ref().expect("the battle waits");
+    let model = BattleChoiceModel {
+        view: &view,
+        map: world.map(),
+        regs: &regs,
+        battle,
+        error: None,
+    };
+    let widgets = drawn(|ctx| {
+        battle_choice(ctx, &model);
+    });
+    assert_eq!(
+        text_of(&widgets, "campaign_battle.where"),
+        "Rome attacks Rebels in Samnium"
+    );
+    assert!(text_of(&widgets, "campaign_battle.ground").starts_with("Ground: "));
+    assert!(text_of(&widgets, "campaign_battle.odds").contains("in 100"));
+    assert_eq!(
+        text_of(&widgets, "campaign_battle.attackers.0.force"),
+        "Rome · army 0 · general of rank 1"
+    );
+    assert_eq!(
+        text_of(&widgets, "campaign_battle.defenders.0.force"),
+        "Rebels · garrison"
+    );
+    let rows = |side: &str| {
+        widgets
+            .iter()
+            .filter(|w| {
+                w.id.starts_with(&format!("campaign_battle.{side}.")) && w.id.contains(".regiment.")
+            })
+            .count()
+    };
+    assert_eq!(rows("attackers"), 4);
+    assert_eq!(
+        rows("defenders"),
+        battle
+            .defenders
+            .iter()
+            .map(|f| f.regiments.len())
+            .sum::<usize>()
+    );
+    // The two forces stand side by side, each a column.
+    let left = widgets
+        .iter()
+        .find(|w| w.id == "campaign_battle.attackers.0.regiment.0")
+        .unwrap();
+    let below = widgets
+        .iter()
+        .find(|w| w.id == "campaign_battle.attackers.0.regiment.1")
+        .unwrap();
+    let right = widgets
+        .iter()
+        .find(|w| w.id == "campaign_battle.defenders.0.regiment.0")
+        .unwrap();
+    assert!(below.rect.min.y > left.rect.min.y, "a regiment a row");
+    assert!(
+        right.rect.min.x > left.rect.max.x,
+        "the defenders beside the attackers"
+    );
+    assert!(!widgets.iter().any(|w| w.id == "campaign_battle.error"));
+
+    for (id, choice) in [
+        ("campaign_battle.fight", BattleChoice::Fight),
+        ("campaign_battle.simulate", BattleChoice::Simulate),
+        ("campaign_battle.formula", BattleChoice::Formula),
+    ] {
+        assert_eq!(click_on(id, |ctx| battle_choice(ctx, &model)), [choice]);
+    }
+    // A battle that could not be opened says why.
+    let failed = BattleChoiceModel {
+        error: Some("no such map"),
+        ..model
+    };
+    let widgets = drawn(|ctx| {
+        battle_choice(ctx, &failed);
+    });
+    assert_eq!(
+        text_of(&widgets, "campaign_battle.error"),
+        "The battle could not be opened: no such map"
+    );
+}
+
+#[test]
+fn the_waiting_and_the_ending_screens_draw_and_answer() {
+    let regs = regs();
+    let l = &regs.locale;
+    let sides = [("Rome".to_string(), 431u32), ("Rebels".to_string(), 77)];
+    let fighting = SimulatingModel {
+        tick: 1200,
+        max_ticks: 48_000,
+        sides: &sides,
+        locale: l,
+    };
+    let widgets = drawn(|ctx| {
+        simulating(ctx, &fighting);
+    });
+    assert_eq!(
+        text_of(&widgets, "campaign_simulating.progress"),
+        "tick 1200 of at most 48000"
+    );
+    assert_eq!(
+        text_of(&widgets, "campaign_simulating.side.1"),
+        "Rebels · soldiers: 77"
+    );
+    assert_eq!(
+        click_on("campaign_simulating.stop", |ctx| simulating(ctx, &fighting)
+            .then_some(())),
+        [()]
+    );
+
+    let fallen = DefeatModel {
+        faction: "Rome",
+        date: "Winter, 271 BC · turn 37",
+        by: Some("Persia"),
+        turns: 36,
+        peak_provinces: 5,
+        can_load: true,
+        locale: l,
+    };
+    let widgets = drawn(|ctx| {
+        defeat_screen(ctx, &fallen);
+    });
+    assert_eq!(
+        text_of(&widgets, "campaign_defeat.title"),
+        "Rome has fallen"
+    );
+    assert_eq!(
+        text_of(&widgets, "campaign_defeat.by"),
+        "Its last land was taken by Persia"
+    );
+    assert_eq!(
+        text_of(&widgets, "campaign_defeat.figures"),
+        "Turns played: 36 · most provinces held: 5"
+    );
+    assert_eq!(
+        click_on("campaign_defeat.menu", |ctx| defeat_screen(ctx, &fallen)),
+        [EndAction::Menu]
+    );
+    assert_eq!(
+        click_on("campaign_defeat.load", |ctx| defeat_screen(ctx, &fallen)),
+        [EndAction::Load]
+    );
+    // With no load screen to go to and nobody named, neither is shown.
+    let alone = DefeatModel {
+        by: None,
+        can_load: false,
+        ..fallen
+    };
+    let widgets = drawn(|ctx| {
+        defeat_screen(ctx, &alone);
+    });
+    assert!(
+        !widgets
+            .iter()
+            .any(|w| w.id == "campaign_defeat.load" || w.id == "campaign_defeat.by")
+    );
+
+    let won = VictoryModel {
+        winner: "Rome",
+        yours: true,
+        date: "Spring, 262 BC · turn 73",
+        turns: 72,
+        locale: l,
+    };
+    let widgets = drawn(|ctx| {
+        victory_screen(ctx, &won);
+    });
+    assert_eq!(
+        text_of(&widgets, "campaign_victory.title"),
+        "Rome has won the campaign"
+    );
+    assert!(text_of(&widgets, "campaign_victory.whose").starts_with("Your share"));
+    assert_eq!(
+        click_on("campaign_victory.play_on", |ctx| victory_screen(ctx, &won)),
+        [EndAction::PlayOn]
+    );
+    let theirs = VictoryModel {
+        yours: false,
+        ..won
+    };
+    let widgets = drawn(|ctx| {
+        victory_screen(ctx, &theirs);
+    });
+    assert!(text_of(&widgets, "campaign_victory.whose").starts_with("Another power"));
+
+    // Under --show-keys neither ending screen shows a word of its own.
+    regs.locale.set_show_keys(true);
+    let mut shown = drawn(|ctx| {
+        defeat_screen(ctx, &fallen);
+    });
+    shown.extend(drawn(|ctx| {
+        victory_screen(ctx, &won);
+    }));
+    regs.locale.set_show_keys(false);
+    for w in shown.iter().filter(|w| {
+        w.id.ends_with(".title")
+            || w.id.ends_with(".figures")
+            || w.id.ends_with(".by")
+            || w.id.ends_with(".whose")
+            || w.id.ends_with(".menu")
+            || w.id.ends_with(".play_on")
+    }) {
+        let text = w.text.as_deref().unwrap_or_default();
+        assert!(text.starts_with("il.campaign."), "{} shows {text:?}", w.id);
+    }
 }

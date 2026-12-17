@@ -435,6 +435,7 @@ fn screen_name(app: &App) -> &'static str {
             MenuScreen::Settings(_) => "settings",
             MenuScreen::Load(_) => "load",
             MenuScreen::Editor(_) => "editor",
+            MenuScreen::NewCampaign(_) => "new_campaign",
         },
         AppState::Battle(session) => {
             if app.battle_ui.settings.is_some() {
@@ -447,7 +448,25 @@ fn screen_name(app: &App) -> &'static str {
                 "hud"
             }
         }
-        AppState::Editor(_) | AppState::Campaign(_) => "map",
+        AppState::Editor(_) => "map",
+        // T5-052: the screen that waits over the campaign's map, if one does.
+        AppState::Campaign(session) => {
+            use crate::campaign::Dialog;
+            if app.battle_ui.settings.is_some() {
+                "settings"
+            } else if app.battle_ui.pause_open {
+                "pause_menu"
+            } else {
+                match session.dialog() {
+                    Dialog::None => "map",
+                    Dialog::Choice => "battle_choice",
+                    Dialog::Simulating => "simulating",
+                    Dialog::Outcome => "result",
+                    Dialog::Defeat => "defeat",
+                    Dialog::Victory => "victory",
+                }
+            }
+        }
     }
 }
 
@@ -1212,7 +1231,10 @@ impl ScriptRun {
                     ),
                 );
             };
-            if now >= *wanted {
+            // The turn is reached once its marches were shown and the
+            // campaign waits for the player again (T5-052).
+            let waits = app.state.campaign().is_some_and(|s| s.idle());
+            if now >= *wanted && waits {
                 return Ok(Progress::Done);
             }
             if waited > self.timeout_frames(*timeout_frames) {

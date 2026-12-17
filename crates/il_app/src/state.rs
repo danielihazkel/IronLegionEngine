@@ -10,7 +10,7 @@ use il_core::PlayerId;
 use il_data::ContentId;
 use il_editor::{BlankMap, EditorSession, PickerState};
 use il_sim_battle::BattleSetup;
-use il_ui::{BuilderState, SaveEntry, SettingsState};
+use il_ui::{BuilderState, NewCampaignState, SaveEntry, SettingsState};
 
 use crate::campaign::CampaignSession;
 use crate::sim_thread::BattleHandle;
@@ -37,6 +37,8 @@ pub enum MenuScreen {
     Load(Vec<SaveEntry>),
     /// The map editor's picker: open a registry map or a blank one (T3-060).
     Editor(Box<PickerState>),
+    /// The New campaign form: the campaign, the faction, the seed (T5-052).
+    NewCampaign(Box<NewCampaignState>),
 }
 
 /// What the main menu shows: the scenario files it found, the mod roots in
@@ -94,6 +96,21 @@ pub enum Transition {
     /// Battle, editor or campaign: back to the main menu (the session is
     /// dropped).
     QuitToMenu,
+    /// Main menu: start a campaign on this campaign map as this faction,
+    /// every other the engine's (T5-052). The application applies the
+    /// three campaign transitions itself (`App::apply_transition`): they
+    /// are no-ops to [`AppState::apply`].
+    StartCampaign {
+        map: ContentId,
+        faction: ContentId,
+        seed: u64,
+    },
+    /// Campaign: open the battle the turn waits for, to be fought here;
+    /// the campaign waits beside it.
+    FightCampaignBattle,
+    /// A battle of a campaign that has ended: back to the campaign, which
+    /// takes the result and plays the turn on.
+    ContinueCampaign,
 }
 
 impl AppState {
