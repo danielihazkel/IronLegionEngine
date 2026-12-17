@@ -19,11 +19,12 @@ macro_rules! embedded {
 }
 
 /// The schemas that describe no content kind, by file name.
-const OTHER: [(&str, &str); 21] = embedded![
+const OTHER: [(&str, &str); 22] = embedded![
     "accept-report.schema.json",
     "accept.schema.json",
     "app-script.schema.json",
     "audio-log.schema.json",
+    "campaign-bands.schema.json",
     "campaign-map-plot.schema.json",
     "campaign-map-script.schema.json",
     "campaign-observation.schema.json",

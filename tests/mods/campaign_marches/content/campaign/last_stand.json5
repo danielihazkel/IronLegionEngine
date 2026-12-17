@@ -1,0 +1,130 @@
+// Made by `il_cli campaign map apply tests/mods/campaign_marches/maps_src/campaign/last_stand.json5`;
+// change the script and apply it again rather than editing this file.
+{
+  id: "cm:last_stand",
+  name_key: "cm.campaign.last_stand.name",
+  size: { w: 900, h: 300 },
+  provinces: [
+    {
+      id: "roma",
+      name_key: "cm.provinces.roma.name",
+      polygon: [[20, 40], [140, 40], [140, 260], [20, 260]],
+      terrain: "plains",
+      settlement: { tier: 3, name_key: "cm.settlements.roma.name", at: [80, 150] },
+      population: 30000,
+      neighbours: [
+        { province: "via", cost: 100, kind: "land", road: true },
+        { province: "polis", cost: 300, kind: "sea" },
+      ],
+    },
+    {
+      id: "via",
+      name_key: "cm.provinces.via.name",
+      polygon: [[140, 40], [260, 40], [260, 260], [140, 260]],
+      terrain: "plains",
+      settlement: { tier: 1, name_key: "cm.settlements.via.name", at: [200, 150] },
+      population: 5000,
+      neighbours: [
+        { province: "roma", cost: 100, kind: "land", road: true },
+        { province: "campus", cost: 100, kind: "land", road: true },
+      ],
+    },
+    {
+      id: "campus",
+      name_key: "cm.provinces.campus.name",
+      polygon: [[260, 40], [380, 40], [380, 260], [260, 260]],
+      terrain: "plains",
+      settlement: { tier: 1, name_key: "cm.settlements.campus.name", at: [320, 150] },
+      population: 5000,
+      neighbours: [
+        { province: "via", cost: 100, kind: "land", road: true },
+        { province: "vadum", cost: 100, kind: "land" },
+      ],
+    },
+    {
+      id: "vadum",
+      name_key: "cm.provinces.vadum.name",
+      polygon: [[380, 40], [500, 40], [500, 260], [380, 260]],
+      terrain: "river",
+      settlement: { tier: 1, name_key: "cm.settlements.vadum.name", at: [440, 150] },
+      population: 5000,
+      neighbours: [
+        { province: "campus", cost: 100, kind: "land" },
+        { province: "ripa", cost: 150, kind: "river_crossing" },
+      ],
+    },
+    {
+      id: "ripa",
+      name_key: "cm.provinces.ripa.name",
+      polygon: [[500, 40], [620, 40], [620, 260], [500, 260]],
+      terrain: "plains",
+      settlement: { tier: 1, name_key: "cm.settlements.ripa.name", at: [560, 150] },
+      population: 5000,
+      neighbours: [
+        { province: "vadum", cost: 150, kind: "river_crossing" },
+        { province: "polis", cost: 100, kind: "mountain_pass", road: true },
+      ],
+    },
+    {
+      id: "polis",
+      name_key: "cm.provinces.polis.name",
+      polygon: [[620, 40], [740, 40], [740, 260], [620, 260]],
+      terrain: "hills",
+      settlement: { tier: 2, name_key: "cm.settlements.polis.name", at: [680, 150] },
+      population: 12000,
+      neighbours: [
+        { province: "roma", cost: 300, kind: "sea" },
+        { province: "ripa", cost: 100, kind: "mountain_pass", road: true },
+        { province: "satrap", cost: 100, kind: "land", road: true },
+      ],
+    },
+    {
+      id: "satrap",
+      name_key: "cm.provinces.satrap.name",
+      polygon: [[740, 40], [880, 40], [880, 260], [740, 260]],
+      terrain: "forest",
+      settlement: { tier: 1, name_key: "cm.settlements.satrap.name", at: [800, 150] },
+      population: 5000,
+      neighbours: [{ province: "polis", cost: 100, kind: "land", road: true }],
+    },
+  ],
+  start: {
+    year: -280,
+    rebels: "rome:rebels",
+    factions: [
+      {
+        faction: "rome:rome",
+        provinces: ["roma", "campus", "vadum"],
+        treasury: 2000,
+        armies: [
+          {
+            province: "roma",
+            general: "rome:general",
+            general_rank: 1,
+            regiments: [
+              { unit_type: "rome:hastati" },
+              { unit_type: "rome:hastati" },
+              { unit_type: "rome:hastati" },
+              { unit_type: "rome:hastati" },
+            ],
+          },
+        ],
+      },
+      {
+        faction: "greece:greece",
+        provinces: ["ripa", "polis", "satrap"],
+        treasury: 2000,
+        armies: [
+          {
+            province: "polis",
+            general: "greece:general",
+            general_rank: 1,
+            regiments: [{ unit_type: "greece:hoplite" }],
+          },
+        ],
+      },
+      { faction: "persia:persia", provinces: ["via"], treasury: 0, armies: [] },
+    ],
+    relations: [{ a: "rome:rome", b: "persia:persia", state: "war" }],
+  },
+}

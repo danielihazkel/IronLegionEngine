@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/campaign-bands.schema.json",
+  "title": "Iron Legion campaign band file (campaign_bands/*.json5)",
+  "description": "What must hold when the engine plays a campaign alone over many seeds (Simulation Spec §15.3, Agent Interface Spec §5.7, REQ-TEST-004). `il_cli campaign bands` plays the campaign once a seed with every faction the engine's and judges each clause: a clause is true or false in a seed, and holds when it is true in at least `min_fraction` and at most `max_fraction` of the seeds. `il_cli sweep` takes the file in a scenario's place. `At turn T` always means the world standing at turn T: the campaign table's rows of that turn, and the events of the turns that ended before it.",
+  "x-schema-version": 1,
+  "$defs": {
+    "contentId": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+:[a-z0-9_]+$"
+    },
+    "faction": {
+      "description": "A faction of the campaign by its Content ID, or `*` for every power: each faction but the rebels. With `*` a clause holds in a seed when it holds for each power.",
+      "oneOf": [{ "const": "*" }, { "$ref": "#/$defs/contentId" }]
+    },
+    "event": {
+      "description": "An event of the campaign. `war_declared`: a war was declared (its factions: the two parties). `war_between_powers`: the same, neither party the rebels. `province_captured`: a province changed hands (its faction: the one that took it; a province taken from the rebels counts). `faction_destroyed` (its faction: the one destroyed). `rebellion`: a rebel army rose (its faction: the province's owner). `victory`: the campaign was won (its faction: the winner).",
+      "enum": ["war_declared", "war_between_powers", "province_captured", "faction_destroyed", "rebellion", "victory"]
+    },
+    "turn": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "A turn of the campaign, at most `bands.turns`."
+    },
+    "fraction": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "assertion": {
+      "type": "object",
+      "required": ["name", "kind"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "description": "The clause in a few words, as the table prints it; 40 characters keep the table's columns." },
+        "kind": { "enum": ["alive_at", "value_at", "happens_by", "not_before", "no_rejected_commands"], "description": "`alive_at`: the faction is not destroyed at `turn`. `value_at`: the faction's `column` of the campaign table at `turn` is at least `min` and at most `max`. `happens_by`: an `event` was raised in a turn before `turn` (with `faction`, an event of that faction's). `not_before`: no such event was raised in a turn before `turn`. `no_rejected_commands`: no engine faction gave itself a command the rules refused, in the whole run." },
+        "min_fraction": { "$ref": "#/$defs/fraction", "description": "The clause must be true in at least this fraction of the seeds. Default 1." },
+        "max_fraction": { "$ref": "#/$defs/fraction", "description": "The clause must be true in at most this fraction of the seeds. Default 1." },
+        "active": { "type": "boolean", "description": "False: the clause is judged and printed as `skip`, and never fails. Default true." },
+        "faction": { "$ref": "#/$defs/faction", "description": "Whom the clause is about: a faction's Content ID, or `*` for every power. On `happens_by` and `not_before` it is optional and narrows the event to that faction's." },
+        "turn": { "$ref": "#/$defs/turn", "description": "The turn the clause reads the world at, or before which the event is looked for; at most `bands.turns`." },
+        "column": { "enum": ["provinces", "treasury", "income", "expenses", "armies", "regiments", "soldiers", "wars"], "description": "A column of the campaign table (`il_cli campaign run --table`, Agent Interface Spec §5.6)." },
+        "min": { "type": "number", "description": "The least the value may be." },
+        "max": { "type": "number", "description": "The most the value may be." },
+        "event": { "$ref": "#/$defs/event", "description": "The event `happens_by` and `not_before` look for." }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "alive_at" } } },
+          "then": { "required": ["faction", "turn"], "properties": { "column": false, "min": false, "max": false, "event": false } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "value_at" } } },
+          "then": { "required": ["faction", "column", "turn"], "anyOf": [{ "required": ["min"] }, { "required": ["max"] }], "properties": { "event": false } }
+        },
+        {
+          "if": { "properties": { "kind": { "enum": ["happens_by", "not_before"] } } },
+          "then": { "required": ["event", "turn"], "properties": { "column": false, "min": false, "max": false } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "no_rejected_commands" } } },
+          "then": { "properties": { "faction": false, "turn": false, "column": false, "min": false, "max": false, "event": false } }
+        }
+      ],
+      "additionalProperties": false
+    }
+  },
+  "type": "object",
+  "required": ["campaign", "bands"],
+  "properties": {
+    "name": { "type": "string", "description": "What the file is for, in a line." },
+    "campaign": { "$ref": "#/$defs/contentId", "description": "The Content ID of a campaign map of the content: the campaign every seed plays." },
+    "bands": {
+      "type": "object",
+      "required": ["seeds", "seed_base", "turns", "assertions"],
+      "description": "How the campaign is run and what must hold.",
+      "properties": {
+        "seeds": { "type": "integer", "minimum": 1, "description": "Seeds per run; seed i plays the campaign with `seed_base + i`." },
+        "seed_base": { "type": "integer", "minimum": 0, "description": "The seed of the first run." },
+        "turns": { "type": "integer", "minimum": 0, "description": "The turn every seed is played to, as `il_cli campaign run --turns`. No clause may read a later turn." },
+        "mods": { "type": "array", "items": { "type": "string" }, "description": "Extra mod folders, relative to this file, loaded after the game and the `--mod` folders for this file only." },
+        "assertions": { "type": "array", "items": { "$ref": "#/$defs/assertion" }, "description": "The clauses, in the order the table prints them." }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

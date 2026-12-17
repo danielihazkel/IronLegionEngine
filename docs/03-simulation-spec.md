@@ -399,7 +399,7 @@ Words used below. A faction is **hostile** to another when the two are at war; t
 | Rule | Statement | Satisfies |
 |---|---|---|
 | SIM-CAMP-030 | Two factions stand in one of `war`, `peace`, `trade`, `alliance` (`vassal` in Phase 6); the map's `start.relations` gives what is not peace at turn 0. The rebels are at war with all and take no part in diplomacy, and a destroyed faction takes none. `Diplomacy { target, action, gold }` is checked when it is given, against the relation as it stands then, and kept for Resolution, where the orders are applied in `(faction, seq)` order, each checked again: one that no longer holds comes to nothing (`DiplomacyLapsed`). The actions: `DeclareWar` (from peace or trade; from trade it is a broken treaty, and so is a war declared fewer than `diplomacy.grudge_turns` turns after the two made peace, 12; no war is refused for being soon; against an ally it is refused, who must be left by `Break` first). On a declaration each ally of the target goes to war with the declarer too, unless it is the declarer's ally as well: that one stays at peace with both and keeps both alliances. A trade agreement between an ally that joins and the declarer is a treaty the declarer broke. Allies of allies and the declarer's own allies are not drawn in (decisions of 2026-12-16). `Break` (trade or alliance to peace, a broken treaty). `ProposePeace` (war to peace), `ProposeTrade` (peace to trade), `ProposeAlliance` (trade to alliance), each an offer that carries `gold` the proposer pays on acceptance (negative: asks for). Gold rides on proposals only (`order.bad_gold`); a proposer that offers more than its treasury holds is refused (`order.cannot_afford`); an engine faction asked for more than it has declines, as it would for any other reason. Peace is made pair by pair: an ally that joined a war stays in it until it makes its own (decision of 2026-12-16). `Accept` and `Decline` answer the open offer of `target` (`order.no_offer` without one; an `Accept` of an offer that asks for more gold than the treasury holds is `order.cannot_afford`; if the proposer can no longer pay what it offered when the acceptance is applied, it comes to a refusal). One offer may be open from a faction to another, a new proposal replacing it, and an offer ends when the relation of the two changes. An offer to an engine faction is answered when it is applied (SIM-CAMP-031; `ProposalAnswered`). An offer to a faction a person or an agent plays is shown to it (`ProposalReceived`, and `proposals` in its view) in its next PlayerPhase and lapses at that turn's end (`DiplomacyLapsed`). When peace is made or an alliance is broken, every army of either standing in a province of the other is moved to the nearest province friendly to it that is not the other's and holds no army hostile to it (by movement cost over the ways open to it before the change, ties by province id), or disbanded if there is none. A broken treaty lowers every faction's attitude toward the breaker by `diplomacy.broken_treaty` (20) at once. A faction's view shows, for each other faction, the proposal their relation allows, whether an engine faction would accept it with no gold, and the least gold that tips it (`offers_ab`, `offers_ba`; decision of 2026-12-16); another faction's treasury is never shown. | REQ-CAMP-030, REQ-CAMP-031 |
-| SIM-CAMP-031 | Attitude of each faction toward each other, `att ∈ [−100, 100]`, starting at `diplomacy.initial_att` for their relation at turn 0 (war −40, peace 0, trade 20, alliance 40; a later change of relation does not reset it) and moved at each TurnEnd by `Σ w_k × x_k`: `border` (1 when a province of the one is next to a province of the other; −0.5), `common_enemy` (1 when both are at war with the same third faction, the rebels and destroyed factions not counted; +1), `trade` and `alliance` (1 while in that relation; +0.5, +1), `war_weariness` (1 while they are at war; +0.5, so a long war thaws), `grudge` (1 while they are not at war and fewer than `diplomacy.grudge_turns` turns have passed since they made peace, 12; −1), `fear` (1 when the other's strength exceeds `diplomacy.fear_ratio` times one's own, 1.5; −0.5), `personality` (`loyalty − aggression` of the faction's `diplomacy_personality`, in `[−1, 1]`; +0.5), and `drift` (toward zero by 0.25, never across it, applied after the sum, which is held within `[−100, 100]`). Strength is `Σ count × soldier_strength × (1 + combat.exp_step × level)` over the regiments of a faction's armies: a soldier counts as the auto-resolve formula counts him (SIM-CAMP-045), never by his price. Nothing is thought of the rebels or of a destroyed faction, or by them. An engine faction accepts an offer when `att toward the proposer + gold × diplomacy.offer_scale ≥ diplomacy.accept_threshold[action]` (0.02; peace −25, trade 10, alliance 40), the sum taken in millionths of a point; a decline moves no attitude. | REQ-CAMP-032 |
+| SIM-CAMP-031 | Attitude of each faction toward each other, `att ∈ [−100, 100]`, starting at `diplomacy.initial_att` for their relation at turn 0 (war −60, peace 0, trade 20, alliance 40; a later change of relation does not reset it) and moved at each TurnEnd by `Σ w_k × x_k`: `border` (1 when a province of the one is next to a province of the other; −0.5), `common_enemy` (1 when both are at war with the same third faction, the rebels and destroyed factions not counted; +1), `trade` and `alliance` (1 while in that relation; +0.5, +1), `war_weariness` (1 while they are at war; +0.5, so a long war thaws), `grudge` (1 while they are not at war and fewer than `diplomacy.grudge_turns` turns have passed since they made peace, 12; −1), `fear` (1 when the other's strength exceeds `diplomacy.fear_ratio` times one's own, 1.5; −0.5), `personality` (`loyalty − aggression` of the faction's `diplomacy_personality`, in `[−1, 1]`; +0.5), and `drift` (toward zero by 0.25, never across it, applied after the sum, which is held within `[−100, 100]`). Strength is `Σ count × soldier_strength × (1 + combat.exp_step × level)` over the regiments of a faction's armies: a soldier counts as the auto-resolve formula counts him (SIM-CAMP-045), never by his price. Nothing is thought of the rebels or of a destroyed faction, or by them. An engine faction accepts an offer when `att toward the proposer + gold × diplomacy.offer_scale ≥ diplomacy.accept_threshold[action]` (0.02; peace −45, trade 10, alliance 40), the sum taken in millionths of a point; a decline moves no attitude. | REQ-CAMP-032 |
 | SIM-CAMP-032 | Coalition (Phase 6): when a faction owns more than `coalition_share` (0.4) of the provinces, the others gain a `+` attitude factor toward each other and a `−` toward it. | REQ-CAMP-031 |
 
 ### 14.5 Research, recruitment, experience
@@ -644,7 +644,7 @@ State multipliers `state_mults` (attack / defence / attack interval / speed): st
 
 | Field | Default | Rule |
 |---|---|---|
-| `initial_att.war` / `peace` / `trade` / `alliance` | −40 / 0 / 20 / 40 | SIM-CAMP-031 |
+| `initial_att.war` / `peace` / `trade` / `alliance` | −60 / 0 / 20 / 40 | SIM-CAMP-031 |
 | `w.border` | −0.5 | SIM-CAMP-031 |
 | `w.common_enemy` | 1 | SIM-CAMP-031 |
 | `w.trade` / `w.alliance` | 0.5 / 1 | SIM-CAMP-031 |
@@ -657,9 +657,19 @@ State multipliers `state_mults` (attack / defence / attack interval / speed): st
 | `fear_ratio` | 1.5 | SIM-CAMP-031 |
 | `broken_treaty` | 20 | SIM-CAMP-030 |
 | `offer_scale` | 0.02 | SIM-CAMP-031 |
-| `accept_threshold.peace` / `trade` / `alliance` | −25 / 10 / 40 | SIM-CAMP-031 |
+| `accept_threshold.peace` / `trade` / `alliance` | −45 / 10 / 40 | SIM-CAMP-031 |
 
 `coalition_share` (SIM-CAMP-032) is not a field of the file until Phase 6.
+
+**What the campaign bands changed (T5-031).** The flagship's campaign numbers were tuned on 2026-12-17 until its campaign bands held (§15.3.1), and every number that moved is here with the band it moved for. Nothing else in `campaign.json5`, `diplomacy.json5`, the units or the three characters was changed.
+
+| Number | Before | After | The band it was changed for |
+|---|---|---|---|
+| `rome:campaign_default`, `declare_war`: `power_ratio` | scale 3, logistic `mid` 0.5: half at a strength 1.5 times the other's | scale 2, `mid` 0.4: half at 0.8 times | Two powers at war by turn 40. Rome and Persia never share a border; Greece, which borders both, is the strongest and the least aggressive. As written nobody declared a war in 60 turns (0 of 20 seeds). |
+| the same action: `attitude` | linear, `1 − x` | logistic, `k` −30, `mid` 0.45: half at an attitude of −10, a fifth at 0 | The same. A border wears an attitude down a little each turn (SIM-CAMP-031), so a war now waits until the neighbours have stood against each other for some years: none starts while the rebel lands are still being taken, and the first comes between turns 15 and 36. |
+| the same action: `noise` | 0 | 0.3 | The same. Without it every seed declared its first war in the same turn, and a statement about 80 % of the seeds held in all of them or in none. |
+| `diplomacy.accept_threshold.peace` | −25 | −45 | Nobody has won before turn 60. At −25 a winner whose attitude had sunk below it (a border, a grudge) took no peace unless paid, the loser had no gold left, and in about a fifth of the seeds Rome swallowed Greece whole and won: the statement held in 66 of 100 seeds, at −45 in 97. Greece was destroyed within 60 turns in 8 of 100 seeds before and in none after. |
+| `diplomacy.initial_att.war` | −40 | −60 | None of the six: it keeps a war the map starts with where it was, 15 points below the price of a free peace, so that such a war is not ended in its first turn for nothing. The flagship's map starts no war between powers. |
 
 **`weather.json5`** (§11a; required when the game has a campaign map, or a battle setup names rain or fog)
 
@@ -732,6 +742,36 @@ Outcome bands over 50 seeds; a failing band means a formula or default needs rev
 | Auto-resolve on a campaign's battle, T5-032: Rome's starting army, three regiments of hastati and one of velites, attacks Samnium's garrison of one regiment of velites (`autoresolve_samnium`: the setup the campaign builds for the flagship's first march), on `rome:valley_crossing` in the rain, the battle naming the defender as the side its limit favours (SIM-AI-015), the engine on both sides | `autoresolve_matches` with `win_tolerance` 0.2 and `loss_tolerance` 0.2 (SIM-CAMP-045). Measured 2026-12-16 in release over 50 seeds: the attacker wins 50 by the formula and 50 simulated; mean loss of the attacker 0.029 against 0.087, of the defender 0.572 against 0.445. Until T5-032 the two sides never met here: the simulated battle ran to its limit with nobody hurt, for the defender. | n/a |
 | Determinism | Every scenario above: identical hash on run 1 and run 2, on one thread and eight, and after snapshot/restore at tick 1,000 of a 1,500-tick run (each band file's `determinism` block; T2-112 enrols them through the band harness's driver, so the morale pins and the general kill apply; `tests/scenarios/ai_skirmish_300.json5`, both sides the engine's, sits in the classic corpus since T2-082, and the 10k fight `perf_10k.json5` runs 800 ticks with the restore at 400). Rejected commands: none in a file whose commands are all scripted; a file with an engine-owned side (rows 10 and 11) may reject a few through the one-tick race of SIM-CMD-005 (the AI decides at Stage 1 of `t` for `t + 1`, and the target can rout or die in between), and the nightly runs those files twice with the same seeds and requires the same count on the same ticks and the same final hash in every seed (T3-011). | — |
 
+#### 15.3.1 Campaign bands (T5-031)
+
+A campaign is tuned as a battle is: by statements that must hold over many seeds. A campaign band file (`<game>/campaign_bands/*.json5`, `docs/schemas/campaign-bands.schema.json`) names a campaign map and carries a `bands` block: `seeds`, `seed_base`, `turns` (the turn every seed is played to), optional `mods` and the `assertions`. `il_cli campaign bands` (Agent Interface Spec §5.7) plays the campaign once a seed with every faction the engine's (SIM-CAMP-050) and judges each clause; a clause is true or false in a seed and holds when it is true in at least `min_fraction` and at most `max_fraction` of the seeds (both default 1).
+
+*At turn T* always means the world standing at turn T: the rows of the campaign table for that turn (`il_cli campaign run --table`), and the events of the turns that ended before it. A `faction` is a Content ID, or `"*"` for every power, each faction but the rebels: the clause then holds in a seed when it holds for each of them.
+
+| Clause | True in a seed when |
+|---|---|
+| `alive_at { faction, turn }` | the faction is not destroyed at `turn` |
+| `value_at { faction, column, turn, min?, max? }` | its `column` of the campaign table at `turn` (`provinces`, `treasury`, `income`, `expenses`, `armies`, `regiments`, `soldiers`, `wars`) is at least `min` and at most `max`; one of the two must be given |
+| `happens_by { event, turn, faction? }` | such an event was raised in a turn before `turn`; with `faction`, an event of that faction's |
+| `not_before { event, turn, faction? }` | no such event was raised in a turn before `turn` |
+| `no_rejected_commands` | no engine faction gave itself a command the rules refused (`AiCommandRejected`), in the whole run |
+
+The events: `war_declared` (its factions: the two parties), `war_between_powers` (the same, neither party the rebels), `province_captured` (the faction that took it; a province taken from the rebels counts), `faction_destroyed` (the faction destroyed), `rebellion` (the owner of the province that rose) and `victory` (the winner). A file whose clause reads a turn past `turns`, names a column the table has not, or carries a field its kind has not is refused before a seed runs.
+
+The flagship's file is `game/campaign_bands/steady.json5`: the steady campaign the owner chose on 2026-12-16, each statement in at least 80 % of 20 seeds of `rome:mediterranean` played to turn 60 (it starts at turn 0; a year is four turns). Twenty seeds of sixty turns take about a second, so `tests/tests/campaign_bands.rs` holds the file to these statements and runs it in full on every push; the nightly runs the command itself in release, and the guard's smoke plays one seed of it for six turns.
+
+| Statement | Clause | Measured 2026-12-17, release, seeds 1 to 20 |
+|---|---|---|
+| No power is destroyed before turn 20. | `alive_at { "*", 20 }` | 20 of 20. No power is destroyed in 60 turns in any seed. |
+| Every power's treasury is positive at turn 10 (the rebels, whose treasury is always 0, are not asked). | `value_at { "*", treasury, 10, min: 1 }` | 20 of 20. |
+| A province changes hands by turn 30. | `happens_by { province_captured, 30 }` | 20 of 20: the rebel lands go first, all eleven by turn 10. |
+| Each power has taken a province by turn 15. | `happens_by { province_captured, 15, faction: "*" }` | 20 of 20: each by turn 4. |
+| Two powers are at war by turn 40. | `happens_by { war_between_powers, 40 }` | 20 of 20: the first war is declared between turns 15 and 36, the median at 28. |
+| Nobody has won before turn 60. | `not_before { victory, 60 }` | 20 of 20. At turn 60 Rome holds 8 or 9 provinces of the 20, Greece 4 or 5, Persia 6 or 7; a seed sees 4.7 wars on average and 1.4 provinces change hands between powers (0 to 4). |
+| No command of the engine's is refused. | `no_rejected_commands`, in every seed | 20 of 20. |
+
+Over 200 seeds (1 to 200) each statement holds in all 200, save the war by turn 40 (199) and nobody winning before turn 60 (195: Rome wins between turns 40 and 59 in five seeds); no power is destroyed in any of them, and the first war is declared between turns 14 and 41, the median at 27. What the numbers were before and why each moved is in §15.1. One thing the bands do not ask and the tuning left alone: by turn 60 Rome has about 12,000 gold it has found no use for.
+
 ### 15.4 AI content (T2-080)
 
 Two kinds under `content/ai/` (Modding SDK §4.8): an **AI profile** (`ai/profiles/*.json5`, one per faction `ai_profile`, overridable per side by `BattleSetup.sides[].ai_profile`) carries the personality and the §13 tunables, every field required like a rules file; an **AI action set** (`ai/actions/*.json5`) lists one scope's candidate actions with their considerations (SIM-AI-001). The flagship ships `rome:default_ai` (named by all three factions) with `rome:army_default` and `rome:regiment_default`; every value is *chosen* and the T2-081/082 bands tune them.
@@ -753,7 +793,7 @@ An action is `{ name, kind, base (1), threshold (0), noise (0), considerations: 
 
 ### 15.5 Campaign AI content (T5-026)
 
-The flagship's campaign action set is `rome:campaign_default` (`game/content/ai/actions/campaign_default.json5`), shared by its three powers; the rebels decide nothing. Every number is *chosen*: these are the first values, and the campaign bands tune them (T5-031).
+The flagship's campaign action set is `rome:campaign_default` (`game/content/ai/actions/campaign_default.json5`), shared by its three powers; the rebels decide nothing. Every number is *chosen*; the campaign bands (§15.3.1) hold them, and T5-031 tuned `declare_war` for them (§15.1).
 
 | Action | Kind | Base | Threshold | Scored by |
 |---|---|---|---|---|
@@ -774,7 +814,7 @@ The flagship's campaign action set is `rome:campaign_default` (`game/content/ai/
 | `sue_for_peace_losing` | `propose_peace` | 1.4 | 0.3 | `war_losses` (of at least 1), less by `war_gains` |
 | `sue_for_peace_outmatched` | `propose_peace` | 1.2 | 0.3 | `power_ratio` (0 from 0.8 up) |
 | `sue_for_peace_weary` | `propose_peace` | 1 | 0.45 | `war_turns` (half at 10), nothing gained |
-| `declare_war` | `declare_war` | 1 | 0.2 | `borders`, `campaign_aggression`, `power_ratio` (half at 1.5), dislike (`attitude`), fewer `wars_now` |
+| `declare_war` | `declare_war` | 1 | 0.2 | `borders`, `campaign_aggression`, `power_ratio` (half at 0.8), dislike (`attitude`: half at −10), fewer `wars_now`; `noise` 0.3 (tuned by T5-031, §15.1) |
 | `break_trade` / `break_alliance` | `break_treaty` | 2 | 0.15 | `borders`, low `loyalty` (0 from 0.63 / 0.32 up), dislike, `power_ratio` (half at 2) |
 | `propose_trade` | `propose_trade` | 1 | 0.3 | `trade_gain`, `greed` |
 | `propose_alliance` | `propose_alliance` | 0.8 | 0.35 | `attitude` (half at +20), `loyalty` |

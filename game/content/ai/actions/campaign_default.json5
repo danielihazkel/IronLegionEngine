@@ -161,12 +161,12 @@
       ],
     },
     {
-      name: "declare_war", kind: "declare_war", base: 1, threshold: 0.2,
+      name: "declare_war", kind: "declare_war", base: 1, threshold: 0.2, noise: 0.3,
       considerations: [
         { input: "borders", curve: { type: "step", threshold: 0.5 } },
         { input: "campaign_aggression", curve: { type: "logistic", k: 6, mid: 0.5 } },
-        { input: "power_ratio", scale: 3, curve: { type: "logistic", k: 6, mid: 0.5 } },
-        { input: "attitude", curve: { type: "linear", m: -1, b: 1 } },
+        { input: "power_ratio", scale: 2, curve: { type: "logistic", k: 6, mid: 0.4 } },
+        { input: "attitude", curve: { type: "logistic", k: -30, mid: 0.45 } },
         { input: "wars_now", scale: 2, curve: { type: "linear", m: -1, b: 1 } },
       ],
     },

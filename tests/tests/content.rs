@@ -215,6 +215,7 @@ fn schema_examples_match_their_schemas() {
         "accept-report",
         "app-script",
         "audio-log",
+        "campaign-bands",
         "campaign-map",
         "campaign-map-plot",
         "campaign-map-script",
@@ -435,6 +436,36 @@ fn the_example_acceptance_manifest_is_the_flagships() {
     );
     let problems = il_data::schema::validate_free(&schema_text("accept"), &flagship);
     assert!(problems.is_empty(), "{problems:?}");
+}
+
+/// T5-031: the worked example of a campaign band file is the flagship's
+/// own, and the test campaigns' band files are valid by the same schema.
+#[test]
+fn the_example_campaign_band_file_is_the_flagships() {
+    let read = |path: &str| {
+        let path = il_tests::workspace_root().join(path);
+        json5_value(
+            &std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())),
+        )
+    };
+    assert_eq!(
+        read("docs/schemas/examples/campaign-bands.steady.json5"),
+        read("game/campaign_bands/steady.json5")
+    );
+    for file in ["quiet", "last_stand"] {
+        let value = read(&format!("tests/campaign_bands/{file}.json5"));
+        let problems = il_data::schema::validate_free(&schema_text("campaign-bands"), &value);
+        assert!(problems.is_empty(), "{file}: {problems:?}");
+    }
+    // What the loader refuses by hand the schema refuses too: a field a
+    // clause of its kind does not have, and a `value_at` without a bound.
+    let mut wrong = read("game/campaign_bands/steady.json5");
+    wrong["bands"]["assertions"][0]["column"] = "treasury".into();
+    assert!(!il_data::schema::validate_free(&schema_text("campaign-bands"), &wrong).is_empty());
+    let mut open = read("game/campaign_bands/steady.json5");
+    let clause = open["bands"]["assertions"][1].as_object_mut().unwrap();
+    assert!(clause.remove("min").is_some());
+    assert!(!il_data::schema::validate_free(&schema_text("campaign-bands"), &open).is_empty());
 }
 
 /// T4-070: a brief's minimums (`docs/briefs/<id>.accept.json5`) are an

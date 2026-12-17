@@ -361,6 +361,43 @@ enum CampaignWhat {
     /// `turn,hash` line after each turn: the campaign's determinism
     /// harness, as `run` is a battle's.
     Run(CampaignRunArgs),
+    /// Run a game's campaign bands: campaigns the engine plays alone over
+    /// many seeds, and what must hold in them (the campaign's `bands`).
+    Bands(CampaignBandsArgs),
+}
+
+#[derive(Args)]
+struct CampaignBandsArgs {
+    /// Folder of campaign band files or one file. Left out: the content
+    /// root's `campaign_bands`.
+    dir: Option<PathBuf>,
+    /// Override every file's seed count.
+    #[arg(long)]
+    seeds: Option<u32>,
+    /// Stop every seed at this turn at the latest (smoke runs); a clause
+    /// about a later turn is skipped.
+    #[arg(long)]
+    turns: Option<u32>,
+    /// Seeds run in parallel on this many threads.
+    #[arg(long, default_value_t = 4)]
+    jobs: usize,
+    /// Write the report as JSON to this file.
+    #[arg(long, value_name = "PATH")]
+    report: Option<PathBuf>,
+    #[command(flatten)]
+    content: ContentArgs,
+}
+
+impl CampaignBandsArgs {
+    /// The folder of campaign band files: the one named, else the content
+    /// root's own.
+    fn dir(&self) -> PathBuf {
+        self.dir.clone().unwrap_or_else(|| {
+            self.content
+                .content_root
+                .join(crate::campaign_bands::FOLDER)
+        })
+    }
 }
 
 #[derive(Args)]
@@ -599,7 +636,9 @@ struct SchemaArgs {
 #[derive(Args)]
 struct SweepArgs {
     /// A scenario file, or a band file (its seeds, tick limit, mods and
-    /// harness are used; its assertions are not evaluated).
+    /// harness are used; its assertions are not evaluated), or a campaign
+    /// band file (its campaign, seeds, turns and mods; a row says how many
+    /// of its clauses held).
     scenario: PathBuf,
     /// Seeds per combination (default: the band file's count, or 10).
     #[arg(long)]
@@ -618,6 +657,9 @@ struct SweepArgs {
     /// Stop every seed here at the latest.
     #[arg(long)]
     max_ticks: Option<u32>,
+    /// Stop every seed of a campaign band file at this turn at the latest.
+    #[arg(long)]
+    turns: Option<u32>,
     /// Keep the generated overlay mods in this folder.
     #[arg(long, value_name = "DIR")]
     keep: Option<PathBuf>,
@@ -1009,6 +1051,7 @@ impl Command {
                     CampaignMapWhat::Plot(_) => "campaign map plot",
                 },
                 CampaignWhat::Run(_) => "campaign run",
+                CampaignWhat::Bands(_) => "campaign bands",
             },
             Command::Assets(a) => match a.what {
                 AssetsWhat::Gen(_) => "assets gen",
@@ -1090,6 +1133,9 @@ impl Command {
                 CampaignWhat::Run(r) => {
                     let files: Vec<&PathBuf> = r.restore_from.iter().chain(&r.commands).collect();
                     with_content(&files, &r.content.content_root, &r.content.mods)
+                }
+                CampaignWhat::Bands(b) => {
+                    with_content(&[&b.dir()], &b.content.content_root, &b.content.mods)
                 }
             },
             Command::Assets(a) => match &a.what {
@@ -1288,6 +1334,35 @@ fn generated(
 /// Runs one subcommand, writing its text to `out`. `json` says that the
 /// caller prints an envelope on standard output afterwards, which a command
 /// whose standard output is its own stream has to know.
+/// `campaign bands`: the table goes to `out`, the report into the envelope.
+fn campaign_bands(a: CampaignBandsArgs, out: &mut dyn Write) -> anyhow::Result<Outcome> {
+    require_dirs(std::iter::once(&a.content.content_root).chain(&a.content.mods))?;
+    let opts = crate::campaign_bands::CampaignBandOptions {
+        dir: a.dir(),
+        seeds: a.seeds,
+        turns: a.turns,
+        jobs: a.jobs,
+        report: a.report,
+        content_root: a.content.content_root,
+        mods: a.content.mods,
+    };
+    let report = crate::campaign_bands::run_bands(&opts, out)?;
+    let data = serde_json::to_value(&report)?;
+    if report.failed > 0 {
+        let message = format!(
+            "{} of {} assertions did not hold",
+            report.failed,
+            report.failed + report.passed
+        );
+        return Ok(Outcome::failed(
+            ExitClass::GameFault,
+            data,
+            DiagnosticOut::error(codes::BAND_NOT_HELD, message).file(&opts.dir),
+        ));
+    }
+    Ok(Outcome::ok(data))
+}
+
 /// `campaign run`: the hash lines go to `out`, the rest into the envelope.
 fn campaign_run(a: CampaignRunArgs, out: &mut dyn Write) -> anyhow::Result<Outcome> {
     require_dirs(std::iter::once(&a.content.content_root).chain(&a.content.mods))?;
@@ -1697,6 +1772,7 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
                 sets: a.sets,
                 jobs: a.jobs,
                 max_ticks: a.max_ticks,
+                turns: a.turns,
                 keep: a.keep,
                 content_root: a.content_root,
                 mods: a.mods,
@@ -1781,6 +1857,7 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
             let m = match a.what {
                 CampaignWhat::Map(m) => m,
                 CampaignWhat::Run(r) => return campaign_run(r, out),
+                CampaignWhat::Bands(b) => return campaign_bands(b, out),
             };
             let source =
                 |what: String, content: ContentArgs| -> anyhow::Result<crate::map::Source> {

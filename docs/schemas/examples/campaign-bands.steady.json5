@@ -1,0 +1,23 @@
+// The pace of the flagship's campaign (T5-031): what must hold when the
+// engine plays every faction, in at least 16 of 20 seeds. "At turn T" is
+// the world standing at turn T; a year is four turns and the campaign
+// starts at turn 0. `"*"` is every power: Rome, Greece and Persia, never
+// the rebels.
+{
+  name: "A steady campaign: the powers grow into the rebel lands, then meet",
+  campaign: "rome:mediterranean",
+  bands: {
+    seeds: 20,
+    seed_base: 1,
+    turns: 60,
+    assertions: [
+      { name: "no power destroyed before turn 20", kind: "alive_at", faction: "*", turn: 20, min_fraction: 0.8 },
+      { name: "every treasury positive at turn 10", kind: "value_at", faction: "*", column: "treasury", turn: 10, min: 1, min_fraction: 0.8 },
+      { name: "a province changes hands by turn 30", kind: "happens_by", event: "province_captured", turn: 30, min_fraction: 0.8 },
+      { name: "each power took a province by turn 15", kind: "happens_by", event: "province_captured", faction: "*", turn: 15, min_fraction: 0.8 },
+      { name: "two powers at war by turn 40", kind: "happens_by", event: "war_between_powers", turn: 40, min_fraction: 0.8 },
+      { name: "nobody has won before turn 60", kind: "not_before", event: "victory", turn: 60, min_fraction: 0.8 },
+      { name: "no command of the engine's is refused", kind: "no_rejected_commands" },
+    ],
+  },
+}

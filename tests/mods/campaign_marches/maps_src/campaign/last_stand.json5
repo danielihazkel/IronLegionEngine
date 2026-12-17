@@ -1,0 +1,64 @@
+// T5-031 test map `cm:last_stand` (`crates/il_cli/tests/campaign_bands.rs`):
+// a campaign in which a power falls within a few turns, for the campaign
+// band clauses that must fail somewhere. Persia holds via alone, between
+// Rome's lands, with neither an army nor gold to buy a peace with; Rome,
+// at war with it, recruits until it can spare a force and takes it.
+// Greece, in the east, is at peace with both.
+// The strip of `cm:marches`: seven provinces, west to east.
+// `il_cli campaign map apply tests/mods/campaign_marches/maps_src/campaign/last_stand.json5
+// --out tests/mods/campaign_marches` makes content/campaign/last_stand.json5.
+{
+  map: { id: "cm:last_stand", size: [900, 300] },
+  land: [
+    [[20, 40], [880, 40], [880, 260], [20, 260]],
+  ],
+  provinces: [
+    { id: "roma", at: [80, 150], terrain: "plains", settlement: { tier: 3 }, population: 30000 },
+    { id: "via", at: [200, 150], terrain: "plains", settlement: { tier: 1 }, population: 5000 },
+    { id: "campus", at: [320, 150], terrain: "plains", settlement: { tier: 1 }, population: 5000 },
+    { id: "vadum", at: [440, 150], terrain: "river", settlement: { tier: 1 }, population: 5000 },
+    { id: "ripa", at: [560, 150], terrain: "plains", settlement: { tier: 1 }, population: 5000 },
+    { id: "polis", at: [680, 150], terrain: "hills", settlement: { tier: 2 }, population: 12000 },
+    { id: "satrap", at: [800, 150], terrain: "forest", settlement: { tier: 1 }, population: 5000 },
+  ],
+  edges: [
+    { between: ["roma", "via"], road: true, cost: 100 },
+    { between: ["via", "campus"], road: true, cost: 100 },
+    { between: ["campus", "vadum"], cost: 100 },
+    { between: ["vadum", "ripa"], kind: "river_crossing", cost: 150 },
+    { between: ["ripa", "polis"], kind: "mountain_pass", road: true, cost: 100 },
+    { between: ["polis", "satrap"], road: true, cost: 100 },
+    { between: ["roma", "polis"], kind: "sea", cost: 300 },
+  ],
+  start: {
+    year: -280,
+    rebels: "rome:rebels",
+    factions: [
+      {
+        faction: "rome:rome",
+        provinces: ["roma", "campus", "vadum"],
+        treasury: 2000,
+        armies: [
+          { province: "roma", general: "rome:general", general_rank: 1, regiments: [{ unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }] },
+        ],
+      },
+      {
+        faction: "greece:greece",
+        provinces: ["ripa", "polis", "satrap"],
+        treasury: 2000,
+        armies: [
+          { province: "polis", general: "greece:general", general_rank: 1, regiments: [{ unit_type: "greece:hoplite" }] },
+        ],
+      },
+      {
+        faction: "persia:persia",
+        provinces: ["via"],
+        treasury: 0,
+        armies: [],
+      },
+    ],
+    relations: [
+      { a: "rome:rome", b: "persia:persia", state: "war" },
+    ],
+  },
+}

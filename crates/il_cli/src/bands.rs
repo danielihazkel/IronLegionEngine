@@ -1297,7 +1297,11 @@ pub fn evaluate(bands: &Bands, outcomes: &[SeedOutcome]) -> anyhow::Result<Vec<A
         .collect()
 }
 
-fn write_row(out: &mut dyn Write, file: &str, a: &AssertionResult) -> anyhow::Result<()> {
+pub(crate) fn write_row(
+    out: &mut dyn Write,
+    file: &str,
+    a: &AssertionResult,
+) -> anyhow::Result<()> {
     let held = if a.detail.is_empty() {
         format!("{:>3}/{:<3}", a.held, a.seeds)
     } else {

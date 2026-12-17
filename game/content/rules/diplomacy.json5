@@ -2,7 +2,7 @@
 // spec's defaults.
 {
   // Attitude two factions start with, by their relation at turn 0.
-  initial_att: { war: -40, peace: 0, trade: 20, alliance: 40 },
+  initial_att: { war: -60, peace: 0, trade: 20, alliance: 40 },
 
   // Attitude points a turn for each factor that holds.
   w: {
@@ -22,5 +22,5 @@
 
   // What an engine faction accepts: attitude plus gold times the scale.
   offer_scale: 0.02,
-  accept_threshold: { peace: -25, trade: 10, alliance: 40 },
+  accept_threshold: { peace: -45, trade: 10, alliance: 40 },
 }

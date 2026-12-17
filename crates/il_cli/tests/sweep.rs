@@ -30,6 +30,7 @@ fn options(scenario: &str, sets: &[&str]) -> SweepOptions {
         sets: sets.iter().map(|s| s.to_string()).collect(),
         jobs: 2,
         max_ticks: None,
+        turns: None,
         keep: None,
         content_root: root().join("game"),
         mods: Vec::new(),
@@ -411,4 +412,141 @@ fn a_scenario_field_is_swept_like_the_edited_file() {
         rows[2]["first_contact"].as_f64().unwrap() > rows[0]["first_contact"].as_f64().unwrap(),
         "the further walk meets later"
     );
+}
+
+const CAMPAIGN: &str = "tests/campaign_bands/quiet.json5";
+
+/// A campaign band file in the scenario's place (T5-031): one campaign
+/// tunable over three values gives three rows, and each is what the
+/// campaign band harness runs for the file under a mod that edits that
+/// number in the rules file. Rows that differ in content differ in what
+/// the campaign came to.
+#[test]
+fn a_campaign_tunable_is_swept_like_the_edited_rules_file() {
+    use il_cli::campaign_bands::{evaluate, load_file, map_of, run_file as run_campaign};
+
+    let mut opts = options(CAMPAIGN, &["rules.campaign.free_upkeep=0,10,40"]);
+    opts.seeds = None;
+    let (data, lines) = run(&opts);
+    assert_eq!(data["campaign"], "cm:marches");
+    assert_eq!((&data["seeds"], &data["turns"]), (&json!(3), &json!(8)));
+    assert!(data.get("tick_limit").is_none(), "{data}");
+    let rows = data["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(lines.len(), 3);
+    assert!(
+        lines[0].starts_with("rules.campaign.free_upkeep=0 | "),
+        "{}",
+        lines[0]
+    );
+    assert!(lines[0].ends_with(" | bands 4/5"), "{}", lines[0]);
+
+    // The same three runs by hand: a mod that edits the one number.
+    let file = load_file(&root().join(CAMPAIGN)).unwrap();
+    let scratch = root().join("target/il_cli_test/sweep/campaign");
+    let _ = std::fs::remove_dir_all(&scratch);
+    for (row, value) in rows.iter().zip([0, 10, 40]) {
+        let dir = scratch.join(format!("upkeep_{value}"));
+        std::fs::create_dir_all(dir.join("content/rules")).unwrap();
+        std::fs::write(
+            dir.join("mod.json5"),
+            json!({
+                "id": format!("upkeep_{value}"), "name_key": "upkeep.mod.name",
+                "version": "0.1.0", "engine_version": "*",
+                "dependencies": [{ "id": "rome", "version": ">=0.0.0" }],
+            })
+            .to_string(),
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("content/rules/campaign.json5"),
+            json!({ "free_upkeep": value }).to_string(),
+        )
+        .unwrap();
+        let mut mods = file.bands.mods.clone();
+        mods.push(dir);
+        let regs = il_cli::load_registries_with_mods(&root().join("game"), &mods)
+            .unwrap_or_else(|e| panic!("{e:#}"));
+        let map = map_of(&file, &regs, Path::new(CAMPAIGN)).unwrap();
+        let outcomes = run_campaign(&map, file.bands.seed_base, 3, 8, 2, &regs).unwrap();
+        assert_eq!(
+            row["outcomes"],
+            serde_json::to_value(&outcomes).unwrap(),
+            "free_upkeep {value}"
+        );
+        assert_eq!(
+            row["content_hash"],
+            format!("{:016x}", regs.content_registry_hash)
+        );
+        assert_eq!(
+            row["overrides"],
+            json!({ "rules.campaign.free_upkeep": value })
+        );
+        // The row's figures are the outcomes': Rome's mean treasury, and
+        // how many of the file's clauses held.
+        let treasury: Vec<f64> = outcomes
+            .iter()
+            .map(|o| o.last[0]["treasury"].as_f64().unwrap())
+            .collect();
+        let mean = treasury.iter().sum::<f64>() / treasury.len() as f64;
+        let rome = &row["factions"][0];
+        assert_eq!(rome["faction"], "rome:rome");
+        assert!(
+            (rome["treasury"]["mean"].as_f64().unwrap() - mean).abs() < 0.001,
+            "{rome}"
+        );
+        let held = evaluate(&file.bands, &outcomes).unwrap();
+        for (band, result) in row["bands"].as_array().unwrap().iter().zip(&held) {
+            assert_eq!(band["name"], result.name.as_str());
+            assert_eq!(band["held"], result.held);
+            assert_eq!(band["status"], result.status.as_str());
+        }
+    }
+    // More upkeep forgiven leaves more gold: the number reached the
+    // campaign. (Rome has an eleventh regiment only at the end, so 10 and
+    // 40 differ in the content and in what the next turn will cost.)
+    let gold = |n: usize| rows[n]["factions"][0]["treasury"]["mean"].as_f64().unwrap();
+    assert!(gold(0) < gold(1), "{rows:?}");
+    let hashes: std::collections::BTreeSet<&str> = rows
+        .iter()
+        .map(|r| r["content_hash"].as_str().unwrap())
+        .collect();
+    assert_eq!(hashes.len(), 3);
+}
+
+/// What cuts a battle does not cut a campaign, and the other way round; a
+/// campaign band file has no scenario fields to sweep. Each is a mistake
+/// of the invocation (`cli.bad_argument`), found before a seed runs.
+#[test]
+fn a_campaign_sweep_refuses_a_battles_flags() {
+    let refused = |change: &dyn Fn(&mut SweepOptions)| -> String {
+        let mut opts = options(CAMPAIGN, &[]);
+        change(&mut opts);
+        let e = sweep(&opts, &mut Vec::new()).err().expect("refused");
+        let cli = e
+            .downcast_ref::<il_cli::output::CliError>()
+            .unwrap_or_else(|| panic!("{e:#}"));
+        assert_eq!(cli.code.as_str(), "cli.bad_argument", "{e:#}");
+        format!("{e:#}")
+    };
+    assert!(refused(&|o| o.max_ticks = Some(100)).contains("--turns"));
+    assert!(
+        refused(&|o| o.sets = vec!["scenario.bands.turns=4,8".to_string()])
+            .contains("no scenario to change")
+    );
+    let battle = |o: &mut SweepOptions| {
+        o.scenario = root().join(ADVANCE);
+        o.turns = Some(4);
+    };
+    assert!(refused(&battle).contains("--max-ticks"));
+
+    // `--turns` cuts a campaign's seeds, and a clause past the cut is not
+    // counted among those judged.
+    let mut opts = options(CAMPAIGN, &[]);
+    opts.turns = Some(3);
+    opts.seeds = Some(1);
+    let (data, lines) = run(&opts);
+    assert_eq!(data["turns"], 3);
+    assert_eq!(data["rows"][0]["turn"], 3);
+    assert!(lines[0].ends_with(" | bands 1/1"), "{}", lines[0]);
 }

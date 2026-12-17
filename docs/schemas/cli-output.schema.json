@@ -73,6 +73,7 @@
     { "if": { "properties": { "command": { "const": "campaign map apply" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/campaign_map_apply" }] } } } },
     { "if": { "properties": { "command": { "const": "campaign map check" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/campaign_map_check" }] } } } },
     { "if": { "properties": { "command": { "const": "campaign map plot" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/campaign_map_plot" }] } } } },
+    { "if": { "properties": { "command": { "const": "campaign bands" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/campaign_bands" }] } } } },
     { "if": { "properties": { "command": { "const": "assets import" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_import" }] } } } },
     { "if": { "properties": { "command": { "const": "assets pack" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_pack" }] } } } },
     { "if": { "properties": { "command": { "const": "assets gen" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_gen" }] } } } },
@@ -709,11 +710,155 @@
         "spread": { "type": "number", "minimum": 0, "description": "The standard deviation over the seeds (of the population; 0 for one seed)." }
       }
     },
+    "campaign_bands": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["files", "passed", "failed", "skipped", "rejected"],
+      "description": "Result of `il_cli campaign bands`: the report, the same object --report writes.",
+      "properties": {
+        "files": {
+          "type": "array",
+          "description": "One entry per campaign band file, in file name order.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["file", "campaign", "seeds", "seed_base", "turns", "outcomes", "assertions"],
+            "properties": {
+              "file": { "type": "string", "description": "The file's name." },
+              "campaign": { "type": "string", "pattern": "^[a-z0-9_]+:[a-z0-9_]+$", "description": "The campaign map the seeds played." },
+              "seeds": { "type": "integer", "minimum": 1, "description": "Seeds run." },
+              "seed_base": { "type": "integer", "minimum": 0, "description": "The first seed; seed i is `seed_base + i`." },
+              "turns": { "type": "integer", "minimum": 0, "description": "The turn the seeds were played to: the file's, or --turns when that is lower." },
+              "outcomes": { "type": "array", "items": { "$ref": "#/$defs/campaign_seed" }, "description": "What each seed came to, in seed order." },
+              "assertions": {
+                "type": "array",
+                "description": "The file's clauses in order.",
+                "items": {
+                  "type": "object",
+                  "required": ["name", "active", "held", "seeds", "min_fraction", "max_fraction", "status"],
+                  "properties": {
+                    "name": { "type": "string", "description": "The clause's name." },
+                    "active": { "type": "boolean", "description": "False for a clause the file marks `active: false`." },
+                    "held": { "type": "integer", "minimum": 0, "description": "Seeds in which the clause was true." },
+                    "seeds": { "type": "integer", "minimum": 1, "description": "Seeds judged." },
+                    "min_fraction": { "type": "number", "description": "The least fraction of seeds it must be true in." },
+                    "max_fraction": { "type": "number", "description": "The most." },
+                    "status": { "enum": ["pass", "FAIL", "skip"], "description": "`skip`: not active, or about a turn a run cut by --turns did not reach." },
+                    "note": { "type": "string", "description": "The seeds a failing clause was not true in, or why it was skipped." }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "passed": { "type": "integer", "minimum": 0, "description": "Assertions that held." },
+        "failed": { "type": "integer", "minimum": 0, "description": "Assertions that did not hold; any makes exit_code 1 (`check.band_not_held`)." },
+        "skipped": { "type": "integer", "minimum": 0, "description": "Assertions not judged." },
+        "rejected": { "type": "integer", "minimum": 0, "description": "Commands the engine's factions gave themselves that the rules refused, over every seed and file: more than 0 is a fault of the engine." }
+      }
+    },
+    "campaign_seed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seed", "turn", "hash", "rejected", "events", "last"],
+      "description": "One seed of a campaign the engine played alone, as far as the band clauses read it.",
+      "properties": {
+        "seed": { "type": "integer", "minimum": 0, "description": "The campaign's seed." },
+        "turn": { "type": "integer", "minimum": 0, "description": "The turn the world stood at when the run stopped." },
+        "hash": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "The world's hash there: `il_cli campaign run` prints the same for that seed and turn." },
+        "rejected": { "type": "integer", "minimum": 0, "description": "Commands the engine's factions gave themselves that the rules refused." },
+        "events": {
+          "type": "array",
+          "description": "The events a clause may name, in the order raised. A war between two powers is listed once, as `war_declared`.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["turn", "event", "factions"],
+            "properties": {
+              "turn": { "type": "integer", "minimum": 0, "description": "The turn that was ending when the event was raised." },
+              "event": { "enum": ["war_declared", "province_captured", "faction_destroyed", "rebellion", "victory"], "description": "The event's kind." },
+              "factions": { "type": "array", "items": { "type": "string" }, "description": "The Content IDs of the factions the event is of: the two parties of a war (the declarer first), who took a province, who was destroyed, whose province rose, who won." }
+            }
+          }
+        },
+        "last": { "type": "array", "items": { "type": "object" }, "description": "The campaign table's rows at the last turn, a row a faction in id order, as `il_cli campaign run --table` writes them." }
+      }
+    },
     "sweep": {
+      "description": "Result of `il_cli sweep`: one row per combination of overrides. A battle's shape for a scenario or a band file, a campaign's for a campaign band file.",
+      "oneOf": [{ "$ref": "#/$defs/sweep_battle" }, { "$ref": "#/$defs/sweep_campaign" }]
+    },
+    "sweep_campaign": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scenario", "campaign", "seeds", "seed_base", "turns", "kept", "rows"],
+      "description": "Result of `il_cli sweep` on a campaign band file: one row per combination of overrides.",
+      "properties": {
+        "scenario": { "$ref": "#/$defs/path", "description": "The campaign band file that was run." },
+        "campaign": { "type": "string", "pattern": "^[a-z0-9_]+:[a-z0-9_]+$", "description": "The campaign map the file names." },
+        "seeds": { "type": "integer", "minimum": 1, "description": "Seeds per row." },
+        "seed_base": { "type": "integer", "minimum": 0, "description": "The first seed; seed i of a row is `seed_base + i`." },
+        "turns": { "type": "integer", "minimum": 0, "description": "The turn every seed is played to: the file's, or --turns when that is lower." },
+        "kept": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }], "description": "The folder the generated overlay mods were kept in (--keep), or null: they were removed." },
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "description": "The combinations in order, the first --set varying slowest.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["combination", "overrides", "content_hash", "seeds", "turn", "factions", "events", "rejected", "bands", "outcomes"],
+            "properties": {
+              "combination": { "type": "string", "description": "The overrides of this row as text, or `(as written)` for a sweep without --set." },
+              "overrides": { "type": "object", "description": "The overrides of this row: each --set's field as written, with the value this row gave it." },
+              "content_hash": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "The content registry hash of the content this row ran with." },
+              "seeds": { "type": "integer", "minimum": 1, "description": "Seeds run." },
+              "turn": { "type": "integer", "minimum": 0, "description": "The turn the seeds stopped at: the last turn, whose rows the figures below are taken from." },
+              "factions": {
+                "type": "array",
+                "description": "One entry per faction of the campaign, in id order: what it has at the last turn, over the seeds.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["faction", "rebels", "alive", "provinces", "treasury", "income", "soldiers"],
+                  "properties": {
+                    "faction": { "type": "string", "description": "The faction's Content ID." },
+                    "rebels": { "type": "boolean", "description": "True for the rebels." },
+                    "alive": { "type": "number", "minimum": 0, "maximum": 1, "description": "The fraction of seeds in which it is not destroyed." },
+                    "provinces": { "$ref": "#/$defs/mean_spread", "description": "Provinces it owns." },
+                    "treasury": { "$ref": "#/$defs/mean_spread", "description": "Its gold." },
+                    "income": { "$ref": "#/$defs/mean_spread", "description": "What the next turn's end pays it." },
+                    "soldiers": { "$ref": "#/$defs/mean_spread", "description": "Soldiers in its armies." }
+                  }
+                }
+              },
+              "events": { "type": "object", "additionalProperties": { "type": "number", "minimum": 0 }, "description": "How often each event of the band vocabulary came about a seed, on average, by its name (`war_declared`, `war_between_powers`, `province_captured`, `faction_destroyed`, `rebellion`, `victory`)." },
+              "rejected": { "type": "integer", "minimum": 0, "description": "Commands the engine's factions gave themselves that the rules refused, over all seeds." },
+              "bands": {
+                "type": "array",
+                "description": "The file's clauses judged on this row's seeds.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["name", "held", "status"],
+                  "properties": {
+                    "name": { "type": "string", "description": "The clause's name." },
+                    "held": { "type": "integer", "minimum": 0, "description": "Seeds in which it was true." },
+                    "status": { "enum": ["pass", "FAIL", "skip"], "description": "As `il_cli campaign bands` would print it for these seeds." }
+                  }
+                }
+              },
+              "outcomes": { "type": "array", "items": { "$ref": "#/$defs/campaign_seed" }, "description": "What each seed came to, as the campaign band report writes it." }
+            }
+          }
+        }
+      }
+    },
+    "sweep_battle": {
       "type": "object",
       "additionalProperties": false,
       "required": ["scenario", "seeds", "seed_base", "tick_limit", "kept", "rows"],
-      "description": "Result of `il_cli sweep`: one row per combination of overrides.",
+      "description": "Result of `il_cli sweep` on a scenario or a band file: one row per combination of overrides.",
       "properties": {
         "scenario": { "$ref": "#/$defs/path", "description": "The scenario or band file that was run." },
         "seeds": { "type": "integer", "minimum": 1, "description": "Seeds per row." },

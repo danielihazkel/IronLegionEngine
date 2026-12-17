@@ -204,6 +204,7 @@ The push starts CI: the guard on Windows and on Linux. The nightly accepts every
 | `il_cli map apply games/demo/maps_src/first_field.json5 --out games/demo --content-root games/demo` | a map from its script; also `map check`, `map plot` | 5h |
 | `il_cli campaign map apply games/demo/maps_src/campaign/land.json5 --out games/demo --content-root games/demo`, `il_cli campaign map check demo:land --content-root games/demo`, `il_cli campaign map plot demo:land --out target/plot/land.png --content-root games/demo` | a campaign map from a script of its land and a site a province; what is wrong with it; its picture | 5n |
 | `il_cli campaign run demo:land --turns 4 --content-root games/demo` | a campaign's hashes, the engine playing every faction | 5o |
+| `il_cli campaign bands --content-root games/demo` | what must hold over a campaign's seeds (`campaign_bands/*.json5`); `sweep` takes such a file | 5q |
 | `il_cli run games/demo/scenarios/first_battle.json5 --content-root games/demo --ticks 100` | a battle's hashes | 5 |
 | `il_cli autoresolve games/demo/scenarios/first_battle.json5 --content-root games/demo`, `il_cli replay target/demo.ilrp --verify` | a battle to its result; a replay checked | 5 |
 | `il_cli play --content-root games/demo` | a battle by lines on standard input | 5c |
