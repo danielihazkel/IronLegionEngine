@@ -231,6 +231,9 @@ fn the_menu_screens_draw_headless() {
         tick: Some(1200),
         summary: "a battle".into(),
         problem: None,
+        campaign: false,
+        turn: None,
+        warning: None,
     }];
     let sides = vec![il_ui::ResultSide {
         name: "Rome".into(),

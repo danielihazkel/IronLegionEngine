@@ -21,6 +21,7 @@
 
 use std::collections::BTreeSet;
 use std::fmt::Display;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
@@ -295,6 +296,8 @@ pub struct CampaignSession {
     pub(crate) fallen_to: Option<FactionId>,
     /// The victory screen was closed: play goes on (SIM-CAMP-006).
     pub(crate) victory_seen: bool,
+    /// Where the autosaves go (T5-041); none are taken without it.
+    saves: Option<PathBuf>,
 }
 
 /// The locale key of why an order was refused: the reasons a panel can
@@ -379,6 +382,26 @@ impl CampaignSession {
         let id = world
             .faction_of(faction)
             .ok_or_else(|| anyhow::anyhow!("{faction} is no faction of the campaign `{map}`"))?;
+        let mut session = Self::over(world, id, debug_view);
+        let line = session.turn_line();
+        session.push(line);
+        Ok(session)
+    }
+
+    /// A campaign taken up again from a save (T5-041): the faction a
+    /// person played when it was written is the player's.
+    pub fn resume(world: CampaignWorld, debug_view: bool) -> anyhow::Result<Self> {
+        let faction = world
+            .factions()
+            .iter()
+            .find(|f| f.human)
+            .map(|f| f.id)
+            .ok_or_else(|| anyhow::anyhow!("the save's campaign has no faction a person plays"))?;
+        Ok(Self::over(world, faction, debug_view))
+    }
+
+    /// The session of `id` over a campaign as it stands.
+    fn over(world: CampaignWorld, id: FactionId, debug_view: bool) -> Self {
         let mesh = CampaignMesh::build(world.map());
         let view = world.view(Viewer::Faction(id));
         let mut session = Self {
@@ -409,15 +432,101 @@ impl CampaignSession {
             peak_provinces: 0,
             fallen_to: None,
             victory_seen: false,
+            saves: None,
         };
         session.note_provinces();
-        let line = session.turn_line();
-        session.push(line);
         // The capital is where a campaign begins: the first army's province.
         if let Some(army) = session.own_armies().first().copied() {
             session.select_army(army);
         }
-        Ok(session)
+        session
+    }
+
+    /// Where the autosaves of this campaign go (T5-041): one is taken
+    /// when a turn has been played to its end and when the turn stops at
+    /// a battle of the player's, before its choice.
+    pub fn set_saves(&mut self, dir: Option<PathBuf>) {
+        self.saves = dir;
+    }
+
+    /// The campaign can be saved: always but while a turn is being played
+    /// on, when the world on screen is the one before it.
+    pub(crate) fn can_save(&self) -> bool {
+        !matches!(self.stage, Stage::Playing(_))
+    }
+
+    pub(crate) fn world(&self) -> &CampaignWorld {
+        &self.world
+    }
+
+    /// Saves the campaign to `path` and says so in the log.
+    pub(crate) fn save_to(&mut self, path: &Path) {
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let line = if !self.can_save() {
+            self.line("il.campaign.log.save_not_now")
+        } else {
+            match crate::campaign_saves::write(path, &self.world, None) {
+                Ok(()) => self.line("il.campaign.log.saved").text("name", name),
+                Err(e) => self
+                    .line("il.campaign.log.save_failed")
+                    .text("error", format!("{e:#}")),
+            }
+        };
+        self.push(line);
+    }
+
+    /// The name the save dialog offers: the faction, the year, the season.
+    pub(crate) fn offered_save_name(&self) -> String {
+        let regs = self.regs();
+        let l = &regs.locale;
+        let per_year = regs.rules.campaign.as_ref().map_or(4, |r| r.turns_per_year);
+        let faction = l
+            .get(faction_name_key(&self.view, regs, self.faction))
+            .to_string();
+        crate::campaign_saves::offered_name(&[
+            &faction,
+            &year_text(l, self.view.year),
+            &season_text(l, self.view.season, per_year),
+        ])
+    }
+
+    /// The log of a campaign that was loaded: the file, what the load
+    /// warned of, and the turn it stands at.
+    pub(crate) fn note_loaded(&mut self, name: &str, warnings: &[String]) {
+        let line = self.line("il.campaign.log.loaded").text("name", name);
+        self.push(line);
+        for warning in warnings {
+            let line = self
+                .line("il.campaign.log.load_warning")
+                .text("warning", warning);
+            self.push(line);
+        }
+        let line = self.turn_line();
+        self.push(line);
+    }
+
+    /// The autosave after a turn was played on (T5-041).
+    fn autosave(&mut self) {
+        let Some(dir) = self.saves.clone() else {
+            return;
+        };
+        if self
+            .world
+            .factions()
+            .iter()
+            .any(|f| f.id == self.faction && f.destroyed)
+        {
+            return;
+        }
+        if let Err(e) = crate::campaign_saves::autosave(&dir, &self.world) {
+            let line = self
+                .line("il.campaign.log.autosave_failed")
+                .text("error", format!("{e:#}"));
+            self.push(line);
+        }
     }
 
     /// Where a turn and a battle the engine fights are computed: on a
@@ -816,6 +925,9 @@ impl CampaignSession {
             })
             .collect();
         self.take_events(&events);
+        // The turn was played to its end or stops at a battle: either is
+        // a moment to come back to.
+        self.autosave();
         if steps.is_empty() {
             self.refresh();
             return;
@@ -1455,9 +1567,31 @@ impl App {
         } else if self.input.pressed(&self.bindings, Action::PauseMenu)
             && self.battle_ui.settings.is_none()
         {
-            self.battle_ui.pause_open = !self.battle_ui.pause_open;
+            if self.battle_ui.save_as.is_some() || self.battle_ui.load_list.is_some() {
+                // T5-041: Escape first closes the save dialog or the list.
+                self.battle_ui.save_as = None;
+                self.battle_ui.load_list = None;
+            } else {
+                self.battle_ui.pause_open = !self.battle_ui.pause_open;
+            }
         }
-        let menu = capturing || self.battle_ui.pause_open || self.battle_ui.settings.is_some();
+        let menu = capturing
+            || self.battle_ui.pause_open
+            || self.battle_ui.settings.is_some()
+            || self.battle_ui.save_as.is_some()
+            || self.battle_ui.load_list.is_some();
+        // T5-041: the campaign's quick slot.
+        if !menu {
+            let quick = self
+                .launch
+                .saves_dir
+                .join(crate::campaign_saves::CAMPAIGN_QUICK);
+            if self.input.pressed(&self.bindings, Action::QuickSave) {
+                self.save_campaign(&quick);
+            } else if self.input.pressed(&self.bindings, Action::QuickLoad) {
+                self.transition = Some(Transition::LoadSave(quick));
+            }
+        }
         let mut camera = *self.camera_mut();
         // The pointer over a panel is the panel's.
         let pointer = self
@@ -1495,10 +1629,16 @@ impl App {
         let mut pause_click = None;
         let mut settings_click: Option<SettingsAction> = None;
         let mut end_click = None;
+        // T5-041: the save dialog and the load list.
+        let save_name = self.save_name_state();
+        let mut save_as = self.battle_ui.save_as.take();
+        let load_list = self.battle_ui.load_list.take();
+        let mut saves_click = (None, None);
         let AppState::Campaign(session) = &mut self.state else {
             self.battle_ui.settings = settings;
             return ui.run(window, |_| {});
         };
+        let can_save = session.can_save();
         let regs = session.world.regs().clone();
         let l = &regs.locale;
         let dialog = session.dialog();
@@ -1619,7 +1759,7 @@ impl App {
                                 by: fallen_to.as_deref(),
                                 turns,
                                 peak_provinces: peak,
-                                can_load: false,
+                                can_load: true,
                                 locale: l,
                             },
                         );
@@ -1638,13 +1778,23 @@ impl App {
                     }
                     _ => {}
                 }
-                if pause_open {
+                if save_as.is_some() || load_list.is_some() {
+                    saves_click = crate::campaign_saves::overlays(
+                        ctx,
+                        &mut save_as,
+                        save_name,
+                        load_list.as_deref(),
+                        l,
+                    );
+                } else if pause_open {
                     pause_click = pause_menu(
                         ctx,
                         &PauseModel {
                             battle: false,
                             can_surrender: false,
                             has_settings: true,
+                            saves: true,
+                            can_save,
                             locale: l,
                         },
                     );
@@ -1666,13 +1816,18 @@ impl App {
         if result_click == Some(ResultAction::Continue) {
             session.continue_outcome();
         }
+        self.battle_ui.save_as = save_as;
+        self.battle_ui.load_list = load_list;
         match end_click {
             Some(EndAction::PlayOn) => session.victory_seen = true,
             Some(EndAction::Menu) => self.transition = Some(Transition::QuitToMenu),
-            // The load screen comes with the campaign's saves (T5-041).
-            Some(EndAction::Load) | None => {}
+            Some(EndAction::Load) => self.open_load_list(),
+            None => {}
         }
+        self.saves_clicks(saves_click.0, saves_click.1);
         match pause_click {
+            Some(PauseAction::Save) => self.open_save_dialog(),
+            Some(PauseAction::Load) => self.open_load_list(),
             Some(PauseAction::Resume) => self.battle_ui.pause_open = false,
             Some(PauseAction::Settings) => {
                 settings = Some(Box::new(il_ui::SettingsState::new(
@@ -1902,6 +2057,201 @@ mod tests {
             assert!(!army_in(&s, samnium), "a beaten attacker does not stay");
         }
         assert!(!has(&s, "il.campaign.refused.other"), "{:?}", s.log);
+    }
+
+    /// A folder of one test's own under the system's temporary one, empty.
+    fn scratch(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("il_app_campaign_{name}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// The campaign at Samnium's battle, the battle opened and stepped to
+    /// `tick`, and the campaign's save with that battle in it at `file`.
+    fn saved_in_the_battle(file: &Path, tick: u32) -> (CampaignSession, BattleSession, BattleId) {
+        let mut s = session();
+        to_the_battle(&mut s);
+        let (mut fight, id) = s.open_battle(1, &[]).expect("the battle opens");
+        // The player deploys as the armies stand: the fight begins.
+        fight.queue(il_sim_battle::CommandKind::ConfirmDeployment);
+        fight.step_headless_to(Tick(tick));
+        assert_eq!(fight.world.tick(), Tick(tick));
+        assert_eq!(fight.world.phase(), il_sim_battle::BattlePhase::Battle);
+        let save = fight.file_save().expect("a battle with a setup");
+        let battle = il_save::CampaignBattle {
+            save,
+            faction: s.faction,
+        };
+        crate::campaign_saves::write(file, s.world(), Some(battle)).expect("the save is written");
+        (s, fight, id)
+    }
+
+    /// T5-041's Done when and Phase 5's exit criterion 2: a campaign saved
+    /// at tick 400 of a battle and loaded on content read anew goes on to
+    /// the battle's hashes up to tick 800, and after the battle's result
+    /// to the campaign's hash, of the run that was never interrupted.
+    #[test]
+    fn a_campaign_saved_inside_a_battle_loads_and_goes_on_to_the_same_hashes() {
+        let dir = scratch("mid_battle");
+        let file = dir.join(crate::campaign_saves::CAMPAIGN_QUICK);
+        let (mut s, mut fight, id) = saved_in_the_battle(&file, 400);
+        let header = il_save::read_header(&file).unwrap();
+        assert_eq!(header.kind, il_save::SaveKind::Campaign);
+        assert_eq!((header.turn, header.tick), (Some(s.view.turn.0), Some(400)));
+
+        // To tick 800, where the player gives the battle up; then the
+        // campaign takes its result.
+        let finish = |s: &mut CampaignSession, fight: &mut BattleSession, id: BattleId| {
+            fight.step_headless_to(Tick(800));
+            assert_eq!(fight.world.tick(), Tick(800), "the battle lasts that long");
+            let hashes = fight.hashes().to_vec();
+            fight.queue(il_sim_battle::CommandKind::Surrender);
+            let limit = il_cli::autoresolve::default_max_ticks(&fight.world);
+            fight.step_headless_to(Tick(limit));
+            assert_eq!(fight.world.phase(), il_sim_battle::BattlePhase::Ended);
+            let result = fight.world.result().clone();
+            s.fought(id, result.clone());
+            s.settle();
+            (hashes, result, s.hash())
+        };
+        let (hashes, result, after) = finish(&mut s, &mut fight, id);
+        assert_eq!(hashes.len(), 800, "a hash a tick");
+        assert_eq!(result.winner, Some(1), "the attacker gave up");
+
+        // A session that knows nothing of the first: the content read
+        // again, the save opened.
+        let loaded = crate::campaign_saves::load(&file, &regs(), 1, false).expect("the save loads");
+        let mut s2 = *loaded.session;
+        let (mut fight2, id2) = loaded.battle.expect("the battle is in the save");
+        assert_eq!(id2, id);
+        assert_eq!(fight2.world.tick(), Tick(400));
+        assert_eq!(fight2.local_player(), fight.local_player());
+        assert_eq!(s2.faction, s.faction);
+        assert!(has(&s2, "il.campaign.log.loaded"));
+        assert!(!has(&s2, "il.campaign.log.load_warning"), "{:?}", s2.log);
+        assert_eq!(
+            s2.dialog(),
+            Dialog::Choice,
+            "its campaign waits for the battle"
+        );
+        let (hashes2, result2, after2) = finish(&mut s2, &mut fight2, id2);
+        assert_eq!(hashes2[..400], hashes[..400], "the hashes the save carried");
+        assert_eq!(
+            hashes2[400..],
+            hashes[400..],
+            "the battle goes on as it would have"
+        );
+        assert_eq!(result2, result);
+        assert_eq!(after2, after, "and so does the campaign");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An autosave is taken when a turn has been played and when the turn
+    /// stops at a battle of the player's; three are kept, the newest first.
+    #[test]
+    fn the_autosaves_are_the_last_three() {
+        use crate::campaign_saves::{AUTOSAVES, autosave_path};
+        let dir = scratch("autosaves");
+        let mut s = session();
+        s.set_saves(Some(dir.clone()));
+        let files = |dir: &Path| {
+            let mut names: Vec<String> = std::fs::read_dir(dir)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                .collect();
+            names.sort();
+            names
+        };
+        assert!(files(&dir).is_empty(), "none before a turn is played");
+        let mut turns = Vec::new();
+        for _ in 0..5 {
+            assert!(s.may_order(), "a quiet opening: {:?}", s.log);
+            s.act(CampaignAction::EndTurn);
+            s.settle();
+            turns.push(s.view.turn.0);
+        }
+        assert_eq!(turns, [1, 2, 3, 4, 5]);
+        assert_eq!(
+            files(&dir),
+            ["autosave_1.ilsv", "autosave_2.ilsv", "autosave_3.ilsv"]
+        );
+        let turn = |n: u32| il_save::read_header(&autosave_path(&dir, n)).unwrap().turn;
+        assert_eq!(
+            (1..=AUTOSAVES).map(turn).collect::<Vec<_>>(),
+            [Some(5), Some(4), Some(3)]
+        );
+        assert!(!has(&s, "il.campaign.log.autosave_failed"));
+        // The newest is the campaign as it stands.
+        let loaded = crate::campaign_saves::load(&autosave_path(&dir, 1), &regs(), 1, false)
+            .expect("the autosave loads");
+        assert!(loaded.battle.is_none());
+        assert_eq!(loaded.session.hash(), s.hash());
+        assert_eq!(loaded.session.dialog(), Dialog::None);
+
+        // A battle of the player's: the autosave is taken before its
+        // choice, and loads at it.
+        let turn_before = s.view.turn.0;
+        to_the_battle(&mut s);
+        assert_eq!(files(&dir).len(), 3);
+        let loaded = crate::campaign_saves::load(&autosave_path(&dir, 1), &regs(), 1, false)
+            .expect("the autosave loads");
+        assert!(loaded.battle.is_none());
+        assert_eq!(loaded.session.dialog(), Dialog::Choice);
+        assert_eq!(loaded.session.hash(), s.hash());
+        assert!(loaded.session.view.turn.0 >= turn_before);
+
+        // The quick slot and a named save say so in the log; a turn being
+        // played is no moment to save.
+        let quick = dir.join(crate::campaign_saves::CAMPAIGN_QUICK);
+        s.save_to(&quick);
+        assert!(quick.exists() && has(&s, "il.campaign.log.saved"));
+        assert_eq!(s.offered_save_name(), "rome_279_bc_summer");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The owner's decision 53: under content that has changed a campaign
+    /// saved inside a battle loads with its warning, the battle is not
+    /// continued, and the player is back at the battle's choice. The load
+    /// screen says beforehand that it will warn.
+    #[test]
+    fn a_save_under_changed_content_loads_at_the_battles_choice_with_its_warning() {
+        let dir = scratch("changed_content");
+        let file = dir.join("before_the_battle.ilsv");
+        let (s, _, _) = saved_in_the_battle(&file, 60);
+
+        let same = regs();
+        let listed = crate::menus::save_entries(&dir, &same);
+        assert_eq!(listed.len(), 1);
+        assert!(listed[0].campaign && listed[0].problem.is_none());
+        assert_eq!(listed[0].warning, None);
+        assert_eq!(
+            (listed[0].turn, listed[0].tick),
+            (Some(s.view.turn.0), Some(60))
+        );
+
+        // The same game with a mod more.
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let changed = il_cli::load_registries_with_mods(
+            &root.join("game"),
+            &[root.join("tests/mods/campaign_30")],
+        )
+        .expect("the game with a mod more loads");
+        let listed = crate::menus::save_entries(&dir, &changed);
+        assert!(listed[0].problem.is_none(), "{:?}", listed[0].problem);
+        let warning = listed[0].warning.clone().expect("the list warns");
+        assert!(warning.contains("c30"), "{warning}");
+
+        let loaded = crate::campaign_saves::load(&file, &changed, 1, false).expect("it loads");
+        assert!(loaded.battle.is_none(), "the battle is not continued");
+        let s2 = loaded.session;
+        assert_eq!(s2.dialog(), Dialog::Choice, "back at the battle's choice");
+        assert_eq!(s2.view.turn, s.view.turn);
+        assert!(has(&s2, "il.campaign.log.load_warning"));
+        let said: Vec<String> = s2.log.iter().map(|l| l.render(&changed.locale)).collect();
+        assert!(said.iter().any(|l| l.contains("not continued")), "{said:?}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The formula's result is shown before the campaign takes it, and

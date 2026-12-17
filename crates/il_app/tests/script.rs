@@ -754,6 +754,112 @@ fn campaign_battle_is_fought_and_continued() {
     );
 }
 
+/// T5-041 in the application: a named save from the campaign's pause
+/// menu, the autosave a battle leaves, the quick save inside the battle
+/// and the quick load back to its tick, the load list with all three, and
+/// the named save opened again as the campaign was.
+#[test]
+fn campaign_saves_are_written_listed_and_loaded() {
+    use il_sim_campaign::{CampaignStart, CampaignWorld};
+    let dir = scratch("campaign_saves");
+    let script = root().join("tests/app_scripts/campaign_saves.json5");
+    let mut args = ROME.to_vec();
+    args.extend(["--ai", "0"]);
+    let run = passed(&run(&args, &script, &dir));
+    assert_eq!(run.data["state"], "campaign");
+    assert_eq!(run.data["screen"], "map");
+    assert_eq!(run.data["turn"], 0);
+
+    // The three files, and nothing else: the load took no autosave.
+    let saves = dir.join("saves");
+    let mut names: Vec<String> = std::fs::read_dir(&saves)
+        .expect("the saves folder")
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            "autosave_1.ilsv",
+            "before_the_war.ilsv",
+            "campaign_quick.ilsv"
+        ]
+    );
+    let header = |name: &str| il_save::read_header(&saves.join(name)).expect("a save's header");
+    for name in &names {
+        let h = header(name);
+        assert_eq!(h.kind, il_save::SaveKind::Campaign, "{name}");
+        assert_eq!(h.turn, Some(0), "{name}");
+    }
+    assert_eq!(header("before_the_war.ilsv").tick, None);
+    assert_eq!(header("autosave_1.ilsv").tick, None);
+    let quick = header("campaign_quick.ilsv");
+    let saved_at = quick.tick.expect("the battle is in the quick save");
+    assert!((300..600).contains(&saved_at), "{saved_at}");
+    assert!(quick.summary.contains("battle"), "{}", quick.summary);
+
+    // The dialog, the battle after the quick load, the list, the map.
+    let tree = |name: &str| -> Value { serde_json::from_str(&run.trees[name]).unwrap() };
+    let where_is = |t: &Value| {
+        (
+            t["state"].as_str().unwrap().to_string(),
+            t["screen"].as_str().unwrap().to_string(),
+        )
+    };
+    assert_eq!(
+        where_is(&tree("save_as.tree.json")),
+        ("campaign".into(), "save_as".into())
+    );
+    let loaded = tree("loaded.tree.json");
+    assert_eq!(loaded["state"], "battle");
+    let tick = loaded["tick"].as_u64().expect("a battle has a tick");
+    assert!(
+        (u64::from(saved_at)..600).contains(&tick),
+        "the battle is back at the tick it was saved at ({saved_at}), not on at 600: {tick}"
+    );
+    assert_eq!(
+        where_is(&tree("list.tree.json")),
+        ("battle".into(), "load".into())
+    );
+    let listed = widgets(&run.trees["list.tree.json"]);
+    assert_eq!(
+        listed
+            .iter()
+            .filter(|w| w["id"]
+                .as_str()
+                .is_some_and(|id| id.ends_with(".load") && id.starts_with("load.save.")))
+            .count(),
+        3,
+        "each of the three can be loaded"
+    );
+    assert!(
+        !listed
+            .iter()
+            .any(|w| w["id"].as_str().is_some_and(|id| id.ends_with(".warning"))),
+        "the content has not changed"
+    );
+    assert_eq!(
+        where_is(&tree("map.tree.json")),
+        ("campaign".into(), "map".into())
+    );
+
+    // The named save was taken before any order: the campaign it opens
+    // is the campaign as it began.
+    let regs =
+        Arc::new(il_data::load_roots(&[root().join("game")]).unwrap_or_else(|d| panic!("{d}")));
+    let id = |text: &str| il_data::ContentId::new(text).unwrap();
+    let start = CampaignStart {
+        map: id("rome:mediterranean"),
+        seed: 1,
+        humans: vec![id("rome:rome")],
+    };
+    let world = CampaignWorld::new(&start, regs).expect("the campaign starts");
+    assert_eq!(
+        run.data["state_hash"],
+        il_cli::output::hash_text(world.hash().0)
+    );
+}
+
 /// The campaign's screens outside its panels show keys only under
 /// `--show-keys`; leaving the wait for a battle the engine fights takes
 /// the formula's result, as the formula chosen at once does.
@@ -766,7 +872,7 @@ fn campaign_screens_show_only_keys() {
         "tests/app_scripts/campaign_screens_keys.json5",
         &|| {},
     );
-    assert_eq!(run.trees.len(), 6, "every tree was written");
+    assert_eq!(run.trees.len(), 7, "every tree was written");
     let mut english = Vec::new();
     let mut panels = std::collections::BTreeSet::new();
     let mut screens = Vec::new();
@@ -791,6 +897,7 @@ fn campaign_screens_show_only_keys() {
         "campaign_simulating",
         "result",
         "pause",
+        "save_as",
     ] {
         assert!(panels.contains(panel), "no tree shows {panel}: {panels:?}");
     }
@@ -803,6 +910,7 @@ fn campaign_screens_show_only_keys() {
             "new_campaign",
             "pause_menu",
             "result",
+            "save_as",
             "simulating"
         ]
     );

@@ -13,10 +13,12 @@ use il_sim_campaign::{CampaignStart, CampaignView, CampaignWorld, Viewer};
 use il_ui::widgets::{Value, WidgetRecord};
 use il_ui::{
     BattleChoice, BattleChoiceModel, Button, CampaignAction, CampaignModel, DefeatModel, EndAction,
-    Injected, InputState, LogLine, NewCampaignAction, NewCampaignCatalog, NewCampaignState,
-    SimulatingModel, UiContext, VictoryModel, army_panel, battle_choice, campaign_ai_overlay,
-    campaign_top_bar, defeat_screen, end_turn_panel, inject, new_campaign_screen, province_panel,
-    simulating, turn_log, victory_screen,
+    Injected, InputState, LoadAction, LogLine, NewCampaignAction, NewCampaignCatalog,
+    NewCampaignState, PauseAction, PauseModel, SaveDialogAction, SaveDialogModel, SaveDialogState,
+    SaveEntry, SimulatingModel, UiContext, VictoryModel, army_panel, battle_choice,
+    campaign_ai_overlay, campaign_top_bar, defeat_screen, end_turn_panel, inject, load_screen,
+    new_campaign_screen, pause_menu, province_panel, save_dialog, simulating, turn_log,
+    victory_screen,
 };
 
 fn regs() -> Arc<Registries> {
@@ -723,4 +725,146 @@ fn the_waiting_and_the_ending_screens_draw_and_answer() {
         let text = w.text.as_deref().unwrap_or_default();
         assert!(text.starts_with("il.campaign."), "{} shows {text:?}", w.id);
     }
+}
+
+/// T5-041: the pause menu of a campaign offers Save and Load, the save
+/// dialog takes a name, and the load screen tells a campaign's save from
+/// a battle's, with its turn and what its load warns of.
+#[test]
+fn a_campaign_is_saved_by_name_and_its_saves_are_listed() {
+    let regs = regs();
+    let l = &regs.locale;
+    let pause = |saves: bool, can_save: bool| PauseModel {
+        battle: false,
+        can_surrender: false,
+        has_settings: true,
+        saves,
+        can_save,
+        locale: l,
+    };
+    let widgets = drawn(|ctx| {
+        pause_menu(ctx, &pause(true, false));
+    });
+    let save = widgets.iter().find(|w| w.id == "pause.save").unwrap();
+    assert!(!save.enabled, "nothing to save while the turn is played");
+    assert!(widgets.iter().any(|w| w.id == "pause.load"));
+    assert!(!widgets.iter().any(|w| w.id == "pause.surrender"));
+    assert_eq!(
+        click_on("pause.save", |ctx| pause_menu(ctx, &pause(true, true))),
+        [PauseAction::Save]
+    );
+    assert_eq!(
+        click_on("pause.load", |ctx| pause_menu(ctx, &pause(true, true))),
+        [PauseAction::Load]
+    );
+    let widgets = drawn(|ctx| {
+        pause_menu(ctx, &pause(false, false));
+    });
+    assert!(
+        !widgets
+            .iter()
+            .any(|w| w.id == "pause.save" || w.id == "pause.load")
+    );
+
+    // The dialog: a name that can be a file's is saved under.
+    let dialog = |valid: bool, replaces: bool| SaveDialogModel {
+        valid,
+        replaces,
+        locale: l,
+    };
+    let mut state = SaveDialogState {
+        name: "rome_280_bc_spring".into(),
+    };
+    assert_eq!(
+        click_on("save_as.save", |ctx| save_dialog(
+            ctx,
+            &mut state,
+            &dialog(true, false)
+        )),
+        [SaveDialogAction::Save]
+    );
+    assert_eq!(
+        click_on("save_as.cancel", |ctx| save_dialog(
+            ctx,
+            &mut state,
+            &dialog(true, false)
+        )),
+        [SaveDialogAction::Cancel]
+    );
+    let widgets = drawn(|ctx| {
+        save_dialog(ctx, &mut state, &dialog(true, true));
+    });
+    assert!(widgets.iter().any(|w| w.id == "save_as.replaces"));
+    assert!(!widgets.iter().any(|w| w.id == "save_as.bad_name"));
+    let widgets = drawn(|ctx| {
+        save_dialog(ctx, &mut state, &dialog(false, false));
+    });
+    assert!(widgets.iter().any(|w| w.id == "save_as.bad_name"));
+    assert!(
+        !widgets
+            .iter()
+            .find(|w| w.id == "save_as.save")
+            .unwrap()
+            .enabled
+    );
+
+    // The list.
+    let entry = |name: &str| SaveEntry {
+        path: std::path::PathBuf::from("saves").join(name),
+        name: name.into(),
+        created: "2026-12-17T10:00:00Z".into(),
+        tick: None,
+        summary: "rome:mediterranean, rome:rome, turn 3".into(),
+        problem: None,
+        campaign: true,
+        turn: Some(3),
+        warning: None,
+    };
+    let entries = vec![
+        entry("autosave_1.ilsv"),
+        SaveEntry {
+            tick: Some(400),
+            warning: Some("the game's files have changed".into()),
+            ..entry("campaign_quick.ilsv")
+        },
+        SaveEntry {
+            problem: Some("cannot load: a newer format".into()),
+            ..entry("newer.ilsv")
+        },
+        SaveEntry {
+            campaign: false,
+            turn: None,
+            tick: Some(1200),
+            summary: "a battle".into(),
+            ..entry("quick.ilsv")
+        },
+    ];
+    let widgets = drawn(|ctx| {
+        load_screen(ctx, &entries, l);
+    });
+    assert_eq!(text_of(&widgets, "load.save.0.kind"), "Campaign");
+    assert_eq!(
+        text_of(&widgets, "load.save.0.turn"),
+        "turn 4",
+        "counted from 1"
+    );
+    assert!(!widgets.iter().any(|w| w.id == "load.save.0.warning"));
+    assert_eq!(
+        text_of(&widgets, "load.save.1.warning"),
+        "Loads with a warning: the game's files have changed"
+    );
+    assert!(widgets.iter().any(|w| w.id == "load.save.1.load"));
+    assert_eq!(
+        text_of(&widgets, "load.save.2.problem"),
+        "cannot load: a newer format"
+    );
+    assert!(!widgets.iter().any(|w| w.id == "load.save.2.load"));
+    assert_eq!(text_of(&widgets, "load.save.3.kind"), "Battle");
+    assert_eq!(text_of(&widgets, "load.save.3.turn"), "");
+    assert_eq!(
+        click_on("load.save.1.load", |ctx| load_screen(ctx, &entries, l)),
+        [LoadAction::Load(
+            std::path::PathBuf::from("saves").join("campaign_quick.ilsv")
+        )]
+    );
 }

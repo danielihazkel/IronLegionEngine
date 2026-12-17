@@ -106,6 +106,9 @@ pub struct Launch {
     pub replays_dir: PathBuf,
     /// Where the quick save lives (T2-101, plan decision 14).
     pub saves_dir: PathBuf,
+    /// `--debug-view`: a campaign of this session may show the engine
+    /// factions' choices, one loaded from a save too (T5-041).
+    pub debug_view: bool,
     /// The user's settings and where they are saved (T2-091).
     pub settings: Settings,
     pub settings_path: PathBuf,
@@ -376,6 +379,7 @@ impl App {
         // where the battles of this window step.
         if let AppState::Campaign(session) = &mut state {
             session.set_workers(!launch.single_thread_sim, launch.threads);
+            session.set_saves(Some(launch.saves_dir.clone()));
         }
         let perf = launch.perf.take();
         let bindings = load_bindings(&regs, &launch.settings);
@@ -557,6 +561,15 @@ impl App {
     /// Ctrl+S (decision 14, plan I13): the quick save, refused after the
     /// end and in a playback.
     fn quick_save(&mut self) {
+        // A battle of a campaign is saved with its campaign (T5-041).
+        if self.parked.is_some() {
+            let path = self
+                .launch
+                .saves_dir
+                .join(crate::campaign_saves::CAMPAIGN_QUICK);
+            self.save_campaign(&path);
+            return;
+        }
         let path = self.launch.saves_dir.join(crate::replay_io::QUICK_SAVE);
         let regs = self.regs.clone();
         let Some(session) = self.state.session_mut() else {
@@ -781,19 +794,28 @@ impl App {
     /// `pause_menu`; Escape first disarms an attack-move, plan I4).
     fn apply_toggles(&mut self) {
         if self.input.pressed(&self.bindings, Action::PauseMenu) {
-            if self.battle_ui.armed.is_some() {
+            if self.battle_ui.save_as.is_some() || self.battle_ui.load_list.is_some() {
+                // T5-041: Escape first closes the save dialog or the list.
+                self.battle_ui.save_as = None;
+                self.battle_ui.load_list = None;
+            } else if self.battle_ui.armed.is_some() {
                 self.battle_ui.armed = None;
             } else {
                 self.toggle_pause_menu();
             }
         }
-        // T2-101: the quick save and load.
+        // T2-101: the quick save and load; a campaign's battle has the
+        // campaign's quick slot (T5-041).
         if self.input.pressed(&self.bindings, Action::QuickSave) {
             self.quick_save();
         }
         if self.input.pressed(&self.bindings, Action::QuickLoad) {
-            let path = self.launch.saves_dir.join(crate::replay_io::QUICK_SAVE);
-            self.transition = Some(Transition::LoadSave(path));
+            let name = if self.parked.is_some() {
+                crate::campaign_saves::CAMPAIGN_QUICK
+            } else {
+                crate::replay_io::QUICK_SAVE
+            };
+            self.transition = Some(Transition::LoadSave(self.launch.saves_dir.join(name)));
         }
         let b = &self.bindings;
         let input = &self.input;
@@ -886,6 +908,8 @@ impl App {
                 ))));
             }
             PauseAction::Quit => self.transition = Some(Transition::QuitToMenu),
+            PauseAction::Save => self.open_save_dialog(),
+            PauseAction::Load => self.open_load_list(),
         }
     }
 
@@ -1714,14 +1738,26 @@ impl App {
                         blocks: &mini.blocks,
                         viewport: mini.viewport,
                     };
+                    // T5-041: a campaign's battle is saved and loaded from
+                    // its pause menu.
+                    let in_campaign = self.parked.is_some();
                     let pause = PauseModel {
                         battle: true,
                         can_surrender: session.observer_side().is_some()
                             && phase != BattlePhase::Ended
                             && !session.is_replay(),
                         has_settings: true,
+                        saves: in_campaign,
+                        can_save: phase != BattlePhase::Ended,
                         locale,
                     };
+                    let save_name = crate::campaign_saves::name_state(
+                        &self.launch.saves_dir,
+                        self.battle_ui.save_as.as_ref(),
+                    );
+                    let save_as = &mut self.battle_ui.save_as;
+                    let load_list = self.battle_ui.load_list.as_deref();
+                    let mut saves_click = (None, None);
                     let result_sides = session
                         .result()
                         .map(|r| battle_ui::result_sides(session, r))
@@ -1761,7 +1797,11 @@ impl App {
                         command_click = command_card(ctx, &command);
                         minimap_click = minimap.show(ctx, &minimap_input);
                         hud_click = battle_hud(ctx, &hud);
-                        if pause_open {
+                        if save_as.is_some() || load_list.is_some() {
+                            saves_click = crate::campaign_saves::overlays(
+                                ctx, save_as, save_name, load_list, locale,
+                            );
+                        } else if pause_open {
                             pause_click = pause_menu(ctx, &pause);
                         }
                         if let Some(state) = battle_settings.as_mut() {
@@ -1797,6 +1837,7 @@ impl App {
                     if let Some(action) = pause_click {
                         self.pause_action(action);
                     }
+                    self.saves_clicks(saves_click.0, saves_click.1);
                     match result_click {
                         Some(il_ui::ResultAction::Menu) => {
                             self.transition = Some(Transition::QuitToMenu);
@@ -1914,6 +1955,12 @@ impl App {
                 self.continue_campaign();
                 return;
             }
+            // T5-041: a campaign's save opens its campaign, on the map or
+            // inside the battle it was written in.
+            Transition::LoadSave(path) if crate::campaign_saves::is_campaign(&path) => {
+                self.load_campaign(&path);
+                return;
+            }
             _ => {}
         }
         // Leaving a battle writes its replay first (T2-101, decision 17).
@@ -1958,6 +2005,7 @@ impl App {
         {
             Ok(mut session) => {
                 session.set_workers(!self.launch.single_thread_sim, self.launch.threads);
+                session.set_saves(Some(self.launch.saves_dir.clone()));
                 self.state = AppState::Campaign(Box::new(session));
                 self.parked = None;
                 self.reset_battle_state();
@@ -2000,6 +2048,151 @@ impl App {
             }
         }
         self.refresh_title();
+    }
+
+    /// Opens a campaign's save (T5-041): on its map, or in the battle it
+    /// was written in with the campaign waiting beside it. A save that
+    /// does not load leaves for the main menu with the reason, as a
+    /// battle's does.
+    fn load_campaign(&mut self, path: &Path) {
+        // The battle being left writes its replay first, as for any load.
+        self.write_replay_now();
+        let threaded = !self.launch.single_thread_sim;
+        let loaded = crate::campaign_saves::load(
+            path,
+            &self.regs,
+            self.launch.threads,
+            self.launch.debug_view,
+        );
+        match loaded {
+            Ok(loaded) => {
+                let mut session = loaded.session;
+                session.set_workers(threaded, self.launch.threads);
+                session.set_saves(Some(self.launch.saves_dir.clone()));
+                match loaded.battle {
+                    Some((battle, id)) => {
+                        self.state =
+                            AppState::Battle(Box::new(BattleHandle::new(battle, threaded)));
+                        self.parked = Some(Parked {
+                            session,
+                            battle: id,
+                            camera: None,
+                        });
+                    }
+                    None => {
+                        self.state = AppState::Campaign(session);
+                        self.parked = None;
+                    }
+                }
+            }
+            Err(e) => {
+                let mut menu = self.menu();
+                menu.error = Some(self.regs.locale.fmt(
+                    "il.load.failed",
+                    &[
+                        ("path", &path.display() as &dyn std::fmt::Display),
+                        ("error", &format!("{e:#}")),
+                    ],
+                ));
+                self.state = AppState::MainMenu(menu);
+                self.parked = None;
+            }
+        }
+        self.reset_battle_state();
+        self.refresh_title();
+    }
+
+    /// Saves the campaign to `path` (T5-041): from its map, or from a
+    /// battle of it with the battle inside the save.
+    pub(crate) fn save_campaign(&mut self, path: &Path) {
+        if let AppState::Campaign(session) = &mut self.state {
+            session.save_to(path);
+            return;
+        }
+        let regs = self.regs.clone();
+        let l = &regs.locale;
+        let Some(parked) = self.parked.as_ref() else {
+            return;
+        };
+        let faction = parked.session.faction;
+        let Some(session) = self.state.session_mut() else {
+            return;
+        };
+        let save = session.call(|s| {
+            (!s.is_replay() && s.world.phase() != BattlePhase::Ended).then(|| s.file_save())
+        });
+        let save = match save {
+            Some(Some(Some(save))) => save,
+            Some(None) => {
+                session.note(l.get("il.replay.not_now").to_string());
+                return;
+            }
+            _ => return,
+        };
+        let battle = il_save::CampaignBattle { save, faction };
+        let written = crate::campaign_saves::write(path, parked.session.world(), Some(battle));
+        let text = match written {
+            Ok(()) => l.fmt("il.replay.saved", &[("path", &path.display())]),
+            Err(e) => l.fmt("il.replay.save_failed", &[("error", &format!("{e:#}"))]),
+        };
+        session.note(text);
+    }
+
+    /// The pause menu's Save (T5-041): the dialog with a name offered.
+    pub(crate) fn open_save_dialog(&mut self) {
+        let name = match (&self.state, &self.parked) {
+            (AppState::Campaign(session), _) => session.offered_save_name(),
+            (_, Some(parked)) => parked.session.offered_save_name(),
+            _ => return,
+        };
+        self.battle_ui.save_as = Some(il_ui::SaveDialogState { name });
+    }
+
+    /// The pause menu's Load and the defeat screen's: the saves listed.
+    pub(crate) fn open_load_list(&mut self) {
+        self.battle_ui.load_list = Some(crate::menus::save_entries(
+            &self.launch.saves_dir,
+            &self.regs,
+        ));
+    }
+
+    /// Whether the name in the save dialog can be a file's, and whether a
+    /// save of that name exists.
+    pub(crate) fn save_name_state(&self) -> (bool, bool) {
+        crate::campaign_saves::name_state(&self.launch.saves_dir, self.battle_ui.save_as.as_ref())
+    }
+
+    /// The clicks of the save dialog and of the load list (T5-041).
+    pub(crate) fn saves_clicks(
+        &mut self,
+        save: Option<il_ui::SaveDialogAction>,
+        load: Option<il_ui::LoadAction>,
+    ) {
+        match save {
+            Some(il_ui::SaveDialogAction::Save) => {
+                let path = self.battle_ui.save_as.take().and_then(|s| {
+                    crate::campaign_saves::named_path(&self.launch.saves_dir, &s.name)
+                });
+                if let Some(path) = path {
+                    self.save_campaign(&path);
+                    // Saved: back to the game.
+                    if self.state.is_campaign() {
+                        self.battle_ui.pause_open = false;
+                    } else if self.battle_ui.pause_open {
+                        self.toggle_pause_menu();
+                    }
+                }
+            }
+            Some(il_ui::SaveDialogAction::Cancel) => self.battle_ui.save_as = None,
+            None => {}
+        }
+        match load {
+            Some(il_ui::LoadAction::Load(path)) => {
+                self.transition = Some(Transition::LoadSave(path));
+            }
+            Some(il_ui::LoadAction::Back) => self.battle_ui.load_list = None,
+            None => {}
+        }
     }
 
     /// Continue on the result screen of a campaign's battle (T5-052): the

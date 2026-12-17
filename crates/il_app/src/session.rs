@@ -213,6 +213,14 @@ impl BattleSession {
         self.core.save(self.local_player)
     }
 
+    /// The battle as a campaign's save holds it (T5-041): beside `save`,
+    /// what is queued and not yet fed and, before the first tick, the
+    /// hand-overs to the engine, so that a battle saved in its first
+    /// frame keeps the sides the engine commands.
+    pub fn file_save(&self) -> Option<BattleSave> {
+        self.core.file_save(self.local_player)
+    }
+
     /// The setup the world was built from (Rematch, T2-091).
     #[allow(dead_code, reason = "the result screen's Rematch arrives with T2-091")]
     pub fn setup(&self) -> Option<&BattleSetup> {

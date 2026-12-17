@@ -33,6 +33,12 @@
     { op: "wait", widget: { id: "pause.resume" } },
     { op: "assert", widget: { id: "pause.surrender" }, exists: false },
     { op: "tree", name: "pause" },
+    // T5-041: Save asks for a name; Cancel goes back to the pause menu.
+    { op: "click", widget: { id: "pause.save" } },
+    { op: "wait", widget: { id: "save_as.name" } },
+    { op: "tree", name: "save_as" },
+    { op: "click", widget: { id: "save_as.cancel" } },
+    { op: "wait", widget: { id: "pause.resume" } },
     { op: "click", widget: { id: "pause.resume" } },
     { op: "wait", frames: 2 },
     { op: "assert", widget: { id: "pause.resume" }, exists: false },

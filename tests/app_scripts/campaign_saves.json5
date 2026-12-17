@@ -1,0 +1,76 @@
+// A campaign saved and loaded from the application (T5-041): a named save
+// from the pause menu of the campaign's map, the autosave a battle of the
+// player's leaves, the quick save inside that battle, and the load list
+// that shows all three and opens the first one again.
+//
+//   il_app --campaign rome:mediterranean --faction rome:rome --ai 0 --script tests/app_scripts/campaign_saves.json5 --out <dir> --offscreen
+//
+// The saves go to `<dir>/saves`. `--ai 0` has the engine command the
+// player's side of the battle, so it fights while the script waits.
+// `crates/il_app/tests/script.rs` runs it and reads the files' headers.
+{
+  script_version: 1,
+  name: "campaign_saves",
+  steps: [
+    // Escape on the map: Save asks for a name and offers one.
+    { op: "key", action: "pause_menu" },
+    { op: "wait", widget: { id: "pause.save" } },
+    { op: "assert", widget: { id: "pause.load" }, exists: true },
+    { op: "click", widget: { id: "pause.save" } },
+    { op: "wait", widget: { id: "save_as.name" } },
+    { op: "assert", widget: { id: "save_as.name" }, value: "rome_280_bc_spring" },
+    { op: "tree", name: "save_as" },
+    { op: "set", widget: { id: "save_as.name" }, value: "autosave_1" },
+    { op: "assert", widget: { id: "save_as.bad_name" }, exists: true },
+    { op: "assert", widget: { id: "save_as.save" }, enabled: false },
+    { op: "set", widget: { id: "save_as.name" }, value: "before the war" },
+    { op: "assert", widget: { id: "save_as.bad_name" }, exists: false },
+    { op: "click", widget: { id: "save_as.save" } },
+    { op: "wait", widget: { key: "il.campaign.log.saved" } },
+    { op: "assert", widget: { key: "il.campaign.log.saved" }, text: "Saved as before_the_war.ilsv" },
+    { op: "assert", widget: { id: "pause.save" }, exists: false },
+
+    // The army at Samnium: the turn stops at the battle, and an autosave
+    // is taken before its choice.
+    { op: "click", army: 0 },
+    { op: "click", province: "samnium", button: "right" },
+    { op: "click", widget: { id: "campaign_turn.end_turn" } },
+    { op: "wait", widget: { id: "campaign_battle.fight" } },
+    { op: "click", widget: { id: "campaign_battle.fight" } },
+    { op: "wait", state: "battle" },
+    { op: "key", action: "speed_up" },
+    { op: "key", action: "speed_up" },
+    { op: "key", action: "speed_up" },
+
+    // Inside the battle the quick save is the campaign's, the battle in it;
+    // the quick load comes back to that tick.
+    { op: "wait", until_tick: 300 },
+    { op: "key", action: "quick_save" },
+    { op: "wait", until_tick: 600 },
+    { op: "key", action: "quick_load" },
+    { op: "wait", frames: 3 },
+    { op: "wait", state: "battle" },
+    { op: "tree", name: "loaded" },
+
+    // The pause menu of a campaign's battle: Load lists the saves, the
+    // newest first.
+    { op: "key", action: "pause_menu" },
+    { op: "wait", widget: { id: "pause.load" } },
+    { op: "assert", widget: { id: "pause.save" }, enabled: true },
+    { op: "click", widget: { id: "pause.load" } },
+    { op: "wait", widget: { id: "load.title" } },
+    { op: "tree", name: "list" },
+    { op: "assert", widget: { id: "load.save.0.name" }, text: "campaign_quick.ilsv" },
+    { op: "assert", widget: { id: "load.save.1.name" }, text: "autosave_1.ilsv" },
+    { op: "assert", widget: { id: "load.save.2.name" }, text: "before_the_war.ilsv" },
+    { op: "assert", widget: { id: "load.save.2.kind" }, text: "Campaign" },
+    { op: "assert", widget: { id: "load.save.2.turn" }, text: "turn 1" },
+
+    // The named save: the campaign as it was before the march.
+    { op: "click", widget: { id: "load.save.2.load" } },
+    { op: "wait", state: "campaign" },
+    { op: "assert", widget: { key: "il.campaign.log.loaded" }, text: "Loaded before_the_war.ilsv" },
+    { op: "assert", widget: { id: "campaign_turn.end_turn" }, enabled: true },
+    { op: "tree", name: "map" },
+  ],
+}

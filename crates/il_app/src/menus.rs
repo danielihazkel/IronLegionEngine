@@ -187,7 +187,11 @@ pub fn captured_chord(input: &InputState) -> Option<String> {
     })
 }
 
-/// The load screen's entries: every `.ilsv` under `dir`, newest name last.
+/// The load screen's entries: every `.ilsv` under `dir`, battles' and
+/// campaigns' (T5-041), the newest first by the time in its header (the
+/// name decides between two of one second). A battle's save loads only
+/// under the content that wrote it; a campaign's is given the verdict of
+/// the compatibility check (Modding SDK §8).
 pub fn save_entries(dir: &Path, regs: &Registries) -> Vec<SaveEntry> {
     let l = &regs.locale;
     let mut paths: Vec<PathBuf> = std::fs::read_dir(dir)
@@ -198,7 +202,7 @@ pub fn save_entries(dir: &Path, regs: &Registries) -> Vec<SaveEntry> {
         .filter(|p| p.extension().is_some_and(|e| e == il_save::SAVE_EXTENSION))
         .collect();
     paths.sort();
-    paths
+    let mut entries: Vec<SaveEntry> = paths
         .into_iter()
         .map(|path| {
             let name = path
@@ -206,6 +210,20 @@ pub fn save_entries(dir: &Path, regs: &Registries) -> Vec<SaveEntry> {
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
             match il_save::read_header(&path) {
+                Ok(h) if h.kind == il_save::SaveKind::Campaign => {
+                    let (problem, warning) = crate::campaign_saves::verdict(&h, regs);
+                    SaveEntry {
+                        path,
+                        name,
+                        created: h.created,
+                        tick: h.tick,
+                        summary: h.summary,
+                        problem,
+                        campaign: true,
+                        turn: h.turn,
+                        warning,
+                    }
+                }
                 Ok(h) => {
                     let problem = if h.kind != il_save::SaveKind::Battle
                         || h.schema_version != il_sim_battle::SNAPSHOT_VERSION
@@ -222,6 +240,9 @@ pub fn save_entries(dir: &Path, regs: &Registries) -> Vec<SaveEntry> {
                         tick: h.tick,
                         summary: h.summary,
                         problem,
+                        campaign: false,
+                        turn: None,
+                        warning: None,
                     }
                 }
                 Err(_) => SaveEntry {
@@ -231,10 +252,17 @@ pub fn save_entries(dir: &Path, regs: &Registries) -> Vec<SaveEntry> {
                     tick: None,
                     summary: String::new(),
                     problem: Some(l.get("il.load.unreadable").to_string()),
+                    campaign: false,
+                    turn: None,
+                    warning: None,
                 },
             }
         })
-        .collect()
+        .collect();
+    // Of one second, the later turn and then the later tick is the newer;
+    // the sort is stable, so the names decide what is left.
+    entries.sort_by(|a, b| (&b.created, b.turn, b.tick).cmp(&(&a.created, a.turn, a.tick)));
+    entries
 }
 
 /// Writes a builder's setup as a scenario file (SDK §4.13; pretty JSON is

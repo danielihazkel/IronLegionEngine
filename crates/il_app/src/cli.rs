@@ -536,6 +536,7 @@ fn run_script(
             .clone()
             .unwrap_or_else(|| out.join("replays")),
         saves_dir: args.saves_dir.clone().unwrap_or_else(|| out.join("saves")),
+        debug_view: args.debug_view,
         settings: user_settings,
         settings_path,
         // Without a window there is no device to play on; the sound log
@@ -658,6 +659,7 @@ fn run_windowed(
             .saves_dir
             .clone()
             .unwrap_or_else(|| PathBuf::from(&user_settings.saves_dir)),
+        debug_view: args.debug_view,
         settings: user_settings,
         settings_path,
         mute: args.mute || measured,

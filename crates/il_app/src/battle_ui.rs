@@ -37,6 +37,10 @@ pub struct BattleUi {
     pub minimap: Minimap,
     /// The settings screen opened from the pause menu (T2-091).
     pub settings: Option<Box<SettingsState>>,
+    /// The pause menu's Save of a campaign (T5-041): the name being typed.
+    pub save_as: Option<il_ui::SaveDialogState>,
+    /// The pause menu's Load of a campaign: the saves listed.
+    pub load_list: Option<Vec<il_ui::SaveEntry>>,
 }
 
 impl Default for BattleUi {
@@ -47,6 +51,8 @@ impl Default for BattleUi {
             pause_was_paused: false,
             minimap: Minimap::new(),
             settings: None,
+            save_as: None,
+            load_list: None,
         }
     }
 }

@@ -440,6 +440,10 @@ fn screen_name(app: &App) -> &'static str {
         AppState::Battle(session) => {
             if app.battle_ui.settings.is_some() {
                 "settings"
+            } else if app.battle_ui.save_as.is_some() {
+                "save_as"
+            } else if app.battle_ui.load_list.is_some() {
+                "load"
             } else if session.result().is_some() {
                 "result"
             } else if app.battle_ui.pause_open {
@@ -454,6 +458,10 @@ fn screen_name(app: &App) -> &'static str {
             use crate::campaign::Dialog;
             if app.battle_ui.settings.is_some() {
                 "settings"
+            } else if app.battle_ui.save_as.is_some() {
+                "save_as"
+            } else if app.battle_ui.load_list.is_some() {
+                "load"
             } else if app.battle_ui.pause_open {
                 "pause_menu"
             } else {
