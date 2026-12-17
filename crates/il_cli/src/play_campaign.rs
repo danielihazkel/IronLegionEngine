@@ -425,6 +425,7 @@ pub fn observation(world: &CampaignWorld, view: &CampaignView, agent: &[FactionI
             let mut row = Map::new();
             row.insert("province".into(), json!(p.name));
             row.insert("owner".into(), faction(p.owner));
+            row.insert("in_sight".into(), json!(p.in_sight));
             if let Some(own) = &p.own {
                 row.insert(
                     "own".into(),

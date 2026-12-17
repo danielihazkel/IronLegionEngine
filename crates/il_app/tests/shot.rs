@@ -21,13 +21,17 @@ use serde_json::Value;
 const CAPTURE_SCHEMA: &str = include_str!("../../../docs/schemas/capture.schema.json");
 const OUTPUT_SCHEMA: &str = include_str!("../../../docs/schemas/cli-output.schema.json");
 
-/// The flagship's four shots, in the list's order.
+/// The flagship's four battle shots, in the list's order.
 const FLAGSHIP: [&str; 4] = [
     "skirmish_field",
     "skirmish_melee",
     "valley_bridge",
     "valley_river",
 ];
+
+/// Its two shots of the campaign map, which follow them (T5-050;
+/// `tests/campaign_map.rs` reads those).
+const FLAGSHIP_CAMPAIGN: [&str; 2] = ["campaign_start", "campaign_italy"];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -133,7 +137,13 @@ fn the_flagship_list_writes_every_image_and_sidecar_and_its_checks_hold() {
     assert_eq!(envelope["data"]["adapter"]["kind"], "software");
     let shots = envelope["data"]["shots"].as_array().expect("the shots");
     let names: Vec<&str> = shots.iter().map(|s| s["name"].as_str().unwrap()).collect();
-    assert_eq!(names, FLAGSHIP);
+    let listed: Vec<&str> = FLAGSHIP.iter().chain(&FLAGSHIP_CAMPAIGN).copied().collect();
+    assert_eq!(names, listed);
+    for (name, reported) in FLAGSHIP_CAMPAIGN.iter().zip(&shots[FLAGSHIP.len()..]) {
+        assert_eq!(&sidecar(dir, name), reported, "{name}");
+        assert_eq!(reported["kind"], "campaign", "{name}");
+        assert!(dir.join(format!("{name}.png")).is_file(), "{name}");
+    }
     for (name, reported) in FLAGSHIP.iter().zip(shots) {
         let side = sidecar(dir, name);
         assert_eq!(

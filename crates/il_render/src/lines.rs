@@ -83,9 +83,40 @@ pub(crate) struct LinePipeline {
 
 impl LinePipeline {
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, samples: u32) -> Self {
+        Self::with(
+            device,
+            format,
+            samples,
+            "lines.wgsl",
+            include_str!("lines.wgsl"),
+            wgpu::PrimitiveTopology::LineList,
+        )
+    }
+
+    /// The pass of filled triangles (T5-050, `polygons`): the same vertices
+    /// as a triangle list, their colours decoded from sRGB.
+    pub fn fills(device: &wgpu::Device, format: wgpu::TextureFormat, samples: u32) -> Self {
+        Self::with(
+            device,
+            format,
+            samples,
+            "polygons.wgsl",
+            include_str!("polygons.wgsl"),
+            wgpu::PrimitiveTopology::TriangleList,
+        )
+    }
+
+    fn with(
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        samples: u32,
+        label: &str,
+        source: &str,
+        topology: wgpu::PrimitiveTopology,
+    ) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("lines.wgsl"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("lines.wgsl").into()),
+            label: Some(label),
+            source: wgpu::ShaderSource::Wgsl(source.into()),
         });
         let globals_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("line globals"),
@@ -141,7 +172,7 @@ impl LinePipeline {
                 })],
             }),
             primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::LineList,
+                topology,
                 cull_mode: None,
                 ..Default::default()
             },
@@ -202,7 +233,18 @@ impl LinePipeline {
         screen: [f32; 2],
         scene: &LineScene,
     ) -> wgpu::Buffer {
-        let needed = scene.vertices.len() as u64;
+        self.upload_vertices(device, queue, screen, &scene.vertices)
+    }
+
+    /// [`upload`](Self::upload) of any list of these vertices.
+    pub fn upload_vertices(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        screen: [f32; 2],
+        vertices: &[LineVertex],
+    ) -> wgpu::Buffer {
+        let needed = vertices.len() as u64;
         if needed > self.capacity {
             let mut cap = self.capacity;
             while cap < needed {
@@ -223,8 +265,8 @@ impl LinePipeline {
         );
         self.frame = (self.frame + 1) % RING;
         let buffer = self.ring[self.frame].clone();
-        if !scene.vertices.is_empty() {
-            queue.write_buffer(&buffer, 0, bytemuck::cast_slice(&scene.vertices));
+        if !vertices.is_empty() {
+            queue.write_buffer(&buffer, 0, bytemuck::cast_slice(vertices));
         }
         buffer
     }

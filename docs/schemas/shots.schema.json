@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ironlegion.dev/schemas/shots.schema.json",
   "title": "Iron Legion capture list (shots.json5)",
-  "description": "A game's standard battle captures (Agent Interface Spec §7.1, REQ-AGT-020): which scenario, which tick, which camera. The capture command of T4-030 runs the list; acceptance (§10) requires every entry to render and pass its structural checks. UI screens are captured by application scripts (§7.2), not here.",
+  "description": "A game's standard captures (Agent Interface Spec §7.1, REQ-AGT-020): of a battle, which scenario, which tick, which camera; of a campaign map (T5-050), which map, which turn, whose view. The capture command of T4-030 runs the list; acceptance (§10) requires every entry to render and pass its structural checks. UI screens are captured by application scripts (§7.2), not here.",
   "x-schema-version": 1,
   "type": "object",
   "additionalProperties": false,
@@ -27,6 +27,61 @@
       "description": "Width and height in pixels."
     },
     "shot": {
+      "description": "One capture: of a campaign map when it names a `campaign`, else of a battle.",
+      "if": { "type": "object", "required": ["campaign"] },
+      "then": { "$ref": "#/$defs/campaign_shot" },
+      "else": { "$ref": "#/$defs/battle_shot" }
+    },
+    "campaign_shot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "campaign", "camera"],
+      "description": "A campaign map drawn as it stands after `turn` turns the engine played alone, every faction its own (T5-050).",
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z0-9_]+$", "maxLength": 64, "description": "File stem of the PNG and its sidecar; unique in the list." },
+        "campaign": { "type": "string", "pattern": "^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$", "description": "The campaign map's Content ID (`rome:mediterranean`)." },
+        "turn": { "type": "integer", "minimum": 0, "default": 0, "description": "The turn to draw: 0 is the map's start, N the state after N ends of turn." },
+        "seed": { "type": "integer", "minimum": 0, "default": 1, "description": "The campaign's seed; `il_cli campaign run` has the same default." },
+        "faction": { "type": "string", "pattern": "^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$", "description": "Draw what this faction sees: the provinces it does not see into are dimmed and hold no army. Left out, every army is drawn and nothing is dimmed (the debug view)." },
+        "camera": { "$ref": "#/$defs/campaign_camera", "description": "Where the camera looks for this shot." },
+        "hover": { "type": "string", "minLength": 1, "description": "A province, by its id in the map file, drawn as it is under the pointer." },
+        "select": { "type": "string", "minLength": 1, "description": "A province, by its id in the map file, drawn as selected." },
+        "size": { "$ref": "#/$defs/size", "description": "Overrides the list's size for this shot." }
+      }
+    },
+    "campaign_camera": {
+      "description": "Where the camera looks on a campaign map, which is seen flat from straight above, north up: the whole map, or an explicit placement.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["fit"],
+          "properties": {
+            "fit": { "const": "map", "description": "map: the whole map." },
+            "margin": { "type": "number", "minimum": 0, "default": 40, "description": "Map units kept free around the map, in all." }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["center", "zoom"],
+          "properties": {
+            "center": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["x", "y"],
+              "properties": {
+                "x": { "type": "number", "description": "Map x, in map units." },
+                "y": { "type": "number", "description": "Map y, in map units (north is up)." }
+              },
+              "description": "The point of the map at the centre of the image."
+            },
+            "zoom": { "type": "number", "minimum": 0.4, "maximum": 16, "description": "Pixels a map unit." }
+          }
+        }
+      ]
+    },
+    "battle_shot": {
       "type": "object",
       "additionalProperties": false,
       "required": ["name", "scenario", "tick", "camera"],

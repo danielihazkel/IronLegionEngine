@@ -113,7 +113,17 @@ pub struct ProvinceView {
     /// settlement and edges are.
     pub name: String,
     pub owner: FactionId,
+    /// Whether the viewer sees what stands in the province (SIM-CAMP-004):
+    /// its own, an ally's, or one next to those. Armies are listed only
+    /// where this holds, so an empty province out of sight is not known
+    /// to be empty. True of every province in the debug view.
+    #[serde(default = "yes")]
+    pub in_sight: bool,
     pub own: Option<ProvinceOwnView>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -326,6 +336,10 @@ impl CampaignWorld {
                 id: p.id,
                 name: map.provinces[usize::from(p.id.0)].id.clone(),
                 owner: p.owner,
+                in_sight: match me {
+                    None => true,
+                    Some(f) => real && self.sees_province(f, p.id),
+                },
                 own: knows(p.owner).then(|| ProvinceOwnView {
                     population: p.population,
                     tax_level: p.tax_level,

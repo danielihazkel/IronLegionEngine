@@ -3,7 +3,9 @@
 // Every entry becomes <name>.png and <name>.json under --out; the sidecar
 // says what was drawn, and the command checks it against the simulation.
 // Paths are relative to this folder. Both scenarios are fought by the
-// engine on both sides, so no `ai` is named.
+// engine on both sides, so no `ai` is named. The last two are of the
+// campaign map (T5-050): the campaign after `turn` turns the engine played
+// alone, as `faction` sees it (every army, when none is named).
 {
   size: [1280, 800],
   shots: [
@@ -29,6 +31,25 @@
       camera: { fit: "armies", margin_m: 40, max_zoom: 24 },
       observer: 0,
       overlays: ["morale"],
+    },
+    // The Mediterranean at the start, as Rome sees it: its own provinces
+    // and their neighbours lit, the rest dimmed; Etruria under the pointer,
+    // Latium selected.
+    {
+      name: "campaign_start",
+      campaign: "rome:mediterranean",
+      turn: 0,
+      faction: "rome:rome",
+      camera: { fit: "map" },
+      hover: "etruria",
+      select: "latium",
+    },
+    // Italy twenty turns on, close, every army shown.
+    {
+      name: "campaign_italy",
+      campaign: "rome:mediterranean",
+      turn: 20,
+      camera: { center: { x: 420, y: 640 }, zoom: 2.2 },
     },
   ],
 }

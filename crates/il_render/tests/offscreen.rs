@@ -43,6 +43,8 @@ fn draw(renderer: &mut Renderer, sprites: &SpriteScene) -> Rgba8Image {
         camera: None,
         sprites,
         lines: &lines,
+        fills: None,
+        overlay: None,
         tint: il_render::FieldTint::NONE,
     };
     assert!(renderer.render(&scene, None).expect("the frame draws"));
@@ -403,4 +405,94 @@ fn a_hidden_adapter_is_no_adapter() {
     .expect("no adapter")
     .to_string();
     assert_eq!(message, "this machine has no hardware graphics adapter");
+}
+
+/// T5-050: a filled triangle is the colour it was given (an sRGB colour,
+/// as content writes one, on an sRGB target), a later triangle covers an
+/// earlier one, the overlay is drawn over the fills and over the lines,
+/// and what no triangle covers stays the clear colour.
+#[test]
+fn a_fill_is_the_colour_it_was_given_and_the_overlay_lies_over_it() {
+    use glam::Vec2;
+    use il_render::{PolygonScene, triangulate};
+
+    let _one = alone();
+    let mut renderer = software();
+    let (red, blue, cream) = (
+        [176, 58, 46, 255],
+        [58, 111, 176, 255],
+        [240, 232, 212, 255],
+    );
+    let mut fills = PolygonScene::default();
+    // An L of six corners, cut by the map's own triangulation, in red;
+    // then a blue square over its foot.
+    let l = [
+        Vec2::new(20.0, 20.0),
+        Vec2::new(220.0, 20.0),
+        Vec2::new(220.0, 80.0),
+        Vec2::new(80.0, 80.0),
+        Vec2::new(80.0, 180.0),
+        Vec2::new(20.0, 180.0),
+    ];
+    let triangles = triangulate(&l);
+    assert_eq!(triangles.len(), 4);
+    fills.polygon(&l, &triangles, red);
+    fills.rect(Vec2::new(160.0, 30.0), Vec2::new(200.0, 70.0), blue);
+    let mut overlay = PolygonScene::default();
+    overlay.rect(Vec2::new(30.0, 100.0), Vec2::new(70.0, 140.0), cream);
+    // A line through the L and through the overlay's square.
+    let mut lines = LineScene::default();
+    lines.segment(
+        Vec2::new(0.0, 120.5),
+        Vec2::new(300.0, 120.5),
+        [255, 255, 255, 255],
+    );
+    let sprites = SpriteScene::default();
+    let scene = FrameScene {
+        clear: ClearColour::FIELD,
+        camera: None,
+        sprites: &sprites,
+        lines: &lines,
+        fills: Some(&fills),
+        overlay: Some(&overlay),
+        tint: il_render::FieldTint::NONE,
+    };
+    assert!(renderer.render(&scene, None).expect("the frame draws"));
+    let image = renderer.read_back().expect("the frame reads back");
+    let at = |x: u32, y: u32| {
+        let i = ((y * image.width + x) * 4) as usize;
+        [
+            image.pixels[i],
+            image.pixels[i + 1],
+            image.pixels[i + 2],
+            image.pixels[i + 3],
+        ]
+    };
+    // Inside each part of the L: every triangle of it was drawn.
+    for (x, y) in [
+        (40, 40),
+        (120, 50),
+        (210, 30),
+        (50, 90),
+        (30, 170),
+        (70, 170),
+    ] {
+        assert!(close(at(x, y), stored(red)), "({x}, {y}): {:?}", at(x, y));
+    }
+    // The notch of the L and the ground beside it are not filled.
+    let clear = ClearColour::FIELD.srgb8();
+    for (x, y) in [(150, 130), (250, 100), (10, 10)] {
+        assert!(close(at(x, y), clear), "({x}, {y}): {:?}", at(x, y));
+    }
+    // The later fill covers the earlier; the overlay covers the fill and
+    // the line that crosses it, while the line shows on the fill beside.
+    assert!(close(at(180, 50), stored(blue)), "{:?}", at(180, 50));
+    assert!(close(at(50, 120), stored(cream)), "{:?}", at(50, 120));
+    assert!(close(at(50, 110), stored(cream)), "{:?}", at(50, 110));
+    assert!(
+        !close(at(75, 120), stored(red)),
+        "the line: {:?}",
+        at(75, 120)
+    );
+    assert!(coverage(&image, ClearColour::FIELD) > 0.3);
 }

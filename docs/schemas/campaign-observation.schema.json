@@ -131,11 +131,12 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["province", "owner"],
+        "required": ["province", "owner", "in_sight"],
         "description": "A province.",
         "properties": {
           "province": { "type": "string", "description": "Its id in the campaign map file." },
           "owner": { "$ref": "#/$defs/content_id", "description": "The faction that owns it, which everyone knows." },
+          "in_sight": { "type": "boolean", "description": "Whether the viewer sees what stands in the province (SIM-CAMP-004): its own, an ally's, or one next to those. `armies` lists another faction's army only where this is true, so a province out of sight is not known to be empty. Always true in the debug view. The window draws a province out of sight dimmed." },
           "own": {
             "type": "object",
             "additionalProperties": false,

@@ -17,6 +17,7 @@ use winit::event_loop::EventLoop;
 
 use crate::app::{App, Flow, Launch, start_battle};
 use crate::audio_log::LogWriter;
+use crate::campaign_perf::{self, CampaignPerfArgs, CampaignPerfPlan, CampaignPerfRun};
 use crate::gfx::{self, AdapterArg};
 use crate::perf::{self, OffscreenRun, PerfArgs, PerfPlan, PerfRun, RunFacts};
 use crate::script::{self, ScriptRun};
@@ -94,6 +95,8 @@ pub(crate) struct Args {
     single_thread_sim: bool,
     #[command(flatten)]
     perf: PerfArgs,
+    #[command(flatten)]
+    campaign: CampaignPerfArgs,
     /// Run with no window, drawing into a texture (Agent Interface Spec §7).
     /// Until the scripted application exists (T4-031) only a measured run
     /// (`--perf-report`) runs this way; it runs on Linux too.
@@ -277,11 +280,63 @@ pub(crate) fn require_dirs<'a>(dirs: impl IntoIterator<Item = &'a PathBuf>) -> a
     Ok(())
 }
 
+/// A campaign map's measured run (T5-050): frames, with no window.
+fn run_campaign_perf(
+    args: &Args,
+    map: &str,
+    report: &std::path::Path,
+    size: Option<(u32, u32)>,
+) -> anyhow::Result<Outcome> {
+    if args.scenario.is_some()
+        || args.replay.is_some()
+        || args.script.is_some()
+        || args.bench_sprites
+        || args.perf.from_tick.is_some()
+        || args.perf.ticks.is_some()
+        || args.perf.stages
+        || args.audio_log.is_some()
+        || !args.ai.is_empty()
+    {
+        return Err(bad_argument(
+            "--perf-report --campaign measures a campaign map and no battle: beside it only \
+             --turn, --faction, --seed, --frames, --zoom-sweep, --assert, --size, --adapter, \
+             --content-root, --mod and --json are taken",
+        ));
+    }
+    if !args.offscreen {
+        return Err(bad_argument(
+            "a campaign map is measured with no window: add --offscreen (the application has no campaign screen to open one on yet)",
+        ));
+    }
+    let plan = CampaignPerfPlan::new(
+        &args.campaign,
+        map,
+        report,
+        &args.perf.zoom_sweep,
+        &args.perf.asserts,
+    )?;
+    require_dirs(std::iter::once(&args.content_root).chain(&args.mods))?;
+    let run = CampaignPerfRun {
+        content_root: &args.content_root,
+        mods: &args.mods,
+        size: size.unwrap_or(gfx::DEFAULT_SIZE),
+        adapter: args.adapter,
+    };
+    if args.json {
+        campaign_perf::run_offscreen(&run, &plan, &mut std::io::stderr().lock())
+    } else {
+        campaign_perf::run_offscreen(&run, &plan, &mut std::io::stdout().lock())
+    }
+}
+
 /// The line without a subcommand: the window, or a measured run with or
 /// without one. `Some` is the outcome of a measured run.
 fn run_application(args: &Args) -> anyhow::Result<Option<Outcome>> {
-    let plan = PerfPlan::from_args(&args.perf)?;
     let size = args.size.as_deref().map(gfx::parse_size).transpose()?;
+    if let (Some(map), Some(report)) = (&args.campaign.campaign, &args.perf.perf_report) {
+        return run_campaign_perf(args, map, report, size).map(Some);
+    }
+    let plan = PerfPlan::from_args(&args.perf)?;
     if args.json && plan.is_none() && args.script.is_none() {
         return Err(bad_argument(
             "--json prints the outcome of a measured run (--perf-report) or of a script (--script)",

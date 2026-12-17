@@ -165,7 +165,7 @@ pub enum ZoomOp {
 }
 
 impl ZoomOp {
-    fn text(self) -> &'static str {
+    pub(crate) fn text(self) -> &'static str {
         match self {
             ZoomOp::Eq => "=",
             ZoomOp::Le => "<=",
@@ -871,12 +871,12 @@ impl PerfRun {
     }
 }
 
-fn rounded(x: f64, places: i32) -> f64 {
+pub(crate) fn rounded(x: f64, places: i32) -> f64 {
     let scale = 10f64.powi(places);
     (x * scale).round() / scale
 }
 
-fn spread(s: &Summary, places: i32) -> Value {
+pub(crate) fn spread(s: &Summary, places: i32) -> Value {
     json!({
         "mean": rounded(s.mean_ms, places),
         "p95": rounded(s.p95_ms, places),
@@ -909,7 +909,7 @@ fn step_json(s: &StepReport) -> Value {
 }
 
 /// The machine measured: two reports compare only when it is the same.
-fn machine() -> Value {
+pub(crate) fn machine() -> Value {
     use sysinfo::{CpuRefreshKind, RefreshKind, System};
     let system =
         System::new_with_specifics(RefreshKind::nothing().with_cpu(CpuRefreshKind::nothing()));
@@ -1076,6 +1076,8 @@ pub(crate) fn run_offscreen(
                 camera: Some(camera),
                 sprites: &sprites,
                 lines: &lines,
+                fills: None,
+                overlay: None,
                 tint,
             },
             None,
@@ -1139,6 +1141,8 @@ pub(crate) fn run_offscreen(
                     camera: Some(camera),
                     sprites: &sprites,
                     lines: &lines,
+                    fills: None,
+                    overlay: None,
                     tint,
                 },
                 None,

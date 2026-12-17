@@ -414,4 +414,36 @@ fn a_faction_sees_its_own_things_and_no_other_factions() {
     assert_eq!(greece.armies.len(), 1);
     assert!(w.sees_province(FactionId(1), w.province_of("epirus").unwrap()));
     assert!(!w.sees_province(FactionId(1), w.province_of("latium").unwrap()));
+
+    // The view says of each province whether the viewer sees into it
+    // (T5-050: the window dims the others): Rome its own three and the
+    // three next to them, the debug view all, and no army is listed where
+    // the viewer does not see.
+    let lit: Vec<&str> = fair
+        .provinces
+        .iter()
+        .filter(|p| p.in_sight)
+        .map(|p| p.name.as_str())
+        .collect();
+    let mut expected = vec![
+        "latium",
+        "etruria",
+        "campania",
+        "cisalpina",
+        "samnium",
+        "apulia",
+    ];
+    expected.sort_unstable();
+    let mut sorted = lit.clone();
+    sorted.sort_unstable();
+    assert_eq!(sorted, expected);
+    for p in &fair.provinces {
+        assert_eq!(p.in_sight, w.sees_province(rome, p.id), "{}", p.name);
+    }
+    assert!(debug.provinces.iter().all(|p| p.in_sight));
+    for view in [&fair, &greece] {
+        for army in &view.armies {
+            assert!(view.provinces[usize::from(army.province.0)].in_sight);
+        }
+    }
 }

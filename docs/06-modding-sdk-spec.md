@@ -351,12 +351,15 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `capture.duplicate_name` | Two captures with one name |
 | `capture.tick_out_of_reach` | A tick the battle never reaches |
 | `capture.ui_unsupported` | A capture that asks for the battle UI |
+| `capture.unknown_campaign` | A campaign shot that names what the content has not |
 | `check.band_not_held` | An outcome band that did not hold |
 | `check.bench_regression` | A stage slower than the baseline allows |
 | `check.brief_unmet` | A game's manifest that asks for less than its brief |
 | `check.capture_blank` | A capture with nothing in it |
+| `check.capture_campaign_counts` | A campaign capture that drew other armies or names than the view holds |
 | `check.capture_counts` | A capture that drew a different number of soldiers than the battle holds |
 | `check.capture_no_blocks` | A far capture without a single regiment block |
+| `check.capture_province_tint` | A campaign capture with a province in the wrong colour |
 | `check.command_rejected` | A scripted command the battle refused |
 | `check.minimum_unmet` | Less in the game than its manifest asks for |
 | `check.missing_string` | A text the game never wrote |

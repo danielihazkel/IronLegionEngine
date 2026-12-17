@@ -37,6 +37,12 @@ il_data::codes! {
     CAPTURE_NO_BLOCKS = "check.capture_no_blocks", "A far capture without a single regiment block",
         "At the aggregation tier soldiers in formation are drawn as one block per regiment. The simulation has such soldiers inside the camera's bounds (`world.in_view_in_formation`), yet no block was drawn.",
         "Check that the block sheet (`sprites_blocks`) loads and that the regiments' formations have ranks and files; a camera closer than the second detail threshold draws sprites instead.";
+    CAPTURE_PROVINCE_TINT = "check.capture_province_tint", "A campaign capture with a province in the wrong colour",
+        "A campaign shot fills every province in a colour its sidecar states (`campaign.provinces[].tint`: the owner's colour, shaded by the terrain, dimmed out of the viewer's sight, lightened when hovered or selected). The image was read back at the centres of the province's triangles (`sample`), and none of them shows that colour (`pixel`). The image and its sidecar were still written.",
+        "Look at the image at the `sample` point: a marker, a name or another province's fill covers the province everywhere it was read. If the map is drawn so small that a province is a few pixels, move the camera closer (`camera: {center, zoom}`); otherwise this is a fault of the renderer, not of the game's files.";
+    CAPTURE_CAMPAIGN_COUNTS = "check.capture_campaign_counts", "A campaign capture that drew other armies or names than the view holds",
+        "A campaign shot draws a banner for every army the viewer's view holds and a name for every province whose settlement is on the screen. The sidecar's `campaign.drawn` (what was drawn) and `campaign.world` (what the view and the map hold) disagree, or an army was drawn in a province the viewer does not see into.",
+        "This is a fault of the renderer or of the interface, not of the game's files: compare `drawn` and `world` in the sidecar. A name is missing when two frames of the interface did not show it; an army is missing when `build_campaign_snapshot` dropped it.";
     NOT_DETERMINISTIC = "check.not_deterministic", "A scenario that does not reproduce itself",
         "The scenario was run four times: twice on one thread, once on eight, and once from a snapshot taken on the way and restored into a fresh world. The state hash, or the commands rejected, differed between two of the runs at the tick the message names. A battle that is not reproducible cannot be replayed, saved or balanced.",
         "This is a fault of the engine or of the game's rules code, not of data files: report the scenario and the tick. `il_cli run <scenario> --hash-every 1 --threads 1` and `--threads 8` show the first differing tick; `il_cli inspect --at-tick` shows the state around it.";
@@ -153,6 +159,9 @@ il_data::codes! {
     CAPTURE_DUPLICATE_NAME = "capture.duplicate_name", "Two captures with one name",
         "Two entries of a capture list share a `name`, so the second would overwrite the first one's image and sidecar.",
         "Give every entry of the list its own name.";
+    CAPTURE_UNKNOWN_CAMPAIGN = "capture.unknown_campaign", "A campaign shot that names what the content has not",
+        "A shot of a campaign (`campaign` in a capture list, `--campaign` on the line) names a campaign map the loaded content does not have, a `faction` that does not play that campaign, or a `hover` or `select` province that is not on that map. The message says which and lists what there is.",
+        "Use a campaign map id as `il_cli validate` counts them (`<namespace>:<name>`), a faction of that map's `start`, and province ids as the map file writes them. `--content-root` names the game whose content is loaded.";
     CAPTURE_BAD_LIST = "capture.bad_list", "A capture list or a shot that the schema refuses",
         "The list (`shots.json5`), or a shot given by flags, does not match `docs/schemas/shots.schema.json`. The message carries the schema's own words and the place in the document.",
         "Fix the field the message names; the schema's descriptions say what each field takes.";

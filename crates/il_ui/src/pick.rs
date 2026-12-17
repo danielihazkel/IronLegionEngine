@@ -8,8 +8,8 @@
 use std::collections::BTreeSet;
 
 use glam::Vec2;
-use il_core::{PlayerId, RegimentId, Scalar, V2};
-use il_data::{Handle, UnitType};
+use il_core::{ArmyId, PlayerId, ProvinceId, RegimentId, Scalar, V2};
+use il_data::{CampaignMap, Handle, UnitType};
 use il_sim_battle::BattleFrame;
 
 /// World point (metres, at ground height) to screen pixels.
@@ -193,4 +193,66 @@ pub fn regiments_of_type_on_screen(
         }
     }
     out
+}
+
+/// What a point of the campaign map is on (T5-050).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CampaignPick {
+    Army(ArmyId),
+    Province(ProvinceId),
+}
+
+/// The province a point of a campaign map lies in, by the even-odd rule
+/// the content's own checks use: the first whose outline holds it. The
+/// sea is in none.
+pub fn pick_province(map: &CampaignMap, at: Vec2) -> Option<ProvinceId> {
+    map.provinces
+        .iter()
+        .position(|p| {
+            let points = &p.polygon;
+            let n = points.len();
+            if n < 3 {
+                return false;
+            }
+            let xy = |i: usize| (points[i].x.to_f32_render(), points[i].y.to_f32_render());
+            let mut inside = false;
+            let mut j = n - 1;
+            for i in 0..n {
+                let ((ax, ay), (bx, by)) = (xy(i), xy(j));
+                if (ay <= at.y) != (by <= at.y) && at.x < ax + (at.y - ay) * (bx - ax) / (by - ay) {
+                    inside = !inside;
+                }
+                j = i;
+            }
+            inside
+        })
+        .map(|i| ProvinceId(i as u16))
+}
+
+/// The army whose marker is under the pointer: `markers` are the armies'
+/// marker centres on the screen in the order they are drawn, each `half`
+/// wide and high about its centre; the one drawn last is on top.
+pub fn pick_army(markers: &[(ArmyId, Vec2)], half: Vec2, cursor: Vec2) -> Option<ArmyId> {
+    markers
+        .iter()
+        .rev()
+        .find(|(_, centre)| {
+            let d = (cursor - *centre).abs();
+            d.x <= half.x && d.y <= half.y
+        })
+        .map(|(id, _)| *id)
+}
+
+/// What the pointer is on: an army's marker before the province under it.
+/// `at` is the pointer on the map, `cursor` on the screen.
+pub fn pick_campaign(
+    map: &CampaignMap,
+    at: Vec2,
+    markers: &[(ArmyId, Vec2)],
+    half: Vec2,
+    cursor: Vec2,
+) -> Option<CampaignPick> {
+    pick_army(markers, half, cursor)
+        .map(CampaignPick::Army)
+        .or_else(|| pick_province(map, at).map(CampaignPick::Province))
 }

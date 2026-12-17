@@ -1,0 +1,329 @@
+{
+  "adapter": {
+    "backend": "dx12",
+    "kind": "software",
+    "name": "Microsoft Basic Render Driver"
+  },
+  "battle": null,
+  "campaign": {
+    "armies": [
+      {
+        "at": [
+          394.769,
+          324.769
+        ],
+        "faction": "rome:rome",
+        "general_rank": 1,
+        "id": 0,
+        "province": "latium"
+      }
+    ],
+    "camera": {
+      "center": {
+        "x": 800.0,
+        "y": 500.0
+      },
+      "request": {
+        "fit": "map"
+      },
+      "zoom": 0.769
+    },
+    "drawn": {
+      "armies": 1,
+      "marker_triangles": 170,
+      "names": 20,
+      "provinces": 20,
+      "triangles": 477
+    },
+    "fair": true,
+    "map": "rome:mediterranean",
+    "provinces": [
+      {
+        "hovered": false,
+        "id": "latium",
+        "in_sight": true,
+        "owner": "rome:rome",
+        "pixel": "#ce857d",
+        "sample": [
+          393.604,
+          287.804
+        ],
+        "selected": true,
+        "tint": "#ce857d"
+      },
+      {
+        "hovered": true,
+        "id": "etruria",
+        "in_sight": true,
+        "owner": "rome:rome",
+        "pixel": "#af5c53",
+        "sample": [
+          302.426,
+          236.6
+        ],
+        "selected": false,
+        "tint": "#af5c53"
+      },
+      {
+        "hovered": false,
+        "id": "campania",
+        "in_sight": true,
+        "owner": "rome:rome",
+        "pixel": "#b03a2e",
+        "sample": [
+          461.967,
+          406.785
+        ],
+        "selected": false,
+        "tint": "#b03a2e"
+      },
+      {
+        "hovered": false,
+        "id": "samnium",
+        "in_sight": true,
+        "owner": "rome:rebels",
+        "pixel": "#c7bfac",
+        "sample": [
+          446.546,
+          315.61
+        ],
+        "selected": false,
+        "tint": "#c7bfac"
+      },
+      {
+        "hovered": false,
+        "id": "apulia",
+        "in_sight": true,
+        "owner": "rome:rebels",
+        "pixel": "#e2d9c4",
+        "sample": [
+          519.908,
+          411.846
+        ],
+        "selected": false,
+        "tint": "#e2d9c4"
+      },
+      {
+        "hovered": false,
+        "id": "cisalpina",
+        "in_sight": true,
+        "owner": "rome:rebels",
+        "pixel": "#d7ceba",
+        "sample": [
+          364.551,
+          87.179
+        ],
+        "selected": false,
+        "tint": "#d7ceba"
+      },
+      {
+        "hovered": false,
+        "id": "illyria",
+        "in_sight": false,
+        "owner": "rome:rebels",
+        "pixel": "#6e6b66",
+        "sample": [
+          618.208,
+          110.826
+        ],
+        "selected": false,
+        "tint": "#6e6b66"
+      },
+      {
+        "hovered": false,
+        "id": "epirus",
+        "in_sight": false,
+        "owner": "rome:rebels",
+        "pixel": "#77746d",
+        "sample": [
+          692.32,
+          353.421
+        ],
+        "selected": false,
+        "tint": "#77746d"
+      },
+      {
+        "hovered": false,
+        "id": "macedon",
+        "in_sight": false,
+        "owner": "rome:rebels",
+        "pixel": "#848179",
+        "sample": [
+          718.313,
+          187.179
+        ],
+        "selected": false,
+        "tint": "#848179"
+      },
+      {
+        "hovered": false,
+        "id": "thessaly",
+        "in_sight": false,
+        "owner": "rome:rebels",
+        "pixel": "#848179",
+        "sample": [
+          725.972,
+          290.828
+        ],
+        "selected": false,
+        "tint": "#848179"
+      },
+      {
+        "hovered": false,
+        "id": "boeotia",
+        "in_sight": false,
+        "owner": "greece:greece",
+        "pixel": "#304c6f",
+        "sample": [
+          745.286,
+          384.054
+        ],
+        "selected": false,
+        "tint": "#304c6f"
+      },
+      {
+        "hovered": false,
+        "id": "attica",
+        "in_sight": false,
+        "owner": "greece:greece",
+        "pixel": "#2d4565",
+        "sample": [
+          795.146,
+          435.564
+        ],
+        "selected": false,
+        "tint": "#2d4565"
+      },
+      {
+        "hovered": false,
+        "id": "peloponnese",
+        "in_sight": false,
+        "owner": "greece:greece",
+        "pixel": "#2d4565",
+        "sample": [
+          720.574,
+          485.979
+        ],
+        "selected": false,
+        "tint": "#2d4565"
+      },
+      {
+        "hovered": false,
+        "id": "thrace",
+        "in_sight": false,
+        "owner": "rome:rebels",
+        "pixel": "#6e6b66",
+        "sample": [
+          890.905,
+          112.582
+        ],
+        "selected": false,
+        "tint": "#6e6b66"
+      },
+      {
+        "hovered": false,
+        "id": "troad",
+        "in_sight": false,
+        "owner": "rome:rebels",
+        "pixel": "#7f7b74",
+        "sample": [
+          1028.795,
+          206.028
+        ],
+        "selected": false,
+        "tint": "#7f7b74"
+      },
+      {
+        "hovered": false,
+        "id": "ionia",
+        "in_sight": false,
+        "owner": "rome:rebels",
+        "pixel": "#848179",
+        "sample": [
+          979.674,
+          364.426
+        ],
+        "selected": false,
+        "tint": "#848179"
+      },
+      {
+        "hovered": false,
+        "id": "lydia",
+        "in_sight": false,
+        "owner": "persia:persia",
+        "pixel": "#78652b",
+        "sample": [
+          1040.623,
+          329.751
+        ],
+        "selected": false,
+        "tint": "#78652b"
+      },
+      {
+        "hovered": false,
+        "id": "phrygia",
+        "in_sight": false,
+        "owner": "persia:persia",
+        "pixel": "#6c5c28",
+        "sample": [
+          1180.554,
+          140.172
+        ],
+        "selected": false,
+        "tint": "#6c5c28"
+      },
+      {
+        "hovered": false,
+        "id": "caria",
+        "in_sight": false,
+        "owner": "rome:rebels",
+        "pixel": "#6e6b66",
+        "sample": [
+          1088.579,
+          516.031
+        ],
+        "selected": false,
+        "tint": "#6e6b66"
+      },
+      {
+        "hovered": false,
+        "id": "cappadocia",
+        "in_sight": false,
+        "owner": "persia:persia",
+        "pixel": "#6c5c28",
+        "sample": [
+          1133.854,
+          433.326
+        ],
+        "selected": false,
+        "tint": "#6c5c28"
+      }
+    ],
+    "state_hash": "d2c40c3dfa0e762b",
+    "turn": 0,
+    "viewer": "rome:rome",
+    "world": {
+      "armies_in_view": 1,
+      "names_on_screen": 20,
+      "provinces": 20
+    }
+  },
+  "capture_version": 1,
+  "coverage": 0.3665,
+  "engine_version": "0.1.0",
+  "frame": 0,
+  "image": "target/shots/campaign_start.png",
+  "kind": "campaign",
+  "name": "campaign_start",
+  "size": [
+    1280,
+    800
+  ],
+  "source": {
+    "content_hash": "3ae7a25e9422637e",
+    "from": "campaign",
+    "path": "rome:mediterranean",
+    "seed": 1
+  },
+  "ui": false
+}
