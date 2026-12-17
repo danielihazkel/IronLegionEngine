@@ -154,6 +154,7 @@ pub struct DuplicateId(pub ContentId);
 /// Immutable-after-load store of one content kind, indexed by [`Handle`].
 /// Iteration is in ascending index (insertion) order, so it is deterministic
 /// given a deterministic load order.
+#[derive(Clone)]
 pub struct Registry<T> {
     items: Vec<T>,
     ids: Vec<ContentId>,

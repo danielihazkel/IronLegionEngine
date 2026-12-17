@@ -70,7 +70,7 @@ mymod/
     maps/*.json5                map definitions (MapDef); the heightmap sidecar lives under assets/maps/
     sprites/*.json5             sprite sheet frame tables (SpriteSet)
     sounds/*.json5              battle sound sets (SoundSet, Phase 2)
-    input/bindings.json5        key bindings (one merged object)
+    input/bindings.json5        key bindings a game changes (optional; the engine's defaults are inherited)
     rules/                      engine tunables, one merged object per file
       movement.json5
       formation.json5
@@ -351,12 +351,15 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `capture.duplicate_name` | Two captures with one name |
 | `capture.tick_out_of_reach` | A tick the battle never reaches |
 | `capture.ui_unsupported` | A capture that asks for the battle UI |
+| `capture.unknown_campaign` | A campaign shot that names what the content has not |
 | `check.band_not_held` | An outcome band that did not hold |
 | `check.bench_regression` | A stage slower than the baseline allows |
 | `check.brief_unmet` | A game's manifest that asks for less than its brief |
 | `check.capture_blank` | A capture with nothing in it |
+| `check.capture_campaign_counts` | A campaign capture that drew other armies or names than the view holds |
 | `check.capture_counts` | A capture that drew a different number of soldiers than the battle holds |
 | `check.capture_no_blocks` | A far capture without a single regiment block |
+| `check.capture_province_tint` | A campaign capture with a province in the wrong colour |
 | `check.command_rejected` | A scripted command the battle refused |
 | `check.minimum_unmet` | Less in the game than its manifest asks for |
 | `check.missing_string` | A text the game never wrote |
@@ -458,10 +461,12 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `order.not_built` | A command whose rule is not built yet |
 | `order.not_in_pool` | A unit type the settlement cannot recruit |
 | `order.not_same_province` | A merge of armies that do not stand together |
+| `order.not_this_turn` | A cancel of an order given in an earlier turn |
 | `order.not_your_army` | A command for another faction's army |
 | `order.not_your_battle` | An answer to a battle the faction does not lead |
 | `order.not_your_phase` | A command given outside its faction's phase |
 | `order.not_your_province` | A command for another faction's province |
+| `order.nothing_to_cancel` | A cancel where nothing is under way |
 | `order.out_of_sequence` | A command with the wrong sequence number |
 | `order.path_closed` | A path through a province the army may not enter |
 | `order.path_not_connected` | A path whose steps are not neighbours |
@@ -830,7 +835,7 @@ See §7.
 
 ### 4.11 Input bindings — `content/input/bindings.json5`
 
-One merged object `{ bindings: [ { action, keys } ] }` (schema `input-bindings.schema.json`); a later mod's entry for an action replaces the earlier one's key list, so a mod rebinds one action by listing only that action. Unknown actions and unparsable chords are reported at load and skipped; the rest of the file still applies.
+One merged object `{ bindings: [ { action, keys } ] }` (schema `input-bindings.schema.json`); a later mod's entry for an action replaces the earlier one's key list, so a mod rebinds one action by listing only that action. The file is optional (T5-055, the owner's decision of 2026-12-17): the engine ships the default bindings of every action (`crates/il_data/engine/input/bindings.json5`, compiled in; `il_cli describe interface` prints them) and loads them before any game's file, so a game has this file only to change keys, and an action the engine gains later works in every game made before it. An entry with no keys (`keys: []`) leaves an action unbound. Unknown actions and unparsable chords are reported at load and skipped; the rest of the file still applies.
 
 Chord syntax: `[Ctrl+][Shift+][Alt+]Key`. Modifiers match exactly (`W` does not fire while Shift is held, so `W` and `Shift+W` are distinct). `Key` is one of:
 
@@ -1289,6 +1294,7 @@ Satisfies REQ-LOC-001..004.
 
 - Placeholders are `{name}` and are substituted from the `params` table. Plural rules and gender are out of scope; write neutral strings.
 - Fallback chain for a key in locale `L`: last-loaded mod's `L` → earlier mods' `L` → same chain for `en` → the key itself, rendered literally and logged once as a warning. `il_app --show-keys` renders every key instead of its string, to find literal UI text (REQ-LOC-001).
+- **The engine's own strings are inherited (T5-055, the owner's decision of 2026-12-17).** The labels of the menus, the battle and campaign screens and the editor (`il.*`) are the engine's (`crates/il_data/engine/locale/en.json5`, compiled in) and are loaded before every game's files, in English, the fallback language. A game's locale file holds the game's own text; it names an `il.*` key only to change it: another title (`il: { app: { title: "Canaan" } }`), a renamed button, a translation in `locale/<lang>.json5`. `il_cli describe interface` lists every key with its English text. A game made before this (`games/canaan`) that carries a full copy of the block keeps working: its copy overrides key by key, and what the engine has gained since falls through to the engine's.
 - Mods may override any key, including engine `il.*` keys, by providing it in their `locale/` (REQ-LOC-002).
 - A mod adds a language by shipping `locale/<lang>.json5`; the language appears in settings once at least one enabled mod provides it. MVP fonts cover Latin, Cyrillic, and Greek (REQ-LOC-004).
 
@@ -1298,17 +1304,20 @@ Satisfies REQ-LOC-001..004.
 
 Satisfies REQ-SAVE-004.
 
-The **Save** header records:
+The **Save** header records (as built, TDD §14: a mod is the pair of its id and version):
 
 ```json5
 {
   engine_version: "0.5.2",
-  schema_version: 7,
+  schema_version: 1,
+  kind: "campaign",
   mods: [
-    { id: "rome",  version: "1.0.0" },
-    { id: "mymod", version: "1.2.0" },
+    ["rome",  "1.0.0"],
+    ["mymod", "1.2.0"],
   ],
   // load order is the array order
+  content_registry_hash: 4532519274681063294,   // over every content field of every mod
+  turn: 12,
 }
 ```
 
@@ -1321,6 +1330,19 @@ On load the engine compares the header to the enabled set:
 | Extra enabled mod not in the save | Warn, load. New content simply exists; new starting provinces are ignored on an existing campaign. |
 | Mod in the save is missing and was not a hard dependency of another present mod | Warn, load. Content IDs the save references that no longer exist are handled per kind: units become the engine placeholder unit `il:missing_unit` and are flagged in the UI; buildings and technologies are dropped; missing factions abort the load. |
 | Mod in the save is missing and is a dependency of a present mod | Refuse: `cannot load: save requires "mymod" 1.2.0 (dependency of "mymod_addon")`. |
+| Same ids and versions, another load order | Warn, load. |
+| Same ids, versions and order, and files that have changed (another content hash) | Warn (`the game's files have changed since the save was written`), load. |
+| The save's schema is newer than the engine reads | Refuse. An older one is migrated (TDD §14). |
+
+As built (T5-040, `il_save::compat::check` and `il_save::load_campaign`; a test a row). Under any content that is not what wrote the save (another content hash) the campaign is restored leniently:
+
+- **A regiment whose unit is gone** is of `il:missing_unit`: a copy of the game's cheapest unit that is no general, under that id and the engine's name for it (`il.units.missing_unit.name`), appended to the registries of that campaign only. It fights and is paid like the unit it copies, no roster names it, and it can be disbanded.
+- **A general whose unit is gone** is replaced by his faction's captain; **a recruitment** of a unit that is gone is dropped with its gold.
+- **A building** that is gone is dropped where it stands or is being built; **a technology** where it is known or being researched.
+- **A faction or the campaign map** that is gone, or a map whose provinces are not the save's, refuses the load.
+- **A battle that was being fought** when the save was written is not continued: it could not go on truly under other rules. The campaign waits at that battle's choice.
+
+Under the content that wrote it a save loads exactly, the battle inside it included. Each warning and each thing replaced or dropped is told to the person (the load screen, T5-041; `warnings` of `il_cli play`'s `restore`).
 | Different load order | Warn, load with the current order. Merged values may differ; this is the modder's responsibility. |
 | `schema_version` newer than the engine | Refuse (REQ-SAVE-003). |
 

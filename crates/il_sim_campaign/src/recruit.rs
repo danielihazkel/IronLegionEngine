@@ -89,6 +89,40 @@ impl CampaignWorld {
         Ok(())
     }
 
+    /// Which of the province's recruitments were ordered in this turn, in
+    /// the order of its `recruiting`: no TurnEnd has passed over them, so
+    /// each still has every turn of its unit's `recruit_turns` to go.
+    pub fn can_cancel_recruiting(&self, province: ProvinceId) -> Vec<bool> {
+        self.provinces[usize::from(province.0)]
+            .recruiting
+            .iter()
+            .map(|&(unit, turns)| turns == self.regs.units.get(unit).recruit_turns.max(1))
+            .collect()
+    }
+
+    /// `CancelRecruit`: a recruitment ordered this turn is called off, its
+    /// cost comes back whole and its slot is free (SIM-CAMP-041; T5-033).
+    pub(crate) fn cancel_recruit(
+        &mut self,
+        province: ProvinceId,
+        index: u16,
+    ) -> Result<(), RejectReason> {
+        let state = &self.provinces[usize::from(province.0)];
+        let Some(&(unit, _)) = state.recruiting.get(usize::from(index)) else {
+            return Err(RejectReason::NothingToCancel);
+        };
+        if !self.can_cancel_recruiting(province)[usize::from(index)] {
+            return Err(RejectReason::NotThisTurn);
+        }
+        let owner = state.owner;
+        let cost = i64::from(self.regs.units.get(unit).cost);
+        self.factions[usize::from(owner.0)].treasury += cost;
+        self.provinces[usize::from(province.0)]
+            .recruiting
+            .remove(usize::from(index));
+        Ok(())
+    }
+
     /// A regiment whose turns have passed appears: in the owner's army of
     /// the lowest id standing in the province that has room, else in a new
     /// army there under a captain.
@@ -273,6 +307,54 @@ mod tests {
 
     fn building(w: &CampaignWorld, name: &str) -> Handle<il_data::Building> {
         w.regs.buildings.lookup(&id(name)).expect("a building")
+    }
+
+    /// T5-033 (SIM-CAMP-041): a recruitment is called off in the turn it
+    /// was ordered in, for all of its gold, and its slot is free again;
+    /// after a TurnEnd it stands.
+    #[test]
+    fn a_recruitment_is_cancelled_in_its_own_turn_for_all_its_gold() {
+        let mut w = flagship();
+        let latium = province(&w, "latium");
+        let at = usize::from(latium.0);
+        let cancel = |w: &mut CampaignWorld, index| {
+            let kind = CampaignCommandKind::CancelRecruit {
+                province: latium,
+                index,
+            };
+            order(w, kind).map(|_| ())
+        };
+        w.factions[0].treasury = 5000;
+        w.provinces[at].buildings = vec![building(&w, "rome:barracks_3")];
+        assert_eq!(cancel(&mut w, 0), Err(RejectReason::NothingToCancel));
+        // The principes take two turns, the hastati one.
+        assert_eq!(recruit(&mut w, "latium", "rome:principes"), Ok(()));
+        assert_eq!(recruit(&mut w, "latium", "rome:hastati"), Ok(()));
+        let paid = 5000 - w.factions[0].treasury;
+        assert_eq!(w.can_cancel_recruiting(latium), [true, true]);
+        assert_eq!(cancel(&mut w, 2), Err(RejectReason::NothingToCancel));
+        // The second goes: its 400 come back and its slot is free.
+        assert_eq!(cancel(&mut w, 1), Ok(()));
+        assert_eq!(w.factions[0].treasury, 5000 - paid + 400);
+        assert_eq!(
+            w.provinces[at].recruiting,
+            [(unit(&w, "rome:principes"), 2)]
+        );
+        assert_eq!(recruit(&mut w, "latium", "rome:hastati"), Ok(()));
+        // A TurnEnd on, the hastati have appeared and the principes stand.
+        end_turn(&mut w);
+        assert_eq!(
+            w.provinces[at].recruiting,
+            [(unit(&w, "rome:principes"), 1)]
+        );
+        assert_eq!(w.can_cancel_recruiting(latium), [false]);
+        assert_eq!(cancel(&mut w, 0), Err(RejectReason::NotThisTurn));
+        // A new order beside the old one is the only one to call off.
+        assert_eq!(recruit(&mut w, "latium", "rome:hastati"), Ok(()));
+        assert_eq!(w.can_cancel_recruiting(latium), [false, true]);
+        let before = w.factions[0].treasury;
+        assert_eq!(cancel(&mut w, 1), Ok(()));
+        assert_eq!(w.factions[0].treasury, before + 400);
     }
 
     /// T5-023's second criterion.

@@ -10,6 +10,7 @@ description = "wgpu renderer: device, sprite/terrain/line pipelines, isometric c
 il_core.workspace = true
 il_data.workspace = true
 il_sim_battle.workspace = true
+il_sim_campaign.workspace = true
 wgpu.workspace = true
 glam.workspace = true
 bytemuck.workspace = true

@@ -81,6 +81,18 @@ pub enum CampaignCommandKind {
         battle: BattleId,
         result: Box<BattleResult>,
     },
+    /// Calls off the construction a province was given in this turn; its
+    /// gold comes back (SIM-CAMP-022; T5-033).
+    CancelBuild {
+        province: ProvinceId,
+    },
+    /// Calls off a recruitment a province was given in this turn, by its
+    /// place in the province's `recruiting`; its gold comes back
+    /// (SIM-CAMP-041; T5-033).
+    CancelRecruit {
+        province: ProvinceId,
+        index: u16,
+    },
 }
 
 impl CampaignCommandKind {
@@ -99,6 +111,8 @@ impl CampaignCommandKind {
             Self::EndTurn => "end_turn",
             Self::AutoResolve { .. } => "auto_resolve",
             Self::ApplyBattleResult { .. } => "apply_battle_result",
+            Self::CancelBuild { .. } => "cancel_build",
+            Self::CancelRecruit { .. } => "cancel_recruit",
         }
     }
 }
@@ -191,6 +205,12 @@ pub enum RejectReason {
     NoOffer,
     /// `Diplomacy` that carries gold on an action that is no proposal.
     BadGold,
+    /// `CancelBuild` where nothing is being built, or `CancelRecruit` of a
+    /// place the province's `recruiting` has not.
+    NothingToCancel,
+    /// `CancelBuild` or `CancelRecruit` of an order given in an earlier
+    /// turn: it stands.
+    NotThisTurn,
 }
 
 impl RejectReason {
@@ -229,6 +249,8 @@ impl RejectReason {
             Self::BadDiplomacy => "bad_diplomacy",
             Self::NoOffer => "no_offer",
             Self::BadGold => "bad_gold",
+            Self::NothingToCancel => "nothing_to_cancel",
+            Self::NotThisTurn => "not_this_turn",
         }
     }
 }

@@ -224,3 +224,71 @@ fn a_hidden_enemy_is_not_pickable() {
     let on_enemy = a_soldier_of(&view, 1);
     assert_eq!(pick_enemy_regiment(&view, &project, PPM, 0, on_enemy), None);
 }
+
+/// T5-050: on the flagship's campaign map every settlement is picked as
+/// its own province, the sea as none, and an army's marker before the
+/// province under it.
+#[test]
+fn a_point_of_the_campaign_map_is_its_province_and_a_marker_wins() {
+    use il_core::{ArmyId, ProvinceId};
+    use il_ui::{CampaignPick, pick_army, pick_campaign, pick_province};
+
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../game");
+    let regs = il_data::load_roots(&[root]).unwrap_or_else(|e| panic!("{e}"));
+    let map = regs
+        .campaign_maps
+        .iter()
+        .map(|(_, m)| m)
+        .find(|m| m.id.as_str() == "rome:mediterranean")
+        .expect("the flagship's campaign map");
+    for (i, p) in map.provinces.iter().enumerate() {
+        let at = Vec2::new(
+            p.settlement.at.x.to_f32_render(),
+            p.settlement.at.y.to_f32_render(),
+        );
+        assert_eq!(
+            pick_province(map, at),
+            Some(ProvinceId(i as u16)),
+            "{}",
+            p.id
+        );
+    }
+    // Beyond the map's edge is no province.
+    assert_eq!(pick_province(map, Vec2::new(-50.0, -50.0)), None);
+
+    let half = Vec2::new(8.0, 13.0);
+    let markers = [
+        (ArmyId(3), Vec2::new(100.0, 100.0)),
+        (ArmyId(5), Vec2::new(110.0, 100.0)),
+    ];
+    // Where two markers overlap, the one drawn last is on top.
+    assert_eq!(
+        pick_army(&markers, half, Vec2::new(105.0, 100.0)),
+        Some(ArmyId(5))
+    );
+    assert_eq!(
+        pick_army(&markers, half, Vec2::new(93.0, 110.0)),
+        Some(ArmyId(3))
+    );
+    assert_eq!(pick_army(&markers, half, Vec2::new(140.0, 100.0)), None);
+    let town = &map.provinces[0].settlement.at;
+    let at = Vec2::new(town.x.to_f32_render(), town.y.to_f32_render());
+    assert_eq!(
+        pick_campaign(map, at, &markers, half, Vec2::new(105.0, 100.0)),
+        Some(CampaignPick::Army(ArmyId(5)))
+    );
+    assert_eq!(
+        pick_campaign(map, at, &markers, half, Vec2::new(400.0, 400.0)),
+        Some(CampaignPick::Province(ProvinceId(0)))
+    );
+    assert_eq!(
+        pick_campaign(
+            map,
+            Vec2::new(-50.0, -50.0),
+            &markers,
+            half,
+            Vec2::new(400.0, 400.0)
+        ),
+        None
+    );
+}

@@ -12,6 +12,7 @@ use crate::camera::Camera;
 use crate::egui_pass::{EguiPaint, EguiPass};
 use crate::lines::{LinePipeline, LineScene};
 use crate::offscreen::{AdapterDesc, AdapterRequest, OFFSCREEN_FORMAT, pick_adapter};
+use crate::polygons::PolygonScene;
 use crate::sprite::{SpritePipeline, SpriteScene};
 use crate::terrain::{TerrainGlobals, TerrainGpu, TerrainMesh, TerrainPipeline};
 use crate::thread::FrameJob;
@@ -106,13 +107,19 @@ impl Targets {
 }
 
 /// What one frame draws, in pass order: terrain (if loaded and a camera is
-/// given), sprites, lines; egui is painted afterwards.
+/// given), the fills, sprites, lines, the fills over them; egui is painted
+/// afterwards.
 pub struct FrameScene<'a> {
     pub clear: ClearColour,
     /// Camera for the terrain pass; `None` skips the terrain (sprite bench).
     pub camera: Option<Camera>,
     pub sprites: &'a SpriteScene,
     pub lines: &'a LineScene,
+    /// Filled triangles under the sprites and the lines (T5-050: the
+    /// campaign map's provinces); `None` draws none.
+    pub fills: Option<&'a PolygonScene>,
+    /// Filled triangles over the lines (the campaign map's markers).
+    pub overlay: Option<&'a PolygonScene>,
     /// The weather's tint over the terrain and the sprites (T5-030);
     /// `FieldTint::NONE` outside a battle and in clear weather.
     pub tint: crate::colours::FieldTint,
@@ -171,6 +178,8 @@ pub struct Renderer {
     terrain: Option<TerrainGpu>,
     sprites: SpritePipeline,
     lines: LinePipeline,
+    fills: LinePipeline,
+    overlay: LinePipeline,
     egui: EguiPass,
     atlases: Vec<Atlas>,
 }
@@ -312,6 +321,8 @@ impl Renderer {
         let terrain_pipe = TerrainPipeline::new(&device, format, SAMPLES);
         let sprites = SpritePipeline::new(&device, format, SAMPLES);
         let lines = LinePipeline::new(&device, format, SAMPLES);
+        let fills = LinePipeline::fills(&device, format, SAMPLES);
+        let overlay = LinePipeline::fills(&device, format, SAMPLES);
         let egui = EguiPass::new(&device, format);
         Self {
             target,
@@ -324,6 +335,8 @@ impl Renderer {
             terrain: None,
             sprites,
             lines,
+            fills,
+            overlay,
             egui,
             atlases: Vec::new(),
         }
@@ -485,6 +498,8 @@ impl Renderer {
             camera: job.camera,
             sprites: &job.sprites,
             lines: &job.lines,
+            fills: Some(&job.fills),
+            overlay: Some(&job.overlay),
             tint: job.tint,
         };
         let mut paint = job.ui.as_mut().map(EguiPaint::from);
@@ -560,6 +575,15 @@ impl Renderer {
         let line_vertices = self
             .lines
             .upload(&self.device, &self.queue, screen, frame_scene.lines);
+        let no_fills = PolygonScene::default();
+        let fills = frame_scene.fills.unwrap_or(&no_fills);
+        let overlay = frame_scene.overlay.unwrap_or(&no_fills);
+        let fill_vertices =
+            self.fills
+                .upload_vertices(&self.device, &self.queue, screen, &fills.vertices);
+        let overlay_vertices =
+            self.overlay
+                .upload_vertices(&self.device, &self.queue, screen, &overlay.vertices);
         let terrain = match (&self.terrain, frame_scene.camera) {
             (Some(t), Some(camera)) => {
                 let mut globals =
@@ -579,7 +603,7 @@ impl Renderer {
             });
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("terrain, sprites, lines"),
+                label: Some("terrain, fills, sprites, lines, overlay"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: &self.targets.msaa,
                     depth_slice: None,
@@ -613,6 +637,12 @@ impl Renderer {
                 pass.set_index_buffer(t.indices.slice(..), wgpu::IndexFormat::Uint32);
                 pass.draw_indexed(0..t.index_count, 0, 0..1);
             }
+            if !fills.vertices.is_empty() {
+                pass.set_pipeline(&self.fills.pipeline);
+                pass.set_bind_group(0, &self.fills.globals_bind_group, &[]);
+                pass.set_vertex_buffer(0, fill_vertices.slice(..));
+                pass.draw(0..fills.vertices.len() as u32, 0..1);
+            }
             pass.set_pipeline(&self.sprites.pipeline);
             pass.set_bind_group(0, &self.sprites.globals_bind_group, &[]);
             pass.set_vertex_buffer(0, instances.slice(..));
@@ -628,6 +658,12 @@ impl Renderer {
                 pass.set_bind_group(0, &self.lines.globals_bind_group, &[]);
                 pass.set_vertex_buffer(0, line_vertices.slice(..));
                 pass.draw(0..frame_scene.lines.vertices.len() as u32, 0..1);
+            }
+            if !overlay.vertices.is_empty() {
+                pass.set_pipeline(&self.overlay.pipeline);
+                pass.set_bind_group(0, &self.overlay.globals_bind_group, &[]);
+                pass.set_vertex_buffer(0, overlay_vertices.slice(..));
+                pass.draw(0..overlay.vertices.len() as u32, 0..1);
             }
         }
         let uploads = match ui {

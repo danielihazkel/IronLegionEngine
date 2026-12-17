@@ -61,10 +61,18 @@ pub const FORBIDDEN_IN_SIM: &[&str] = &[
 /// `il_editor` (T3-003 rule, T3-060 crate) reads the sim for `NavGrid` and
 /// `LoadedMap` and draws through `il_render` and `il_ui`; never `il_app`.
 /// Since T4-043 the document and the tools' edits are `il_mapedit`'s, which
-/// the editor puts a camera, panels and gestures on.
+/// the editor puts a camera, panels and gestures on. Since T5-050 the
+/// renderer and the interface read the campaign as they read a battle:
+/// `il_sim_campaign` for its view types.
 pub const PRESENTATION_ALLOWED: &[(&str, &[&str])] = &[
-    ("il_render", &["il_core", "il_data", "il_sim_battle"]),
-    ("il_ui", &["il_core", "il_data", "il_sim_battle"]),
+    (
+        "il_render",
+        &["il_core", "il_data", "il_sim_battle", "il_sim_campaign"],
+    ),
+    (
+        "il_ui",
+        &["il_core", "il_data", "il_sim_battle", "il_sim_campaign"],
+    ),
     ("il_audio", &["il_core", "il_data", "il_sim_battle"]),
     (
         "il_editor",

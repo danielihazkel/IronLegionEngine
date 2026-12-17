@@ -18,7 +18,6 @@ use std::sync::Arc;
 
 use anyhow::Context;
 use il_core::StateHash;
-use il_data::json5::{FileId, parse_json5};
 use il_data::schema::KindTag;
 use il_data::{ModSet, Registries};
 use il_sim_battle::{BattlePhase, BattleWorld, Scenario, Snapshot};
@@ -513,32 +512,15 @@ pub fn content_keys(set: &ModSet) -> Result<Vec<KeyUse>, il_data::Diagnostics> {
     Ok(uses)
 }
 
-fn flatten(value: &Value, prefix: &str, out: &mut BTreeSet<String>) {
-    match value {
-        Value::Object(map) => {
-            for (name, v) in map {
-                flatten(v, &format!("{prefix}.{name}"), out);
-            }
-        }
-        _ => {
-            out.insert(prefix.to_string());
-        }
-    }
-}
-
-/// The keys of the engine's own UI: the `il` block of the flagship's
-/// locale file as this build was compiled with it. `locale_keys.rs` holds
-/// that every `"il.…"` literal of the UI and the application is among
-/// them, so a game that has them all leaves no engine string bare.
+/// The keys of the engine's own UI: the engine's strings as this build was
+/// compiled with them (`il_data::engine`, T5-055), which every game loads
+/// under its own. `locale_keys.rs` holds that every `"il.…"` literal of the
+/// UI and the application is among them, so no engine string is ever bare.
 pub fn engine_keys() -> BTreeSet<String> {
-    let mut keys = BTreeSet::new();
-    let parsed = parse_json5(crate::newgame::FLAGSHIP_LOCALE, FileId(0));
-    if let Ok(value) = parsed
-        && let Some(il) = value.to_json().get("il")
-    {
-        flatten(il, "il", &mut keys);
-    }
-    keys
+    il_data::engine::strings()
+        .into_iter()
+        .map(|(key, _)| key)
+        .collect()
 }
 
 /// REQ-LOC-001 as a check: every key the content names and every key of

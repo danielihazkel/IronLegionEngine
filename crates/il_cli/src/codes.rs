@@ -37,6 +37,12 @@ il_data::codes! {
     CAPTURE_NO_BLOCKS = "check.capture_no_blocks", "A far capture without a single regiment block",
         "At the aggregation tier soldiers in formation are drawn as one block per regiment. The simulation has such soldiers inside the camera's bounds (`world.in_view_in_formation`), yet no block was drawn.",
         "Check that the block sheet (`sprites_blocks`) loads and that the regiments' formations have ranks and files; a camera closer than the second detail threshold draws sprites instead.";
+    CAPTURE_PROVINCE_TINT = "check.capture_province_tint", "A campaign capture with a province in the wrong colour",
+        "A campaign shot fills every province in a colour its sidecar states (`campaign.provinces[].tint`: the owner's colour, shaded by the terrain, dimmed out of the viewer's sight, lightened when hovered or selected). The image was read back at the centres of the province's triangles (`sample`), and none of them shows that colour (`pixel`). The image and its sidecar were still written.",
+        "Look at the image at the `sample` point: a marker, a name or another province's fill covers the province everywhere it was read. If the map is drawn so small that a province is a few pixels, move the camera closer (`camera: {center, zoom}`); otherwise this is a fault of the renderer, not of the game's files.";
+    CAPTURE_CAMPAIGN_COUNTS = "check.capture_campaign_counts", "A campaign capture that drew other armies or names than the view holds",
+        "A campaign shot draws a banner for every army the viewer's view holds and a name for every province whose settlement is on the screen. The sidecar's `campaign.drawn` (what was drawn) and `campaign.world` (what the view and the map hold) disagree, or an army was drawn in a province the viewer does not see into.",
+        "This is a fault of the renderer or of the interface, not of the game's files: compare `drawn` and `world` in the sidecar. A name is missing when two frames of the interface did not show it; an army is missing when `build_campaign_snapshot` dropped it.";
     NOT_DETERMINISTIC = "check.not_deterministic", "A scenario that does not reproduce itself",
         "The scenario was run four times: twice on one thread, once on eight, and once from a snapshot taken on the way and restored into a fresh world. The state hash, or the commands rejected, differed between two of the runs at the tick the message names. A battle that is not reproducible cannot be replayed, saved or balanced.",
         "This is a fault of the engine or of the game's rules code, not of data files: report the scenario and the tick. `il_cli run <scenario> --hash-every 1 --threads 1` and `--threads 8` show the first differing tick; `il_cli inspect --at-tick` shows the state around it.";
@@ -47,8 +53,8 @@ il_data::codes! {
         "After the battle, every regiment's initial strength must equal its survivors, its fled and its killed, every side's regiments must sum to the soldiers of the setup, and the summary must be the sums. One of these did not hold for the scenario the message names.",
         "This is a fault of the engine's result accounting, not of data files: report the scenario. `il_cli autoresolve <scenario> --json` prints the result that does not add up.";
     MISSING_STRING = "check.missing_string", "A text the game never wrote",
-        "The content names a locale key (a field ending in `_key`), or the engine's UI uses one of its own (`il.*`), and the game's English locale has no string for it. On screen the key itself would be shown.",
-        "Add the key to the game's `locale/en.json5`. For an engine key, copy the `il` block `il_cli new game` writes: it holds every string of the engine's UI.";
+        "The content names a locale key (a field ending in `_key`) and the game's English locale has no string for it. On screen the key itself would be shown. The engine's own keys (`il.*`) are never missing: every game inherits the engine's strings.",
+        "Add the key to the game's `locale/en.json5`.";
     MINIMUM_UNMET = "check.minimum_unmet", "Less in the game than its manifest asks for",
         "The game's `accept.json5` says under `minimums` how much the game must contain at least, counting only what the game folder itself defines, and the game holds less of the thing the message names.",
         "Add what is missing to the game. Lower the minimum only if it was wrong, and never below a brief's.";
@@ -96,10 +102,10 @@ il_data::codes! {
         "The file is another kind of save, or a replay written with another replay format version.",
         "Give a `.ilrp` file written by this build (`autoresolve --record-replay`, or the application).";
     CONTENT_DIFFERS = "cli.content_differs", "A replay or a save written with other content",
-        "The loaded content's hash differs from the one stored in the file: a replay's hashes are not expected to match, and a battle save cannot be continued.",
+        "The loaded content's hash differs from the one stored in the file: a replay's hashes are not expected to match, and a battle save cannot be continued. A campaign save loads under changed content with warnings; it is refused only when a mod it was written with is missing and an enabled mod depends on it, or when its format is newer than this build reads (Modding SDK §8).",
         "Load the mods the file names; for a replay, `--force` verifies anyway.";
     NOT_A_SAVE = "cli.not_a_save", "A file that is not a battle save this build reads",
-        "The file is no save file at all, a replay or another kind of save, or a battle save written with another save format version.",
+        "The file is no save file at all, a replay or another kind of save, or a battle save written with another save format version. Of a campaign: the file is no campaign save and no campaign snapshot, its body does not migrate, or it names a faction or a campaign map the loaded content has not.",
         "Give a `.ilsv` file written by this build: the application's quick save, or the `path` of a play session's `snapshot`.";
     UNKNOWN_OVERRIDE = "cli.unknown_override", "An override of a field or an item that does not exist",
         "`il_cli sweep --set` names a content item the loaded content does not have, a rules file that does not exist, a field the kind's schema does not have, or a path that is not in the scenario file. Nothing was run.",
@@ -153,6 +159,9 @@ il_data::codes! {
     CAPTURE_DUPLICATE_NAME = "capture.duplicate_name", "Two captures with one name",
         "Two entries of a capture list share a `name`, so the second would overwrite the first one's image and sidecar.",
         "Give every entry of the list its own name.";
+    CAPTURE_UNKNOWN_CAMPAIGN = "capture.unknown_campaign", "A campaign shot that names what the content has not",
+        "A shot of a campaign (`campaign` in a capture list, `--campaign` on the line) names a campaign map the loaded content does not have, a `faction` that does not play that campaign, or a `hover` or `select` province that is not on that map. The message says which and lists what there is.",
+        "Use a campaign map id as `il_cli validate` counts them (`<namespace>:<name>`), a faction of that map's `start`, and province ids as the map file writes them. `--content-root` names the game whose content is loaded.";
     CAPTURE_BAD_LIST = "capture.bad_list", "A capture list or a shot that the schema refuses",
         "The list (`shots.json5`), or a shot given by flags, does not match `docs/schemas/shots.schema.json`. The message carries the schema's own words and the place in the document.",
         "Fix the field the message names; the schema's descriptions say what each field takes.";

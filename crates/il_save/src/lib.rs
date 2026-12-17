@@ -16,6 +16,15 @@
 //! continues with the same hash sequence and its replay covers the whole
 //! battle (REQ-SAVE-006).
 
+pub mod campaign;
+pub mod compat;
+
+pub use campaign::{
+    CAMPAIGN_SAVE_VERSION, CampaignBattle, CampaignLoadError, CampaignSave, LoadedCampaign,
+    load_campaign, migrate_campaign,
+};
+pub use compat::Compat;
+
 use std::io::{self, Read, Write};
 use std::path::Path;
 use std::sync::Arc;
@@ -44,7 +53,7 @@ pub const SAVE_EXTENSION: &str = "ilsv";
 pub enum SaveKind {
     Battle,
     Replay,
-    /// Phase 5.
+    /// A [`CampaignSave`] (T5-040).
     Campaign,
 }
 
@@ -59,7 +68,8 @@ pub enum Compression {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SaveHeader {
     pub engine_version: String,
-    /// `SNAPSHOT_VERSION` for battle bodies, [`REPLAY_VERSION`] for replays.
+    /// `SNAPSHOT_VERSION` for battle bodies, [`REPLAY_VERSION`] for replays,
+    /// [`CAMPAIGN_SAVE_VERSION`] for campaigns.
     pub schema_version: u32,
     pub kind: SaveKind,
     /// `(id, version)` in load order.
@@ -103,13 +113,21 @@ pub enum SaveError {
     Kind { found: SaveKind, expected: SaveKind },
 }
 
-/// One version step of a body (REQ-SAVE-003); no step exists yet.
-#[derive(Debug, Error)]
-#[error("no migration from schema version {from}")]
-pub struct MigrateError {
-    pub from: u32,
+/// Why a body of an older version was not carried over (REQ-SAVE-003).
+#[derive(Debug, PartialEq, Eq, Error)]
+pub enum MigrateError {
+    #[error("no migration from schema version {from}")]
+    NoStep { from: u32 },
+    #[error("schema version {found} is newer than this engine reads ({newest})")]
+    Newer { found: u32, newest: u32 },
+    #[error("the body does not migrate from schema version {from}: {reason}")]
+    Step { from: u32, reason: String },
 }
 
+/// A body with a chain of version steps: `migrate` carries the bytes of
+/// version `from` over to the body's newest version, one step a version
+/// (T5-040; the campaign's save is the first to have one,
+/// [`campaign::migrate_campaign`]).
 pub trait Migrate {
     fn migrate(from: u32, body: Vec<u8>) -> Result<Vec<u8>, MigrateError>;
 }

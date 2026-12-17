@@ -36,6 +36,7 @@ use serde_json::{Value, json};
 
 use crate::app::{App, Flow, Launch};
 use crate::audio_log::{AudioTap, LogWriter, TapSetup};
+use crate::campaign_shot::{self, CampaignCamera, CampaignShot};
 use crate::cli::require_dirs;
 use crate::gfx::{self, AdapterArg};
 use crate::replay_io;
@@ -65,6 +66,26 @@ pub(crate) struct ShotArgs {
     /// The tick to draw, exactly (nothing is blended toward the next).
     #[arg(long)]
     tick: Option<u32>,
+    /// A campaign map (`rome:mediterranean`) to draw, in place of a battle
+    /// (T5-050): the campaign as it stands after `--turn` turns the engine
+    /// played alone. With it only --turn, --faction, --hover, --select,
+    /// --camera (`{fit: "map", margin}` or `{center: {x, y}, zoom}`),
+    /// --seed, --name and --size describe the shot.
+    #[arg(long, value_name = "MAP")]
+    campaign: Option<String>,
+    /// With --campaign: the turn to draw (default 0, the start).
+    #[arg(long)]
+    turn: Option<u32>,
+    /// With --campaign: draw what this faction sees (`rome:rome`); without
+    /// it every army is drawn and no province is dimmed.
+    #[arg(long)]
+    faction: Option<String>,
+    /// With --campaign: the province drawn as under the pointer.
+    #[arg(long, value_name = "PROVINCE")]
+    hover: Option<String>,
+    /// With --campaign: the province drawn as selected.
+    #[arg(long, value_name = "PROVINCE")]
+    select: Option<String>,
     /// The folder the images and their sidecars are written into.
     #[arg(long)]
     out: PathBuf,
@@ -145,12 +166,14 @@ impl ShotArgs {
 enum Source {
     Scenario(PathBuf),
     Replay(PathBuf),
+    /// A campaign map, by its Content ID (T5-050): no file.
+    Campaign(PathBuf),
 }
 
 impl Source {
     fn path(&self) -> &Path {
         match self {
-            Source::Scenario(p) | Source::Replay(p) => p,
+            Source::Scenario(p) | Source::Replay(p) | Source::Campaign(p) => p,
         }
     }
 }
@@ -165,7 +188,7 @@ pub(crate) enum Origin {
 }
 
 impl Origin {
-    fn fault(&self, code: Code, message: impl Into<String>) -> anyhow::Error {
+    pub(crate) fn fault(&self, code: Code, message: impl Into<String>) -> anyhow::Error {
         match self {
             Origin::Flags => CliError::new(ExitClass::Stopped, code, message).into(),
             Origin::List(file) => CliError::new(ExitClass::GameFault, code, message)
@@ -186,8 +209,8 @@ pub(crate) enum FitKind {
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 pub(crate) struct Point {
-    x: f32,
-    y: f32,
+    pub(crate) x: f32,
+    pub(crate) y: f32,
 }
 
 /// `shots.schema.json`'s `camera`.
@@ -244,11 +267,33 @@ struct ShotEntry {
     size: Option<[u32; 2]>,
 }
 
+/// A shot of a campaign map as a list writes it (T5-050).
+#[derive(Clone, Debug, Deserialize)]
+struct CampaignEntry {
+    name: String,
+    campaign: String,
+    #[serde(default)]
+    turn: u32,
+    #[serde(default)]
+    seed: Option<u64>,
+    #[serde(default)]
+    faction: Option<String>,
+    camera: Value,
+    #[serde(default)]
+    hover: Option<String>,
+    #[serde(default)]
+    select: Option<String>,
+    #[serde(default)]
+    size: Option<[u32; 2]>,
+}
+
+/// A list's entries are read one at a time: a battle's or a campaign's,
+/// by whether it names a `campaign`.
 #[derive(Clone, Debug, Deserialize)]
 struct ListFile {
     #[serde(default)]
     size: Option<[u32; 2]>,
-    shots: Vec<ShotEntry>,
+    shots: Vec<Value>,
 }
 
 /// One capture, resolved from the flags or from a list entry.
@@ -268,6 +313,9 @@ struct Shot {
     ui: bool,
     size: (u32, u32),
     origin: Origin,
+    /// A shot of a campaign map and no battle: `tick` is then its turn,
+    /// `source` its map, `camera` unused.
+    campaign: Option<CampaignShot>,
 }
 
 /// Everything to draw, and where the content is.
@@ -387,6 +435,44 @@ fn entry_to_shot(
         ui: entry.ui,
         size: entry.size.map_or(default_size, |[w, h]| (w, h)),
         origin: origin.clone(),
+        campaign: None,
+    })
+}
+
+fn campaign_entry_to_shot(
+    entry: CampaignEntry,
+    default_size: (u32, u32),
+    origin: &Origin,
+) -> anyhow::Result<Shot> {
+    let camera: CampaignCamera = serde_json::from_value(entry.camera.clone())
+        .map_err(|e| origin.fault(codes::CAPTURE_BAD_LIST, format!("camera: {e}")))?;
+    Ok(Shot {
+        name: entry.name,
+        source: Source::Campaign(PathBuf::from(&entry.campaign)),
+        tick: entry.turn,
+        seed: entry.seed,
+        ai: AiPlayers::None,
+        request: entry.camera,
+        camera: CameraRequest::Fit {
+            fit: FitKind::Map,
+            side: None,
+            regiment: None,
+            margin_m: None,
+            max_zoom: None,
+            rotation: None,
+        },
+        observer: None,
+        overlays: Vec::new(),
+        ui: false,
+        size: entry.size.map_or(default_size, |[w, h]| (w, h)),
+        origin: origin.clone(),
+        campaign: Some(CampaignShot {
+            map: entry.campaign,
+            faction: entry.faction,
+            hover: entry.hover,
+            select: entry.select,
+            camera,
+        }),
     })
 }
 
@@ -416,15 +502,23 @@ fn plan_list(list: &Path, only: &[String]) -> anyhow::Result<Vec<Shot>> {
     let folder = list.parent().unwrap_or(Path::new(""));
     let mut names = BTreeSet::new();
     let mut shots = Vec::new();
-    for entry in file.shots {
-        if !names.insert(entry.name.clone()) {
+    for value in file.shots {
+        let bad = |e: serde_json::Error| origin.fault(codes::CAPTURE_BAD_LIST, e.to_string());
+        let shot = if value.get("campaign").is_some() {
+            let entry: CampaignEntry = serde_json::from_value(value).map_err(bad)?;
+            campaign_entry_to_shot(entry, default_size, &origin)?
+        } else {
+            let entry: ShotEntry = serde_json::from_value(value).map_err(bad)?;
+            let source = Source::Scenario(normalised(&folder.join(&entry.scenario)));
+            entry_to_shot(entry, source, default_size, &origin)?
+        };
+        if !names.insert(shot.name.clone()) {
             return Err(origin.fault(
                 codes::CAPTURE_DUPLICATE_NAME,
-                format!("two shots are named {:?}", entry.name),
+                format!("two shots are named {:?}", shot.name),
             ));
         }
-        let source = Source::Scenario(normalised(&folder.join(&entry.scenario)));
-        shots.push(entry_to_shot(entry, source, default_size, &origin)?);
+        shots.push(shot);
     }
     for name in only {
         if !names.contains(name) {
@@ -441,7 +535,88 @@ fn plan_list(list: &Path, only: &[String]) -> anyhow::Result<Vec<Shot>> {
 
 /// One shot from the flags: built as a list entry, so the same schema says
 /// what a name, a size, a camera and an overlay may be.
+/// A shot of a campaign map given by flags (T5-050).
+fn plan_campaign_flags(args: &ShotArgs, map: &str) -> anyhow::Result<Shot> {
+    if args.scenario.is_some()
+        || args.replay.is_some()
+        || args.tick.is_some()
+        || args.observer.is_some()
+        || !args.overlays.is_empty()
+        || args.ui
+        || args.ai.is_some()
+        || args.audio_log.is_some()
+    {
+        return Err(bad_argument(
+            "--campaign draws a campaign map and no battle: beside it only --turn, --faction, \
+             --hover, --select, --camera, --seed, --name and --size describe the shot",
+        ));
+    }
+    if !args.only.is_empty() {
+        return Err(bad_argument("--only picks entries of a --list"));
+    }
+    let turn = args.turn.unwrap_or(0);
+    let camera = match &args.camera {
+        None => json!({ "fit": "map" }),
+        Some(text) => parse_json5(text, FileId(0))
+            .map_err(|e| bad_argument(format!("--camera: {e}")))?
+            .to_json(),
+    };
+    let stem: String = map
+        .rsplit(':')
+        .next()
+        .unwrap_or(map)
+        .chars()
+        .map(|c| {
+            if c.is_ascii_lowercase() || c.is_ascii_digit() {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let mut entry = json!({
+        "name": args.name.clone().unwrap_or_else(|| format!("{stem}_turn{turn}")),
+        "campaign": map,
+        "turn": turn,
+        "camera": camera,
+    });
+    if let Some(seed) = args.seed {
+        entry["seed"] = json!(seed);
+    }
+    for (key, value) in [
+        ("faction", &args.faction),
+        ("hover", &args.hover),
+        ("select", &args.select),
+    ] {
+        if let Some(value) = value {
+            entry[key] = json!(value);
+        }
+    }
+    if let Some(text) = &args.size {
+        let (w, h) = gfx::parse_size(text)?;
+        entry["size"] = json!([w, h]);
+    }
+    if let Some(problems) = refused_by(&sub_schema("shot"), &entry) {
+        return Err(Origin::Flags.fault(codes::CAPTURE_BAD_LIST, problems));
+    }
+    let entry: CampaignEntry = serde_json::from_value(entry)
+        .map_err(|e| Origin::Flags.fault(codes::CAPTURE_BAD_LIST, e.to_string()))?;
+    campaign_entry_to_shot(entry, gfx::DEFAULT_SIZE, &Origin::Flags)
+}
+
 fn plan_flags(args: &ShotArgs) -> anyhow::Result<Shot> {
+    if let Some(map) = &args.campaign {
+        return plan_campaign_flags(args, map);
+    }
+    if args.turn.is_some()
+        || args.faction.is_some()
+        || args.hover.is_some()
+        || args.select.is_some()
+    {
+        return Err(bad_argument(
+            "--turn, --faction, --hover and --select describe a shot of a campaign: give --campaign <map>",
+        ));
+    }
     let source = match (&args.scenario, &args.replay) {
         (Some(s), None) => Source::Scenario(s.clone()),
         (None, Some(r)) => Source::Replay(r.clone()),
@@ -522,7 +697,12 @@ fn plan(args: &ShotArgs) -> anyhow::Result<ShotPlan> {
                 || args.size.is_some()
                 || args.seed.is_some()
                 || args.ai.is_some()
-                || args.audio_log.is_some();
+                || args.audio_log.is_some()
+                || args.campaign.is_some()
+                || args.turn.is_some()
+                || args.faction.is_some()
+                || args.hover.is_some()
+                || args.select.is_some();
             if per_shot {
                 return Err(bad_argument(
                     "--list draws the entries as the list writes them: beside it only --out, \
@@ -711,6 +891,7 @@ fn battle_heard(
             BattleSession::new(world, PlayerId(0), ScriptedCommands::new(kept), taken)
         }
         Source::Replay(path) => replay_io::load_replay(path, regs.clone(), threads.max(1))?,
+        Source::Campaign(_) => anyhow::bail!("a campaign shot has no battle to step"),
     };
     let seed = session.world.setup().map_or(0, |s| s.seed);
     if let Some(sound) = sound {
@@ -723,7 +904,7 @@ fn battle_heard(
                 assets_root: &sound.assets_root,
                 scenario: match &shot.source {
                     Source::Scenario(path) => Some(path),
-                    Source::Replay(_) => None,
+                    Source::Replay(_) | Source::Campaign(_) => None,
                 },
                 observer: shot.observer.or(session.observer_side()),
                 screen: shot.size,
@@ -762,7 +943,7 @@ fn battle_heard(
     }
     if reached.0 < shot.tick {
         let why = match &shot.source {
-            Source::Scenario(_) => "the battle ended at",
+            Source::Scenario(_) | Source::Campaign(_) => "the battle ended at",
             Source::Replay(_) => "the replay ends at",
         };
         return Err(shot.origin.fault(
@@ -919,6 +1100,28 @@ struct Captured {
 }
 
 fn capture(shot: &Shot, stage: &mut Stage) -> anyhow::Result<Captured> {
+    if let Some(campaign) = &shot.campaign {
+        let captured = campaign_shot::capture(
+            &campaign_shot::Request {
+                name: &shot.name,
+                size: shot.size,
+                turn: shot.tick,
+                seed: shot.seed,
+                camera_request: &shot.request,
+                origin: &shot.origin,
+                shot: campaign,
+            },
+            &stage.regs,
+            &mut stage.renderer,
+            &stage.out,
+        )?;
+        return Ok(Captured {
+            sidecar: captured.sidecar,
+            image: captured.image,
+            failed: captured.failed,
+            sound_records: None,
+        });
+    }
     let (session, seed, sound_records) =
         battle_heard(shot, &stage.regs, stage.threads, stage.sound.as_ref())?;
     if shot.ui {
@@ -968,6 +1171,8 @@ fn capture(shot: &Shot, stage: &mut Stage) -> anyhow::Result<Captured> {
                 camera: Some(camera),
                 sprites: &stage.sprites,
                 lines: &stage.lines,
+                fills: None,
+                overlay: None,
                 tint: il_render::FieldTint::of_battle(&frame, &stage.regs),
             },
             None,
@@ -1009,7 +1214,7 @@ fn capture(shot: &Shot, stage: &mut Stage) -> anyhow::Result<Captured> {
         "coverage": (f64::from(covered) * 10_000.0).round() / 10_000.0,
         "ui": false,
         "source": {
-            "from": match shot.source { Source::Scenario(_) => "scenario", Source::Replay(_) => "replay" },
+            "from": match shot.source { Source::Scenario(_) => "scenario", Source::Replay(_) => "replay", Source::Campaign(_) => "campaign" },
             "path": display_path(shot.source.path()),
             "seed": seed,
             "content_hash": hash_text(stage.regs.content_registry_hash),
@@ -1189,7 +1394,7 @@ fn capture_ui(
     sidecar["kind"] = json!("battle");
     sidecar["frame"] = json!(0);
     sidecar["source"] = json!({
-        "from": match shot.source { Source::Scenario(_) => "scenario", Source::Replay(_) => "replay" },
+        "from": match shot.source { Source::Scenario(_) => "scenario", Source::Replay(_) => "replay", Source::Campaign(_) => "campaign" },
         "path": display_path(shot.source.path()),
         "seed": seed,
         "content_hash": hash_text(stage.regs.content_registry_hash),
@@ -1308,6 +1513,28 @@ pub(crate) fn run(args: &ShotArgs, out: &mut dyn Write) -> anyhow::Result<Outcom
     let mut failed = Vec::new();
     for shot in &plan.shots {
         let captured = capture(shot, &mut stage)?;
+        if shot.campaign.is_some() {
+            let campaign = &captured.sidecar["campaign"];
+            writeln!(
+                out,
+                "shot {}: {}x{}, campaign {} at turn {}, {} provinces, {} armies, coverage {} -> {}",
+                shot.name,
+                shot.size.0,
+                shot.size.1,
+                campaign["map"].as_str().unwrap_or("?"),
+                campaign["turn"],
+                campaign["drawn"]["provinces"],
+                campaign["drawn"]["armies"],
+                captured.sidecar["coverage"],
+                display_path(&captured.image),
+            )?;
+            for d in &captured.failed {
+                writeln!(out, "  FAILED {}: {}", d.code, d.message)?;
+            }
+            sidecars.push(captured.sidecar);
+            failed.extend(captured.failed);
+            continue;
+        }
         let battle = &captured.sidecar["battle"];
         writeln!(
             out,
@@ -1707,6 +1934,7 @@ mod tests {
             overlays: Vec::new(),
             size: gfx::DEFAULT_SIZE,
             origin: Origin::Flags,
+            campaign: None,
         };
         let (session, seed) = battle_at_tick(&shot, &regs, 1).expect("the battle steps");
         assert_eq!(session.world.tick(), Tick(tick));
@@ -1883,6 +2111,7 @@ mod tests {
             overlays: Vec::new(),
             size: gfx::DEFAULT_SIZE,
             origin: Origin::List(PathBuf::from("game/shots.json5")),
+            campaign: None,
         };
         let err = battle_at_tick(&shot, &regs, 1)
             .err()

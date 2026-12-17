@@ -399,6 +399,34 @@ pub fn label(ui: &mut Ui, id: &str, key: Option<&str>, text: impl Into<WidgetTex
     response
 }
 
+/// A line of text standing on the map at a point of the frame (T5-050: a
+/// province's name), its top centre at `at`, on a dark plate so that it
+/// reads on any ground. It is drawn on the background layer and senses
+/// nothing: the pointer passes through it.
+pub fn map_label(ctx: &Context, id: &str, key: &str, text: &str, at: egui::Pos2) -> Response {
+    egui::Area::new(Id::new(("map_label", id)))
+        .order(egui::Order::Background)
+        .pivot(egui::Align2::CENTER_TOP)
+        .fixed_pos(at)
+        .interactable(false)
+        .show(ctx, |ui| {
+            egui::Frame::new()
+                .fill(Color32::from_black_alpha(150))
+                .corner_radius(3)
+                .inner_margin(egui::Margin::symmetric(4, 1))
+                .show(ui, |ui| {
+                    label(
+                        ui,
+                        id,
+                        Some(key),
+                        RichText::new(text).small().strong().color(Color32::WHITE),
+                    )
+                })
+                .inner
+        })
+        .inner
+}
+
 /// A label that shows the string of `key`, and nothing else.
 pub fn label_key(ui: &mut Ui, locale: &Locale, id: &str, key: &str) -> Response {
     label(ui, id, Some(key), locale.get(key))

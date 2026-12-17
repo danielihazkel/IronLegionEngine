@@ -1,6 +1,7 @@
 // What game/shots.json5 holds for the flagship (T4-030); a test holds the two
 // equal. `ui: true` and a shot's own `size` are in the schema too; the battle
 // UI joins captures with T4-031.
+// The last two are of the campaign map (T5-050).
 {
   size: [1280, 800],
   shots: [
@@ -26,6 +27,25 @@
       camera: { fit: "armies", margin_m: 40, max_zoom: 24 },
       observer: 0,
       overlays: ["morale"],
+    },
+    // The Mediterranean at the start, as Rome sees it: its own provinces
+    // and their neighbours lit, the rest dimmed; Etruria under the pointer,
+    // Latium selected.
+    {
+      name: "campaign_start",
+      campaign: "rome:mediterranean",
+      turn: 0,
+      faction: "rome:rome",
+      camera: { fit: "map" },
+      hover: "etruria",
+      select: "latium",
+    },
+    // Italy twenty turns on, close, every army shown.
+    {
+      name: "campaign_italy",
+      campaign: "rome:mediterranean",
+      turn: 20,
+      camera: { center: { x: 420, y: 640 }, zoom: 2.2 },
     },
   ],
 }

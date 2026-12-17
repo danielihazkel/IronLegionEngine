@@ -8,15 +8,15 @@
         "unit": "rome:general"
       },
       "own": {
-        "came_from": "latium",
+        "came_from": null,
         "general_name_key": null,
         "general_wins": 0,
-        "movement_left": 0.0,
+        "movement_left": 300.0,
         "path": [],
         "reach": 0,
         "turns": 0
       },
-      "province": "samnium",
+      "province": "latium",
       "regiments": [
         {
           "count": 120,
@@ -60,8 +60,8 @@
           "trade": [],
           "upkeep": 220
         },
-        "ended": true,
-        "next_seq": 2,
+        "ended": false,
+        "next_seq": 0,
         "research": null,
         "research_points": 1,
         "researchable": [
@@ -97,73 +97,14 @@
       "rebels": true
     }
   ],
-  "hash": "c3c7196fb6cac295",
+  "hash": "b8ddbcf85345cace",
   "map": "rome:mediterranean",
-  "pending_battle": {
-    "attacker": "rome:rome",
-    "attacker_chance": 0.997,
-    "attackers": [
-      {
-        "army": 0,
-        "faction": "rome:rome",
-        "general_rank": 1,
-        "regiments": [
-          {
-            "count": 120,
-            "experience_points": 0,
-            "id": 0,
-            "unit": "rome:hastati"
-          },
-          {
-            "count": 120,
-            "experience_points": 0,
-            "id": 1,
-            "unit": "rome:hastati"
-          },
-          {
-            "count": 120,
-            "experience_points": 0,
-            "id": 2,
-            "unit": "rome:hastati"
-          },
-          {
-            "count": 120,
-            "experience_points": 0,
-            "id": 3,
-            "unit": "rome:velites"
-          }
-        ],
-        "reinforcement": false
-      }
-    ],
-    "battle": 0,
-    "defender": "rome:rebels",
-    "defenders": [
-      {
-        "army": null,
-        "faction": "rome:rebels",
-        "general_rank": 0,
-        "regiments": [
-          {
-            "count": 120,
-            "experience_points": 0,
-            "id": 4026531840,
-            "unit": "rome:velites"
-          }
-        ],
-        "reinforcement": false
-      }
-    ],
-    "map": "rome:valley_crossing",
-    "province": "samnium",
-    "strength_attacker": 3233,
-    "strength_defender": 631,
-    "weather": "rain"
-  },
-  "phase": "Resolution",
+  "pending_battle": null,
+  "phase": "PlayerPhase",
   "proposals": [],
   "provinces": [
     {
+      "in_sight": true,
       "own": {
         "buildable": [
           "rome:barracks_2",
@@ -186,11 +127,11 @@
           "base": 20,
           "capture": 0,
           "effects": 0,
-          "garrison": -30,
-          "garrison_regiments": 0,
+          "garrison": 0,
+          "garrison_regiments": 4,
           "garrison_wanted": 3,
           "tax": 0,
-          "total": -10
+          "total": 20
         },
         "population": 40000,
         "public_order": 0,
@@ -207,6 +148,7 @@
       "province": "latium"
     },
     {
+      "in_sight": true,
       "own": {
         "buildable": [
           "rome:barracks_1",
@@ -248,6 +190,7 @@
       "province": "etruria"
     },
     {
+      "in_sight": true,
       "own": {
         "buildable": [
           "rome:barracks_1",
@@ -291,70 +234,87 @@
       "province": "campania"
     },
     {
+      "in_sight": true,
       "owner": "rome:rebels",
       "province": "samnium"
     },
     {
+      "in_sight": true,
       "owner": "rome:rebels",
       "province": "apulia"
     },
     {
+      "in_sight": true,
       "owner": "rome:rebels",
       "province": "cisalpina"
     },
     {
+      "in_sight": false,
       "owner": "rome:rebels",
       "province": "illyria"
     },
     {
+      "in_sight": false,
       "owner": "rome:rebels",
       "province": "epirus"
     },
     {
+      "in_sight": false,
       "owner": "rome:rebels",
       "province": "macedon"
     },
     {
+      "in_sight": false,
       "owner": "rome:rebels",
       "province": "thessaly"
     },
     {
+      "in_sight": false,
       "owner": "greece:greece",
       "province": "boeotia"
     },
     {
+      "in_sight": false,
       "owner": "greece:greece",
       "province": "attica"
     },
     {
+      "in_sight": false,
       "owner": "greece:greece",
       "province": "peloponnese"
     },
     {
+      "in_sight": false,
       "owner": "rome:rebels",
       "province": "thrace"
     },
     {
+      "in_sight": false,
       "owner": "rome:rebels",
       "province": "troad"
     },
     {
+      "in_sight": false,
       "owner": "rome:rebels",
       "province": "ionia"
     },
     {
+      "in_sight": false,
       "owner": "persia:persia",
       "province": "lydia"
     },
     {
+      "in_sight": false,
       "owner": "persia:persia",
       "province": "phrygia"
     },
     {
+      "in_sight": false,
       "owner": "rome:rebels",
       "province": "caria"
     },
     {
+      "in_sight": false,
       "owner": "persia:persia",
       "province": "cappadocia"
     }
@@ -416,8 +376,10 @@
   "turn": 0,
   "view": "fair",
   "waiting": {
-    "battle": 0,
-    "for": "battle"
+    "factions": [
+      "rome:rome"
+    ],
+    "for": "orders"
   },
   "winner": null,
   "year": -280

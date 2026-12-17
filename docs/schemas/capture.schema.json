@@ -12,7 +12,7 @@
     "name": { "type": "string", "pattern": "^[a-z0-9_]+$", "maxLength": 64, "description": "The capture's name: the file stem of the image and of this file." },
     "image": { "type": "string", "minLength": 1, "pattern": "^[^\\\\]*$", "description": "The PNG, as a path from the working directory with forward slashes." },
     "size": { "$ref": "#/$defs/size", "description": "The image's width and height in pixels." },
-    "kind": { "enum": ["battle", "ui"], "description": "battle: a battle tick drawn from a scenario, a replay or a snapshot. ui: the application's frame as a script reached it (a menu, or a battle with its UI)." },
+    "kind": { "enum": ["battle", "ui", "campaign"], "description": "battle: a battle tick drawn from a scenario, a replay or a snapshot. ui: the application's frame as a script reached it (a menu, or a battle with its UI). campaign: a campaign map at a turn (T5-050); `battle` is then null and `campaign` says what was drawn." },
     "engine_version": { "type": "string", "minLength": 1, "description": "The engine version that drew it." },
     "adapter": { "$ref": "#/$defs/adapter", "description": "The graphics adapter that drew the image." },
     "frame": { "type": "integer", "minimum": 0, "description": "Index of the frame drawn, counted from the start of the run. 0 for `il_app shot`, which draws one frame." },
@@ -24,10 +24,10 @@
       "additionalProperties": false,
       "required": ["from", "path"],
       "properties": {
-        "from": { "enum": ["scenario", "replay", "snapshot", "script"], "description": "What the picture was made from. script: an application script reached this frame." },
-        "path": { "type": "string", "minLength": 1, "pattern": "^[^\\\\]*$", "description": "The scenario, replay, snapshot or script file, as a path from the working directory with forward slashes." },
+        "from": { "enum": ["scenario", "replay", "snapshot", "script", "campaign"], "description": "What the picture was made from. script: an application script reached this frame. campaign: a campaign map the engine played alone to the turn." },
+        "path": { "type": "string", "minLength": 1, "pattern": "^[^\\\\]*$", "description": "The scenario, replay, snapshot or script file, as a path from the working directory with forward slashes; for a campaign, the campaign map's Content ID." },
         "step": { "type": "integer", "minimum": 0, "description": "For a script: the index of the `shot` step in its `steps`." },
-        "seed": { "type": "integer", "minimum": 0, "description": "The battle's seed." },
+        "seed": { "type": "integer", "minimum": 0, "description": "The battle's seed, or the campaign's." },
         "content_hash": { "$ref": "#/$defs/hash", "description": "Content registry hash of the loaded content." }
       },
       "description": "Where the picture came from."
@@ -103,9 +103,102 @@
           }
         }
       ]
+    },
+    "campaign": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["map", "turn", "state_hash", "viewer", "fair", "camera", "provinces", "armies", "world", "drawn"],
+      "description": "What was drawn of a campaign map (T5-050); present when `kind` is campaign.",
+      "properties": {
+        "map": { "type": "string", "description": "The campaign map's Content ID." },
+        "turn": { "type": "integer", "minimum": 0, "description": "The turn drawn: 0 is the map's start." },
+        "state_hash": { "$ref": "#/$defs/hash", "description": "The campaign's state hash at that turn, as `il_cli campaign run` prints it." },
+        "viewer": { "type": ["string", "null"], "description": "The faction whose view was drawn, by its Content ID; null for the debug view, which sees everything." },
+        "fair": { "type": "boolean", "description": "True when the picture shows what a faction may know and no more." },
+        "camera": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["center", "zoom", "request"],
+          "properties": {
+            "center": { "$ref": "#/$defs/point", "description": "The point of the map at the centre of the image, in map units." },
+            "zoom": { "type": "number", "exclusiveMinimum": 0, "description": "Pixels a map unit. The map is seen flat from straight above, north up." },
+            "request": { "type": "object", "description": "The camera as the shot asked for it." }
+          },
+          "description": "The camera as it was placed, after a fit was resolved."
+        },
+        "provinces": {
+          "type": "array",
+          "description": "Every province of the map, in the map's order.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "owner", "tint", "in_sight", "hovered", "selected", "sample", "pixel"],
+            "properties": {
+              "id": { "type": "string", "description": "The province's id in the map file." },
+              "owner": { "type": "string", "description": "The owning faction's Content ID at that turn." },
+              "tint": { "$ref": "#/$defs/rgb", "description": "The colour the province was filled in: the owner's colour (the rebels' is bone white), shaded by the terrain, dimmed when the viewer does not see into it, lightened when hovered and more when selected." },
+              "in_sight": { "type": "boolean", "description": "Whether the viewer sees what stands in the province; false draws it dimmed and without armies." },
+              "hovered": { "type": "boolean", "description": "Drawn as under the pointer." },
+              "selected": { "type": "boolean", "description": "Drawn as selected." },
+              "sample": {
+                "description": "The pixel of the image where the fill was read, x then y; null when no part of the province is on the screen.",
+                "oneOf": [
+                  { "type": "null" },
+                  { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 }
+                ]
+              },
+              "pixel": {
+                "description": "The colour the image has at `sample`; the capture's check holds it to `tint`. null with `sample`.",
+                "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/rgb" }]
+              }
+            }
+          }
+        },
+        "armies": {
+          "type": "array",
+          "description": "The armies drawn, in id order: those the viewer's view holds.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "faction", "province", "at", "general_rank"],
+            "properties": {
+              "id": { "type": "integer", "minimum": 0, "description": "The army's id in the campaign." },
+              "faction": { "type": "string", "description": "Its faction's Content ID; the banner is in that faction's colour." },
+              "province": { "type": "string", "description": "The province it stands in, by its id in the map file." },
+              "at": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "The centre of its banner in the image, x then y; beside the province's settlement, the armies of one province side by side." },
+              "general_rank": { "type": "integer", "minimum": 0, "description": "Its leader's rank; above 0 the banner carries a general's mark." }
+            }
+          }
+        },
+        "world": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["provinces", "armies_in_view", "names_on_screen"],
+          "properties": {
+            "provinces": { "type": "integer", "minimum": 0, "description": "Provinces of the campaign." },
+            "armies_in_view": { "type": "integer", "minimum": 0, "description": "Armies the viewer's view holds, counted from the simulation's view and not from the renderer." },
+            "names_on_screen": { "type": "integer", "minimum": 0, "description": "Provinces whose settlement lies inside the image: each has its name drawn under it." }
+          },
+          "description": "The campaign's own counts, for the check against `drawn`."
+        },
+        "drawn": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["triangles", "marker_triangles", "provinces", "armies", "names"],
+          "properties": {
+            "triangles": { "type": "integer", "minimum": 0, "description": "Triangles of the map itself: the provinces' fills, the roads, the borders, the sea routes and the marks of passes and crossings." },
+            "marker_triangles": { "type": "integer", "minimum": 0, "description": "Triangles drawn over the map: the outlines of the hovered and the selected province, the settlements and the armies' banners." },
+            "provinces": { "type": "integer", "minimum": 0, "description": "Provinces filled." },
+            "armies": { "type": "integer", "minimum": 0, "description": "Banners drawn." },
+            "names": { "type": "integer", "minimum": 0, "description": "Province names drawn by the interface." }
+          },
+          "description": "What the renderer and the interface drew."
+        }
+      }
     }
   },
   "$defs": {
+    "rgb": { "type": "string", "pattern": "^#[0-9a-f]{6}$", "description": "An sRGB colour as `#rrggbb`." },
     "hash": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "A 64-bit hash as sixteen lower-case hex digits." },
     "adapter": {
       "type": "object",

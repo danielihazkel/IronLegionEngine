@@ -283,6 +283,7 @@ fn every_subcommand_speaks_the_envelope() {
         (vec!["describe", "commands"], 0),
         (vec!["describe", "ai-inputs"], 0),
         (vec!["describe", "diagnostics"], 0),
+        (vec!["describe", "interface"], 0),
         (vec!["schema", "unit-type"], 0),
         (vec!["schema", "--list"], 0),
         // The map commands (T4-043); `apply` saves into a mod folder.
@@ -597,6 +598,10 @@ fn every_subcommand_speaks_the_envelope() {
                     "commands" => assert_eq!(rows("commands"), 17),
                     "ai-inputs" => assert_eq!(rows("inputs"), il_cli::describe::INPUTS.len()),
                     "diagnostics" => assert_eq!(rows("codes"), il_cli::codes::all().len()),
+                    "interface" => {
+                        assert_eq!(rows("strings"), il_cli::checks::engine_keys().len());
+                        assert!(rows("bindings") > 20);
+                    }
                     other => panic!("describe row without checks: {other}"),
                 }
             }

@@ -51,7 +51,7 @@ fn engine_keys_in(dirs: &[&str]) -> BTreeSet<String> {
 }
 
 #[test]
-fn every_engine_key_used_by_the_ui_exists_in_the_flagship_locale() {
+fn every_engine_key_used_by_the_ui_is_among_the_engines_strings() {
     let regs =
         il_data::load_roots(&[workspace_root().join("game")]).unwrap_or_else(|d| panic!("{d}"));
     let keys = engine_keys_in(&[
@@ -66,7 +66,7 @@ fn every_engine_key_used_by_the_ui_exists_in_the_flagship_locale() {
     let missing: Vec<&String> = keys.iter().filter(|k| !regs.locale.has(k)).collect();
     assert!(
         missing.is_empty(),
-        "keys used by the UI but absent from game/locale/en.json5: {missing:?}"
+        "keys used by the UI but absent from crates/il_data/engine/locale/en.json5: {missing:?}"
     );
     // A lookup of every key returns text, not the key itself.
     for key in &keys {
@@ -96,8 +96,8 @@ fn every_key_the_flagship_names_has_a_string() {
         missing.is_empty(),
         "keys with no string in game/locale/en.json5: {missing:?}"
     );
-    // The engine's keys are the flagship's `il` block, which holds every
-    // key the UI's sources use (the test above).
+    // The engine's keys are the engine's own strings (T5-055), which hold
+    // every key the UI's sources use (the test above).
     let ui = engine_keys_in(&[
         "crates/il_ui/src",
         "crates/il_editor/src",

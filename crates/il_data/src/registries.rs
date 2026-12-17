@@ -24,9 +24,18 @@ use crate::zone::ZoneType;
 pub struct ModInfo {
     pub id: String,
     pub version: String,
+    /// The ids of the mods its manifest depends on (T5-040): what the save
+    /// compatibility check needs of a manifest (Modding SDK §8).
+    pub dependencies: Vec<String>,
 }
 
-#[derive(Debug)]
+/// The id of the engine's placeholder unit (Modding SDK §8, T5-040): what
+/// a regiment of a save becomes when the content no longer has its unit.
+pub const MISSING_UNIT: &str = "il:missing_unit";
+/// The placeholder's name, one of the engine's own strings.
+pub const MISSING_UNIT_NAME_KEY: &str = "il.units.missing_unit.name";
+
+#[derive(Clone, Debug)]
 pub struct Registries {
     pub units: Registry<UnitType>,
     pub formations: Registry<FormationTemplate>,
@@ -110,6 +119,42 @@ fn hash_later_registry<T: ContentKind>(tag: u8, reg: &Registry<T>, h: &mut State
 }
 
 impl Registries {
+    /// The placeholder unit, in registries [`Registries::with_missing_unit`]
+    /// made.
+    pub fn missing_unit(&self) -> Option<crate::Handle<UnitType>> {
+        crate::ContentId::new(MISSING_UNIT)
+            .ok()
+            .and_then(|id| self.units.lookup(&id))
+    }
+
+    /// These registries with the placeholder unit appended after every
+    /// unit (T5-040), for a save that names a unit the content no longer
+    /// has. No game's registries hold it otherwise: nothing a game loads
+    /// changes its handles, its counts or its content hash, which is kept
+    /// as loaded. The placeholder is a copy of the cheapest unit that is
+    /// no general (the lowest `cost`, then the lowest Content ID) under
+    /// the id [`MISSING_UNIT`] and the engine's name for it, so it draws
+    /// and fights; no faction's roster names it. `None` when the content
+    /// has no unit to copy; `self` copied as it is when it has the
+    /// placeholder already.
+    pub fn with_missing_unit(&self) -> Option<Registries> {
+        if self.missing_unit().is_some() {
+            return Some(self.clone());
+        }
+        let id = crate::ContentId::new(MISSING_UNIT).ok()?;
+        let (_, like) = self
+            .units
+            .iter()
+            .filter(|(_, u)| u.category != crate::UnitCategory::General)
+            .min_by(|(_, a), (_, b)| a.cost.cmp(&b.cost).then_with(|| a.id.cmp(&b.id)))?;
+        let mut placeholder = like.clone();
+        placeholder.id = id;
+        placeholder.name_key = MISSING_UNIT_NAME_KEY.to_string();
+        let mut out = self.clone();
+        out.units.insert(placeholder).ok()?;
+        Some(out)
+    }
+
     /// Recomputes `content_registry_hash` from the typed content.
     pub fn compute_content_hash(&self) -> u64 {
         let mut h = StateHasher::new();

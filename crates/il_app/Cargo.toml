@@ -10,6 +10,7 @@ description = "Iron Legion application shell: window, fixed-step loop, render an
 il_core.workspace = true
 il_data.workspace = true
 il_sim_battle.workspace = true
+il_sim_campaign.workspace = true
 il_render.workspace = true
 il_ui.workspace = true
 il_audio.workspace = true

@@ -49,6 +49,8 @@ pub enum What {
     AiInputs,
     /// Every diagnostic code.
     Diagnostics,
+    /// The engine's own layer: its strings and its default bindings.
+    Interface,
 }
 
 /// Options of `il_cli describe`.
@@ -70,6 +72,7 @@ pub fn describe(opts: &DescribeOptions, out: &mut dyn Write) -> anyhow::Result<V
         What::Commands => commands(out),
         What::AiInputs => ai_inputs(out),
         What::Diagnostics => diagnostics(out),
+        What::Interface => interface(out),
     }
 }
 
@@ -1299,6 +1302,36 @@ fn ai_inputs(out: &mut dyn Write) -> anyhow::Result<Value> {
         }));
     }
     Ok(json!({ "inputs": rows }))
+}
+
+// -------------------------------------------------------------- interface
+
+/// What every game inherits (T5-055, `il_data::engine`): each string of
+/// the engine's interface with its English text, and each action with its
+/// default keys. A game's `locale/<lang>.json5` names an `il.*` key, and
+/// its `content/input/bindings.json5` an action, only to change it.
+fn interface(out: &mut dyn Write) -> anyhow::Result<Value> {
+    let strings = il_data::engine::strings();
+    let bindings = il_data::engine::bindings();
+    writeln!(out, "strings ({}):", strings.len())?;
+    for (key, text) in &strings {
+        writeln!(out, "  {key:<44} {text}")?;
+    }
+    writeln!(out, "bindings ({}):", bindings.bindings.len())?;
+    for b in &bindings.bindings {
+        writeln!(out, "  {:<28} {}", b.action, b.keys.join(", "))?;
+    }
+    Ok(json!({
+        "strings": strings
+            .iter()
+            .map(|(key, text)| json!({ "key": key, "text": text }))
+            .collect::<Vec<_>>(),
+        "bindings": bindings
+            .bindings
+            .iter()
+            .map(|b| json!({ "action": b.action, "keys": b.keys }))
+            .collect::<Vec<_>>(),
+    }))
 }
 
 // ------------------------------------------------------------ diagnostics

@@ -808,3 +808,93 @@ fn replayed(name: &str, scratch_name: &str) -> Vec<Value> {
     );
     expected
 }
+
+/// T5-033 (SIM-CAMP-022, SIM-CAMP-041): what was ordered this turn is
+/// marked in the observation and called off through the protocol with its
+/// gold back; a turn later it stands.
+#[test]
+fn an_order_of_this_turn_is_called_off_through_the_protocol() {
+    let command = |id: &str, kind: Value| json!({ "id": id, "request": "command", "faction": ROME, "kind": kind });
+    let observe = |id: &str| json!({ "id": id, "request": "observe", "as": ROME });
+    let requests = [
+        load(Some(ROME)),
+        command(
+            "build",
+            json!({ "Build": { "province": "latium", "building": "rome:farm_1" } }),
+        ),
+        command(
+            "recruit",
+            json!({ "Recruit": { "province": "latium", "unit": "rome:hastati" } }),
+        ),
+        observe("ordered"),
+        command(
+            "no such",
+            json!({ "CancelRecruit": { "province": "latium", "index": 3 } }),
+        ),
+        command(
+            "not mine",
+            json!({ "CancelBuild": { "province": "attica" } }),
+        ),
+        command(
+            "cancel recruit",
+            json!({ "CancelRecruit": { "province": "latium", "index": 0 } }),
+        ),
+        command(
+            "cancel build",
+            json!({ "CancelBuild": { "province": "latium" } }),
+        ),
+        observe("called off"),
+        command("again", json!({ "CancelBuild": { "province": "latium" } })),
+        command(
+            "build 2",
+            json!({ "Build": { "province": "latium", "building": "rome:farm_1" } }),
+        ),
+        end_turn("turn"),
+        observe("a turn on"),
+        command(
+            "too late",
+            json!({ "CancelBuild": { "province": "latium" } }),
+        ),
+    ];
+    let responses = play(&requests);
+    let latium = |response: &Value| -> Value {
+        ok(response)["observation"]["provinces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["province"] == "latium")
+            .unwrap()["own"]
+            .clone()
+    };
+    let treasury = |response: &Value| {
+        ok(response)["observation"]["factions"][0]["own"]["treasury"]
+            .as_i64()
+            .unwrap()
+    };
+    let start = 2000;
+    ok(&responses[1]);
+    ok(&responses[2]);
+    let ordered = latium(&responses[3]);
+    assert_eq!(ordered["construction"]["can_cancel"], true);
+    assert_eq!(ordered["recruiting"][0]["can_cancel"], true);
+    assert!(treasury(&responses[3]) < start);
+    refused(&responses[4], "order.nothing_to_cancel");
+    refused(&responses[5], "order.not_your_province");
+    ok(&responses[6]);
+    ok(&responses[7]);
+    let free = latium(&responses[8]);
+    assert!(free["construction"].is_null());
+    assert_eq!(free["recruiting"], json!([]));
+    assert_eq!(treasury(&responses[8]), start, "every coin is back");
+    refused(&responses[9], "order.nothing_to_cancel");
+    ok(&responses[10]);
+    ok(&responses[11]);
+    let later = latium(&responses[12]);
+    if !later["construction"].is_null() {
+        assert_eq!(later["construction"]["can_cancel"], false);
+        refused(&responses[13], "order.not_this_turn");
+    } else {
+        // A building of one turn stands already: nothing is left to call off.
+        refused(&responses[13], "order.nothing_to_cancel");
+    }
+}

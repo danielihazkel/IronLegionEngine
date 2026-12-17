@@ -74,6 +74,10 @@ impl AtlasUpload {
 pub struct FrameJob {
     pub sprites: SpriteScene,
     pub lines: LineScene,
+    /// Filled triangles under the sprites and the lines, and over the
+    /// lines (T5-050: the campaign map and its markers); empty in a battle.
+    pub fills: crate::polygons::PolygonScene,
+    pub overlay: crate::polygons::PolygonScene,
     pub ui: Option<UiFrame>,
     /// Camera for the terrain pass; `None` skips the terrain.
     pub camera: Option<Camera>,
@@ -98,6 +102,8 @@ impl Default for FrameJob {
         Self {
             sprites: SpriteScene::default(),
             lines: LineScene::default(),
+            fills: crate::polygons::PolygonScene::default(),
+            overlay: crate::polygons::PolygonScene::default(),
             ui: None,
             camera: None,
             clear: ClearColour::FIELD,
@@ -159,6 +165,8 @@ impl FrameJob {
     pub fn clear(&mut self) {
         self.sprites.clear();
         self.lines.clear();
+        self.fills.clear();
+        self.overlay.clear();
         self.ui = None;
         self.camera = None;
         self.resize = None;

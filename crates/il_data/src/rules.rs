@@ -1120,8 +1120,10 @@ impl Rules {
     }
 }
 
-/// Key bindings (`content/input/bindings.json5`, TDD §11). Plain data here;
-/// `il_ui` maps chord strings to key codes.
+/// Key bindings (TDD §11): the engine's defaults followed by the entries of
+/// the game's `content/input/bindings.json5`, if it has one (T5-055). An
+/// action's last entry is the one that counts. Plain data here; `il_ui`
+/// maps chord strings to key codes.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InputBindings {
@@ -1136,11 +1138,12 @@ pub struct Binding {
 }
 
 impl InputBindings {
-    /// The chords bound to `action`, in file order.
+    /// The chords bound to `action`, in file order: those of its last
+    /// entry, a game's after the engine's.
     pub fn keys_for(&self, action: &str) -> &[String] {
         self.bindings
             .iter()
-            .find(|b| b.action == action)
+            .rfind(|b| b.action == action)
             .map_or(&[], |b| b.keys.as_slice())
     }
 }

@@ -57,15 +57,85 @@ pub(crate) struct CampaignSession {
     marks: BTreeMap<String, Mark>,
 }
 
-/// Whether a file is a campaign snapshot and not a battle save: a battle
-/// save begins with the save container's magic, a campaign snapshot with
-/// its version. (The campaign's save body in that container is T5-040.)
-pub(crate) fn is_campaign_snapshot(path: &Path) -> bool {
+/// What `restore { path }` of a campaign's file gives: the session, the
+/// response's body, and the battle a save was written in.
+pub(crate) type RestoredCampaign = (
+    CampaignSession,
+    Map<String, Value>,
+    Option<il_save::CampaignBattle>,
+);
+
+/// Whether a file is a bare campaign snapshot (what `il_cli campaign run
+/// --snapshot-at` writes) and not a file of the save container: the
+/// container begins with its magic, a campaign snapshot with its version.
+fn is_campaign_snapshot(path: &Path) -> bool {
     use std::io::Read;
     let mut head = [0u8; 4];
     std::fs::File::open(path)
         .and_then(|mut file| file.read_exact(&mut head))
         .is_ok_and(|()| &head != b"ILSV")
+}
+
+/// Whether a file holds a campaign: a campaign save (T5-040, the save
+/// container with the kind `campaign`) or a bare campaign snapshot. A
+/// battle save and a replay are not.
+pub(crate) fn is_campaign_file(path: &Path) -> bool {
+    is_campaign_snapshot(path)
+        || il_save::read_header(path).is_ok_and(|h| h.kind == il_save::SaveKind::Campaign)
+}
+
+/// The campaign of a file, on the loaded content: a campaign save through
+/// `il_save::load_campaign` (the compatibility check, the migration, the
+/// lenient restore under changed content, T5-040), or a bare snapshot,
+/// which restores exactly or not at all.
+pub(crate) fn read_campaign_file(
+    path: &Path,
+    regs: &Arc<Registries>,
+) -> anyhow::Result<il_save::LoadedCampaign> {
+    let refuse = |code, message: String| -> anyhow::Error {
+        CliError::new(ExitClass::Stopped, code, message)
+            .file(path)
+            .into()
+    };
+    if !path.is_file() {
+        return Err(refuse(
+            codes::NOT_FOUND,
+            format!("no snapshot at {}", path.display()),
+        ));
+    }
+    if is_campaign_snapshot(path) {
+        let bytes = std::fs::read(path).map_err(|e| {
+            refuse(
+                codes::NOT_FOUND,
+                format!("no snapshot at {}: {e}", path.display()),
+            )
+        })?;
+        let world = CampaignWorld::restore(&bytes, regs.clone()).map_err(|e| {
+            refuse(
+                codes::NOT_A_SAVE,
+                format!(
+                    "{} is no campaign snapshot of this build: {e}",
+                    path.display()
+                ),
+            )
+        })?;
+        return Ok(il_save::LoadedCampaign {
+            world,
+            battle: None,
+            rules_state: None,
+            warnings: Vec::new(),
+            battle_dropped: false,
+        });
+    }
+    let file = il_save::read(path)
+        .map_err(|e| refuse(codes::NOT_A_SAVE, format!("{}: {e}", path.display())))?;
+    il_save::load_campaign(&file, regs).map_err(|e| {
+        let code = match e {
+            il_save::CampaignLoadError::Refused(_) => codes::CONTENT_DIFFERS,
+            _ => codes::NOT_A_SAVE,
+        };
+        refuse(code, format!("{}: {e}", path.display()))
+    })
 }
 
 /// Reads a campaign recording (JSON5): what `record { campaign }` writes
@@ -355,6 +425,7 @@ pub fn observation(world: &CampaignWorld, view: &CampaignView, agent: &[FactionI
             let mut row = Map::new();
             row.insert("province".into(), json!(p.name));
             row.insert("owner".into(), faction(p.owner));
+            row.insert("in_sight".into(), json!(p.in_sight));
             if let Some(own) = &p.own {
                 row.insert(
                     "own".into(),
@@ -364,12 +435,23 @@ pub fn observation(world: &CampaignWorld, view: &CampaignView, agent: &[FactionI
                         "public_order": own.public_order,
                         "buildings": own.buildings.iter().map(ContentId::as_str).collect::<Vec<_>>(),
                         "construction": option(own.construction.as_ref(), |(building, turns)| {
-                            json!({ "building": building.as_str(), "turns": turns })
+                            json!({
+                                "building": building.as_str(),
+                                "turns": turns,
+                                "can_cancel": own.can_cancel_construction,
+                            })
                         }),
                         "recruiting": own
                             .recruiting
                             .iter()
-                            .map(|(unit, turns)| json!({ "unit": unit.as_str(), "turns": turns }))
+                            .enumerate()
+                            .map(|(i, (unit, turns))| {
+                                json!({
+                                    "unit": unit.as_str(),
+                                    "turns": turns,
+                                    "can_cancel": own.can_cancel_recruiting.get(i).copied().unwrap_or(false),
+                                })
+                            })
                             .collect::<Vec<_>>(),
                         "unrest_turns": own.unrest_turns,
                         "captured_turn": own.captured_turn.map(|t| t.0),
@@ -925,13 +1007,7 @@ impl CampaignSession {
         let bytes = self.world.snapshot();
         let mut body = Map::new();
         if let Some(path) = path {
-            make_parent(&path)
-                .and_then(|()| {
-                    use anyhow::Context;
-                    std::fs::write(&path, &bytes)
-                        .with_context(|| format!("writing {}", path.display()))
-                })
-                .map_err(|e| PlayError::of(&e, std::slice::from_ref(&path)))?;
+            self.write_save(&path, None)?;
             body.insert("written".into(), json!([display_path(&path)]));
         }
         body.insert("snapshot_turn".into(), json!(self.world.turn().0));
@@ -944,6 +1020,24 @@ impl CampaignSession {
             },
         );
         Ok(body)
+    }
+
+    /// Writes the campaign as a campaign save (T5-040): the save container
+    /// with the campaign's snapshot and, when one is being fought in the
+    /// session, its battle.
+    pub(crate) fn write_save(
+        &self,
+        path: &Path,
+        battle: Option<il_save::CampaignBattle>,
+    ) -> Result<(), PlayError> {
+        let save = il_save::CampaignSave::of(&self.world, battle);
+        make_parent(path)
+            .and_then(|()| {
+                use anyhow::Context;
+                il_save::write(path, &save.header(&self.world), &save.to_bytes())
+                    .with_context(|| format!("writing the save {}", path.display()))
+            })
+            .map_err(|e| PlayError::of(&e, &[path.to_path_buf()]))
     }
 
     /// `restore { name }`: back to a snapshot this session took, with the
@@ -972,36 +1066,20 @@ impl CampaignSession {
         Ok(body)
     }
 
-    /// `restore { path }` of a campaign snapshot file: a session of its
-    /// own, with no recording of how the campaign came there.
+    /// `restore { path }` of a campaign save or a campaign snapshot file: a
+    /// session of its own, with no recording of how the campaign came
+    /// there, and the battle that was being fought when a save was
+    /// written, for the caller to open. Under content that has changed
+    /// since a save was written the body lists `warnings` (what was
+    /// replaced or dropped, a battle that is not continued).
     pub(crate) fn restore_file(
         regs: &Arc<Registries>,
         path: &Path,
-    ) -> Result<(Self, Map<String, Value>), PlayError> {
+    ) -> Result<RestoredCampaign, PlayError> {
         let owned = path.to_path_buf();
-        let inputs = std::slice::from_ref(&owned);
-        let bytes = std::fs::read(path).map_err(|e| {
-            PlayError::of(
-                &anyhow::Error::from(
-                    CliError::new(
-                        ExitClass::Stopped,
-                        codes::NOT_FOUND,
-                        format!("no snapshot at {}: {e}", path.display()),
-                    )
-                    .file(path),
-                ),
-                inputs,
-            )
-        })?;
-        let world = CampaignWorld::restore(&bytes, regs.clone()).map_err(|e| {
-            PlayError::new(
-                codes::NOT_A_SAVE,
-                format!(
-                    "{} is no campaign snapshot of this build: {e}",
-                    path.display()
-                ),
-            )
-        })?;
+        let loaded = read_campaign_file(path, regs)
+            .map_err(|e| PlayError::of(&e, std::slice::from_ref(&owned)))?;
+        let (world, battle, warnings) = (loaded.world, loaded.battle, loaded.warnings);
         let named = world
             .factions()
             .iter()
@@ -1013,7 +1091,10 @@ impl CampaignSession {
         body.insert("snapshot_turn".into(), json!(session.world.turn().0));
         body.insert("factions".into(), session.seats());
         body.insert("waiting".into(), waiting(&session.world));
-        Ok((session, body))
+        if !warnings.is_empty() {
+            body.insert("warnings".into(), json!(warnings));
+        }
+        Ok((session, body, battle))
     }
 
     /// `record { campaign }`: the session so far as a campaign recording.

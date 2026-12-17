@@ -339,6 +339,14 @@ impl CampaignWorld {
                 own_province(self, *province)?;
                 self.recruit(*province, *unit)
             }
+            CampaignCommandKind::CancelBuild { province } => {
+                own_province(self, *province)?;
+                self.cancel_build(*province)
+            }
+            CampaignCommandKind::CancelRecruit { province, index } => {
+                own_province(self, *province)?;
+                self.cancel_recruit(*province, *index)
+            }
             CampaignCommandKind::Research { tech } => self.set_research(me, *tech),
             // Checked now, kept for Resolution (SIM-CAMP-030).
             CampaignCommandKind::Diplomacy {

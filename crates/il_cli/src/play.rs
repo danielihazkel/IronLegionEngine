@@ -839,6 +839,9 @@ impl Protocol {
                 "step" => return self.step(fields),
                 "command" => return self.command(fields),
                 "observe" => return self.observe(fields),
+                // With a `path` the file is the campaign's save with this
+                // battle inside it (T5-040); the name marks the battle.
+                "snapshot" if fields.has("path") => return self.nested_snapshot(fields),
                 "snapshot" => return self.snapshot(fields),
                 "record" => return self.record(fields),
                 "result" => return self.nested_result(fields),
@@ -886,15 +889,46 @@ impl Protocol {
         if request == "restore"
             && let Some(Value::String(path)) = fields.map.get("path")
             && !fields.has("name")
-            && crate::play_campaign::is_campaign_snapshot(Path::new(path))
+            && crate::play_campaign::is_campaign_file(Path::new(path))
         {
             let path = PathBuf::from(path);
             let mut fields = fields;
             fields.take("path");
+            let threads = fields.uint("threads", 1, 64)?;
             fields.done("restore")?;
-            let (session, body) = CampaignSession::restore_file(&self.regs, &path)?;
+            let (session, mut body, battle) = CampaignSession::restore_file(&self.regs, &path)?;
+            // The battle the save was written in goes on where it stood,
+            // on the campaign's registries (which hold the placeholder
+            // unit when the save needs it).
+            let opened = match battle {
+                Some(battle) => {
+                    let id = session
+                        .world
+                        .pending()
+                        .map(|p| p.id.0)
+                        .expect("a save's battle has its campaign battle waiting");
+                    let regs = session.world.regs().clone();
+                    let threads = threads.map_or(1, |t| t as usize);
+                    let core = SessionCore::from_save(battle.save, regs, threads).map_err(|e| {
+                        PlayError::of(&anyhow::Error::new(e), std::slice::from_ref(&path))
+                    })?;
+                    Some((id, battle.faction, core))
+                }
+                None => None,
+            };
             self.session = None;
+            self.nested = None;
             self.campaign = Some(session);
+            if let Some((id, faction, core)) = opened {
+                let tick = core.world.tick().0;
+                body.insert("battle".to_string(), json!(id));
+                body.insert("players".to_string(), self.open(core, false));
+                body.insert("snapshot_tick".to_string(), json!(tick));
+                self.nested = Some(Nested {
+                    battle: id,
+                    faction,
+                });
+            }
             return Ok(body);
         }
         match request {
@@ -933,8 +967,11 @@ impl Protocol {
             PlayError::bad_field("mode: `resolve` needs one of Statistical, Simulated, Play")
         })?;
         f.done("resolve")?;
-        let regs = self.regs.clone();
         let campaign = self.campaign.as_mut().expect("the caller holds a campaign");
+        // The campaign's registries: the loaded content, with the
+        // placeholder unit when the campaign came from a save that needs
+        // it (T5-040).
+        let regs = campaign.world.regs().clone();
         let (pending, faction) = campaign.battle_to_answer(faction.as_ref())?;
         let setup = campaign.world.battle_setup(&pending);
         let battle = pending.id.0;
@@ -983,6 +1020,36 @@ impl Protocol {
             "result".to_string(),
             serde_json::to_value(result).unwrap_or(Value::Null),
         );
+        Ok(body)
+    }
+
+    /// `snapshot { name, path }` inside a battle of a campaign: the named
+    /// mark is the battle's, as without a path, and the file is the
+    /// campaign's save with the battle in it (T5-040), which `restore {
+    /// path }` opens again at this tick.
+    fn nested_snapshot(&mut self, mut f: Fields) -> Result<Map<String, Value>, PlayError> {
+        let path = f.string("path")?.map(PathBuf::from);
+        let battle = match (&path, self.nested, &self.session) {
+            (Some(_), Some(nested), Some(session)) => {
+                let local = session.agent.first().copied().unwrap_or(PlayerId(0));
+                let save = session.core.file_save(local).ok_or_else(|| {
+                    PlayError::new(codes::FAILED, "a battle without a setup cannot be saved")
+                })?;
+                Some(il_save::CampaignBattle {
+                    save,
+                    faction: nested.faction,
+                })
+            }
+            _ => None,
+        };
+        // The name is checked and the mark taken before the file is
+        // written, so a refused name writes nothing.
+        let mut body = self.snapshot(f)?;
+        if let (Some(path), Some(battle), Some(campaign)) = (path, battle, &self.campaign) {
+            campaign.write_save(&path, Some(battle))?;
+            body.insert("written".to_string(), json!([display_path(&path)]));
+            body.insert("snapshot_turn".to_string(), json!(campaign.world.turn().0));
+        }
         Ok(body)
     }
 
@@ -1116,7 +1183,10 @@ impl Protocol {
             })
             .collect();
         let statics = Arc::new(FrameStatics::of(&core.world));
-        let frame = BattleFrame::new(self.regs.clone(), statics.clone());
+        // The battle's own registries: a campaign from a save may fight
+        // with the placeholder unit appended to them (T5-040).
+        let regs = core.world.view().regs().clone();
+        let frame = BattleFrame::new(regs, statics.clone());
         self.session = Some(Session {
             core,
             players,

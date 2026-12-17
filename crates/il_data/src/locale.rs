@@ -168,7 +168,7 @@ impl Locale {
 
 /// Flattens a locale object into `(key, text)` pairs; non-string leaves are
 /// diagnostics.
-fn flatten(
+pub(crate) fn flatten(
     value: &SpannedValue,
     prefix: &str,
     out: &mut Vec<(String, String)>,
@@ -202,9 +202,14 @@ fn flatten(
     }
 }
 
-/// Loads every `locale/<lang>.json5` of every mod in load order.
+/// Loads the engine's own strings (T5-055, `crate::engine`), then every
+/// `locale/<lang>.json5` of every mod in load order: a game inherits the
+/// interface's labels and names an `il.*` key only to change it.
 pub fn load_locales(set: &ModSet, sources: &mut Sources, diags: &mut Diagnostics) -> Locale {
     let mut locale = Locale::new();
+    for (key, text) in crate::engine::strings() {
+        locale.insert(FALLBACK_LANGUAGE, &key, &text);
+    }
     for (mod_index, m) in set.mods.iter().enumerate() {
         let dir = m.root.join("locale");
         let Ok(entries) = std::fs::read_dir(&dir) else {

@@ -133,14 +133,14 @@
         },
         {
           "title": "snapshot",
-          "description": "Keeps this moment under a name, to come back to with `restore`. With `path` it is also written as a battle save the application can load. In a campaign session the file written is a campaign snapshot, which `restore` with that path and `il_cli campaign run --restore-from` read.",
+          "description": "Keeps this moment under a name, to come back to with `restore`. With `path` it is also written as a battle save the application can load. In a campaign session the file written is a campaign save (the save container, kind `campaign`), which `restore` with that path, `il_cli campaign run --restore-from` and the application read; inside a battle of the campaign the name marks the battle and the file is the campaign's save with the battle in it.",
           "additionalProperties": false,
           "required": ["name"],
           "properties": {
             "id": true,
             "request": { "const": "snapshot", "description": "Keep the current moment under a name, and with a path also write it as a battle save." },
             "name": { "type": "string", "pattern": "^[a-z0-9_]+$", "maxLength": 64, "description": "The snapshot's name; a second snapshot of the same name replaces the first. A session keeps at most 16 names." },
-            "path": { "$ref": "#/$defs/path", "description": "Also write the snapshot to this `.ilsv` file: a battle save that holds the recording so far and everything the session would still have fed, so `restore` with this path, or the application, continues it. A campaign session writes its campaign snapshot here, under any name." }
+            "path": { "$ref": "#/$defs/path", "description": "Also write the snapshot to this `.ilsv` file: a battle save that holds the recording so far and everything the session would still have fed, so `restore` with this path, or the application, continues it. A campaign session writes its campaign save here, under any name: the campaign's snapshot and, inside a battle of the campaign, that battle as a battle save." }
           }
         },
         {
@@ -152,7 +152,7 @@
             "id": true,
             "request": { "const": "restore", "description": "Go back to a named snapshot of this session, or load a battle save file." },
             "name": { "type": "string", "pattern": "^[a-z0-9_]+$", "maxLength": 64, "description": "A snapshot taken in this session." },
-            "path": { "$ref": "#/$defs/path", "description": "A `.ilsv` battle save (a session's `snapshot` with a path, or the application's quick save); it replaces the session's battle and its named snapshots. Or a campaign snapshot file, which starts a campaign session with no recording." },
+            "path": { "$ref": "#/$defs/path", "description": "A `.ilsv` battle save (a session's `snapshot` with a path, or the application's quick save); it replaces the session's battle and its named snapshots. Or a campaign save, or a bare campaign snapshot of `il_cli campaign run --snapshot-at`, which starts a campaign session with no recording; a save written inside a battle opens that battle again at its tick. A campaign save loads under content that has changed since it was written, with `warnings`, and its battle is then not continued (Modding SDK §8)." },
             "threads": { "type": "integer", "minimum": 1, "maximum": 64, "description": "With `path`: the simulation's threads; the session's when left out, 1 in a session without a battle." }
           }
         },
@@ -254,8 +254,8 @@
             }
           }
         },
-        "warnings": { "type": "array", "items": { "type": "string" }, "description": "`load`, and a campaign's `resolve` with `Play`: the setup check's soft findings." },
-        "battle": { "type": "integer", "minimum": 0, "description": "A campaign's `resolve` with `Play`: the number of the battle that is now open in the session." },
+        "warnings": { "type": "array", "items": { "type": "string" }, "description": "`load`, and a campaign's `resolve` with `Play`: the setup check's soft findings. `restore` of a campaign save under changed content: what differs, what was replaced or dropped, a battle that is not continued." },
+        "battle": { "type": "integer", "minimum": 0, "description": "A campaign's `resolve` with `Play`, and `restore` of a campaign save written inside a battle: the number of the battle that is now open in the session." },
         "stepped": { "type": "integer", "minimum": 0, "description": "`step`: ticks stepped by this request." },
         "stopped": { "enum": ["ticks", "tick", "phase", "event", "ended", "max_ticks"], "description": "`step`: why it stopped: the count was reached, the `until` condition came, the battle ended, or `max_ticks` ran out first. With `ended` or `max_ticks` after an `until`, `unmet` names the condition that never came." },
         "unmet": {

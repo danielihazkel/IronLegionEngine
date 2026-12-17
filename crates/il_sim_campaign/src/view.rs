@@ -82,6 +82,14 @@ pub struct ProvinceOwnView {
     pub buildings: Vec<ContentId>,
     pub construction: Option<(ContentId, u16)>,
     pub recruiting: Vec<(ContentId, u16)>,
+    /// The construction was ordered this turn: `CancelBuild` still calls
+    /// it off, with its gold back (T5-033).
+    #[serde(default)]
+    pub can_cancel_construction: bool,
+    /// For each of `recruiting`, in its order: ordered this turn, so
+    /// `CancelRecruit` with its place still calls it off (T5-033).
+    #[serde(default)]
+    pub can_cancel_recruiting: Vec<bool>,
     pub unrest_turns: u8,
     pub captured_turn: Option<Turn>,
     /// What it pays its owner at the next TurnEnd as things stand.
@@ -105,7 +113,17 @@ pub struct ProvinceView {
     /// settlement and edges are.
     pub name: String,
     pub owner: FactionId,
+    /// Whether the viewer sees what stands in the province (SIM-CAMP-004):
+    /// its own, an ally's, or one next to those. Armies are listed only
+    /// where this holds, so an empty province out of sight is not known
+    /// to be empty. True of every province in the debug view.
+    #[serde(default = "yes")]
+    pub in_sight: bool,
     pub own: Option<ProvinceOwnView>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -318,6 +336,10 @@ impl CampaignWorld {
                 id: p.id,
                 name: map.provinces[usize::from(p.id.0)].id.clone(),
                 owner: p.owner,
+                in_sight: match me {
+                    None => true,
+                    Some(f) => real && self.sees_province(f, p.id),
+                },
                 own: knows(p.owner).then(|| ProvinceOwnView {
                     population: p.population,
                     tax_level: p.tax_level,
@@ -335,6 +357,8 @@ impl CampaignWorld {
                         .iter()
                         .map(|&(u, turns)| (regs.units.id_of(u).clone(), turns))
                         .collect(),
+                    can_cancel_construction: self.can_cancel_construction(p.id),
+                    can_cancel_recruiting: self.can_cancel_recruiting(p.id),
                     unrest_turns: p.unrest_turns,
                     captured_turn: p.captured_turn,
                     income: self.province_income(p.id),

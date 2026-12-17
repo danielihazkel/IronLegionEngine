@@ -46,7 +46,7 @@ What a new thing touches:
 - **A general:** every side of a scenario names one (`general`), a unit type of `category: "general"`, as the scaffold's captains are; he rides in the regiment its `bodyguard` names (SIM-GEN-001).
 - **An ability:** `content/abilities/`, the unit's `abilities` list, and a `use_ability` action in `content/ai/actions/regiment_default.json5`, or the engine AI never uses it.
 - **Terrain:** the game's own `content/zones/terrain.json5` sets what marsh, forest or a ford do; a map script paints them.
-- **Every string a player reads** is a key in `locale/en.json5`.
+- **Every string a player reads** is a key in `locale/en.json5`. The engine's own labels and keys are inherited; `cargo run -q -p il_cli -- describe interface` lists them, and the game names one only to change it.
 
 **Assets** are made from recipes: `assets_src/` in, `assets/` and `content/sprites/` out (docs/08 §5i, docs/10 §8).
 
@@ -220,5 +220,5 @@ The push starts CI: the guard on Windows and on Linux. The nightly accepts every
 - **What to load:** `--content-root`, `--mod`, `--scenarios-dir`, `--replay`, `--replays-dir`, `--saves-dir`, `--settings`, `--ai` (players handed to the engine AI).
 - **How to run:** `--threads`, `--single-thread-sim`, `--single-thread-render`, `--mute`, `--show-keys` (locale keys instead of text), `--bench-sprites`.
 - **Without a window:** `--offscreen`, `--size`, `--adapter`, `--script` with `--out`, `--audio-log`, `--json`.
-- **Measuring:** `--perf-report` with `--from-tick`, `--ticks`, `--zoom-sweep`, `--stages`, `--assert`.
-- **`shot`:** a scenario or `--replay`, or `--list`; `--tick`, `--out`, `--name`, `--camera`, `--observer` (a side's fog), `--overlay`, `--ui`, `--size`, `--seed`, `--ai`, `--only` (names from the list), `--adapter`, `--content-root`, `--mod`, `--threads`, `--audio-log`, `--json`.
+- **Measuring:** `--perf-report` with `--from-tick`, `--ticks`, `--zoom-sweep`, `--stages`, `--assert`; a campaign map with `--campaign`, `--turn`, `--faction`, `--seed`, `--frames`.
+- **`shot`:** a scenario or `--replay`, or `--list`, or `--campaign` (a campaign map: `--turn`, `--faction`, `--hover`, `--select`); `--tick`, `--out`, `--name`, `--camera`, `--observer` (a side's fog), `--overlay`, `--ui`, `--size`, `--seed`, `--ai`, `--only` (names from the list), `--adapter`, `--content-root`, `--mod`, `--threads`, `--audio-log`, `--json`.
