@@ -200,6 +200,7 @@ cargo run -q -p il_cli -- sweep tests/scenarios/bands/melee_cavalry_rear_charge.
 - A scenario file runs `--seeds` seeds (10 unless given) from its own seed; a band file brings its own seeds, tick limit and mods. `--seed-base`, `--max-ticks` and `--jobs` (seeds in parallel) change that.
 - Each combination is a small mod generated for the run. `--keep target/sweep` keeps them: a combination that works can be copied into the game as it is.
 - A field or an item that does not exist stops the command before anything runs (`cli.unknown_override`, exit code 2). `--json` gives the table with every seed's outcome.
+- A campaign band file (§5q) is swept in a scenario's place, over content and rules: `sweep game/campaign_bands/steady.json5 --jobs 8 --set rules.diplomacy.accept_threshold.peace=-25,-45`. A row then reads `combination | content hash | seeds | turn | <faction> alive … provinces mean±spread treasury … soldiers … | … | wars | captures | rebellions | destroyed | won | rejected | bands H/J`: what each faction has at the last turn, how often each event came about a seed, and how many of the file's clauses held. `--turns T` cuts the seeds short, as `--max-ticks` does a battle's.
 
 ### 5f. Ask the engine what it has (`il_cli describe`, `il_cli schema`, T4-011)
 
@@ -323,7 +324,7 @@ The captures are drawn by `il_app`, which the command starts itself: the one bes
 ### 5l. Is the engine still whole? (`il_cli guard`, T4-051)
 
 ```
-cargo run --release -q -p il_cli -- guard                       # everything CI runs: fmt, clippy, the rules, the tests, the hash goldens, the band smoke, every game's quick acceptance, the bench comparison
+cargo run --release -q -p il_cli -- guard                       # everything CI runs: fmt, clippy, the rules, the tests, the hash goldens, the band smoke (battles and the campaign), every game's quick acceptance, the bench comparison
 cargo run -q -p il_cli -- guard --quick                         # between edits: fmt, clippy on what changed, the dependency and docs rules, a determinism smoke
 cargo run -q -p il_cli -- guard --only dep_rules --only docs_rule    # one or two steps
 cargo run --release -q -p il_cli -- guard --profile headless    # the packages that need no GPU, window or audio (a bare Linux machine)
@@ -438,6 +439,24 @@ cargo test -p il_cli --test play_campaign
 
   `Statistical` takes the formula's result, at the odds shown. `Simulated` has the engine fight it for both sides (for at most `autoresolve.max_ticks`; a battle that ends at the limit exactly went to the defender by the clock, which the engine's two sides no longer let happen on the flagship's maps, T5-032; it takes some seconds, most of the battle being the march). Both apply the result and run the turn on, and the response has the `result`, the events (`BattleResolved`, `ProvinceCaptured`, a general's death or ransom, an army destroyed) and the next `waiting`. `Play` opens the battle inside the session: from then on `step`, `command`, `observe`, `snapshot` and `record` are the battle's, as in §5c, and every response has the battle's `tick` and `phase` beside the campaign's `turn`; `end_turn` and `resolve` are refused (`play.battle_open`). When the battle has ended, `result` applies it and the session is the campaign's again. A battle between two factions the engine plays does not stop the turn: the formula resolves it and its events are in the `end_turn`'s list. `docs/schemas/examples/play.campaign-battle.jsonl` is a session with a battle, and `cargo test -p il_cli --test play_campaign_battle` fights one to its end.
 - `step` and `result` are a battle's requests and are refused in a campaign that has no battle open (`play.not_a_battle`).
+
+### 5q. What must hold over a campaign's seeds (`il_cli campaign bands`, T5-031)
+
+A campaign's numbers are tuned as a battle's are: a campaign band file states what must hold when the engine plays every faction over many seeds, and `campaign bands` plays the seeds and says whether it does (Agent Interface Spec §5.7; the clauses are in Simulation Spec §15.3.1).
+
+```
+cargo run --release -q -p il_cli -- campaign bands --jobs 8                 # the game's own: game/campaign_bands/
+cargo run -q -p il_cli -- campaign bands --seeds 1 --turns 6                # a smoke run: one seed, six turns
+cargo run -q -p il_cli -- campaign bands tests/campaign_bands --jobs 3      # the two test campaigns: four clauses fail, exit code 1
+cargo run --release -q -p il_cli -- sweep game/campaign_bands/steady.json5 --jobs 8 --set rules.diplomacy.accept_threshold.peace=-25,-45
+cargo test -p il_cli --test campaign_bands
+cargo test -p il_tests --test campaign_bands                               # the flagship's, in full, on every push
+```
+
+- **A file** names a `campaign` and has a `bands` block: `seeds`, `seed_base`, `turns` and `assertions`. A clause is `alive_at`, `value_at`, `happens_by`, `not_before` or `no_rejected_commands`; `faction: "*"` is every power, never the rebels; "at turn T" is the world standing at turn T. `il_cli schema campaign-bands` prints the schema, and `game/campaign_bands/steady.json5` is the worked example.
+- **What it prints.** A row a clause: the file, the clause, the seeds it held in, the fraction it needs, `pass`, `FAIL` or `skip`; under a failing clause the seeds it missed; under each file a line of what the seeds came to (wars, captures, rebellions, powers destroyed, seeds won, each faction's provinces at the end).
+- **Exit code 1** when a clause does not hold (`check.band_not_held`) or a file cannot be run (a map or a faction the content has not, a clause about a turn the file does not play to, a misspelt field).
+- **Tuning with it.** Change a number in the game's files and run it again; or sweep the number over values (the fourth line above) and read `bands H/J` at the end of each row. The flagship's twenty seeds of sixty turns take about a second, two hundred seeds two.
 
 ## 6. Mods
 

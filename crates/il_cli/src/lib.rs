@@ -9,6 +9,7 @@ pub mod autoresolve;
 pub mod bands;
 pub mod bench;
 pub mod campaign;
+pub mod campaign_bands;
 pub mod campaign_map;
 pub mod checks;
 pub mod cli;

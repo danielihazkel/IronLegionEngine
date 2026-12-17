@@ -348,6 +348,31 @@ fn every_subcommand_speaks_the_envelope() {
             vec!["campaign", "run", "rome:mediterranean", "--turns", "2"],
             0,
         ),
+        // The campaign's bands (T5-031): a file with a clause that does
+        // not hold, and the same file swept over a rules number.
+        (
+            vec![
+                "campaign",
+                "bands",
+                "tests/campaign_bands/quiet.json5",
+                "--seeds",
+                "1",
+            ],
+            1,
+        ),
+        (
+            vec![
+                "sweep",
+                "tests/campaign_bands/quiet.json5",
+                "--seeds",
+                "1",
+                "--turns",
+                "3",
+                "--set",
+                "rules.campaign.free_upkeep=0,10",
+            ],
+            0,
+        ),
         // The asset commands (T4-040): the block sheet brought in as a
         // grid, then packed; the flagship linted and a unit's sheet drawn.
         (
@@ -532,6 +557,20 @@ fn every_subcommand_speaks_the_envelope() {
                 assert_eq!(&bytes[1..4], b"PNG");
                 assert_eq!(d["checksum"], il_cli::plot::checksum(&bytes));
             }
+            "sweep" if args[1].contains("campaign_bands") => {
+                assert!(codes(&e).is_empty());
+                let d = &e["data"];
+                assert_eq!(d["campaign"], "cm:marches");
+                assert_eq!(
+                    (d["seeds"].as_u64(), d["turns"].as_u64()),
+                    (Some(1), Some(3))
+                );
+                let rows = d["rows"].as_array().unwrap();
+                assert_eq!(rows.len(), 2);
+                assert_eq!(rows[1]["combination"], "rules.campaign.free_upkeep=10");
+                assert_eq!(rows[0]["factions"][0]["faction"], "rome:rome");
+                assert_eq!(rows[0]["outcomes"][0]["turn"], 3);
+            }
             "sweep" => {
                 assert!(codes(&e).is_empty());
                 let d = &e["data"];
@@ -593,6 +632,16 @@ fn every_subcommand_speaks_the_envelope() {
                         assert_eq!(d["checksum"], il_cli::plot::checksum(&bytes));
                     }
                 }
+            }
+            "campaign" if args[1] == "bands" => {
+                assert_eq!(codes(&e), ["check.band_not_held"]);
+                let d = &e["data"];
+                assert_eq!(
+                    (d["passed"].as_u64(), d["failed"].as_u64()),
+                    (Some(4), Some(1))
+                );
+                assert_eq!(d["files"][0]["campaign"], "cm:marches");
+                assert_eq!(d["files"][0]["outcomes"][0]["seed"], 1);
             }
             "campaign" if args[1] == "run" => {
                 assert!(codes(&e).is_empty());

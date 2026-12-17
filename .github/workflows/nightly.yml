@@ -40,6 +40,15 @@ jobs:
       - name: The engine's two sides find each other on every campaign battle
         run: cargo test --release -p il_cli --test campaign_battles -- --ignored --nocapture
 
+      # T5-031 (REQ-TEST-004, Simulation Spec 15.3): the flagship's campaign
+      # bands over their full seed counts: the engine plays every faction of
+      # `rome:mediterranean` for sixty turns, twenty seeds, and the steady
+      # campaign's six statements hold. Seconds; every push runs the same
+      # seeds as a test (`tests/tests/campaign_bands.rs`), and here the
+      # command itself says so in release.
+      - name: The flagship's campaign bands (20 seeds, 60 turns)
+        run: cargo run --release -q -p il_cli -- campaign bands --jobs 4
+
       # T5-029 (REQ-PERF-009): thirty powers play a hundred turns, each turn
       # timed. The runner's time is no criterion (the target PC's run with the
       # threshold is docs/evidence/phase5/campaign_30.md), so no `--assert`

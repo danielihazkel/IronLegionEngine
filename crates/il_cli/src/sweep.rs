@@ -8,6 +8,11 @@
 //! scenario.<path>=…`, T5-082): the file is read as JSON, the field is set
 //! in a copy of it, and the copy is what the combination runs.
 //!
+//! A campaign band file in the scenario's place is swept as a campaign
+//! (T5-031): the same `--set` over content and rules, the seeds run by the
+//! campaign band harness ([`crate::campaign_bands::run_file`]), and a row
+//! of what each faction has at the last turn.
+//!
 //! A combination is a generated overlay mod, loaded after the game and the
 //! `--mod` folders exactly as a hand-written one is (`tests/mods/` holds
 //! such mods): an override file per content item, a rules file per rules
@@ -35,6 +40,15 @@ use crate::bands::{
 };
 use crate::codes;
 use crate::output::{CliError, ExitClass, bad_argument, display_path};
+
+/// A scratch folder of this sweep alone: two sweeps of one process (the
+/// tests run several at once) must not share one, since each removes its
+/// own when it is done.
+fn scratch_dir() -> PathBuf {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    std::env::temp_dir().join(format!("il_sweep_{}_{n}", std::process::id()))
+}
 
 /// The most combinations one sweep runs.
 pub const COMBINATION_CAP: usize = 256;
@@ -75,6 +89,8 @@ pub struct SweepOptions {
     pub jobs: usize,
     /// Stop every seed here at the latest.
     pub max_ticks: Option<u32>,
+    /// Stop every seed of a campaign band file at this turn at the latest.
+    pub turns: Option<u32>,
     /// Keep the generated overlay mods in this folder.
     pub keep: Option<PathBuf>,
     pub content_root: PathBuf,
@@ -616,6 +632,17 @@ pub struct SweepReport {
 /// prints one row per combination.
 pub fn sweep(opts: &SweepOptions, out: &mut dyn Write) -> anyhow::Result<SweepReport> {
     let base = crate::load_registries_with_mods(&opts.content_root, &opts.mods)?;
+    // A campaign band file is told from a battle's by what it holds.
+    if let Ok(json) = crate::campaign_bands::read_json(&opts.scenario)
+        && crate::campaign_bands::is_campaign_file(&json)
+    {
+        return sweep_campaign(opts, &base, json, out);
+    }
+    if opts.turns.is_some() {
+        return Err(bad_argument(
+            "--turns cuts a campaign band file; a battle is cut with --max-ticks",
+        ));
+    }
     // The file is read once: a `--set scenario.…` is checked against it.
     let file = opts
         .sets
@@ -688,7 +715,7 @@ pub fn sweep(opts: &SweepOptions, out: &mut dyn Write) -> anyhow::Result<SweepRe
         .unwrap_or_else(|| "scenario".to_string());
     // The overlays live in the folder asked for, or in a scratch folder
     // that goes when the sweep is done.
-    let scratch = std::env::temp_dir().join(format!("il_sweep_{}", std::process::id()));
+    let scratch = scratch_dir();
     let overlays = opts.keep.clone().unwrap_or_else(|| scratch.clone());
 
     let mut rows = Vec::new();
@@ -770,6 +797,235 @@ pub fn sweep(opts: &SweepOptions, out: &mut dyn Write) -> anyhow::Result<SweepRe
             "seeds": seeds,
             "seed_base": bands.seed_base,
             "tick_limit": tick_limit,
+            "kept": opts.keep.as_deref().map(display_path),
+            "rows": rows,
+        }),
+    })
+}
+
+/// A faction's number over the seeds: its mean and spread.
+fn mean_spread(values: &[f64]) -> Value {
+    json!({ "mean": round(mean(values)), "spread": round(spread(values)) })
+}
+
+/// One combination's row of a campaign: what each faction has at the last
+/// turn, how often each event came about, and how the file's clauses fared.
+fn campaign_row(
+    label: &str,
+    hash: u64,
+    outcomes: &[crate::campaign_bands::CampaignSeedOutcome],
+    assertions: &[crate::bands::AssertionResult],
+    chosen: Value,
+) -> Value {
+    let column = |faction: &str, column: &str| -> Vec<f64> {
+        outcomes
+            .iter()
+            .filter_map(|o| o.last.iter().find(|row| row["faction"] == faction))
+            .map(|row| row[column].as_f64().unwrap_or(0.0))
+            .collect()
+    };
+    let factions: Vec<Value> = outcomes
+        .first()
+        .map(|first| {
+            first
+                .last
+                .iter()
+                .map(|row| {
+                    let faction = row["faction"].as_str().unwrap_or_default();
+                    let alive = outcomes
+                        .iter()
+                        .filter_map(|o| o.last.iter().find(|row| row["faction"] == faction))
+                        .filter(|row| row["destroyed"] == Value::Bool(false))
+                        .count();
+                    json!({
+                        "faction": faction,
+                        "rebels": row["rebels"],
+                        "alive": round(alive as f64 / outcomes.len().max(1) as f64),
+                        "provinces": mean_spread(&column(faction, "provinces")),
+                        "treasury": mean_spread(&column(faction, "treasury")),
+                        "income": mean_spread(&column(faction, "income")),
+                        "soldiers": mean_spread(&column(faction, "soldiers")),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let events: Map<String, Value> = crate::campaign_bands::event_means(outcomes)
+        .into_iter()
+        .map(|(name, mean)| (name.to_string(), json!(round(mean))))
+        .collect();
+    let bands: Vec<Value> = assertions
+        .iter()
+        .map(|a| json!({ "name": a.name, "held": a.held, "status": a.status }))
+        .collect();
+    json!({
+        "combination": label,
+        "overrides": chosen,
+        "content_hash": format!("{hash:016x}"),
+        "seeds": outcomes.len(),
+        "turn": outcomes.iter().map(|o| o.turn).min().unwrap_or(0),
+        "factions": factions,
+        "events": events,
+        "rejected": outcomes.iter().map(|o| u64::from(o.rejected)).sum::<u64>(),
+        "bands": bands,
+        "outcomes": outcomes,
+    })
+}
+
+/// A campaign's row as one line of text.
+fn campaign_line(row: &Value) -> String {
+    let number = |v: &Value| v.as_f64().unwrap_or(0.0);
+    let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+    let factions: Vec<String> = list(&row["factions"])
+        .iter()
+        .map(|f| {
+            format!(
+                "{} alive {:.2} provinces {:.1}±{:.1} treasury {:.0}±{:.0} soldiers {:.0}±{:.0}",
+                f["faction"].as_str().unwrap_or_default(),
+                number(&f["alive"]),
+                number(&f["provinces"]["mean"]),
+                number(&f["provinces"]["spread"]),
+                number(&f["treasury"]["mean"]),
+                number(&f["treasury"]["spread"]),
+                number(&f["soldiers"]["mean"]),
+                number(&f["soldiers"]["spread"]),
+            )
+        })
+        .collect();
+    let bands = list(&row["bands"]);
+    let held = bands.iter().filter(|b| b["status"] == "pass").count();
+    let judged = bands.iter().filter(|b| b["status"] != "skip").count();
+    format!(
+        "{} | {} | seeds {} | turn {} | {} | wars {:.1} | captures {:.1} | rebellions {:.1} | destroyed {:.1} | won {:.1} | rejected {} | bands {}/{}",
+        row["combination"].as_str().unwrap_or_default(),
+        row["content_hash"].as_str().unwrap_or_default(),
+        row["seeds"],
+        row["turn"],
+        factions.join(" | "),
+        number(&row["events"]["war_declared"]),
+        number(&row["events"]["province_captured"]),
+        number(&row["events"]["rebellion"]),
+        number(&row["events"]["faction_destroyed"]),
+        number(&row["events"]["victory"]),
+        row["rejected"],
+        held,
+        judged,
+    )
+}
+
+/// [`sweep`] for a campaign band file (T5-031): every combination of
+/// overrides plays the file's campaign over its seeds.
+fn sweep_campaign(
+    opts: &SweepOptions,
+    base: &Arc<Registries>,
+    json: Value,
+    out: &mut dyn Write,
+) -> anyhow::Result<SweepReport> {
+    use crate::campaign_bands as campaign;
+    if opts.max_ticks.is_some() {
+        return Err(bad_argument(
+            "--max-ticks cuts a battle; a campaign band file is cut with --turns",
+        ));
+    }
+    if let Some(spec) = opts.sets.iter().find(|s| s.starts_with("scenario.")) {
+        return Err(bad_argument(format!(
+            "--set {spec}: a campaign band file has no scenario to change; `--seeds`, `--seed-base` and `--turns` change how a sweep runs"
+        )));
+    }
+    let overrides = opts
+        .sets
+        .iter()
+        .map(|spec| parse_override(spec, base))
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    let combos = combinations(&overrides);
+    if combos.len() > COMBINATION_CAP {
+        return Err(bad_argument(format!(
+            "{} combinations: a sweep runs at most {COMBINATION_CAP}; give fewer values, or sweep the fields one at a time",
+            combos.len()
+        )));
+    }
+    if opts.seeds == Some(0) {
+        return Err(bad_argument("--seeds takes at least 1"));
+    }
+    let file = campaign::file_from_value(json, &opts.scenario)?;
+    let seeds = opts.seeds.unwrap_or(file.bands.seeds).max(1);
+    let seed_base = opts.seed_base.unwrap_or(file.bands.seed_base);
+    let turns = opts
+        .turns
+        .map_or(file.bands.turns, |t| t.min(file.bands.turns));
+    let game = base.mods.first().map_or("game", |m| m.id.as_str());
+    let stem = opts
+        .scenario
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "campaign".to_string());
+    let scratch = scratch_dir();
+    let overlays = opts.keep.clone().unwrap_or_else(|| scratch.clone());
+
+    let mut rows = Vec::new();
+    let result = (|| -> anyhow::Result<()> {
+        for (n, chosen) in combos.iter().enumerate() {
+            let label = if overrides.is_empty() {
+                "(as written)".to_string()
+            } else {
+                overrides
+                    .iter()
+                    .zip(chosen)
+                    .map(|(o, i)| format!("{}={}", o.label, o.values[*i]))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            let picked: Map<String, Value> = overrides
+                .iter()
+                .zip(chosen)
+                .map(|(o, i)| (o.label.clone(), o.values[*i].clone()))
+                .collect();
+            let mut extra = file.bands.mods.clone();
+            if !overrides.is_empty() {
+                let name = format!("sweep_{stem}_{n}");
+                let dir = overlays.join(&name);
+                let _ = std::fs::remove_dir_all(&dir);
+                write_overlay(&dir, &name, game, &overrides, chosen)?;
+                extra.push(dir);
+            }
+            let regs = registries_for(
+                base,
+                &opts.content_root,
+                &opts.mods,
+                &extra,
+                &opts.scenario,
+                "the mods of this combination",
+            )?;
+            let map = campaign::map_of(&file, &regs, &opts.scenario)?;
+            let outcomes =
+                campaign::run_file(&map, seed_base, seeds, turns, opts.jobs.max(1), &regs)
+                    .with_context(|| format!("the combination {label}"))?;
+            let assertions = campaign::evaluate(&file.bands, &outcomes)
+                .map_err(|e| crate::output::in_file(e, &opts.scenario))?;
+            let row = campaign_row(
+                &label,
+                regs.content_registry_hash,
+                &outcomes,
+                &assertions,
+                Value::Object(picked),
+            );
+            writeln!(out, "{}", campaign_line(&row))?;
+            rows.push(row);
+        }
+        Ok(())
+    })();
+    if opts.keep.is_none() {
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
+    result?;
+
+    Ok(SweepReport {
+        data: json!({
+            "scenario": display_path(&opts.scenario),
+            "campaign": file.campaign,
+            "seeds": seeds,
+            "seed_base": seed_base,
+            "turns": turns,
             "kept": opts.keep.as_deref().map(display_path),
             "rows": rows,
         }),

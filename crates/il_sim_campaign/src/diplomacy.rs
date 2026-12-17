@@ -816,8 +816,8 @@ mod tests {
         // Of 30: twenty points to spare, so 1000 may be asked for.
         w.relations.attitude[at] = S::from_i32(30);
         assert_eq!(need(&w), one(ProposeTrade, true, -1000));
-        // Peace from −40 wants −25: 750. Alliance from 20 wants 40: 1000.
-        stand(&mut w, ROME, GREECE, War, -40);
+        // Peace from −60 wants −45: 750. Alliance from 20 wants 40: 1000.
+        stand(&mut w, ROME, GREECE, War, -60);
         assert_eq!(need(&w), one(ProposePeace, false, 750));
         stand(&mut w, ROME, GREECE, Trade, 20);
         assert_eq!(need(&w), one(ProposeAlliance, false, 1000));
@@ -1121,7 +1121,7 @@ mod tests {
         place(&mut w, 2, POLIS);
         w.armies.get_mut(&ArmyId(2)).unwrap().path = vec![SATRAP];
         place(&mut w, 5, RIPA);
-        // Greece thinks −40 of Rome and peace wants −25: 750 gold.
+        // Greece thinks −60 of Rome and peace wants −45: 750 gold.
         assert_eq!(w.offer_needs(ROME, GREECE)[0].gold_needed, Some(750));
         ask(&mut w, ROME, GREECE, ProposePeace, 750).unwrap();
         let events = resolve(&mut w);
@@ -1163,7 +1163,7 @@ mod tests {
                 },
             ]
         );
-        assert_eq!(att(&w, ROME, GREECE), S::from_i32(-40 - 20));
+        assert_eq!(att(&w, ROME, GREECE), S::from_i32(-60 - 20));
 
         // No province to go to: Rome's armies stand in both of Greece's
         // when Persia leaves the alliance with a Greek army in satrap.
@@ -1275,9 +1275,9 @@ mod tests {
             assert!(att(&w, PERSIA, GREECE) >= S::ZERO, "the other way too");
             last = greek(&w);
         }
-        // Toward the enemy the war itself thaws, from −40 by a quarter a
+        // Toward the enemy the war itself thaws, from −60 by a quarter a
         // turn (weariness +0.5, the border −0.5, the drift +0.25).
-        assert_eq!(att(&w, GREECE, ROME), points(-4000 + 25 * 6));
+        assert_eq!(att(&w, GREECE, ROME), points(-6000 + 25 * 6));
 
         // The same turns with Rome at peace with Persia: no common enemy,
         // and the border cools the two by a quarter point a turn.
@@ -1292,10 +1292,10 @@ mod tests {
 
     #[test]
     fn attitudes_start_from_the_relations_of_the_map() {
-        // War −40, alliance 40; nothing toward the rebels.
+        // War −60, alliance 40; nothing toward the rebels.
         let w = marches(&[]);
-        assert_eq!(att(&w, ROME, GREECE), S::from_i32(-40));
-        assert_eq!(att(&w, PERSIA, ROME), S::from_i32(-40));
+        assert_eq!(att(&w, ROME, GREECE), S::from_i32(-60));
+        assert_eq!(att(&w, PERSIA, ROME), S::from_i32(-60));
         assert_eq!(att(&w, GREECE, PERSIA), S::from_i32(40));
         assert_eq!(att(&w, ROME, REBELS), S::ZERO);
         // Peace 0 in the flagship; trade 20 on the test map of two shores.

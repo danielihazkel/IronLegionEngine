@@ -916,16 +916,46 @@ fn step_hash_goldens(opts: &GuardOptions, changed: &anyhow::Result<Changes>) -> 
     done
 }
 
+/// The turns a campaign band file is played in the smoke run.
+const SMOKE_TURNS: u32 = 6;
+
 fn step_bands_smoke(opts: &GuardOptions) -> Done {
     let mut bands = crate::bands::BandOptions::new(opts.root.join("tests/scenarios/bands"));
     bands.content_root = opts.root.join("game");
     bands.seeds = Some(1);
     bands.max_ticks = Some(200);
     bands.jobs = std::thread::available_parallelism().map_or(4, usize::from);
+    // The flagship's campaign bands too (T5-031): one seed and a few
+    // turns, to see that each file loads, its campaign plays and the
+    // engine's factions give no command the rules refuse.
+    let mut campaign = crate::campaign_bands::CampaignBandOptions::new(
+        opts.root.join("game").join(crate::campaign_bands::FOLDER),
+    );
+    campaign.content_root = opts.root.join("game");
+    campaign.seeds = Some(1);
+    campaign.turns = Some(SMOKE_TURNS);
+    campaign.jobs = bands.jobs;
+    let campaigns = match crate::campaign_bands::run_bands(&campaign, &mut std::io::sink()) {
+        Ok(report) if report.rejected == 0 && report.failed == 0 => report.files.len(),
+        Ok(report) => {
+            return Done::fail(
+                "a campaign band file did not play its first turns cleanly",
+                vec![DiagnosticOut::error(
+                    codes::GUARD_BANDS,
+                    format!(
+                        "the campaign band files' smoke run ({SMOKE_TURNS} turns, one seed): {} commands of the engine's factions were refused, {} assertions did not hold",
+                        report.rejected, report.failed
+                    ),
+                )],
+            );
+        }
+        Err(e) => return Done::stopped(&e),
+    };
     match crate::bands::run_bands(&bands, &mut std::io::sink()) {
         Ok(report) if report.rejected_scripted == 0 => Done::pass(format!(
-            "{} band files ran one seed for 200 ticks",
-            report.files.len()
+            "{} band files ran one seed for 200 ticks, {campaigns} campaign band {} one seed for {SMOKE_TURNS} turns",
+            report.files.len(),
+            if campaigns == 1 { "file" } else { "files" }
         )),
         Ok(report) => Done::fail(
             "a scripted band file had commands rejected",
