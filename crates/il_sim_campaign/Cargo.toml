@@ -7,6 +7,7 @@ license.workspace = true
 description = "Iron Legion headless campaign simulation (Phase 5)."
 
 [dependencies]
+il_ai.workspace = true
 il_core.workspace = true
 il_data.workspace = true
 il_sim_battle.workspace = true

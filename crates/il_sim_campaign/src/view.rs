@@ -48,6 +48,17 @@ pub struct FactionOwnView {
     pub ended: bool,
 }
 
+/// What an engine faction chose in one category at its last `AiPhase`
+/// (SIM-CAMP-050): the debug view alone has it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AiChoiceView {
+    pub channel: il_data::Channel,
+    /// The action's name in the faction's campaign action set.
+    pub action: String,
+    pub score: S,
+    pub subject: crate::ai::AiSubject,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FactionView {
     pub id: FactionId,
@@ -58,6 +69,9 @@ pub struct FactionView {
     /// How many provinces it owns: owners are known to all.
     pub provinces: u16,
     pub own: Option<FactionOwnView>,
+    /// Its choices at the last `AiPhase`, in the order it made them; empty
+    /// in every fair view.
+    pub ai: Vec<AiChoiceView>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -277,6 +291,23 @@ impl CampaignWorld {
                     next_seq: f.next_seq,
                     ended: f.ended,
                 }),
+                ai: match (me, self.ai_of(f.id)) {
+                    (None, Some((_, set))) => self
+                        .ai_choices(f.id)
+                        .iter()
+                        .map(|c| AiChoiceView {
+                            channel: c.channel,
+                            action: set
+                                .actions
+                                .get(usize::from(c.action))
+                                .map(|a| a.name.clone())
+                                .unwrap_or_default(),
+                            score: c.score,
+                            subject: c.subject,
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                },
             })
             .collect();
 

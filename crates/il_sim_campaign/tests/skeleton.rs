@@ -19,7 +19,7 @@ use il_sim_campaign::{
 /// The hash of the flagship's campaign, seed 1, the engine playing every
 /// faction, after one `end_turn`. It moves whenever a step of the turn is
 /// built or the flagship's start changes; say which in the commit.
-const AFTER_ONE_TURN: u64 = 0xf7d8_a716_ac2c_675d;
+const AFTER_ONE_TURN: u64 = 0x37f5_bf9c_5e35_fea2;
 
 fn flagship() -> Arc<Registries> {
     static REGS: OnceLock<Arc<Registries>> = OnceLock::new();
@@ -41,7 +41,16 @@ fn start(humans: &[&str]) -> CampaignStart {
     }
 }
 
+/// The flagship's campaign with the engine's factions giving no orders:
+/// the skeleton of a turn, one rule at a time.
 fn world(humans: &[&str]) -> CampaignWorld {
+    let mut world = playing(humans);
+    world.set_engine_idle(true);
+    world
+}
+
+/// The same with the engine's factions playing.
+fn playing(humans: &[&str]) -> CampaignWorld {
     CampaignWorld::new(&start(humans), flagship()).expect("the flagship's campaign starts")
 }
 

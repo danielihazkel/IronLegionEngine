@@ -1,12 +1,13 @@
 //! T2-082: the army AI (SIM-AI-010..014): stance and its hysteresis, the
 //! blind target, the stepping line, skirmishers, flank groups and the
 //! charge trigger, the defend ground, counter-charges, reserves and the
-//! retreat with its cavalry screen.
+//! retreat with its cavalry screen. T5-032 (SIM-AI-015): the battle that
+//! names the side its time limit favours.
 
 mod common;
 
 use il_core::{PlayerId, RegimentId, S, Scalar, Tick, V2};
-use il_sim_battle::ai::army::{ArmyContext, choose_stance, highest_ground};
+use il_sim_battle::ai::army::{ArmyContext, choose_stance, defender_ground, highest_ground};
 use il_sim_battle::ai::inputs::SideSnapshot;
 use il_sim_battle::components::{Anchor, Morale, OrderKind};
 use il_sim_battle::flow_battle::zone_centre;
@@ -636,8 +637,14 @@ fn skirmishers_stand_off_from_the_enemy_line_and_aim_at_it() {
 #[test]
 fn standoff_ends_after_its_cap() {
     let regs = common::regs_with_mod("quick_standoff");
-    let cap = regs.ai_profiles.iter().next().unwrap().1.standoff_max_ticks;
-    assert_eq!(cap, 300);
+    // The mod caps the flagship's profile and each power's own copy of it.
+    let caps: Vec<u32> = regs
+        .ai_profiles
+        .iter()
+        .map(|(_, p)| p.standoff_max_ticks)
+        .collect();
+    assert_eq!(caps, [300; 4]);
+    let cap = caps[0];
     let mut w = BattleWorld::new(&screened_enemy(350), regs).unwrap();
     let mut since: Option<(Tick, S)> = None;
     let mut closed_at: Option<Tick> = None;
@@ -774,4 +781,164 @@ fn line_wider_than_the_map_folds_onto_a_double_line() {
         let hi = lateral.iter().fold(-S::from_i32(1000), |a, b| a.max(*b));
         assert!(hi - lo < room, "row {row:?} spans {lo:?}..{hi:?}");
     }
+}
+
+// ---- SIM-AI-015 (T5-032): a battle that names the side its limit favours ----
+
+/// The two zone centres of the test field.
+fn zones() -> (V2, V2) {
+    let w = common::world(1);
+    (zone_centre(w.map(), 0), zone_centre(w.map(), 1))
+}
+
+/// A hastati regiment of side 255 at `p`.
+fn engine_at(id: u32, p: V2, dx: f32, fatigue: f32) -> RegimentSetup {
+    let p = p + V2::from_f32_data(dx, 0.0);
+    RegimentSetup {
+        fatigue,
+        ..at(
+            id,
+            "rome:hastati",
+            120,
+            p.x.to_f32_render(),
+            p.y.to_f32_render(),
+            0.0,
+        )
+    }
+}
+
+/// Two engine armies, each in its zone and out of the other's sight; side
+/// 1 is the side the time limit favours when `named`.
+fn zone_to_zone(named: bool, fatigue: f32) -> BattleSetup {
+    let (z0, z1) = zones();
+    assert!(z0.distance(z1) > S::from_i32(300), "out of sight");
+    let mut s = setup(vec![
+        side(
+            255,
+            0,
+            vec![
+                engine_at(1, z0, -40.0, fatigue),
+                engine_at(2, z0, 40.0, fatigue),
+            ],
+        ),
+        side(
+            255,
+            1,
+            vec![engine_at(3, z1, -40.0, 0.0), engine_at(4, z1, 40.0, 0.0)],
+        ),
+    ]);
+    s.victory.timeout_winner = named.then_some(1);
+    s
+}
+
+/// The side the time limit favours keeps to ground on the attacker's way,
+/// and the attacker makes for that ground; a battle that names no such
+/// side has both attack toward the other's zone, as before.
+#[test]
+fn a_named_defender_keeps_its_ground_and_the_attacker_makes_for_it() {
+    let (z0, z1) = zones();
+    let radius = S::from_i32(200);
+    let mut w = BattleWorld::new(&zone_to_zone(true, 0.0), common::regs()).unwrap();
+    let r = run(&mut w, 45);
+    assert_eq!(r.rejected, 0);
+    let ground = defender_ground(w.map(), w.nav_grid(), z1, z0, radius);
+    // Ground the attacker's way leads over: within the radius of the
+    // defender's zone centre, not behind it, a quarter of the radius at
+    // most off the straight way, and ground one can stand on.
+    let way = (z0 - z1).normalized_or_zero();
+    let d = ground - z1;
+    let along = d.dot(way);
+    assert!(d.length() <= radius && along >= S::ZERO, "{ground:?}");
+    assert!((d - way * along).length() <= S::from_i32(50), "{ground:?}");
+    assert!(w.nav_grid().is_passable_at(ground));
+
+    let (attacker, defender) = (plan(&w, 0), plan(&w, 1));
+    assert_eq!(defender.stance, Stance::Defend, "it sees nobody to attack");
+    assert!(defender.line_anchor.distance(ground) < S::ONE);
+    assert_eq!(attacker.stance, Stance::Attack);
+    assert!(
+        attacker.target.distance(ground) < S::ONE,
+        "{:?} vs {ground:?}",
+        attacker.target
+    );
+    run(&mut w, 400);
+    assert!(
+        plan(&w, 1).line_anchor.distance(ground) < S::ONE,
+        "it stays"
+    );
+    assert!(
+        anchor(&w, RegimentId(1)).distance(z0) > S::from_i32(15),
+        "it marches"
+    );
+
+    // No side named: neither rule applies.
+    let mut w = BattleWorld::new(&zone_to_zone(false, 0.0), common::regs()).unwrap();
+    run(&mut w, 45);
+    let (south, north) = (plan(&w, 0), plan(&w, 1));
+    assert_eq!(
+        (south.stance, north.stance),
+        (Stance::Attack, Stance::Attack)
+    );
+    assert!(south.target.distance(z1) < S::ONE && north.target.distance(z0) < S::ONE);
+}
+
+/// An attacker whose regiments stand at the place it looked at and see
+/// nobody takes the next place: the defender's ground, then its zone's
+/// centre, the map's centre, its own zone.
+#[test]
+fn an_attacker_that_finds_nobody_looks_in_the_next_place() {
+    let (z0, z1) = zones();
+    let probe = common::world(1);
+    let ground = defender_ground(probe.map(), probe.nav_grid(), z1, z0, S::from_i32(200));
+    // The attackers already stand on the ground; the defender, a player
+    // who gives no command, stands in the attackers' own zone, out of sight.
+    let mut s = setup(vec![
+        side(
+            255,
+            0,
+            vec![
+                engine_at(1, ground, -30.0, 0.0),
+                engine_at(2, ground, 30.0, 0.0),
+            ],
+        ),
+        side(1, 1, vec![engine_at(3, z0, 0.0, 0.0)]),
+    ]);
+    s.victory.timeout_winner = Some(1);
+    let mut w = BattleWorld::new(&s, common::regs()).unwrap();
+    let mut first = None;
+    for _ in 0..45 {
+        run(&mut w, 1);
+        if first.is_none() {
+            first = w.view().ai_plan(0).map(|p| p.target);
+        }
+    }
+    let first = first.expect("the army decided");
+    assert!(first.distance(ground) < S::ONE, "{first:?}");
+    run(&mut w, 45);
+    let map = w.map().clone();
+    let centre = V2::new(map.width * S::HALF, map.height * S::HALF);
+    let next = plan(&w, 0).target;
+    assert!(next.distance(ground) > S::ONE, "it moved on: {next:?}");
+    assert!(
+        [z1, centre, z0].iter().any(|p| p.distance(next) < S::ONE),
+        "{next:?}"
+    );
+}
+
+/// A side that must close marches in bounds: while its line is tired its
+/// regiments stand where they are, and a fresh line marches.
+#[test]
+fn a_tired_attacker_halts_to_get_its_breath_back() {
+    let moved = |fatigue: f32| {
+        let mut w = BattleWorld::new(&zone_to_zone(true, fatigue), common::regs()).unwrap();
+        run(&mut w, 90);
+        let from = anchor(&w, RegimentId(1));
+        // Twenty seconds: a line at 0.9 is still tired at their end.
+        let r = run(&mut w, 400);
+        assert_eq!(r.rejected, 0);
+        anchor(&w, RegimentId(1)).distance(from)
+    };
+    let (tired, fresh) = (moved(0.9), moved(0.0));
+    assert!(tired < S::from_i32(2), "a tired line stands: {tired:?}");
+    assert!(fresh > S::from_i32(10), "a fresh line marches: {fresh:?}");
 }

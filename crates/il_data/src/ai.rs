@@ -27,6 +27,8 @@ use crate::unit_type::UnitCategory;
 pub enum InputScope {
     Regiment = 0,
     Army = 1,
+    /// A faction's turn on the campaign map (SIM-CAMP-050, T5-026).
+    Campaign = 2,
 }
 impl_hashable_fieldless_enum!(InputScope);
 
@@ -68,6 +70,36 @@ pub enum InputId {
     Aggression = 23,
     CasualtyFraction = 24,
     EnemyVisible = 25,
+    // Campaign scope (SIM-CAMP-050; raw values in `il_sim_campaign::ai`).
+    // "In question" is the candidate an action is scored for: a province,
+    // a faction, a unit, a building, a technology, a regiment.
+    ProvinceValue = 27,
+    AttackOdds = 28,
+    MarchTurns = 29,
+    OwnerIsRebels = 30,
+    Threat = 31,
+    GarrisonDeficit = 32,
+    ArmyShortfall = 33,
+    CompositionNeed = 34,
+    Affordable = 35,
+    PaybackTurns = 36,
+    BuildingWorth = 37,
+    Unrest = 38,
+    InDebt = 39,
+    Attitude = 40,
+    PowerRatio = 41,
+    CampaignAggression = 42,
+    Expansionism = 43,
+    Greed = 44,
+    Loyalty = 45,
+    WarTurns = 46,
+    WarLosses = 47,
+    WarGains = 48,
+    WarsNow = 49,
+    TradeGain = 50,
+    Borders = 51,
+    TechCost = 52,
+    UpkeepShare = 53,
 }
 impl_hashable_fieldless_enum!(InputId);
 
@@ -102,8 +134,66 @@ impl InputId {
             | InputId::Aggression
             | InputId::CasualtyFraction
             | InputId::EnemyVisible => Some(InputScope::Army),
+            InputId::ProvinceValue
+            | InputId::AttackOdds
+            | InputId::MarchTurns
+            | InputId::OwnerIsRebels
+            | InputId::Threat
+            | InputId::GarrisonDeficit
+            | InputId::ArmyShortfall
+            | InputId::CompositionNeed
+            | InputId::Affordable
+            | InputId::PaybackTurns
+            | InputId::BuildingWorth
+            | InputId::Unrest
+            | InputId::InDebt
+            | InputId::Attitude
+            | InputId::PowerRatio
+            | InputId::CampaignAggression
+            | InputId::Expansionism
+            | InputId::Greed
+            | InputId::Loyalty
+            | InputId::WarTurns
+            | InputId::WarLosses
+            | InputId::WarGains
+            | InputId::WarsNow
+            | InputId::TradeGain
+            | InputId::Borders
+            | InputId::TechCost
+            | InputId::UpkeepShare => Some(InputScope::Campaign),
         }
     }
+
+    /// The campaign scope's inputs, in their order.
+    pub const CAMPAIGN: [InputId; 27] = [
+        InputId::ProvinceValue,
+        InputId::AttackOdds,
+        InputId::MarchTurns,
+        InputId::OwnerIsRebels,
+        InputId::Threat,
+        InputId::GarrisonDeficit,
+        InputId::ArmyShortfall,
+        InputId::CompositionNeed,
+        InputId::Affordable,
+        InputId::PaybackTurns,
+        InputId::BuildingWorth,
+        InputId::Unrest,
+        InputId::InDebt,
+        InputId::Attitude,
+        InputId::PowerRatio,
+        InputId::CampaignAggression,
+        InputId::Expansionism,
+        InputId::Greed,
+        InputId::Loyalty,
+        InputId::WarTurns,
+        InputId::WarLosses,
+        InputId::WarGains,
+        InputId::WarsNow,
+        InputId::TradeGain,
+        InputId::Borders,
+        InputId::TechCost,
+        InputId::UpkeepShare,
+    ];
 }
 
 /// A response curve over a normalised input (SIM-AI-001). Every curve's
@@ -184,8 +274,54 @@ pub enum Channel {
     Fire = 2,
     Ability = 3,
     Stance = 4,
+    // A faction's decision categories on the campaign map (SIM-CAMP-050).
+    /// Where each army goes: a province to take, one to hold, an army to join.
+    Expansion = 5,
+    /// Recruiting and disbanding.
+    Army = 6,
+    /// Building and the tax level.
+    Economy = 7,
+    Research = 8,
+    Diplomacy = 9,
 }
 impl_hashable_fieldless_enum!(Channel);
+
+impl Channel {
+    /// The campaign's categories, in the order a faction decides them.
+    pub const CAMPAIGN: [Channel; 5] = [
+        Channel::Economy,
+        Channel::Army,
+        Channel::Research,
+        Channel::Diplomacy,
+        Channel::Expansion,
+    ];
+
+    /// The name as content and the tools write it.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Channel::Movement => "movement",
+            Channel::Formation => "formation",
+            Channel::Fire => "fire",
+            Channel::Ability => "ability",
+            Channel::Stance => "stance",
+            Channel::Expansion => "expansion",
+            Channel::Army => "army",
+            Channel::Economy => "economy",
+            Channel::Research => "research",
+            Channel::Diplomacy => "diplomacy",
+        }
+    }
+}
+
+/// The treaty a `break_treaty` action is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[repr(u8)]
+pub enum TreatyName {
+    Trade = 0,
+    Alliance = 1,
+}
+impl_hashable_fieldless_enum!(TreatyName);
 
 /// What an action does when it wins (plan decision 8). Tagged by `kind`.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -197,9 +333,13 @@ pub enum ActionKind {
     FallBack,
     FollowCentroid,
     // Regiment, one channel per ability slot.
-    UseAbility { ability: ContentId },
+    UseAbility {
+        ability: ContentId,
+    },
     // Regiment, formation channel.
-    SwitchFormation { layout: Layout },
+    SwitchFormation {
+        layout: Layout,
+    },
     // Regiment, fire channel.
     FireAtWill,
     HoldFire,
@@ -208,6 +348,38 @@ pub enum ActionKind {
     Defend,
     Hold,
     Retreat,
+    // Campaign, expansion channel: where an army goes (SIM-CAMP-051).
+    /// March on a province of an enemy or of the rebels.
+    AttackProvince,
+    /// March to a province of the faction's own that is threatened or
+    /// short of its garrison.
+    DefendProvince,
+    /// March to another army of the faction to join it.
+    MergeArmies,
+    // Campaign, army channel.
+    Recruit,
+    /// Disband a regiment the faction cannot pay.
+    Disband,
+    // Campaign, economy channel.
+    Build,
+    /// Move a province's tax a level: `step` is 1 (up) or -1 (down).
+    SetTax {
+        step: i8,
+    },
+    // Campaign, research channel.
+    /// Research a technology; of `category` only, when one is named.
+    ResearchCategory {
+        #[serde(default)]
+        category: Option<String>,
+    },
+    // Campaign, diplomacy channel.
+    DeclareWar,
+    ProposeTrade,
+    ProposeAlliance,
+    ProposePeace,
+    BreakTreaty {
+        treaty: TreatyName,
+    },
 }
 
 impl ActionKind {
@@ -223,13 +395,31 @@ impl ActionKind {
             ActionKind::Attack | ActionKind::Defend | ActionKind::Hold | ActionKind::Retreat => {
                 Channel::Stance
             }
+            ActionKind::AttackProvince | ActionKind::DefendProvince | ActionKind::MergeArmies => {
+                Channel::Expansion
+            }
+            ActionKind::Recruit | ActionKind::Disband => Channel::Army,
+            ActionKind::Build | ActionKind::SetTax { .. } => Channel::Economy,
+            ActionKind::ResearchCategory { .. } => Channel::Research,
+            ActionKind::DeclareWar
+            | ActionKind::ProposeTrade
+            | ActionKind::ProposeAlliance
+            | ActionKind::ProposePeace
+            | ActionKind::BreakTreaty { .. } => Channel::Diplomacy,
         }
     }
 
     pub fn scope(&self) -> InputScope {
         match self.channel() {
             Channel::Stance => InputScope::Army,
-            _ => InputScope::Regiment,
+            Channel::Movement | Channel::Formation | Channel::Fire | Channel::Ability => {
+                InputScope::Regiment
+            }
+            Channel::Expansion
+            | Channel::Army
+            | Channel::Economy
+            | Channel::Research
+            | Channel::Diplomacy => InputScope::Campaign,
         }
     }
 
@@ -248,6 +438,19 @@ impl ActionKind {
             ActionKind::Defend => "defend",
             ActionKind::Hold => "hold",
             ActionKind::Retreat => "retreat",
+            ActionKind::AttackProvince => "attack_province",
+            ActionKind::DefendProvince => "defend_province",
+            ActionKind::MergeArmies => "merge_armies",
+            ActionKind::Recruit => "recruit",
+            ActionKind::Disband => "disband",
+            ActionKind::Build => "build",
+            ActionKind::SetTax { .. } => "set_tax",
+            ActionKind::ResearchCategory { .. } => "research_category",
+            ActionKind::DeclareWar => "declare_war",
+            ActionKind::ProposeTrade => "propose_trade",
+            ActionKind::ProposeAlliance => "propose_alliance",
+            ActionKind::ProposePeace => "propose_peace",
+            ActionKind::BreakTreaty { .. } => "break_treaty",
         }
     }
 
@@ -265,6 +468,19 @@ impl ActionKind {
             ActionKind::Defend => 9,
             ActionKind::Hold => 10,
             ActionKind::Retreat => 11,
+            ActionKind::AttackProvince => 12,
+            ActionKind::DefendProvince => 13,
+            ActionKind::MergeArmies => 14,
+            ActionKind::Recruit => 15,
+            ActionKind::Disband => 16,
+            ActionKind::Build => 17,
+            ActionKind::SetTax { .. } => 18,
+            ActionKind::ResearchCategory { .. } => 19,
+            ActionKind::DeclareWar => 20,
+            ActionKind::ProposeTrade => 21,
+            ActionKind::ProposeAlliance => 22,
+            ActionKind::ProposePeace => 23,
+            ActionKind::BreakTreaty { .. } => 24,
         }
     }
 
@@ -273,6 +489,12 @@ impl ActionKind {
         match self {
             ActionKind::UseAbility { ability } => h.write(ability),
             ActionKind::SwitchFormation { layout } => h.write(layout),
+            ActionKind::SetTax { step } => h.write_u8(*step as u8),
+            ActionKind::ResearchCategory { category } => {
+                h.write_bytes(category.as_deref().unwrap_or("").as_bytes());
+                h.write_u8(0);
+            }
+            ActionKind::BreakTreaty { treaty } => h.write(treaty),
             _ => {}
         }
     }
@@ -483,6 +705,10 @@ pub struct AiProfile {
     pub army_set: Option<Handle<AiActionSet>>,
     #[serde(skip)]
     pub regiment_set: Option<Handle<AiActionSet>>,
+    /// The campaign set, when the profile names one (T5-026): a faction
+    /// that plays a campaign needs it and the `campaign` block.
+    #[serde(skip)]
+    pub campaign_set: Option<Handle<AiActionSet>>,
     #[serde(default)]
     pub campaign: Option<CampaignProfile>,
     #[serde(default)]
@@ -502,8 +728,10 @@ impl ContentKind for AiProfile {
     fn resolve(&mut self, lookup: &Lookup, errors: &mut Vec<ResolveError>) {
         self.army_set = None;
         self.regiment_set = None;
+        self.campaign_set = None;
         let mut army = 0u8;
         let mut regiment = 0u8;
+        let mut campaign = 0u8;
         for (i, id) in self.action_set_ids.iter().enumerate() {
             match lookup.handle::<AiActionSet>(id) {
                 Some(h) => match lookup.scope_of_action_set(id) {
@@ -515,6 +743,10 @@ impl ContentKind for AiProfile {
                         regiment += 1;
                         self.regiment_set = Some(h);
                     }
+                    Some(InputScope::Campaign) => {
+                        campaign += 1;
+                        self.campaign_set = Some(h);
+                    }
                     None => {}
                 },
                 None => errors.push(ResolveError::new(
@@ -524,14 +756,16 @@ impl ContentKind for AiProfile {
                 )),
             }
         }
-        if army != 1 || regiment != 1 {
+        if army != 1 || regiment != 1 || campaign > 1 {
             errors.push(
                 ResolveError::new("action_sets", self.id.clone(), Self::TAG)
                     .with_message(
                         crate::codes::INCONSISTENT,
-                        format!("found {army} army set(s) and {regiment} regiment set(s)"),
+                        format!(
+                            "found {army} army set(s), {regiment} regiment set(s) and {campaign} campaign set(s)"
+                        ),
                     )
-                    .with_expected("one army set and one regiment set"),
+                    .with_expected("one army set, one regiment set and at most one campaign set"),
             );
         }
     }
@@ -744,7 +978,95 @@ mod tests {
         assert_eq!(errors[0].field, "action_sets");
         assert_eq!(
             errors[0].expected.as_deref(),
-            Some("one army set and one regiment set")
+            Some("one army set, one regiment set and at most one campaign set")
         );
+    }
+
+    #[test]
+    fn a_profile_may_name_one_campaign_set_and_a_set_keeps_to_its_scope() {
+        // The campaign's vocabulary: each kind in its channel, each input
+        // in the campaign scope, the numbers of the older ones unmoved.
+        assert_eq!(InputId::EnemyVisible as u8, 25);
+        assert_eq!(InputId::Charging as u8, 26);
+        assert_eq!(InputId::ProvinceValue as u8, 27);
+        assert_eq!(Channel::Stance as u8, 4);
+        for input in InputId::CAMPAIGN {
+            assert_eq!(input.scope(), Some(InputScope::Campaign), "{input:?}");
+        }
+        let src = r#"{ id: "rome:c", scope: "campaign", actions: [
+            { name: "take", kind: "attack_province", threshold: 0.3,
+              considerations: [ { input: "attack_odds", curve: { type: "logistic", k: 12, mid: 0.6 } } ] },
+            { name: "tax_down", kind: "set_tax", step: -1 },
+            { name: "war_tech", kind: "research_category", category: "military" },
+            { name: "any_tech", kind: "research_category" },
+            { name: "betray", kind: "break_treaty", treaty: "alliance" },
+            { name: "peace", kind: "propose_peace" } ] }"#;
+        let mut set: AiActionSet =
+            serde_json::from_value(parse_json5(src, FileId(0)).unwrap().to_json()).unwrap();
+        let mut errors = Vec::new();
+        set.resolve(&Lookup::new(), &mut errors);
+        assert!(errors.is_empty(), "{errors:?}");
+        let channels: Vec<Channel> = set.actions.iter().map(|a| a.kind.channel()).collect();
+        assert_eq!(
+            channels,
+            [
+                Channel::Expansion,
+                Channel::Economy,
+                Channel::Research,
+                Channel::Research,
+                Channel::Diplomacy,
+                Channel::Diplomacy
+            ]
+        );
+        assert_eq!(set.actions[1].kind, ActionKind::SetTax { step: -1 });
+        assert_eq!(
+            set.actions[3].kind,
+            ActionKind::ResearchCategory { category: None }
+        );
+        assert_eq!(set.channel_actions(Channel::Research).count(), 2);
+        // A battle kind or a battle input in a campaign set is refused.
+        let wrong = r#"{ id: "rome:c", scope: "campaign", actions: [
+            { name: "hold", kind: "hold" },
+            { name: "take", kind: "attack_province",
+              considerations: [ { input: "own_morale", curve: { type: "linear", m: 1 } } ] } ] }"#;
+        let mut set: AiActionSet =
+            serde_json::from_value(parse_json5(wrong, FileId(0)).unwrap().to_json()).unwrap();
+        set.resolve(&Lookup::new(), &mut errors);
+        assert_eq!(errors.len(), 2, "{errors:?}");
+
+        // A profile with a third set of the campaign scope keeps it; two
+        // of them are a fault.
+        let src = r#"{ id: "rome:p", aggression: 0.5, general_aggression: 0.3, reserve_fraction: 0.2,
+            stance_margin: 0.1, army_period_ticks: 40, regiment_period_ticks: 20, approach_distance: 150,
+            advance_step: 8, line_tolerance: 12, skirmish_range_frac: 0.9, flank_offset: 80,
+            charge_trigger_dist: 40, standoff_max_ticks: 1200, charge_max_fatigue: 0.35,
+            defend_search_radius: 200, counter_charge_dist: 30, screen_offset: 40,
+            screen_gap: 80, reserve_offset: 60, commit_morale: 45,
+            action_sets: ["rome:a", "rome:r", "rome:c"],
+            campaign: { army_strength_target: 2, min_garrison: 1 } }"#;
+        let mut p: AiProfile =
+            serde_json::from_value(parse_json5(src, FileId(0)).unwrap().to_json()).unwrap();
+        let id = |text: &str| ContentId::new(text).unwrap();
+        let mut lookup = Lookup::new();
+        lookup.register(
+            KindTag::AiActionSet,
+            [
+                (&id("rome:a"), 0u32),
+                (&id("rome:r"), 1u32),
+                (&id("rome:c"), 2u32),
+            ],
+        );
+        lookup.register_action_set_scopes([
+            (id("rome:a"), InputScope::Army),
+            (id("rome:r"), InputScope::Regiment),
+            (id("rome:c"), InputScope::Campaign),
+        ]);
+        let mut errors = Vec::new();
+        p.resolve(&lookup, &mut errors);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(p.campaign_set.unwrap().index(), 2);
+        lookup.register_action_set_scopes([(id("rome:r"), InputScope::Campaign)]);
+        p.resolve(&lookup, &mut errors);
+        assert_eq!(errors.len(), 1, "{errors:?}");
     }
 }

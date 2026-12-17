@@ -376,10 +376,12 @@ cargo test -p il_cli --test campaign_map
 
 ### 5o. A campaign played by the engine (`il_cli campaign run`, T5-027)
 
-A campaign's turns ended one after another with no window, every faction the engine's: the campaign's twin of `il_cli run` (Agent Interface Spec §5.6). Until the campaign's systems are built (T5-021 on) a turn changes little but its number, so the lines below say that the campaign is the same every time, not yet that it is a good one.
+A campaign's turns ended one after another with no window, every faction the engine's: the campaign's twin of `il_cli run` (Agent Interface Spec §5.6). Since T5-026 the engine's factions give their own orders (they build, recruit, research, treat with each other and march), so this is a campaign that plays itself; the lines below say that it is the same campaign every time, and the campaign bands (T5-031) will say whether it is a good one.
 
 ```
 cargo run -q -p il_cli -- campaign run rome:mediterranean --turns 20
+cargo run -q -p il_cli -- campaign run c30:generated --mod tests/mods/campaign_30 --turns 20   # the 30-power test campaign
+cargo run -q -p il_cli -- gencampaign --id c30 --provinces 90 --factions 30 --seed 30 --out tests/mods/campaign_30   # writes that mod again, the same bytes (T5-012)
 cargo run -q -p il_cli -- campaign run rome:mediterranean --turns 20 --table target/campaign/table.jsonl
 cargo run -q -p il_cli -- campaign run rome:mediterranean --turns 20 --snapshot-at 10
 cargo run -q -p il_cli -- campaign run rome:mediterranean --turns 20 --restore-from target/campaign/snapshot.bin
@@ -389,7 +391,8 @@ cargo test -p il_tests --test campaign_determinism
 cargo test -p il_cli --test campaign_run
 ```
 
-- **What it prints.** A `turn,hash` line after each turn: the turn the campaign has reached and the world's hash there, sixteen hex digits. The same content, map and `--seed` (1 unless given) print the same lines on every system; `--hash-every K` prints every K-th, `--hash-log F` writes them to a file. A faction destroyed and a campaign won are named on standard error (`# won turn=31 faction=rome:rome`).
+- **What it prints.** A `turn,hash` line after each turn: the turn the campaign has reached and the world's hash there, sixteen hex digits. The same content, map and `--seed` (1 unless given) print the same lines on every system; `--hash-every K` prints every K-th, `--hash-log F` writes them to a file. A faction destroyed and a campaign won are named on standard error (`# won turn=31 faction=rome:rome`). With `--json`, `data.events` counts the run's events by name (`WarDeclared`, `ProvinceCaptured`, `TechResearched`…) and `data.ai_rejected` lists every command an engine faction gave itself that the rules refused, each also a `# ai_rejected` line on standard error: the list is empty in a sound run, and an entry is a fault of the engine to report, not of the game.
+- **`--time`** measures every turn (T5-029): a `# turn_ms turn=T ms=M` line a turn on standard error, and after the hash lines the mean, the 95th percentile and the longest. **`--assert "turn_ms.max <= 5000"`** (also `turn_ms.mean`, `turn_ms.p95`; `<`, `<=`, `>`, `>=`; repeatable) holds the run to it: `assert …, holds`, or `FAILED` with `check.perf_threshold` and exit code 1. The thirty powers of `tests/mods/campaign_30` play a hundred turns this way in the nightly, and on the target PC in `docs/evidence/phase5/campaign_30.md`: `cargo run --release -q -p il_cli -- campaign run c30:generated --mod tests/mods/campaign_30 --turns 100 --hash-every 100 --time --assert "turn_ms.max <= 5000"`.
 - **`--turns N`** is the turn to play to, as `run --ticks` is a battle's tick: a run restored at turn 10 with `--turns 20` plays ten turns.
 - **`--snapshot-at T`** writes the world when it stands at turn `T` (`target/campaign/snapshot.bin`, or `--snapshot-out F`) and goes on; **`--restore-from F`** starts from such a file, with its seed, and prints the lines of the unbroken run from there. The map named on the line must be the snapshot's.
 - **`--table F`** writes a row a faction a turn as JSON Lines, the start first: `turn`, `season`, `year`, `faction`, `rebels`, `destroyed`, `provinces`, `treasury`, `income`, `expenses` (what the next turn's end pays and costs it as things stand), `armies`, `regiments`, `soldiers`, `wars` (the powers it fights; the rebels, who fight everyone, are not counted). The columns grow with the campaign's systems.
@@ -433,7 +436,7 @@ cargo test -p il_cli --test play_campaign
   {"request": "resolve", "mode": "Play"}
   ```
 
-  `Statistical` takes the formula's result, at the odds shown. `Simulated` has the engine fight it for both sides (for at most `autoresolve.max_ticks`; a battle that reaches the limit goes to the defender, so read the result's `duration_ticks`). Both apply the result and run the turn on, and the response has the `result`, the events (`BattleResolved`, `ProvinceCaptured`, a general's death or ransom, an army destroyed) and the next `waiting`. `Play` opens the battle inside the session: from then on `step`, `command`, `observe`, `snapshot` and `record` are the battle's, as in §5c, and every response has the battle's `tick` and `phase` beside the campaign's `turn`; `end_turn` and `resolve` are refused (`play.battle_open`). When the battle has ended, `result` applies it and the session is the campaign's again. A battle between two factions the engine plays does not stop the turn: the formula resolves it and its events are in the `end_turn`'s list. `docs/schemas/examples/play.campaign-battle.jsonl` is a session with a battle, and `cargo test -p il_cli --test play_campaign_battle` fights one to its end.
+  `Statistical` takes the formula's result, at the odds shown. `Simulated` has the engine fight it for both sides (for at most `autoresolve.max_ticks`; a battle that ends at the limit exactly went to the defender by the clock, which the engine's two sides no longer let happen on the flagship's maps, T5-032; it takes some seconds, most of the battle being the march). Both apply the result and run the turn on, and the response has the `result`, the events (`BattleResolved`, `ProvinceCaptured`, a general's death or ransom, an army destroyed) and the next `waiting`. `Play` opens the battle inside the session: from then on `step`, `command`, `observe`, `snapshot` and `record` are the battle's, as in §5c, and every response has the battle's `tick` and `phase` beside the campaign's `turn`; `end_turn` and `resolve` are refused (`play.battle_open`). When the battle has ended, `result` applies it and the session is the campaign's again. A battle between two factions the engine plays does not stop the turn: the formula resolves it and its events are in the `end_turn`'s list. `docs/schemas/examples/play.campaign-battle.jsonl` is a session with a battle, and `cargo test -p il_cli --test play_campaign_battle` fights one to its end.
 - `step` and `result` are a battle's requests and are refused in a campaign that has no battle open (`play.not_a_battle`).
 
 ## 6. Mods
@@ -458,6 +461,7 @@ cargo run --release -q -p il_cli -- guard                # everything below and 
 cargo test --workspace                                   # everything, including the determinism corpus (about 8 minutes)
 cargo test -p il_tests --test determinism                # just determinism: the classic scenarios (10,000 ticks), the band files (1,500), the 10k fight (800) and the 20k fight (400), four tests side by side
 cargo test --release -p il_tests --test scenarios -- --ignored --nocapture   # the 50-seed outcome bands, the two AI files run twice (nightly; minutes)
+cargo test --release -p il_cli --test campaign_battles -- --ignored --nocapture   # the battle of every province of the flagship's campaign, on each map and in each weather, the engine on both sides: each decided by arms (nightly; about ten minutes)
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ```

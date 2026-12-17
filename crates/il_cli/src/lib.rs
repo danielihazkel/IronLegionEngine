@@ -18,6 +18,7 @@ pub mod describe;
 pub mod describe_campaign;
 pub mod explain;
 pub mod genart;
+pub mod gencampaign;
 pub mod genmap;
 pub mod gensound;
 pub mod guard;

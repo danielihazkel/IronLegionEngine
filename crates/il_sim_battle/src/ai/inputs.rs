@@ -73,10 +73,29 @@ pub struct RegRow {
     pub ammo: S,
 }
 
+/// What the battle's time limit asks of a side (SIM-AI-015, T5-032). A
+/// battle that names the side its limit favours (`victory.timeout_winner`,
+/// as every campaign battle does) has a defender, who wins by still being
+/// there, and attackers, who lose unless they close.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum Duty {
+    /// The battle names no such side: neither rule of SIM-AI-015 applies.
+    #[default]
+    Free,
+    /// The limit favours another side: this one must find it and close.
+    MustClose,
+    /// The limit favours this side: it keeps to its ground.
+    Defends,
+}
+
 /// One side's view of the field this tick.
 #[derive(Clone, Debug)]
 pub struct SideSnapshot {
     pub side: u8,
+    /// What the time limit asks of the side (SIM-AI-015).
+    pub duty: Duty,
+    /// The centre of the side's own deployment zone.
+    pub own_zone: V2,
     /// Own regiments with soldiers, ascending id.
     pub own: Vec<RegRow>,
     /// Visible enemy regiments with soldiers, ascending id.
@@ -243,8 +262,23 @@ impl SideSnapshot {
         let (bodyguard, general_alive) = sides
             .get(usize::from(side))
             .map_or((None, false), |s| (s.general_regiment, !s.general_dead));
+        let own_zone = sides.get(usize::from(side)).map_or(enemy_zone, |s| {
+            crate::flow_battle::zone_centre(&map, s.deployment_zone)
+        });
+        let duty = match world
+            .resource::<crate::resources::SetupRes>()
+            .0
+            .as_ref()
+            .and_then(|s| s.victory.timeout_winner)
+        {
+            None => Duty::Free,
+            Some(favoured) if favoured == side => Duty::Defends,
+            Some(_) => Duty::MustClose,
+        };
         Self {
             side,
+            duty,
+            own_zone,
             own,
             enemies,
             enemy_zone,
@@ -516,6 +550,34 @@ impl InputProvider for RegimentContext<'_> {
             | InputId::Aggression
             | InputId::CasualtyFraction
             | InputId::EnemyVisible => S::ZERO,
+            // Nor do a campaign's.
+            InputId::ProvinceValue
+            | InputId::AttackOdds
+            | InputId::MarchTurns
+            | InputId::OwnerIsRebels
+            | InputId::Threat
+            | InputId::GarrisonDeficit
+            | InputId::ArmyShortfall
+            | InputId::CompositionNeed
+            | InputId::Affordable
+            | InputId::PaybackTurns
+            | InputId::BuildingWorth
+            | InputId::Unrest
+            | InputId::InDebt
+            | InputId::Attitude
+            | InputId::PowerRatio
+            | InputId::CampaignAggression
+            | InputId::Expansionism
+            | InputId::Greed
+            | InputId::Loyalty
+            | InputId::WarTurns
+            | InputId::WarLosses
+            | InputId::WarGains
+            | InputId::WarsNow
+            | InputId::TradeGain
+            | InputId::Borders
+            | InputId::TechCost
+            | InputId::UpkeepShare => S::ZERO,
         }
     }
 }

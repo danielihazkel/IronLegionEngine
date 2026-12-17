@@ -1021,7 +1021,7 @@ fn commands(out: &mut dyn Write) -> anyhow::Result<Value> {
 
 /// Every input, in the order of the Simulation Spec's tables (regiment
 /// scope, then army scope). A test compares it with the schema's list.
-pub const INPUTS: [InputId; 27] = [
+pub const INPUTS: [InputId; 54] = [
     InputId::Constant,
     InputId::DistanceToNearestEnemy,
     InputId::StrengthRatio,
@@ -1049,6 +1049,33 @@ pub const INPUTS: [InputId; 27] = [
     InputId::Aggression,
     InputId::CasualtyFraction,
     InputId::EnemyVisible,
+    InputId::ProvinceValue,
+    InputId::AttackOdds,
+    InputId::MarchTurns,
+    InputId::OwnerIsRebels,
+    InputId::Threat,
+    InputId::GarrisonDeficit,
+    InputId::ArmyShortfall,
+    InputId::CompositionNeed,
+    InputId::Affordable,
+    InputId::PaybackTurns,
+    InputId::BuildingWorth,
+    InputId::Unrest,
+    InputId::InDebt,
+    InputId::Attitude,
+    InputId::PowerRatio,
+    InputId::CampaignAggression,
+    InputId::Expansionism,
+    InputId::Greed,
+    InputId::Loyalty,
+    InputId::WarTurns,
+    InputId::WarLosses,
+    InputId::WarGains,
+    InputId::WarsNow,
+    InputId::TradeGain,
+    InputId::Borders,
+    InputId::TechCost,
+    InputId::UpkeepShare,
 ];
 
 /// `(raw value, meaning)` of an input: what it yields before a
@@ -1146,6 +1173,101 @@ pub fn input_doc(input: InputId) -> (&'static str, &'static str) {
             "0 or 1",
             "1 when the side sees at least one enemy regiment.",
         ),
+        InputId::ProvinceValue => (
+            "gold",
+            "What the province in question is worth a turn: the value of its goods and 100 for each tier of its settlement, which the map tells everyone.",
+        ),
+        InputId::AttackOdds => (
+            "0..1",
+            "The chance the formula gives the army of winning the battle for the province, against the defence it sees there or, unseen, guesses from the settlement's tier.",
+        ),
+        InputId::MarchTurns => (
+            "turns",
+            "The turns the army needs to walk to the province or the army in question.",
+        ),
+        InputId::OwnerIsRebels => ("0/1", "1 when the rebels hold the province in question."),
+        InputId::Threat => (
+            "ratio",
+            "For a province of the faction's own: the strength of the hostile armies it sees next to it over the strength that stands in it, garrison counted; 0 with nobody near.",
+        ),
+        InputId::GarrisonDeficit => (
+            "regiments",
+            "The regiments the province lacks of the floor the faction keeps there (`min_garrison`, or what keeps its public order from going negative).",
+        ),
+        InputId::ArmyShortfall => (
+            "regiments",
+            "The regiments the faction lacks: the floors of all its provinces and a field army of `army_strength_target` times the strongest defence it sees or guesses next to its land, less the regiments it has and those in training.",
+        ),
+        InputId::CompositionNeed => (
+            "0..1",
+            "For a unit to recruit: how far the share of its category among the faction's regiments is below the profile's `composition`; 1 when the profile names none.",
+        ),
+        InputId::Affordable => (
+            "ratio",
+            "The treasury over the price of the thing in question (a unit, a building).",
+        ),
+        InputId::PaybackTurns => (
+            "turns",
+            "For a building: its cost over the gold a turn it adds; 1000 when it adds none.",
+        ),
+        InputId::BuildingWorth => (
+            "0..1",
+            "For a building: 1 when it gives what the province lacks and gold does not measure (a higher recruit tier, research, order where order is low, a garrison on a border), else 0.3.",
+        ),
+        InputId::Unrest => (
+            "points",
+            "How far below zero the public order of the province in question will be at the turn's end; 0 when it is not.",
+        ),
+        InputId::InDebt => (
+            "0/1",
+            "1 while the faction's treasury or its turn's net income is negative.",
+        ),
+        InputId::Attitude => (
+            "0..1",
+            "The faction's attitude toward the faction in question, from 0 (-100) to 1 (+100).",
+        ),
+        InputId::PowerRatio => (
+            "ratio",
+            "The faction's strength over the strength of the faction in question, as the attitude rule's fear counts both (SIM-CAMP-031).",
+        ),
+        InputId::CampaignAggression => {
+            ("0..1", "`diplomacy_personality.aggression` of the faction.")
+        }
+        InputId::Expansionism => (
+            "0..1",
+            "`diplomacy_personality.expansionism` of the faction.",
+        ),
+        InputId::Greed => ("0..1", "`diplomacy_personality.greed` of the faction."),
+        InputId::Loyalty => ("0..1", "`diplomacy_personality.loyalty` of the faction."),
+        InputId::WarTurns => (
+            "turns",
+            "The turns the war with the faction in question has lasted.",
+        ),
+        InputId::WarLosses => (
+            "provinces",
+            "The provinces the faction in question has taken from this one in their war.",
+        ),
+        InputId::WarGains => (
+            "provinces",
+            "The provinces this faction has taken from the faction in question in their war.",
+        ),
+        InputId::WarsNow => (
+            "wars",
+            "The powers the faction is at war with (the rebels are not counted).",
+        ),
+        InputId::TradeGain => (
+            "gold",
+            "The gold a turn a trade with the faction in question would bring as things stand.",
+        ),
+        InputId::Borders => (
+            "0/1",
+            "1 when a province of the faction in question lies next to one of this faction's.",
+        ),
+        InputId::TechCost => ("turns", "The `cost_turns` of the technology in question."),
+        InputId::UpkeepShare => (
+            "0..1",
+            "For a regiment to disband: its unit's upkeep over the dearest upkeep among the faction's regiments.",
+        ),
     }
 }
 
@@ -1165,6 +1287,7 @@ fn ai_inputs(out: &mut dyn Write) -> anyhow::Result<Value> {
             None => "any",
             Some(InputScope::Regiment) => "regiment",
             Some(InputScope::Army) => "army",
+            Some(InputScope::Campaign) => "campaign",
         };
         let (raw, meaning) = input_doc(input);
         writeln!(out, "{name:<26} {scope:<9} {raw:<8} {meaning}")?;

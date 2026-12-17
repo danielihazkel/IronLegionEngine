@@ -1,0 +1,15 @@
+// Greece on the campaign map (T5-026; decision of 2026-12-16): loyal and
+// trade-minded, hoplites behind a higher garrison floor.
+{
+  $from: "rome:default_ai",
+  id: "greece:greece_ai",
+  action_sets: ["rome:army_default", "rome:regiment_default", "rome:campaign_default"],
+  campaign: {
+    army_strength_target: 2,
+    composition: [
+      { category: "infantry", fraction: 0.7 },
+      { category: "skirmisher", fraction: 0.3 },
+    ],
+    min_garrison: 2,
+  },
+}

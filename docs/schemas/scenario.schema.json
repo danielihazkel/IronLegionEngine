@@ -69,7 +69,7 @@
       "type": "object",
       "properties": {
         "unit_type": { "$ref": "#/$defs/contentId", "description": "Content id of the general's unit type, which must be of category general (SIM-GEN-001)." },
-        "rank": { "type": "integer", "minimum": 1, "maximum": 255, "default": 1, "description": "The general's rank; each rank above 1 widens the aura by general.aura_per_rank metres (SIM-GEN-002)." },
+        "rank": { "type": "integer", "minimum": 0, "maximum": 255, "default": 1, "description": "The general's rank; each rank above 1 widens the aura by general.aura_per_rank metres (SIM-GEN-002). 0 is a captain, who leads a campaign's garrison or an army without a general (SIM-CAMP-015); his aura is that of rank 1." },
         "name_key": { "type": "string", "description": "Localisation key of the general's name; optional, and not read by the simulation." },
         "bodyguard": { "type": "integer", "minimum": 0, "description": "The `id` of the regiment the general rides with (T2-043)." }
       },

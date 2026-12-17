@@ -1,0 +1,7 @@
+// The marches test one rule at a time, so the three powers are given the
+// plain character here: the flagship's own are tuning, and a sum made by
+// hand in a test should not move with them (T5-026).
+{
+  id: "rome:rome",
+  diplomacy_personality: { aggression: 0.5, loyalty: 0.5, greed: 0.5, expansionism: 0.5 },
+}

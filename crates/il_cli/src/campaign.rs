@@ -54,6 +54,150 @@ pub struct CampaignRunOptions {
     pub commands: Option<PathBuf>,
     pub content_root: PathBuf,
     pub mods: Vec<PathBuf>,
+    /// Measure each turn's time (T5-029). Thresholds measure it too.
+    pub time: bool,
+    /// Thresholds on the turns' times, each `turn_ms.mean|p95|max <op> <number>`.
+    pub asserts: Vec<TurnAssert>,
+}
+
+/// What of the turns' times a threshold is about.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum TurnStat {
+    Mean,
+    P95,
+    Max,
+}
+
+/// How a measured value is held to its limit.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Cmp {
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+/// A threshold on a turn's time (Agent Interface Spec §7.3): the form
+/// of the performance report's, with the metrics `turn_ms.mean`,
+/// `turn_ms.p95` and `turn_ms.max`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TurnAssert {
+    /// The threshold as it is printed: `turn_ms.max <= 5000`.
+    pub expr: String,
+    pub stat: TurnStat,
+    pub op: Cmp,
+    pub limit: f64,
+}
+
+/// Parses `turn_ms.mean|p95|max <op> <number>`. What does not parse is
+/// the line's fault (exit code 2).
+pub fn parse_turn_assert(text: &str) -> anyhow::Result<TurnAssert> {
+    let refused = |why: &str| {
+        bad_argument(format!(
+            "--assert {text:?}: {why} (the form is `<metric> <op> <number>`, as in `turn_ms.max <= 5000`)"
+        ))
+    };
+    let rest = text.trim();
+    let (stat, name, rest) = [
+        (TurnStat::Mean, "turn_ms.mean"),
+        (TurnStat::P95, "turn_ms.p95"),
+        (TurnStat::Max, "turn_ms.max"),
+    ]
+    .into_iter()
+    .find_map(|(stat, name)| rest.strip_prefix(name).map(|r| (stat, name, r)))
+    .ok_or_else(|| refused("it names no metric (turn_ms.mean|p95|max)"))?;
+    let rest = rest.trim_start();
+    let (op, sign, rest) = [
+        (Cmp::Le, "<="),
+        (Cmp::Ge, ">="),
+        (Cmp::Lt, "<"),
+        (Cmp::Gt, ">"),
+    ]
+    .into_iter()
+    .find_map(|(op, sign)| rest.strip_prefix(sign).map(|r| (op, sign, r)))
+    .ok_or_else(|| refused("it has no comparison (<, <=, >, >=)"))?;
+    let digits = rest.trim();
+    let plain = !digits.is_empty()
+        && digits.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+        && digits.bytes().filter(|b| *b == b'.').count() <= 1
+        && !digits.starts_with('.')
+        && !digits.ends_with('.');
+    if !plain {
+        return Err(refused(
+            "the comparison has no number, or something follows it",
+        ));
+    }
+    let limit: f64 = digits
+        .parse()
+        .map_err(|_| refused("the number does not read"))?;
+    Ok(TurnAssert {
+        expr: format!("{name} {sign} {digits}"),
+        stat,
+        op,
+        limit,
+    })
+}
+
+/// The turns' times of a run, in milliseconds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TurnTimes {
+    /// One entry a turn played, in order.
+    pub ms: Vec<f64>,
+    pub mean: f64,
+    /// The time 95 % of the turns stay at or under (nearest rank).
+    pub p95: f64,
+    pub max: f64,
+}
+
+impl TurnTimes {
+    // A report's arithmetic on measured times: floats, and none of it is
+    // the simulation's.
+    #[allow(clippy::float_arithmetic)]
+    fn of(ms: Vec<f64>) -> Self {
+        let mut sorted = ms.clone();
+        sorted.sort_by(f64::total_cmp);
+        let n = sorted.len();
+        let (mean, p95, max) = if n == 0 {
+            (0.0, 0.0, 0.0)
+        } else {
+            let rank = (n * 95).div_ceil(100).clamp(1, n);
+            (
+                sorted.iter().sum::<f64>() / n as f64,
+                sorted[rank - 1],
+                sorted[n - 1],
+            )
+        };
+        TurnTimes { ms, mean, p95, max }
+    }
+
+    fn value(&self, stat: TurnStat) -> f64 {
+        match stat {
+            TurnStat::Mean => self.mean,
+            TurnStat::P95 => self.p95,
+            TurnStat::Max => self.max,
+        }
+    }
+}
+
+/// A threshold with what was measured.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AssertVerdict {
+    pub expr: String,
+    pub measured: f64,
+    pub passed: bool,
+}
+
+/// The clock of `--time`: one of the few places the tools may read it,
+/// and nothing it yields reaches the simulation.
+#[allow(clippy::disallowed_methods)]
+fn now() -> std::time::Instant {
+    std::time::Instant::now()
+}
+
+/// The milliseconds since `began`.
+#[allow(clippy::float_arithmetic)]
+fn elapsed_ms(began: std::time::Instant) -> f64 {
+    began.elapsed().as_secs_f64() * 1000.0
 }
 
 impl CampaignRunOptions {
@@ -73,6 +217,8 @@ impl CampaignRunOptions {
             table: None,
             content_root: PathBuf::from("game"),
             mods: Vec::new(),
+            time: false,
+            asserts: Vec::new(),
         }
     }
 }
@@ -93,10 +239,21 @@ pub struct CampaignRunReport {
     pub winner: Option<(u32, ContentId)>,
     /// Each faction destroyed in the run, with the turn that ended with it.
     pub destroyed: Vec<(u32, ContentId)>,
+    /// How many events of each kind the run raised, by the event's name.
+    pub events: std::collections::BTreeMap<&'static str, u32>,
+    /// Each command an engine faction gave itself that the rules refused:
+    /// the turn, the faction and the refusal's code. A fault of the
+    /// campaign AI (T5-026); none in a sound run.
+    pub ai_rejected: Vec<(u32, ContentId, &'static str)>,
     pub snapshot: Option<PathBuf>,
     pub table: Option<PathBuf>,
     /// Rows written to the table.
     pub rows: usize,
+    /// The turns' times, when `--time` or a threshold asked for them.
+    pub turn_ms: Option<TurnTimes>,
+    /// Each threshold with what was measured; one that failed fails the
+    /// command (`check.perf_threshold`).
+    pub asserts: Vec<AssertVerdict>,
 }
 
 /// What each faction has now: a row a faction, in id order.
@@ -262,6 +419,8 @@ pub fn run(opts: &CampaignRunOptions, out: &mut dyn Write) -> anyhow::Result<Cam
     let mut hashes = Vec::new();
     let mut winner = None;
     let mut destroyed = Vec::new();
+    let mut counts = std::collections::BTreeMap::new();
+    let mut ai_rejected = Vec::new();
     let mut snapshot = None;
     let mut take_snapshot = |world: &CampaignWorld| -> anyhow::Result<()> {
         if opts.snapshot_at == Some(world.turn().0) {
@@ -284,9 +443,12 @@ pub fn run(opts: &CampaignRunOptions, out: &mut dyn Write) -> anyhow::Result<Cam
     // the snapshot asked for.
     write_rows(&world, &mut rows)?;
     take_snapshot(&world)?;
+    let timed = opts.time || !opts.asserts.is_empty();
+    let mut times = Vec::new();
     while world.turn().0 < opts.turns {
         let ended = world.turn().0;
         let mut events = Vec::new();
+        let began = timed.then(now);
         if let Some(recording) = &recording {
             let outputs = recording
                 .feed(&mut world, &mut next_command)
@@ -301,6 +463,13 @@ pub fn run(opts: &CampaignRunOptions, out: &mut dyn Write) -> anyhow::Result<Cam
         while world.turn().0 == ended && world.pending().is_some() {
             events.extend(world.resolve_waiting().events);
         }
+        if let Some(began) = began {
+            let ms = elapsed_ms(began);
+            if opts.time {
+                eprintln!("# turn_ms turn={ended} ms={ms:.3}");
+            }
+            times.push(ms);
+        }
         if world.turn().0 == ended {
             anyhow::bail!(
                 "turn {ended} of `{map}` did not end: the campaign waits for {:?}",
@@ -308,7 +477,18 @@ pub fn run(opts: &CampaignRunOptions, out: &mut dyn Write) -> anyhow::Result<Cam
             );
         }
         for event in &events {
+            *counts
+                .entry(crate::play_campaign::event_name(event))
+                .or_insert(0u32) += 1;
             match event {
+                CampaignEvent::AiCommandRejected { faction, reason } => {
+                    let id = world.faction_content(*faction).clone();
+                    eprintln!(
+                        "# ai_rejected turn={ended} faction={id} reason={}",
+                        reason.code()
+                    );
+                    ai_rejected.push((ended, id, reason.code().as_str()));
+                }
                 CampaignEvent::FactionDestroyed { faction } => {
                     let id = world.faction_content(*faction).clone();
                     eprintln!("# destroyed turn={ended} faction={id}");
@@ -341,6 +521,39 @@ pub fn run(opts: &CampaignRunOptions, out: &mut dyn Write) -> anyhow::Result<Cam
     if let Some(file) = table.as_mut() {
         file.flush()?;
     }
+    // The times and the thresholds, after the hash lines.
+    let turn_ms = timed.then(|| TurnTimes::of(times));
+    let mut asserts = Vec::new();
+    if let Some(t) = &turn_ms {
+        writeln!(
+            out,
+            "turn_ms: mean {:.3}, p95 {:.3}, max {:.3} over {} turns",
+            t.mean,
+            t.p95,
+            t.max,
+            t.ms.len()
+        )?;
+        for a in &opts.asserts {
+            let measured = t.value(a.stat);
+            let passed = match a.op {
+                Cmp::Lt => measured < a.limit,
+                Cmp::Le => measured <= a.limit,
+                Cmp::Gt => measured > a.limit,
+                Cmp::Ge => measured >= a.limit,
+            };
+            writeln!(
+                out,
+                "assert {}: {measured:.2}, {}",
+                a.expr,
+                if passed { "holds" } else { "FAILED" }
+            )?;
+            asserts.push(AssertVerdict {
+                expr: a.expr.clone(),
+                measured,
+                passed,
+            });
+        }
+    }
     Ok(CampaignRunReport {
         map,
         seed: world.seed(),
@@ -349,8 +562,58 @@ pub fn run(opts: &CampaignRunOptions, out: &mut dyn Write) -> anyhow::Result<Cam
         hashes,
         winner,
         destroyed,
+        events: counts,
+        ai_rejected,
         snapshot,
         table: opts.table.clone(),
         rows,
+        turn_ms,
+        asserts,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_threshold_parses_to_its_canonical_text() {
+        let a = parse_turn_assert("  turn_ms.max<=5000 ").unwrap();
+        assert_eq!(a.expr, "turn_ms.max <= 5000");
+        assert_eq!((a.stat, a.op, a.limit), (TurnStat::Max, Cmp::Le, 5000.0));
+        let a = parse_turn_assert("turn_ms.p95 > 12.5").unwrap();
+        assert_eq!(a.expr, "turn_ms.p95 > 12.5");
+        assert_eq!((a.stat, a.op, a.limit), (TurnStat::P95, Cmp::Gt, 12.5));
+        assert_eq!(
+            parse_turn_assert("turn_ms.mean >= 0").unwrap().stat,
+            TurnStat::Mean
+        );
+        assert_eq!(parse_turn_assert("turn_ms.mean < 1").unwrap().op, Cmp::Lt);
+        for bad in [
+            "",
+            "tick_ms.max <= 5",
+            "turn_ms.min <= 5",
+            "turn_ms.max = 5",
+            "turn_ms.max <=",
+            "turn_ms.max <= 5.",
+            "turn_ms.max <= .5",
+            "turn_ms.max <= 1.2.3",
+            "turn_ms.max <= -1",
+            "turn_ms.max <= 5 ms",
+        ] {
+            assert!(parse_turn_assert(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_turns_times_are_summed_up_by_nearest_rank() {
+        let t = TurnTimes::of((1..=100).map(f64::from).collect());
+        assert_eq!((t.mean, t.p95, t.max), (50.5, 95.0, 100.0));
+        // Fewer than twenty turns: the 95th percentile is the longest.
+        let t = TurnTimes::of(vec![4.0, 1.0, 3.0]);
+        assert_eq!((t.p95, t.max), (4.0, 4.0));
+        assert_eq!(t.ms, [4.0, 1.0, 3.0]);
+        let t = TurnTimes::of(Vec::new());
+        assert_eq!((t.mean, t.p95, t.max), (0.0, 0.0, 0.0));
+    }
 }

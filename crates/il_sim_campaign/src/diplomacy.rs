@@ -607,7 +607,10 @@ mod tests {
             seed: 1,
             humans: humans.iter().map(|h| id(h)).collect(),
         };
-        CampaignWorld::new(&start, regs()).expect("the campaign starts")
+        let mut world = CampaignWorld::new(&start, regs()).expect("the campaign starts");
+        // The engine's factions give no orders here: one rule at a time.
+        world.set_engine_idle(true);
+        world
     }
 
     /// The relation of two, each thinking `attitude` of the other.
@@ -1343,7 +1346,18 @@ mod tests {
         assert_eq!(trade.len(), 1);
         assert!(trade[0].0 == greece && trade[0].1 > 0, "{trade:?}");
         assert!(treasury(&w, greece) > before + gold);
-        // And the two warm to each other by the trade: +0.5, less drift.
-        assert_eq!(att(&w, greece, rome), points(25));
+        // And the two warm to each other by the trade: its weight, with
+        // what Greece's own character adds (its loyalty less its
+        // aggression, by the personality weight), less the drift. The
+        // character is the flagship's tuning, so it is read, not written.
+        let person = &w
+            .regs
+            .factions
+            .get(w.factions[usize::from(greece.0)].content)
+            .diplomacy_personality;
+        let weights = &w.diplomacy_rules().w;
+        let expected = weights.trade + weights.personality * (person.loyalty - person.aggression)
+            - weights.drift;
+        assert_eq!(att(&w, greece, rome), expected);
     }
 }

@@ -190,7 +190,7 @@ impl CampaignWorld {
 
     /// The command's own checks and its effect. Ownership is checked for
     /// every command; the rule itself only where it is built.
-    fn carry_out(
+    pub(crate) fn carry_out(
         &mut self,
         command: &CampaignCommand,
         events: &mut Events,
@@ -524,6 +524,12 @@ impl CampaignWorld {
         state.tax_level = tax;
         state.unrest_turns = 0;
         state.captured_turn = Some(turn);
+        // What a war has cost and brought, for the factions' decisions.
+        if self.relations.state(by, from) == crate::world::Relation::War {
+            let at = self.relations.at(by, from);
+            let taken = &mut self.relations.war_taken[at];
+            *taken = taken.saturating_add(1);
+        }
         events.push(CampaignEvent::ProvinceCaptured { province, by, from });
     }
 }
@@ -552,7 +558,9 @@ pub(crate) fn turn_start(world: &mut CampaignWorld, _events: &mut Events) {
 
 /// T5-026: each engine faction, in ascending id, decides from its own
 /// view and gives the commands a person would (SIM-CAMP-050).
-fn ai_phase(_world: &mut CampaignWorld, _events: &mut Events) {}
+fn ai_phase(world: &mut CampaignWorld, events: &mut Events) {
+    crate::ai::ai_phase(world, events);
+}
 
 /// The diplomacy orders kept during the phases, in `(faction, seq)`
 /// order (SIM-CAMP-030).
@@ -778,7 +786,7 @@ mod tests {
         let game = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../game");
         let regs = Arc::new(il_data::load_roots(&[game]).expect("the flagship loads"));
         let id = |text: &str| ContentId::new(text).unwrap();
-        CampaignWorld::new(
+        let mut world = CampaignWorld::new(
             &CampaignStart {
                 map: id("rome:mediterranean"),
                 seed: 1,
@@ -786,7 +794,10 @@ mod tests {
             },
             regs,
         )
-        .expect("the flagship's campaign starts")
+        .expect("the flagship's campaign starts");
+        // The engine's factions give no orders here: one rule at a time.
+        world.set_engine_idle(true);
+        world
     }
 
     #[test]

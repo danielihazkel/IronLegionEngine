@@ -560,10 +560,17 @@ fn every_subcommand_that_reads_a_game_reads_a_scaffold() {
     // Every subcommand is either walked above or reads no game.
     // `guard` is the engine's own check, held against the flagship.
     let reads_no_game = ["explain", "schema", "new", "genmap", "guard"];
+    // `gencampaign` makes a campaign over a game that has a campaign's
+    // rules files, which a scaffold has not (the walk above says the same
+    // of `campaign map check`); `tests/gencampaign.rs` runs it over the
+    // flagship.
+    let needs_a_campaign = ["gencampaign"];
     let walked: Vec<&str> = rows.iter().map(|r| r[0]).collect();
     for name in il_cli::cli::subcommand_names() {
         assert!(
-            walked.contains(&name.as_str()) || reads_no_game.contains(&name.as_str()),
+            walked.contains(&name.as_str())
+                || reads_no_game.contains(&name.as_str())
+                || needs_a_campaign.contains(&name.as_str()),
             "`{name}` is neither run on a scaffolded game nor listed as reading none"
         );
     }

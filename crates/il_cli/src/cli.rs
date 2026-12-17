@@ -39,6 +39,9 @@ enum Command {
     Genart(GenartArgs),
     /// Regenerate the Phase 1 test map and its heightmap (T1-030).
     Genmap(GenmapArgs),
+    /// Generate a test campaign as a mod over a game: powers copied from
+    /// its factions, a campaign map script and the map it makes (T5-012).
+    Gencampaign(GencampaignArgs),
     /// Regenerate a game's battle sounds from its sound recipes (T2-100;
     /// since T4-042 what `assets gen` does for the recipes under
     /// `assets_src/sounds/`, every file written).
@@ -394,6 +397,17 @@ struct CampaignRunArgs {
     /// its turn; the engine ends a turn the recording says no more of.
     #[arg(long, conflicts_with_all = ["restore_from", "seed"])]
     commands: Option<PathBuf>,
+    /// Measure each turn: a `# turn_ms turn=T ms=M` line a turn on
+    /// standard error, and the mean, the 95th percentile and the longest
+    /// after the hash lines. The times are this machine's and this
+    /// run's; the hashes are not touched by them.
+    #[arg(long)]
+    time: bool,
+    /// A threshold the turns' times must hold (repeatable):
+    /// `turn_ms.max <= 5000`, `turn_ms.p95 < 200`, `turn_ms.mean <= 50`.
+    /// One that fails ends the command with exit code 1.
+    #[arg(long = "assert", value_name = "EXPR")]
+    asserts: Vec<String>,
     #[command(flatten)]
     content: ContentArgs,
 }
@@ -886,6 +900,36 @@ struct GenmapArgs {
 }
 
 #[derive(Args)]
+struct GencampaignArgs {
+    /// The game the mod is made over.
+    #[arg(long, default_value = "game")]
+    content_root: PathBuf,
+    /// The mod's folder; made when it is not there.
+    #[arg(long)]
+    out: PathBuf,
+    /// The mod's id: the namespace of its powers and of its map,
+    /// `<id>:generated`.
+    #[arg(long, default_value = "gen")]
+    id: String,
+    /// Provinces of the map, 2 to 500, on a hex grid moved by the seed.
+    #[arg(long, default_value_t = 90)]
+    provinces: u32,
+    /// Powers, 2 to 200, each with a capital; the other provinces are the
+    /// rebels'.
+    #[arg(long, default_value_t = 30)]
+    factions: u32,
+    #[arg(long, default_value_t = 30)]
+    seed: u64,
+    /// A faction of the game the powers are copies of (`$from`), in turn;
+    /// may be given more than once. Default: the flagship's three.
+    #[arg(long = "base")]
+    bases: Vec<String>,
+    /// The faction that holds every province no power starts with.
+    #[arg(long, default_value = "rome:rebels")]
+    rebels: String,
+}
+
+#[derive(Args)]
 struct RunArgs {
     /// Scenario file: a BattleSetup in JSON5.
     scenario: PathBuf,
@@ -933,6 +977,7 @@ impl Command {
             Command::Bench(_) => "bench",
             Command::Genart(_) => "genart",
             Command::Genmap(_) => "genmap",
+            Command::Gencampaign(_) => "gencampaign",
             Command::Gensound(_) => "gensound",
             Command::Validate(_) => "validate",
             Command::Bands(_) => "bands",
@@ -1007,6 +1052,7 @@ impl Command {
             Command::Autoresolve(a) => with_content(&[&a.scenario], &a.content_root, &a.mods),
             Command::Replay(a) => with_content(&[&a.file], &a.content_root, &a.mods),
             Command::Validate(a) => a.roots.clone(),
+            Command::Gencampaign(a) => vec![a.content_root.clone()],
             Command::Play(a) => {
                 let script: Vec<&PathBuf> = a.script.iter().collect();
                 with_content(&script, &a.content_root, &a.mods)
@@ -1245,7 +1291,14 @@ fn generated(
 /// `campaign run`: the hash lines go to `out`, the rest into the envelope.
 fn campaign_run(a: CampaignRunArgs, out: &mut dyn Write) -> anyhow::Result<Outcome> {
     require_dirs(std::iter::once(&a.content.content_root).chain(&a.content.mods))?;
+    let asserts = a
+        .asserts
+        .iter()
+        .map(|text| crate::campaign::parse_turn_assert(text))
+        .collect::<anyhow::Result<Vec<_>>>()?;
     let opts = crate::campaign::CampaignRunOptions {
+        time: a.time,
+        asserts,
         map: a.map,
         turns: a.turns,
         hash_every: a.hash_every,
@@ -1266,7 +1319,7 @@ fn campaign_run(a: CampaignRunArgs, out: &mut dyn Write) -> anyhow::Result<Outco
         .map(|(turn, hash)| json!({ "turn": turn.0, "hash": hash.to_string() }))
         .collect();
     let met = |(turn, faction): &(u32, il_data::ContentId)| json!({ "turn": turn, "faction": faction.as_str() });
-    Ok(Outcome::ok(json!({
+    let data = json!({
         "map": report.map.as_str(),
         "seed": report.seed,
         "from_turn": report.from_turn,
@@ -1274,10 +1327,37 @@ fn campaign_run(a: CampaignRunArgs, out: &mut dyn Write) -> anyhow::Result<Outco
         "hashes": hashes,
         "winner": report.winner.as_ref().map(met),
         "destroyed": report.destroyed.iter().map(met).collect::<Vec<_>>(),
+        "events": report.events,
+        "ai_rejected": report
+            .ai_rejected
+            .iter()
+            .map(|(turn, faction, reason)| json!({ "turn": turn, "faction": faction.as_str(), "reason": reason }))
+            .collect::<Vec<_>>(),
         "snapshot": report.snapshot.as_deref().map(display_path),
         "table": report.table.as_deref().map(display_path),
         "rows": report.rows,
-    })))
+        "turn_ms": report.turn_ms.as_ref().map(|t| json!({
+            "mean": t.mean,
+            "p95": t.p95,
+            "max": t.max,
+            "turns": t.ms,
+        })),
+        "asserts": report
+            .asserts
+            .iter()
+            .map(|a| json!({ "expr": a.expr, "measured": a.measured, "passed": a.passed }))
+            .collect::<Vec<_>>(),
+    });
+    let mut failed = report.asserts.iter().filter(|a| !a.passed).map(|a| {
+        DiagnosticOut::error(
+            codes::PERF_THRESHOLD,
+            format!("{} did not hold: measured {:.2}", a.expr, a.measured),
+        )
+    });
+    Ok(match failed.next() {
+        Some(first) => Outcome::failed(ExitClass::GameFault, data, first).with(failed),
+        None => Outcome::ok(data),
+    })
 }
 
 fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result<Outcome> {
@@ -1359,6 +1439,27 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
                 size: a.size.map(|v| [v[0], v[1]]),
             };
             generated(out, |w| crate::genmap::generate(&opts, w))
+        }
+        Command::Gencampaign(a) => {
+            require_dirs([&a.content_root])?;
+            let bases = if a.bases.is_empty() {
+                ["rome:rome", "greece:greece", "persia:persia"]
+                    .map(String::from)
+                    .to_vec()
+            } else {
+                a.bases
+            };
+            let opts = crate::gencampaign::GencampaignOptions {
+                content_root: a.content_root,
+                out: a.out,
+                id: a.id,
+                provinces: a.provinces,
+                factions: a.factions,
+                seed: a.seed,
+                bases,
+                rebels: a.rebels,
+            };
+            crate::gencampaign::generate(&opts, out)
         }
         Command::Bands(a) => {
             require_dirs(std::iter::once(&a.content_root).chain(&a.mods))?;

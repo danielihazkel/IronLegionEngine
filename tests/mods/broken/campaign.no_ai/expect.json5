@@ -1,0 +1,9 @@
+// What this folder must yield when loaded after game/ (tests/tests/broken_mods.rs).
+// The start names `rome:rebels` as a playing faction, and its AI profile,
+// `rome:default_ai`, has no `campaign` block and no campaign action set:
+// the engine could not play it (T5-026).
+{
+  expect: [
+    { code: "campaign.no_ai", file: "content/campaign/m.json5", line: 80 },
+  ],
+}

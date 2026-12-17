@@ -410,7 +410,7 @@ Simulation tick rate and render frame rate are independent. The simulation runs 
 | REQ-AI-001 | Battle and campaign AI shall use a utility-AI framework: actions scored from data-defined considerations and weights. | M | 2 |
 | REQ-AI-002 | Soldier behaviour shall be a small finite state machine (idle, move to slot, fight, rout, dead). | M | 1 |
 | REQ-AI-003 | Battle AI shall deploy, form a battle line, engage, flank, use abilities, and retreat, respecting fog of war. | M | 2 |
-| REQ-AI-004 | Campaign AI shall manage expansion, diplomacy, economy, recruitment, and army movement with a data-defined personality. | M | 5 |
+| REQ-AI-004 | Campaign AI shall manage expansion, diplomacy, economy, research, recruitment, and army movement with a data-defined personality. | M | 5 |
 | REQ-AI-005 | AI decisions shall be issued as Commands and shall be deterministic. | M | 2 |
 | REQ-AI-006 | AI shall run within the sim tick budget by decision cadence (regiment AI every N ticks, staggered). | M | 2 |
 | REQ-AI-007 | Consideration weights and AI personalities shall be moddable in JSON5. | S | 7 (delivered early in T2-080: `content/ai/actions/`, `content/ai/profiles/`) |

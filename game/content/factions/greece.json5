@@ -6,7 +6,9 @@
   colour_primary: "#3a6fb0",
   colour_secondary: "#e8e2c8",
   units: ["greece:hoplite", "greece:peltast", "greece:general"],
-  ai_profile: "rome:default_ai",
+  ai_profile: "greece:greece_ai",
+  // How it behaves on the campaign map (SIM-CAMP-031, 050; T5-026).
+  diplomacy_personality: { aggression: 0.4, loyalty: 0.85, greed: 0.6, expansionism: 0.5 },
   sound_set: "rome:battle",
   tech_tree: "greece:hellenic_tree",
 }

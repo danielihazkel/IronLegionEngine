@@ -11,3 +11,4 @@ Every time the golden set in this folder was rewritten (`il_cli guard --bless-ha
 | 2026-12-15 | windows | 1076cd804de2fc58 | 6 | T5-021: an army rests with its movement points, which the campaign's hash covers |
 | 2026-12-16 | windows | 1076cd804de2fc58 | 6 | T5-022: the economy, population, public order and construction act at every turn's end, so the campaign's treasuries, populations and public order change each turn |
 | 2026-12-16 | windows | 1076cd804de2fc58 | 6 | T5-024: attitudes start from the relation of two factions and move at each turn's end |
+| 2026-12-16 | windows | 1076cd804de2fc58 | 6 | T5-026: the engine's factions give orders in a campaign, and the campaign's hash covers their choices and the war tables |

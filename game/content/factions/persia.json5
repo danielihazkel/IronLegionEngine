@@ -6,7 +6,9 @@
   colour_primary: "#c9a227",
   colour_secondary: "#5a2d82",
   units: ["persia:cavalry", "persia:archer", "persia:general"],
-  ai_profile: "rome:default_ai",
+  ai_profile: "persia:persia_ai",
+  // How it behaves on the campaign map (SIM-CAMP-031, 050; T5-026).
+  diplomacy_personality: { aggression: 0.6, loyalty: 0.3, greed: 0.85, expansionism: 0.65 },
   sound_set: "rome:battle",
   tech_tree: "persia:achaemenid_tree",
 }

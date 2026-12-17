@@ -1852,6 +1852,7 @@ dependencies = [
 name = "il_sim_campaign"
 version = "0.1.0"
 dependencies = [
+ "il_ai",
  "il_core",
  "il_data",
  "il_sim_battle",

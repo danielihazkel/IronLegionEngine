@@ -4,6 +4,10 @@
 //! from a snapshot taken at the midpoint gives the lines of the unbroken
 //! run from there on.
 //!
+//! T5-029: the same holds for the thirty powers of `tests/mods/campaign_30`
+//! over a hundred turns, where every faction is the engine's and each turn
+//! holds some hundreds of their choices.
+//!
 //! The committed log of twenty turns is one of the guard's hash goldens
 //! (`tests/golden/hash_logs/campaign_mediterranean.txt`), which CI runs on
 //! Windows and on Linux.
@@ -148,4 +152,61 @@ fn the_table_has_a_row_a_faction_a_turn() {
             assert!(!row[column].is_null(), "{column} in {row}");
         }
     }
+}
+
+/// `c30:generated`, the test campaign of thirty powers (T5-012), played by
+/// the engine alone for a hundred turns.
+fn thirty(turns: u32) -> CampaignRunOptions {
+    let mut opts = CampaignRunOptions::new("c30:generated", turns);
+    opts.content_root = il_tests::game_root();
+    opts.mods = vec![il_tests::workspace_root().join("tests/mods/campaign_30")];
+    opts.hash_every = 1;
+    opts
+}
+
+#[test]
+fn thirty_powers_play_a_hundred_turns_the_same_twice_and_across_a_restore() {
+    const HUNDRED: u32 = 100;
+    let dir = scratch("thirty");
+    let snapshot = dir.join("mid.bin");
+    let mut whole = thirty(HUNDRED);
+    whole.snapshot_at = Some(HUNDRED / 2);
+    whole.snapshot_out = Some(snapshot.clone());
+    let (first, lines) = play(&whole);
+    let (second, again) = play(&thirty(HUNDRED));
+    assert_eq!(lines, again);
+    assert_eq!(first.hashes, second.hashes);
+    assert_eq!(first.hashes.len(), HUNDRED as usize);
+    assert_eq!(first.events, second.events);
+    // It is a campaign with something in it, and the engine's factions
+    // gave no command the rules refused.
+    for event in [
+        "WarDeclared",
+        "ProvinceCaptured",
+        "TechResearched",
+        "BuildingCompleted",
+    ] {
+        assert!(first.events.get(event).copied().unwrap_or(0) > 0, "{event}");
+    }
+    assert!(first.ai_rejected.is_empty(), "{:?}", first.ai_rejected);
+
+    let mut resumed = thirty(HUNDRED);
+    resumed.restore_from = Some(snapshot);
+    let (rest, _) = play(&resumed);
+    assert_eq!((rest.from_turn, rest.turn), (HUNDRED / 2, HUNDRED));
+    assert_eq!(rest.hashes, first.hashes[(HUNDRED / 2) as usize..]);
+
+    // Another seed is another campaign.
+    let mut other = thirty(10);
+    other.seed = 2;
+    let (third, _) = play(&other);
+    assert_ne!(third.hashes[..], first.hashes[..10]);
+
+    // Timing a run changes none of its hashes.
+    let mut timed = thirty(10);
+    timed.asserts = vec![il_cli::campaign::parse_turn_assert("turn_ms.max >= 0").unwrap()];
+    let (measured, _) = play(&timed);
+    assert_eq!(measured.hashes[..], first.hashes[..10]);
+    assert_eq!(measured.turn_ms.as_ref().unwrap().ms.len(), 10);
+    assert!(measured.asserts[0].passed);
 }

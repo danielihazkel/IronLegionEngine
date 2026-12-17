@@ -459,7 +459,10 @@ fn the_ai_inputs_are_the_schemas() {
     assert_eq!(named, allowed);
     for row in inputs["inputs"].as_array().unwrap() {
         let scope = row["scope"].as_str().unwrap();
-        assert!(["any", "regiment", "army"].contains(&scope), "{row}");
+        assert!(
+            ["any", "regiment", "army", "campaign"].contains(&scope),
+            "{row}"
+        );
         assert!(!row["description"].as_str().unwrap().is_empty());
     }
     let only: Vec<String> = inputs["inputs"]

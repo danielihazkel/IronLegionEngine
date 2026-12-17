@@ -55,7 +55,10 @@ fn world_of(map: &str, seed: u64, humans: &[&str]) -> CampaignWorld {
         seed,
         humans: humans.iter().map(|h| id(h)).collect(),
     };
-    CampaignWorld::new(&start, regs()).expect("the campaign starts")
+    let mut world = CampaignWorld::new(&start, regs()).expect("the campaign starts");
+    // The engine's factions give no orders here: one rule at a time.
+    world.set_engine_idle(true);
+    world
 }
 
 fn marches(humans: &[&str]) -> CampaignWorld {
@@ -717,4 +720,62 @@ fn an_army_holds_no_more_regiments_than_the_rules_allow() {
     order(&mut w, GREECE, merge(1, 13));
     assert_eq!(army(&w, 1).regiments.len(), 2);
     let _ = SATRAP;
+}
+
+/// T5-032: the battle an army would fight on entering a province is read
+/// off the campaign without changing it, and is the battle the march then
+/// asks for.
+#[test]
+fn the_battle_an_army_would_fight_is_the_one_its_march_asks_for() {
+    let w = marches(&["rome:rome"]);
+    let before = w.hash();
+    let foreseen = w
+        .battle_at(ArmyId(2), RIPA)
+        .expect("ripa is held against Rome");
+    assert_eq!(w.hash(), before, "asking changes nothing");
+    assert_eq!(army(&w, 2).province, VADUM);
+
+    let (marched, _) = assault();
+    let asked = marched.pending_setup().expect("the turn waits");
+    assert_eq!(foreseen, asked);
+
+    // Its own province, an ally's, and an army or a province that is not.
+    assert!(w.battle_at(ArmyId(2), VADUM).is_none());
+    assert!(
+        w.battle_at(ArmyId(5), RIPA).is_none(),
+        "Persia is Greece's ally"
+    );
+    assert!(w.battle_at(ArmyId(99), RIPA).is_none());
+    assert!(w.battle_at(ArmyId(2), ProvinceId(99)).is_none());
+
+    // A province held by a faction it is at peace with: the battle a war
+    // would bring, which is what the one who weighs that war asks.
+    let start = CampaignStart {
+        map: id("rome:mediterranean"),
+        seed: 1,
+        humans: Vec::new(),
+    };
+    let flagship = CampaignWorld::new(&start, regs()).expect("the flagship's campaign starts");
+    let rome = flagship
+        .armies()
+        .find(|a| a.faction == ROME)
+        .expect("Rome's army")
+        .id;
+    let attica = flagship
+        .map()
+        .provinces
+        .iter()
+        .position(|p| p.id == "attica")
+        .expect("attica");
+    let owner = flagship.provinces()[attica].owner;
+    assert!(!flagship.relations().hostile(ROME, owner));
+    let war = flagship
+        .battle_at(rome, ProvinceId(attica as u16))
+        .expect("Athens would be defended");
+    assert_eq!(war.sides.len(), 2);
+    assert_eq!(war.victory.timeout_winner, Some(1));
+    assert!(
+        !flagship.relations().hostile(ROME, owner),
+        "and no war was declared"
+    );
 }

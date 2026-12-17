@@ -15,9 +15,15 @@
         "infantry_threat", "enemy_ranged_in_range", "enemy_in_own_range", "friendly_in_line_of_fire",
         "outnumbered", "slot_error", "ammo", "charging",
         "army_strength_ratio", "army_morale_mean", "army_fatigue_mean", "terrain_advantage",
-        "time_remaining", "aggression", "casualty_fraction", "enemy_visible"
+        "time_remaining", "aggression", "casualty_fraction", "enemy_visible",
+        "province_value", "attack_odds", "march_turns", "owner_is_rebels", "threat",
+        "garrison_deficit", "army_shortfall", "composition_need", "affordable", "payback_turns",
+        "building_worth", "unrest", "in_debt", "attitude", "power_ratio",
+        "campaign_aggression", "expansionism", "greed", "loyalty", "war_turns",
+        "war_losses", "war_gains", "wars_now", "trade_gain", "borders",
+        "tech_cost", "upkeep_share"
       ],
-      "description": "The closed input vocabulary; `constant` is 1, the regiment inputs need scope `regiment`, the army inputs scope `army` (Simulation Spec 13.3 and 13.2 tables)."
+      "description": "The closed input vocabulary; `constant` is 1, the regiment inputs need scope `regiment`, the army inputs scope `army` (Simulation Spec 13.3 and 13.2 tables), the campaign inputs, from `province_value` on, scope `campaign` (14.6.1)."
     },
     "curve": {
       "oneOf": [
@@ -84,12 +90,18 @@
           "enum": [
             "engage_nearest", "hold_position", "fall_back", "follow_centroid",
             "use_ability", "switch_formation", "fire_at_will", "hold_fire",
-            "attack", "defend", "hold", "retreat"
+            "attack", "defend", "hold", "retreat",
+            "attack_province", "defend_province", "merge_armies", "recruit", "disband",
+            "build", "set_tax", "research_category",
+            "declare_war", "propose_trade", "propose_alliance", "propose_peace", "break_treaty"
           ],
-          "description": "What the action does when it wins (plan decision 8). Regiment scope: the movement channel (engage_nearest, hold_position, fall_back, follow_centroid), the ability channels (use_ability), the formation channel (switch_formation), the fire channel (fire_at_will, hold_fire). Army scope: the stance channel (attack, defend, hold, retreat)."
+          "description": "What the action does when it wins (plan decision 8). Regiment scope: the movement channel (engage_nearest, hold_position, fall_back, follow_centroid), the ability channels (use_ability), the formation channel (switch_formation), the fire channel (fire_at_will, hold_fire). Army scope: the stance channel (attack, defend, hold, retreat). Campaign scope (SIM-CAMP-050, 053): expansion, an army's march (attack_province, defend_province, merge_armies); army (recruit, disband); economy (build, set_tax); research (research_category); diplomacy (declare_war, propose_trade, propose_alliance, propose_peace, break_treaty)."
         },
         "ability": { "$ref": "#/$defs/contentId", "description": "use_ability only: the ability this action may use (the slot's ability must match)." },
         "layout": { "enum": ["line", "column", "square", "wedge", "phalanx", "loose", "custom"], "description": "switch_formation only: the unit's template with this layout is chosen." },
+        "step": { "enum": [-1, 1], "description": "set_tax only: 1 scores raising a province's tax a level, -1 lowering it." },
+        "category": { "type": "string", "pattern": "^[a-z0-9_]+$", "description": "research_category only: the action scores the technologies of this category alone; without it, every technology the faction may research." },
+        "treaty": { "enum": ["trade", "alliance"], "description": "break_treaty only: the treaty the action scores breaking." },
         "base": { "$ref": "#/$defs/actionCommon/base", "description": "Score before the considerations." },
         "threshold": { "$ref": "#/$defs/actionCommon/threshold", "description": "The action wins its channel only with a score of at least this; a channel whose best action falls short does nothing." },
         "noise": { "$ref": "#/$defs/actionCommon/noise", "description": "score *= 1 + noise * (2u - 1) with u drawn from the AI stream; 0 draws nothing." },
@@ -97,7 +109,9 @@
       },
       "allOf": [
         { "if": { "properties": { "kind": { "const": "use_ability" } } }, "then": { "required": ["ability"] } },
-        { "if": { "properties": { "kind": { "const": "switch_formation" } } }, "then": { "required": ["layout"] } }
+        { "if": { "properties": { "kind": { "const": "switch_formation" } } }, "then": { "required": ["layout"] } },
+        { "if": { "properties": { "kind": { "const": "set_tax" } } }, "then": { "required": ["step"] } },
+        { "if": { "properties": { "kind": { "const": "break_treaty" } } }, "then": { "required": ["treaty"] } }
       ]
     },
     "listOp": {
@@ -119,7 +133,7 @@
     "$from": { "$ref": "#/$defs/contentId", "description": "Copy this existing action set as the base for a new id, then merge the remaining fields." },
     "deprecated": { "type": "string", "description": "Marks the item deprecated; message names the replacement." },
     "id": { "$ref": "#/$defs/contentId", "description": "Content id." },
-    "scope": { "enum": ["regiment", "army"], "description": "Which decision maker uses the set." },
+    "scope": { "enum": ["regiment", "army", "campaign"], "description": "Which decision maker uses the set: a regiment or an army in a battle, or a faction on the campaign map (SIM-CAMP-050)." },
     "actions": {
       "oneOf": [
         { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/action" } },
