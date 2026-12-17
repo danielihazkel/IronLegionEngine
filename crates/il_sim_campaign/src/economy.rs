@@ -449,6 +449,35 @@ impl CampaignWorld {
         self.provinces[usize::from(province.0)].construction = Some((building, turns));
         Ok(())
     }
+
+    /// Whether the province's construction was ordered in this turn: no
+    /// TurnEnd has passed over it, so it still has every turn of its
+    /// `build_turns` to go. Every TurnEnd takes one, whatever the state of
+    /// its owner, so nothing is kept to know it by.
+    pub fn can_cancel_construction(&self, province: ProvinceId) -> bool {
+        self.provinces[usize::from(province.0)]
+            .construction
+            .is_some_and(|(building, turns)| {
+                turns == self.regs.buildings.get(building).build_turns.max(1)
+            })
+    }
+
+    /// `CancelBuild`: the construction ordered this turn is called off and
+    /// its cost comes back whole (SIM-CAMP-022; T5-033).
+    pub(crate) fn cancel_build(&mut self, province: ProvinceId) -> Result<(), RejectReason> {
+        let state = &self.provinces[usize::from(province.0)];
+        let Some((building, _)) = state.construction else {
+            return Err(RejectReason::NothingToCancel);
+        };
+        if !self.can_cancel_construction(province) {
+            return Err(RejectReason::NotThisTurn);
+        }
+        let owner = state.owner;
+        let cost = i64::from(self.regs.buildings.get(building).cost);
+        self.factions[usize::from(owner.0)].treasury += cost;
+        self.provinces[usize::from(province.0)].construction = None;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -529,6 +558,49 @@ pub(crate) mod tests {
             building: building(w, what),
         };
         order(w, kind).map(|_| ())
+    }
+
+    /// T5-033 (SIM-CAMP-022): a construction is called off in the turn it
+    /// was ordered in, for all of its gold; after a TurnEnd it stands.
+    #[test]
+    fn a_construction_is_cancelled_in_its_own_turn_for_all_its_gold() {
+        let mut w = flagship();
+        let campania = province(&w, "campania");
+        let at = usize::from(campania.0);
+        let cancel = |w: &mut CampaignWorld, p| {
+            order(w, CampaignCommandKind::CancelBuild { province: p }).map(|_| ())
+        };
+        w.factions[0].treasury = 2000;
+        assert_eq!(cancel(&mut w, campania), Err(RejectReason::NothingToCancel));
+        assert!(!w.can_cancel_construction(campania));
+        assert_eq!(build(&mut w, "campania", "rome:farm_2"), Ok(()));
+        assert_eq!(w.factions[0].treasury, 2000 - 700);
+        assert!(w.can_cancel_construction(campania));
+        // Not another faction's to call off.
+        let foreign = w.command(
+            GREECE,
+            CampaignCommandKind::CancelBuild { province: campania },
+        );
+        assert!(w.apply(&foreign).is_err());
+        assert_eq!(cancel(&mut w, campania), Ok(()));
+        assert_eq!(w.factions[0].treasury, 2000);
+        assert_eq!(w.provinces[at].construction, None);
+        // The settlement is free for another order in the same turn.
+        assert_eq!(build(&mut w, "campania", "rome:farm_2"), Ok(()));
+        end_turn(&mut w);
+        assert!(!w.can_cancel_construction(campania));
+        assert_eq!(cancel(&mut w, campania), Err(RejectReason::NotThisTurn));
+        assert_eq!(
+            w.provinces[at].construction,
+            Some((building(&w, "rome:farm_2"), 2))
+        );
+        // In debt nothing is built, yet what was ordered may be called off.
+        let mut w = flagship();
+        w.factions[0].treasury = 700;
+        assert_eq!(build(&mut w, "campania", "rome:farm_2"), Ok(()));
+        w.factions[0].treasury = -50;
+        assert_eq!(cancel(&mut w, campania), Ok(()));
+        assert_eq!(w.factions[0].treasury, 650);
     }
 
     #[test]

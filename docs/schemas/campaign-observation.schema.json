@@ -152,11 +152,12 @@
                   {
                     "type": "object",
                     "additionalProperties": false,
-                    "required": ["building", "turns"],
+                    "required": ["building", "turns", "can_cancel"],
                     "description": "A building under construction.",
                     "properties": {
                       "building": { "$ref": "#/$defs/content_id", "description": "The building." },
-                      "turns": { "type": "integer", "minimum": 0, "description": "Turns until it stands." }
+                      "turns": { "type": "integer", "minimum": 0, "description": "Turns until it stands." },
+                      "can_cancel": { "type": "boolean", "description": "True in the turn it was ordered in: `CancelBuild` still calls it off, with its cost back (SIM-CAMP-022)." }
                     }
                   }
                 ],
@@ -168,11 +169,12 @@
                 "items": {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": ["unit", "turns"],
-                  "description": "A regiment in the queue.",
+                  "required": ["unit", "turns", "can_cancel"],
+                  "description": "A regiment in the queue; its place in the list, from 0, is the `index` of `CancelRecruit`.",
                   "properties": {
                     "unit": { "$ref": "#/$defs/content_id", "description": "Its unit type." },
-                    "turns": { "type": "integer", "minimum": 0, "description": "Turns until it is ready." }
+                    "turns": { "type": "integer", "minimum": 0, "description": "Turns until it is ready." },
+                    "can_cancel": { "type": "boolean", "description": "True in the turn it was ordered in: `CancelRecruit` still calls it off, with its cost back (SIM-CAMP-041)." }
                   }
                 }
               },

@@ -364,12 +364,23 @@ pub fn observation(world: &CampaignWorld, view: &CampaignView, agent: &[FactionI
                         "public_order": own.public_order,
                         "buildings": own.buildings.iter().map(ContentId::as_str).collect::<Vec<_>>(),
                         "construction": option(own.construction.as_ref(), |(building, turns)| {
-                            json!({ "building": building.as_str(), "turns": turns })
+                            json!({
+                                "building": building.as_str(),
+                                "turns": turns,
+                                "can_cancel": own.can_cancel_construction,
+                            })
                         }),
                         "recruiting": own
                             .recruiting
                             .iter()
-                            .map(|(unit, turns)| json!({ "unit": unit.as_str(), "turns": turns }))
+                            .enumerate()
+                            .map(|(i, (unit, turns))| {
+                                json!({
+                                    "unit": unit.as_str(),
+                                    "turns": turns,
+                                    "can_cancel": own.can_cancel_recruiting.get(i).copied().unwrap_or(false),
+                                })
+                            })
                             .collect::<Vec<_>>(),
                         "unrest_turns": own.unrest_turns,
                         "captured_turn": own.captured_turn.map(|t| t.0),

@@ -323,6 +323,40 @@ pub fn campaign_command_doc(command: &WireCommand) -> CampaignCommandDoc {
             ],
             built: true,
         },
+        WireCommand::CancelBuild { .. } => CampaignCommandDoc {
+            kind: "CancelBuild",
+            summary: "Calls off the construction a province was given in this turn; its cost comes back whole and the settlement may be given another. After a TurnEnd a construction stands (SIM-CAMP-022).",
+            fields: &[PROVINCE],
+            phase: ORDERS,
+            rejections: &[
+                order::UNKNOWN_PROVINCE,
+                order::NOT_YOUR_PROVINCE,
+                order::NOTHING_TO_CANCEL,
+                order::NOT_THIS_TURN,
+            ],
+            built: true,
+        },
+        WireCommand::CancelRecruit { .. } => CampaignCommandDoc {
+            kind: "CancelRecruit",
+            summary: "Calls off a recruitment a province was given in this turn; its cost comes back whole and its slot is free. After a TurnEnd a recruitment stands (SIM-CAMP-041).",
+            fields: &[
+                PROVINCE,
+                FieldDoc {
+                    name: "index",
+                    ty: "integer from 0",
+                    required: true,
+                    meaning: "The recruitment's place in the province's `recruiting` in the observation; those after it move up one.",
+                },
+            ],
+            phase: ORDERS,
+            rejections: &[
+                order::UNKNOWN_PROVINCE,
+                order::NOT_YOUR_PROVINCE,
+                order::NOTHING_TO_CANCEL,
+                order::NOT_THIS_TURN,
+            ],
+            built: true,
+        },
     }
 }
 
@@ -380,6 +414,13 @@ pub fn campaign_command_examples() -> Vec<WireCommand> {
                 summary: BattleSummary::default(),
             }),
         },
+        WireCommand::CancelBuild {
+            province: "latium".into(),
+        },
+        WireCommand::CancelRecruit {
+            province: "latium".into(),
+            index: 0,
+        },
     ]
 }
 
@@ -414,7 +455,7 @@ mod tests {
             .map(|c| campaign_command_doc(c).kind)
             .collect();
         let variants = variants_in_source();
-        assert_eq!(variants.len(), 12, "{variants:?}");
+        assert_eq!(variants.len(), 14, "{variants:?}");
         assert_eq!(kinds, variants);
         for example in campaign_command_examples() {
             assert_eq!(campaign_command_doc(&example).kind, example.name());

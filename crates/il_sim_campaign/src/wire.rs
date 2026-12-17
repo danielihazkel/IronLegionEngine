@@ -81,6 +81,14 @@ pub enum WireCommand {
         battle: u32,
         result: Box<BattleResult>,
     },
+    CancelBuild {
+        province: String,
+    },
+    CancelRecruit {
+        province: String,
+        /// The recruitment's place in the province's `recruiting`, from 0.
+        index: u16,
+    },
 }
 
 impl WireCommand {
@@ -99,6 +107,8 @@ impl WireCommand {
             Self::EndTurn => "EndTurn",
             Self::AutoResolve { .. } => "AutoResolve",
             Self::ApplyBattleResult { .. } => "ApplyBattleResult",
+            Self::CancelBuild { .. } => "CancelBuild",
+            Self::CancelRecruit { .. } => "CancelRecruit",
         }
     }
 }
@@ -285,6 +295,15 @@ impl CampaignWorld {
                 province: province(p)?,
                 level: *level,
             },
+            WireCommand::CancelBuild { province: p } => CampaignCommandKind::CancelBuild {
+                province: province(p)?,
+            },
+            WireCommand::CancelRecruit { province: p, index } => {
+                CampaignCommandKind::CancelRecruit {
+                    province: province(p)?,
+                    index: *index,
+                }
+            }
             WireCommand::MergeArmies { into, from } => CampaignCommandKind::MergeArmies {
                 into: ArmyId(*into),
                 from: ArmyId(*from),
@@ -358,6 +377,15 @@ impl CampaignWorld {
                 province: province(p),
                 level: *level,
             },
+            CampaignCommandKind::CancelBuild { province: p } => WireCommand::CancelBuild {
+                province: province(p),
+            },
+            CampaignCommandKind::CancelRecruit { province: p, index } => {
+                WireCommand::CancelRecruit {
+                    province: province(p),
+                    index: *index,
+                }
+            }
             CampaignCommandKind::MergeArmies { into, from } => WireCommand::MergeArmies {
                 into: into.0,
                 from: from.0,

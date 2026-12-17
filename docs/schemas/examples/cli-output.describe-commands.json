@@ -65,7 +65,7 @@
         "summary": "Gives an army the provinces to walk, by `path` or by its destination `to`; it walks them when the turn ends, as far as its movement reaches, and stops for a battle where it meets an enemy (SIM-CAMP-011, 012). With neither, the army halts. The response's `march` gives the path, the steps this turn covers and the turns all of it takes."
       },
       {
-        "built": false,
+        "built": true,
         "example": {
           "Recruit": {
             "province": "latium",
@@ -80,7 +80,7 @@
             "type": "province id"
           },
           {
-            "description": "A unit type of the faction whose `tier` the settlement's buildings allow.",
+            "description": "A unit type of the province's `recruit_pool` in the observation.",
             "name": "unit",
             "required": true,
             "type": "content id of a unit type"
@@ -98,12 +98,28 @@
           {
             "code": "order.not_your_province",
             "title": "A command for another faction's province"
+          },
+          {
+            "code": "order.in_debt",
+            "title": "Recruiting or building with a treasury below zero"
+          },
+          {
+            "code": "order.not_in_pool",
+            "title": "A unit type the settlement cannot recruit"
+          },
+          {
+            "code": "order.no_recruit_slot",
+            "title": "A recruitment with every slot of the settlement in use"
+          },
+          {
+            "code": "order.cannot_afford",
+            "title": "Recruiting or building that the treasury does not cover"
           }
         ],
-        "summary": "Queues a regiment of a unit type in a province's settlement, paid for at once; it joins the faction's army there when its turns have passed (SIM-CAMP-040)."
+        "summary": "Queues a regiment of a unit type in a province's settlement, paid for at once; after the unit's `recruit_turns` TurnEnds it appears at full size in the faction's army of the lowest id there that has room, else in a new army under a captain (SIM-CAMP-041)."
       },
       {
-        "built": false,
+        "built": true,
         "example": {
           "Build": {
             "building": "rome:barracks_2",
@@ -118,7 +134,7 @@
             "type": "province id"
           },
           {
-            "description": "The building: the next of its chain there, within the settlement's tier.",
+            "description": "The building: one the province's `buildable` in the observation lists (the next of its chain there, within the settlement's tier).",
             "name": "building",
             "required": true,
             "type": "content id of a building"
@@ -136,12 +152,28 @@
           {
             "code": "order.not_your_province",
             "title": "A command for another faction's province"
+          },
+          {
+            "code": "order.in_debt",
+            "title": "Recruiting or building with a treasury below zero"
+          },
+          {
+            "code": "order.already_building",
+            "title": "A second building ordered in one settlement"
+          },
+          {
+            "code": "order.cannot_build",
+            "title": "A building the settlement may not have now"
+          },
+          {
+            "code": "order.cannot_afford",
+            "title": "Recruiting or building that the treasury does not cover"
           }
         ],
-        "summary": "Starts a building in a province's settlement, paid for at once; one building is under construction in a settlement at a time (SIM-CAMP-022)."
+        "summary": "Starts a building in a province's settlement, paid for at once; it stands after its `build_turns` TurnEnds, in the place of the level below it, and one building is under construction in a settlement at a time (SIM-CAMP-022)."
       },
       {
-        "built": false,
+        "built": true,
         "example": {
           "Research": {
             "tech": "rome:roads"
@@ -149,7 +181,7 @@
         },
         "fields": [
           {
-            "description": "A technology of the faction's tree whose prerequisites are known.",
+            "description": "A technology of the faction's `researchable` in the observation.",
             "name": "tech",
             "required": true,
             "type": "content id of a technology"
@@ -159,8 +191,13 @@
         "phases": [
           "PlayerPhase"
         ],
-        "rejections": [],
-        "summary": "Sets the technology the faction's research points go to (SIM-CAMP-023)."
+        "rejections": [
+          {
+            "code": "order.cannot_research",
+            "title": "A technology the faction may not research now"
+          }
+        ],
+        "summary": "Sets the technology the faction's research points go to from this turn's end; one under way is dropped with its points (SIM-CAMP-040)."
       },
       {
         "built": true,
@@ -342,7 +379,7 @@
         "summary": "Dismisses a regiment of an army; its upkeep ends. An army whose last regiment is dismissed is gone (SIM-CAMP-002)."
       },
       {
-        "built": false,
+        "built": true,
         "example": {
           "Diplomacy": {
             "action": "ProposeTrade",
@@ -352,19 +389,19 @@
         },
         "fields": [
           {
-            "description": "Another faction of the campaign, not the rebels.",
+            "description": "Another faction of the campaign: not the rebels, not one destroyed.",
             "name": "target",
             "required": true,
             "type": "content id of a faction"
           },
           {
-            "description": "What is done; `Accept` and `Decline` answer the target's proposal.",
+            "description": "What is done. `DeclareWar` from peace or trade; `Break` from trade or alliance; `ProposePeace` from war, `ProposeTrade` from peace, `ProposeAlliance` from trade; `Accept` and `Decline` answer the target's open proposal (`proposals` in the observation).",
             "name": "action",
             "required": true,
             "type": "\"DeclareWar\" | \"Break\" | \"ProposePeace\" | \"ProposeTrade\" | \"ProposeAlliance\" | \"Accept\" | \"Decline\""
           },
           {
-            "description": "What the proposer pays when the proposal is accepted; negative asks the target to pay. 0 without it.",
+            "description": "On a proposal only: what the proposer pays when it is accepted; negative asks the target to pay. 0 without it.",
             "name": "gold",
             "required": false,
             "type": "integer"
@@ -378,9 +415,25 @@
           {
             "code": "order.bad_target",
             "title": "A diplomacy action with no one to receive it"
+          },
+          {
+            "code": "order.bad_diplomacy",
+            "title": "A diplomacy action the relation of the two does not allow"
+          },
+          {
+            "code": "order.bad_gold",
+            "title": "Gold on a diplomacy action that carries none"
+          },
+          {
+            "code": "order.no_offer",
+            "title": "An answer to an offer that is not open"
+          },
+          {
+            "code": "order.cannot_afford",
+            "title": "Recruiting or building that the treasury does not cover"
           }
         ],
-        "summary": "Declares war on another faction, breaks a treaty with it, proposes one, or answers its proposal; it takes effect when the turn is resolved (SIM-CAMP-030)."
+        "summary": "Declares war on another faction, breaks a treaty with it, proposes one, or answers its proposal. It is checked when given and takes effect when the turn is resolved, in the order given, if it still holds then (`DiplomacyLapsed` if not). An engine faction answers a proposal at once (`ProposalAnswered`): the pair's `offers_ab` or `offers_ba` in the observation says what it would take (SIM-CAMP-030, 031)."
       },
       {
         "built": true,
@@ -484,6 +537,91 @@
           }
         ],
         "summary": "Answers the battle the turn waits for with the result of the battle as it was fought (SIM-CAMP-044)."
+      },
+      {
+        "built": true,
+        "example": {
+          "CancelBuild": {
+            "province": "latium"
+          }
+        },
+        "fields": [
+          {
+            "description": "One of the faction's own provinces, by its id in the campaign map file.",
+            "name": "province",
+            "required": true,
+            "type": "province id"
+          }
+        ],
+        "kind": "CancelBuild",
+        "phases": [
+          "PlayerPhase"
+        ],
+        "rejections": [
+          {
+            "code": "order.unknown_province",
+            "title": "A command that names a province the map has not"
+          },
+          {
+            "code": "order.not_your_province",
+            "title": "A command for another faction's province"
+          },
+          {
+            "code": "order.nothing_to_cancel",
+            "title": "A cancel where nothing is under way"
+          },
+          {
+            "code": "order.not_this_turn",
+            "title": "A cancel of an order given in an earlier turn"
+          }
+        ],
+        "summary": "Calls off the construction a province was given in this turn; its cost comes back whole and the settlement may be given another. After a TurnEnd a construction stands (SIM-CAMP-022)."
+      },
+      {
+        "built": true,
+        "example": {
+          "CancelRecruit": {
+            "index": 0,
+            "province": "latium"
+          }
+        },
+        "fields": [
+          {
+            "description": "One of the faction's own provinces, by its id in the campaign map file.",
+            "name": "province",
+            "required": true,
+            "type": "province id"
+          },
+          {
+            "description": "The recruitment's place in the province's `recruiting` in the observation; those after it move up one.",
+            "name": "index",
+            "required": true,
+            "type": "integer from 0"
+          }
+        ],
+        "kind": "CancelRecruit",
+        "phases": [
+          "PlayerPhase"
+        ],
+        "rejections": [
+          {
+            "code": "order.unknown_province",
+            "title": "A command that names a province the map has not"
+          },
+          {
+            "code": "order.not_your_province",
+            "title": "A command for another faction's province"
+          },
+          {
+            "code": "order.nothing_to_cancel",
+            "title": "A cancel where nothing is under way"
+          },
+          {
+            "code": "order.not_this_turn",
+            "title": "A cancel of an order given in an earlier turn"
+          }
+        ],
+        "summary": "Calls off a recruitment a province was given in this turn; its cost comes back whole and its slot is free. After a TurnEnd a recruitment stands (SIM-CAMP-041)."
       }
     ],
     "campaign_common_rejections": [

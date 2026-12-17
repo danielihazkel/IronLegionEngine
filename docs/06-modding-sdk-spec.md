@@ -458,10 +458,12 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `order.not_built` | A command whose rule is not built yet |
 | `order.not_in_pool` | A unit type the settlement cannot recruit |
 | `order.not_same_province` | A merge of armies that do not stand together |
+| `order.not_this_turn` | A cancel of an order given in an earlier turn |
 | `order.not_your_army` | A command for another faction's army |
 | `order.not_your_battle` | An answer to a battle the faction does not lead |
 | `order.not_your_phase` | A command given outside its faction's phase |
 | `order.not_your_province` | A command for another faction's province |
+| `order.nothing_to_cancel` | A cancel where nothing is under way |
 | `order.out_of_sequence` | A command with the wrong sequence number |
 | `order.path_closed` | A path through a province the army may not enter |
 | `order.path_not_connected` | A path whose steps are not neighbours |

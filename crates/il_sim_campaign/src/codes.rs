@@ -107,6 +107,12 @@ il_data::codes! {
     BAD_GOLD = "order.bad_gold", "Gold on a diplomacy action that carries none",
         "Only a proposal (`ProposePeace`, `ProposeTrade`, `ProposeAlliance`) carries `gold`: above zero the proposer pays it on acceptance, below zero it asks for it. Every other action takes `gold: 0` or no `gold` (SIM-CAMP-030).",
         "Leave `gold` out of the action, or send the gold with a proposal.";
+    NOTHING_TO_CANCEL = "order.nothing_to_cancel", "A cancel where nothing is under way",
+        "`CancelBuild` calls off the construction of a province and `CancelRecruit` one recruitment of it, named by its place in the province's `recruiting` from 0 (SIM-CAMP-022, SIM-CAMP-041). This province is building nothing, or has no recruitment at that place.",
+        "Read the province's `construction` and `recruiting` in the observation; `can_cancel_construction` and `can_cancel_recruiting` say what may still be called off.";
+    NOT_THIS_TURN = "order.not_this_turn", "A cancel of an order given in an earlier turn",
+        "A construction or a recruitment can be called off, with its gold back, only in the turn it was ordered in: once a TurnEnd has passed over it, it stands (SIM-CAMP-022, SIM-CAMP-041).",
+        "Let it finish. Only what `can_cancel_construction` and `can_cancel_recruiting` in the observation mark as true can be called off.";
 }
 
 impl RejectReason {
@@ -145,6 +151,8 @@ impl RejectReason {
             RejectReason::BadDiplomacy => BAD_DIPLOMACY,
             RejectReason::NoOffer => NO_OFFER,
             RejectReason::BadGold => BAD_GOLD,
+            RejectReason::NothingToCancel => NOTHING_TO_CANCEL,
+            RejectReason::NotThisTurn => NOT_THIS_TURN,
         }
     }
 }
@@ -188,6 +196,8 @@ mod tests {
             RejectReason::BadDiplomacy,
             RejectReason::NoOffer,
             RejectReason::BadGold,
+            RejectReason::NothingToCancel,
+            RejectReason::NotThisTurn,
         ];
         assert_eq!(reasons.len(), ALL.len());
         for (reason, info) in reasons.iter().zip(ALL) {

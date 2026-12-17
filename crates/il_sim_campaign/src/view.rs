@@ -82,6 +82,14 @@ pub struct ProvinceOwnView {
     pub buildings: Vec<ContentId>,
     pub construction: Option<(ContentId, u16)>,
     pub recruiting: Vec<(ContentId, u16)>,
+    /// The construction was ordered this turn: `CancelBuild` still calls
+    /// it off, with its gold back (T5-033).
+    #[serde(default)]
+    pub can_cancel_construction: bool,
+    /// For each of `recruiting`, in its order: ordered this turn, so
+    /// `CancelRecruit` with its place still calls it off (T5-033).
+    #[serde(default)]
+    pub can_cancel_recruiting: Vec<bool>,
     pub unrest_turns: u8,
     pub captured_turn: Option<Turn>,
     /// What it pays its owner at the next TurnEnd as things stand.
@@ -335,6 +343,8 @@ impl CampaignWorld {
                         .iter()
                         .map(|&(u, turns)| (regs.units.id_of(u).clone(), turns))
                         .collect(),
+                    can_cancel_construction: self.can_cancel_construction(p.id),
+                    can_cancel_recruiting: self.can_cancel_recruiting(p.id),
                     unrest_turns: p.unrest_turns,
                     captured_turn: p.captured_turn,
                     income: self.province_income(p.id),
