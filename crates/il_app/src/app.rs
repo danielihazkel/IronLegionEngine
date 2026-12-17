@@ -462,7 +462,8 @@ impl App {
             AppState::Battle(session) => TerrainMesh::build(session.view().map(), &self.regs),
             // T3-060: the editor's document, rebuilt by the session on edits.
             AppState::Editor(session) => session.view.terrain.clone(),
-            AppState::MainMenu(_) => {
+            // A campaign map is drawn as filled outlines, with no terrain.
+            AppState::MainMenu(_) | AppState::Campaign(_) => {
                 self.pending_terrain = None;
                 self.pending_clear_terrain = true;
                 return;
@@ -639,7 +640,7 @@ impl App {
     /// in a menu.
     pub(crate) fn view_camera(&mut self) -> Option<Camera> {
         match &self.state {
-            AppState::Battle(_) => Some(*self.camera_mut()),
+            AppState::Battle(_) | AppState::Campaign(_) => Some(*self.camera_mut()),
             AppState::Editor(session) => Some(session.view.camera),
             AppState::MainMenu(_) => None,
         }
@@ -648,7 +649,7 @@ impl App {
     /// Points the camera of what is on screen.
     pub(crate) fn set_view_camera(&mut self, camera: Camera) {
         match &mut self.state {
-            AppState::Battle(_) => self.camera = Some(camera),
+            AppState::Battle(_) | AppState::Campaign(_) => self.camera = Some(camera),
             AppState::Editor(session) => session.view.camera = camera,
             AppState::MainMenu(_) => {}
         }
@@ -662,12 +663,14 @@ impl App {
     /// Camera framing every regiment anchor the first time it is needed:
     /// centred on their bounding box, zoomed out (never past the default)
     /// until the box fits the window with a margin.
-    fn camera_mut(&mut self) -> &mut Camera {
+    pub(crate) fn camera_mut(&mut self) -> &mut Camera {
         if self.camera.is_none() {
             let screen = self.screen();
-            let camera = match self.state.session() {
-                Some(session) => scene::first_camera(session.view(), screen),
-                None => Camera::new(Vec2::ZERO),
+            let camera = match &self.state {
+                AppState::Battle(session) => scene::first_camera(session.view(), screen),
+                // T5-051: a campaign opens with its whole map in view.
+                AppState::Campaign(session) => session.first_camera(screen),
+                _ => Camera::new(Vec2::ZERO),
             };
             self.camera = Some(camera);
         }
@@ -740,12 +743,19 @@ impl App {
         if pan != Vec2::ZERO {
             self.current_camera_mut().pan_screen(pan);
         }
-        if rotate != 0 {
+        // T5-051: the campaign map keeps north up and has its own zoom range.
+        let campaign = self.state.is_campaign();
+        if rotate != 0 && !campaign {
             self.current_camera_mut().rotate(rotate);
         }
         if zoom_lines != 0.0 {
-            self.current_camera_mut()
-                .zoom_at(WHEEL_ZOOM_STEP.powf(zoom_lines), anchor, screen);
+            let factor = WHEEL_ZOOM_STEP.powf(zoom_lines);
+            if campaign {
+                self.current_camera_mut()
+                    .campaign_zoom_at(factor, anchor, screen);
+            } else {
+                self.current_camera_mut().zoom_at(factor, anchor, screen);
+            }
         }
     }
 
@@ -1438,12 +1448,24 @@ impl App {
             }
             // T3-060: the editor draws its terrain and lines, no sprites.
             (None, AppState::Editor(session)) => job.camera = Some(session.view.camera),
+            // T5-051: the campaign map is projected here, and no
+            // battlefield is drawn under it.
+            (None, AppState::Campaign(_)) => job.camera = None,
             (None, AppState::MainMenu(_)) => {}
+        }
+        let campaign = self.bench.is_none() && self.state.is_campaign();
+        if let (true, AppState::Campaign(session)) = (campaign, &mut self.state) {
+            std::mem::swap(&mut job.fills, &mut session.fills);
+            std::mem::swap(&mut job.overlay, &mut session.overlay);
         }
         self.last_line_segments = self.lines.segment_count();
         std::mem::swap(&mut job.lines, &mut self.lines);
         job.ui = ui;
-        job.clear = ClearColour::FIELD;
+        job.clear = if campaign {
+            ClearColour::SEA
+        } else {
+            ClearColour::FIELD
+        };
         // A recycled job keeps its last tint: every frame sets its own.
         job.tint = match (&self.bench, &self.state) {
             (None, AppState::Battle(_)) => self.field_tint,
@@ -1554,6 +1576,11 @@ impl App {
             // T3-060: the editor's frame.
             self.apply_camera_input(dt as f32);
             self.editor_frame(dt as f32, screen);
+            build_start = Instant::now();
+        } else if self.state.is_campaign() {
+            // T5-051: the campaign's frame.
+            self.apply_camera_input(dt as f32);
+            self.campaign_frame(screen);
             build_start = Instant::now();
         }
 
@@ -1760,8 +1787,18 @@ impl App {
                         self.battle_ui.settings = Some(state);
                     }
                 }
-                AppState::MainMenu(_) | AppState::Editor(_) => {}
+                AppState::MainMenu(_) | AppState::Editor(_) | AppState::Campaign(_) => {}
             }
+        }
+        // T5-051: the campaign's panels (the session needs `&mut`).
+        if self.state.is_campaign()
+            && self.bench.is_none()
+            && let Some(mut ui) = self.ui.take()
+        {
+            let window = self.window.clone();
+            let out = self.campaign_panels(&mut ui, window.as_deref());
+            ui_out = Some(out);
+            self.ui = Some(ui);
         }
         // T3-060: the editor's panels (the session needs `&mut`, so the
         // egui context is taken out for the call).
@@ -1921,6 +1958,7 @@ impl App {
                 format!("Iron Legion — sprite bench — frame {}", bench.frames_done)
             }
             (None, AppState::MainMenu(_)) => self.regs.locale.get("il.app.title").to_string(),
+            (None, AppState::Campaign(_)) => self.campaign_title().unwrap_or_default(),
             (None, AppState::Editor(session)) => {
                 let l = &self.regs.locale;
                 l.fmt(

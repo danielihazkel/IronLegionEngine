@@ -15,6 +15,7 @@ mod audio;
 pub mod audio_log;
 mod battle_ui;
 mod bench;
+pub mod campaign;
 mod campaign_perf;
 mod campaign_shot;
 pub mod cli;

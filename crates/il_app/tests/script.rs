@@ -455,6 +455,240 @@ fn show_keys_shows_only_keys() {
     assert_eq!(without_keys("Hold fire"), "Hold fire");
 }
 
+/// The line that starts the flagship's campaign as Rome.
+const ROME: [&str; 4] = ["--campaign", "rome:mediterranean", "--faction", "rome:rome"];
+
+/// T5-051: a turn of the flagship campaign played by clicks alone. Every
+/// order is in the turn log, the run repeats, and the campaign it leaves
+/// is the one the same commands make with no window.
+#[test]
+fn campaign_turn_passes_and_repeats() {
+    use il_sim_campaign::{CampaignCommandKind as Kind, CampaignStart, CampaignWorld};
+    let (_, run) = twice(
+        "campaign_turn",
+        &ROME,
+        "tests/app_scripts/campaign_turn.json5",
+        &|| {},
+    );
+    assert_eq!(run.data["state"], "campaign");
+    assert_eq!(run.data["screen"], "map");
+    assert_eq!(run.data["turn"], 1);
+    let tree = &run.trees["next_turn.tree.json"];
+    assert_eq!(serde_json::from_str::<Value>(tree).unwrap()["turn"], 1);
+    let log: Vec<String> = widgets(tree)
+        .iter()
+        .filter(|w| {
+            w["id"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("campaign_log.line."))
+        })
+        .map(|w| w["key"].as_str().expect("a line's key").to_string())
+        .collect();
+    for order in [
+        "set_tax",
+        "build",
+        "cancel_build",
+        "recruit",
+        "move_army",
+        "end_turn",
+    ] {
+        let key = format!("il.campaign.log.{order}");
+        assert!(log.contains(&key), "the turn log holds {key}: {log:?}");
+    }
+    assert!(
+        !log.iter().any(|k| k.starts_with("il.campaign.refused.")),
+        "no order was refused: {log:?}"
+    );
+
+    // The same orders given to the campaign with no window.
+    let regs =
+        Arc::new(il_data::load_roots(&[root().join("game")]).unwrap_or_else(|d| panic!("{d}")));
+    let id = |text: &str| il_data::ContentId::new(text).unwrap();
+    let start = CampaignStart {
+        map: id("rome:mediterranean"),
+        seed: 1,
+        humans: vec![id("rome:rome")],
+    };
+    let mut world = CampaignWorld::new(&start, regs.clone()).expect("the campaign starts");
+    let rome = world.faction_of(&id("rome:rome")).unwrap();
+    let latium = world.province_of("latium").unwrap();
+    let etruria = world.province_of("etruria").unwrap();
+    let building = |name: &str| regs.buildings.lookup(&id(name)).unwrap();
+    let army = world
+        .armies()
+        .find(|a| a.faction == rome)
+        .map(|a| a.id)
+        .expect("Rome's army");
+    for kind in [
+        Kind::SetTax {
+            province: latium,
+            level: 2,
+        },
+        Kind::Build {
+            province: latium,
+            building: building("rome:market_1"),
+        },
+        Kind::CancelBuild { province: latium },
+        Kind::Build {
+            province: latium,
+            building: building("rome:farm_1"),
+        },
+        Kind::Recruit {
+            province: latium,
+            unit: regs.units.lookup(&id("rome:velites")).unwrap(),
+        },
+        Kind::MoveArmy {
+            army,
+            path: vec![etruria],
+        },
+        Kind::EndTurn,
+    ] {
+        let command = world.command(rome, kind);
+        world
+            .apply(&command)
+            .unwrap_or_else(|r| panic!("refused: {r}"));
+    }
+    assert_eq!(world.turn().0, 1);
+    assert_eq!(
+        run.data["state_hash"],
+        il_cli::output::hash_text(world.hash().0),
+        "the window gave the campaign the commands the clicks stand for, and no other"
+    );
+}
+
+/// T5-051 (REQ-LOC-001): under `--show-keys` no panel of the campaign
+/// shows a word that did not come through the locale.
+#[test]
+fn campaign_panels_show_only_keys() {
+    let mut line = vec!["--show-keys"];
+    line.extend(ROME);
+    let (_, run) = twice(
+        "campaign_keys",
+        &line,
+        "tests/app_scripts/campaign_keys.json5",
+        &|| {},
+    );
+    assert_eq!(run.trees.len(), 5, "every tree was written");
+    let mut read = 0;
+    let mut english = Vec::new();
+    let mut panels = std::collections::BTreeSet::new();
+    for (file, tree) in &run.trees {
+        for w in widgets(tree) {
+            let id = w["id"].as_str().expect("an id");
+            panels.insert(id.split('.').next().unwrap().to_string());
+            let Some(text) = w["text"].as_str() else {
+                continue;
+            };
+            read += 1;
+            if without_keys(text).chars().any(|c| c.is_ascii_alphabetic()) {
+                english.push(format!("{file}: {id} shows {text:?}"));
+            }
+        }
+    }
+    assert!(read > 250, "{read} widgets with a text were read");
+    assert!(english.is_empty(), "{english:#?}");
+    for panel in [
+        "campaign_top",
+        "campaign_province",
+        "campaign_army",
+        "campaign_turn",
+        "campaign_log",
+        "campaign_map",
+    ] {
+        assert!(panels.contains(panel), "{panel} is in a tree: {panels:?}");
+    }
+    // What the trees went through: the cancel marks, a march, a merge.
+    let ordered = widgets(&run.trees["ordered.tree.json"]);
+    assert_eq!(
+        widget(&ordered, "campaign_province.cancel_build")["enabled"],
+        true
+    );
+    assert_eq!(
+        widget(&ordered, "campaign_army.marching")["key"],
+        "il.campaign.marching"
+    );
+    let merged = widgets(&run.trees["split_and_merged.tree.json"]);
+    assert!(merged.iter().any(|w| w["key"] == "il.campaign.log.merge"));
+}
+
+/// The AI's choices are shown only in a session started with
+/// `--debug-view` (the owner's decision of 2026-12-17): there the
+/// `debug_ai` key opens the overlay, elsewhere it does nothing.
+#[test]
+fn the_ai_overlay_needs_the_debug_view() {
+    let dir = scratch("campaign_overlay");
+    let steps = r#"{ op: "click", widget: { id: "campaign_turn.end_turn" } },
+        { op: "wait", turn: 1 },
+        { op: "key", action: "debug_ai" },
+        { op: "wait", frames: 4 },
+        { op: "tree", name: "after_key" },"#;
+    let script = script_file(&dir, "overlay", steps);
+    let ai = |tree: &str| {
+        widgets(tree)
+            .iter()
+            .filter(|w| {
+                w["id"]
+                    .as_str()
+                    .is_some_and(|id| id.starts_with("campaign_ai"))
+            })
+            .count()
+    };
+    let fair = passed(&run(&ROME, &script, &dir.join("fair")));
+    assert_eq!(ai(&fair.trees["after_key.tree.json"]), 0);
+    let mut line = ROME.to_vec();
+    line.push("--debug-view");
+    let debug = passed(&run(&line, &script, &dir.join("debug")));
+    assert!(
+        ai(&debug.trees["after_key.tree.json"]) > 4,
+        "the overlay lists the engine factions' choices"
+    );
+    assert_eq!(
+        fair.data["state_hash"], debug.data["state_hash"],
+        "looking changes nothing"
+    );
+}
+
+/// A click on a province or an army needs a campaign's map, and a
+/// province the map has: the step fails and says what there is.
+#[test]
+fn a_campaign_click_names_what_the_map_has() {
+    let dir = scratch("campaign_click");
+    let nowhere = script_file(
+        &dir,
+        "no_campaign",
+        r#"{ op: "click", province: "latium" },"#,
+    );
+    let output = run(&[], &nowhere, &dir.join("out_a"));
+    assert_eq!(code(&output), 1);
+    let value = envelope(&output);
+    assert_eq!(value["data"]["failed"]["code"], "app.step_failed");
+    let message = value["data"]["failed"]["message"].as_str().unwrap();
+    assert!(message.contains("main_menu"), "{message}");
+
+    let unknown = script_file(
+        &dir,
+        "no_province",
+        r#"{ op: "click", province: "atlantis" },"#,
+    );
+    let output = run(&ROME, &unknown, &dir.join("out_b"));
+    assert_eq!(code(&output), 1);
+    let value = envelope(&output);
+    let message = value["data"]["failed"]["message"].as_str().unwrap();
+    assert!(
+        message.contains("atlantis") && message.contains("latium, "),
+        "{message}"
+    );
+
+    let army = script_file(&dir, "no_army", r#"{ op: "click", army: 77 },"#);
+    let output = run(&ROME, &army, &dir.join("out_c"));
+    assert_eq!(code(&output), 1);
+    let message = envelope(&output)["data"]["failed"]["message"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(message.contains("no army 77"), "{message}");
+}
+
 /// The worked examples of §7.2 are what the binary reads and writes: the
 /// example script passes, and the tree it takes of the main menu is the
 /// example tree, byte for byte.

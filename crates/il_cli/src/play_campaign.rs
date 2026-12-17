@@ -253,7 +253,7 @@ pub fn event_name(event: &CampaignEvent) -> &'static str {
 /// province, what stands between two factions, who is destroyed and who
 /// has won), and what is their own. An event of an army is known to its
 /// faction, which the world is asked for while the army lives.
-fn event_known(world: &CampaignWorld, event: &CampaignEvent, agent: &[FactionId]) -> bool {
+pub fn event_known(world: &CampaignWorld, event: &CampaignEvent, agent: &[FactionId]) -> bool {
     let mine = |f: &FactionId| agent.contains(f);
     let my_army = |a: &il_core::ArmyId| world.army(*a).is_some_and(|army| mine(&army.faction));
     let my_province = |p: &il_core::ProvinceId| {

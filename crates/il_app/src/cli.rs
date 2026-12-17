@@ -97,6 +97,11 @@ pub(crate) struct Args {
     perf: PerfArgs,
     #[command(flatten)]
     campaign: CampaignPerfArgs,
+    /// In a campaign: let the engine factions' choices be shown over the
+    /// map (the `debug_ai` key turns the overlay on). The window's title
+    /// says that the view is not the fair one.
+    #[arg(long, requires = "campaign")]
+    debug_view: bool,
     /// Run with no window, drawing into a texture (Agent Interface Spec §7).
     /// Until the scripted application exists (T4-031) only a measured run
     /// (`--perf-report`) runs this way; it runs on Linux too.
@@ -336,6 +341,24 @@ fn run_application(args: &Args) -> anyhow::Result<Option<Outcome>> {
     if let (Some(map), Some(report)) = (&args.campaign.campaign, &args.perf.perf_report) {
         return run_campaign_perf(args, map, report, size).map(Some);
     }
+    if args.campaign.campaign.is_some() {
+        // The line is held to what a campaign takes before anything loads.
+        if args.scenario.is_some() || args.replay.is_some() || args.bench_sprites {
+            return Err(bad_argument(
+                "--campaign starts a campaign; a scenario, a replay or the sprite bench is another run",
+            ));
+        }
+        if args.campaign.turn.is_some() || args.campaign.frames.is_some() {
+            return Err(bad_argument(
+                "--turn and --frames belong to a measured run of a campaign map (--perf-report); a campaign you play starts at its first turn",
+            ));
+        }
+        if args.campaign.faction.is_none() {
+            return Err(bad_argument(
+                "--campaign needs --faction, the faction you play (e.g. --faction rome:rome)",
+            ));
+        }
+    }
     let plan = PerfPlan::from_args(&args.perf)?;
     if args.json && plan.is_none() && args.script.is_none() {
         return Err(bad_argument(
@@ -403,6 +426,31 @@ fn run_application(args: &Args) -> anyhow::Result<Option<Outcome>> {
         ));
     }
     run_windowed(args, plan, size)
+}
+
+/// The campaign a line starts the application in (T5-051): `--campaign MAP
+/// --faction F [--seed S]`, the faction the player's and every other the
+/// engine's.
+fn campaign_state(
+    args: &Args,
+    regs: &std::sync::Arc<il_data::Registries>,
+) -> anyhow::Result<AppState> {
+    let id = |flag: &str, text: &str| {
+        il_data::ContentId::new(text).map_err(|e| bad_argument(format!("{flag} {text:?}: {e}")))
+    };
+    let map = args.campaign.campaign.as_deref().unwrap_or_default();
+    let faction = args.campaign.faction.as_deref().unwrap_or_default();
+    let session = crate::campaign::CampaignSession::start(
+        regs.clone(),
+        &id("--campaign", map)?,
+        &id("--faction", faction)?,
+        args.campaign
+            .seed
+            .unwrap_or(crate::campaign_shot::DEFAULT_SEED),
+        args.debug_view,
+    )
+    .map_err(|e| bad_argument(format!("{e:#}")))?;
+    Ok(AppState::Campaign(Box::new(session)))
 }
 
 /// The application driven by a script (T4-031): without a window when
@@ -503,6 +551,7 @@ fn run_script(
     };
     let threaded = !launch.single_thread_sim;
     let state = match (&args.replay, &args.scenario) {
+        _ if args.campaign.campaign.is_some() => campaign_state(args, &regs)?,
         (Some(replay), _) => AppState::Battle(Box::new(BattleHandle::new(
             replay_io::load_replay(replay, regs.clone(), threads)?,
             threaded,
@@ -621,6 +670,7 @@ fn run_windowed(
     };
     let threaded = !args.single_thread_sim;
     let state = match (&args.replay, &args.scenario) {
+        _ if args.campaign.campaign.is_some() => campaign_state(args, &regs)?,
         (None, Some(path)) if measured => {
             let plan = plan.expect("measured");
             let (session, seed, soldiers, regiments) =
@@ -759,6 +809,59 @@ mod tests {
     fn the_window_is_a_missing_capability_off_windows() {
         assert_eq!(main_from(["il_app"]), 3);
         assert_eq!(main_from(["il_app", "no_such.json5"]), 3);
+    }
+
+    /// T5-051: a campaign's line is held to what a campaign takes before
+    /// anything loads or opens.
+    #[test]
+    fn a_campaign_line_needs_a_faction_and_takes_no_battle() {
+        let args = Args::try_parse_from([
+            "il_app",
+            "--campaign",
+            "rome:mediterranean",
+            "--faction",
+            "rome:rome",
+            "--seed",
+            "7",
+            "--debug-view",
+        ])
+        .expect("the line parses");
+        assert_eq!(
+            args.campaign.campaign.as_deref(),
+            Some("rome:mediterranean")
+        );
+        assert_eq!(args.campaign.seed, Some(7));
+        assert!(args.debug_view);
+        // The debug view is a campaign's; a faction is somebody's in one.
+        assert_eq!(main_from(["il_app", "--debug-view"]), 2);
+        assert_eq!(main_from(["il_app", "--faction", "rome:rome"]), 2);
+        let game = concat!(env!("CARGO_MANIFEST_DIR"), "/../../game");
+        let line = [
+            "il_app",
+            "--content-root",
+            game,
+            "--campaign",
+            "rome:mediterranean",
+        ];
+        assert_eq!(main_from(line), 2, "no faction");
+        let with = |more: &[&'static str]| {
+            main_from(
+                line.iter()
+                    .copied()
+                    .chain(["--faction", "rome:rome"])
+                    .chain(more.iter().copied()),
+            )
+        };
+        assert_eq!(
+            with(&["--turn", "3"]),
+            2,
+            "a played campaign starts at its start"
+        );
+        assert_eq!(
+            with(&["tests/scenarios/idle_1000.json5"]),
+            2,
+            "and is no battle"
+        );
     }
 
     #[test]

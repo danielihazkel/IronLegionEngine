@@ -204,6 +204,11 @@ pub enum Action {
     /// Battle quick save and load (T2-101).
     QuickSave,
     QuickLoad,
+    /// The campaign map (T5-051): ends the player's turn; selects the
+    /// player's next army. The pointer selects and orders with `select`
+    /// and `order_move`, the camera keys are the battle's.
+    EndTurn,
+    NextArmy,
     /// The map editor (T3-060): the primary tool gesture (a click or a drag
     /// paints, places a vertex, moves one), the secondary one (finishes a
     /// polyline, deletes a vertex), undo, redo and the brush radius steps
@@ -257,6 +262,8 @@ const FIXED_ACTIONS: &[(&str, Action)] = &[
     ("pause_menu", Action::PauseMenu),
     ("quick_save", Action::QuickSave),
     ("quick_load", Action::QuickLoad),
+    ("end_turn", Action::EndTurn),
+    ("next_army", Action::NextArmy),
     ("editor_paint", Action::EditorPaint),
     ("editor_alt", Action::EditorAlt),
     ("editor_undo", Action::EditorUndo),

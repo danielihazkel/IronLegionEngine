@@ -8,6 +8,7 @@
 //! renderer, so hit testing takes a projection closure from the app.
 
 pub mod bindings;
+pub mod campaign;
 pub mod campaign_map;
 pub mod cards;
 pub mod casualties;
@@ -33,7 +34,11 @@ pub mod widgets;
 pub use bindings::{
     Action, BindingError, Bindings, Button, Chord, Mods, Trigger, key_code_name, parse_chord,
 };
-pub use campaign_map::{MapLabel, map_labels, province_labels};
+pub use campaign::{
+    CampaignAction, CampaignModel, LogArg, LogLine, army_panel, campaign_ai_overlay,
+    campaign_top_bar, end_turn_panel, province_panel, turn_log,
+};
+pub use campaign_map::{MapLabel, map_labels, march_label, province_labels};
 pub use cards::{
     CARD_ICON_SIZE, CardAction, CardStripModel, RegimentCard, card_strip, morale_colour,
 };

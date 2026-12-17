@@ -1889,6 +1889,7 @@ dependencies = [
  "il_core",
  "il_data",
  "il_sim_battle",
+ "il_sim_campaign",
  "json5",
  "serde_json",
  "winit",

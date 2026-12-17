@@ -32,7 +32,7 @@ pub use camera::Camera;
 pub use campaign::{
     ARMY_HALF, ArmyDraw, CampaignMesh, CampaignSnapshot, CampaignSnapshotInput, EdgeShape,
     ProvinceDraw, ProvinceShape, REBEL_TINT, army_marker, build_campaign_snapshot, campaign_scene,
-    faction_tint, province_tint, settlement_half, terrain_shade,
+    faction_tint, march_scene, province_tint, settlement_half, terrain_shade,
 };
 pub use colours::{FieldTint, SIDES_APART, SideColours, side_tint};
 pub use debug::{DebugFlags, NARROW_CORRIDOR_M, build_debug_lines, nav_grid_lines};
