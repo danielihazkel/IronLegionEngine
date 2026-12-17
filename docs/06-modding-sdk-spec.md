@@ -70,7 +70,7 @@ mymod/
     maps/*.json5                map definitions (MapDef); the heightmap sidecar lives under assets/maps/
     sprites/*.json5             sprite sheet frame tables (SpriteSet)
     sounds/*.json5              battle sound sets (SoundSet, Phase 2)
-    input/bindings.json5        key bindings (one merged object)
+    input/bindings.json5        key bindings a game changes (optional; the engine's defaults are inherited)
     rules/                      engine tunables, one merged object per file
       movement.json5
       formation.json5
@@ -832,7 +832,7 @@ See §7.
 
 ### 4.11 Input bindings — `content/input/bindings.json5`
 
-One merged object `{ bindings: [ { action, keys } ] }` (schema `input-bindings.schema.json`); a later mod's entry for an action replaces the earlier one's key list, so a mod rebinds one action by listing only that action. Unknown actions and unparsable chords are reported at load and skipped; the rest of the file still applies.
+One merged object `{ bindings: [ { action, keys } ] }` (schema `input-bindings.schema.json`); a later mod's entry for an action replaces the earlier one's key list, so a mod rebinds one action by listing only that action. The file is optional (T5-055, the owner's decision of 2026-12-17): the engine ships the default bindings of every action (`crates/il_data/engine/input/bindings.json5`, compiled in; `il_cli describe interface` prints them) and loads them before any game's file, so a game has this file only to change keys, and an action the engine gains later works in every game made before it. An entry with no keys (`keys: []`) leaves an action unbound. Unknown actions and unparsable chords are reported at load and skipped; the rest of the file still applies.
 
 Chord syntax: `[Ctrl+][Shift+][Alt+]Key`. Modifiers match exactly (`W` does not fire while Shift is held, so `W` and `Shift+W` are distinct). `Key` is one of:
 
@@ -1291,6 +1291,7 @@ Satisfies REQ-LOC-001..004.
 
 - Placeholders are `{name}` and are substituted from the `params` table. Plural rules and gender are out of scope; write neutral strings.
 - Fallback chain for a key in locale `L`: last-loaded mod's `L` → earlier mods' `L` → same chain for `en` → the key itself, rendered literally and logged once as a warning. `il_app --show-keys` renders every key instead of its string, to find literal UI text (REQ-LOC-001).
+- **The engine's own strings are inherited (T5-055, the owner's decision of 2026-12-17).** The labels of the menus, the battle and campaign screens and the editor (`il.*`) are the engine's (`crates/il_data/engine/locale/en.json5`, compiled in) and are loaded before every game's files, in English, the fallback language. A game's locale file holds the game's own text; it names an `il.*` key only to change it: another title (`il: { app: { title: "Canaan" } }`), a renamed button, a translation in `locale/<lang>.json5`. `il_cli describe interface` lists every key with its English text. A game made before this (`games/canaan`) that carries a full copy of the block keeps working: its copy overrides key by key, and what the engine has gained since falls through to the engine's.
 - Mods may override any key, including engine `il.*` keys, by providing it in their `locale/` (REQ-LOC-002).
 - A mod adds a language by shipping `locale/<lang>.json5`; the language appears in settings once at least one enabled mod provides it. MVP fonts cover Latin, Cyrillic, and Greek (REQ-LOC-004).
 

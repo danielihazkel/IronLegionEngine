@@ -597,6 +597,9 @@ enum DescribeWhat {
     AiInputs,
     /// Every diagnostic code with its explanation and fix.
     Diagnostics,
+    /// What every game inherits from the engine: the interface's strings
+    /// (`il.*`) and the default key bindings.
+    Interface,
 }
 
 #[derive(Args)]
@@ -1037,6 +1040,7 @@ impl Command {
                 DescribeWhat::Commands => "describe commands",
                 DescribeWhat::AiInputs => "describe ai-inputs",
                 DescribeWhat::Diagnostics => "describe diagnostics",
+                DescribeWhat::Interface => "describe interface",
             },
             Command::Schema(_) => "schema",
             Command::Map(a) => match a.what {
@@ -1111,7 +1115,8 @@ impl Command {
                 DescribeWhat::Kinds
                 | DescribeWhat::Commands
                 | DescribeWhat::AiInputs
-                | DescribeWhat::Diagnostics => Vec::new(),
+                | DescribeWhat::Diagnostics
+                | DescribeWhat::Interface => Vec::new(),
             },
             Command::Map(a) => {
                 let (what, content) = match &a.what {
@@ -1795,6 +1800,7 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
                 DescribeWhat::Commands => (What::Commands, None),
                 DescribeWhat::AiInputs => (What::AiInputs, None),
                 DescribeWhat::Diagnostics => (What::Diagnostics, None),
+                DescribeWhat::Interface => (What::Interface, None),
             };
             let (content_root, mods) = match content {
                 Some(c) => {
@@ -2060,6 +2066,7 @@ mod tests {
             "describe commands",
             "describe ai-inputs",
             "describe diagnostics",
+            "describe interface",
             // The engine's own check: always the flagship, from the
             // workspace root.
             "guard",

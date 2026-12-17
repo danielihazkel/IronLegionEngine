@@ -972,15 +972,20 @@ pub fn load_report_with_prev(set: &ModSet, prev: Option<&Registries>) -> LoadRep
             .expected("one entry a season, winter last"),
         );
     }
-    let input = build_singleton::<InputBindings>(
+    // The engine's default bindings, then the game's own entries (T5-055):
+    // the file is a game's only if it changes a key, and its entry for an
+    // action, coming later, replaces the engine's.
+    let own_bindings = build_optional_singleton::<InputBindings>(
         &input,
         KindTag::InputBindings,
         "content/input/bindings.json5",
         &sources,
         &mut diags,
-        set,
-    )
-    .unwrap_or_default();
+    );
+    let mut input = crate::engine::bindings();
+    input
+        .bindings
+        .extend(own_bindings.into_iter().flat_map(|own| own.bindings));
 
     macro_rules! pass2 {
         ($acc:expr, $ok:expr, $order:expr, $field:ident) => {
@@ -1444,6 +1449,49 @@ mod tests {
         .unwrap();
         let changed = load_roots(&[c]).unwrap();
         assert_ne!(changed.content_registry_hash, base.content_registry_hash);
+    }
+
+    /// T5-055: a game with no `il` key and no bindings file has every
+    /// string and every key of the engine's; what it names replaces the
+    /// engine's, key by key and action by action, and nothing of it is in
+    /// the content hash.
+    #[test]
+    fn a_game_inherits_the_engines_strings_and_bindings_and_names_what_it_changes() {
+        let game = game_copy("engine_layer");
+        assert!(!game.join("locale").exists());
+        assert!(!game.join("content/input").exists());
+        let plain = load_roots(std::slice::from_ref(&game)).unwrap();
+        for (key, text) in crate::engine::strings() {
+            assert_eq!(plain.locale.get(&key), text, "{key}");
+        }
+        let defaults = crate::engine::bindings();
+        assert_eq!(plain.input, defaults);
+        let pan = defaults.keys_for("camera_pan_up").to_vec();
+        assert!(!pan.is_empty());
+
+        std::fs::create_dir_all(game.join("locale")).unwrap();
+        std::fs::write(
+            game.join("locale/en.json5"),
+            r#"{ il: { app: { title: "Canaan" } } }"#,
+        )
+        .unwrap();
+        std::fs::create_dir_all(game.join("content/input")).unwrap();
+        std::fs::write(
+            game.join("content/input/bindings.json5"),
+            r#"{ bindings: [{ action: "select_all", keys: ["Ctrl+Q"] }, { action: "order_halt", keys: [] }] }"#,
+        )
+        .unwrap();
+        let own = load_roots(&[game]).unwrap();
+        assert_eq!(own.locale.get("il.app.title"), "Canaan");
+        let other = crate::engine::strings()
+            .into_iter()
+            .find(|(key, _)| key != "il.app.title")
+            .unwrap();
+        assert_eq!(own.locale.get(&other.0), other.1);
+        assert_eq!(own.input.keys_for("select_all"), ["Ctrl+Q"]);
+        assert!(own.input.keys_for("order_halt").is_empty(), "unbound");
+        assert_eq!(own.input.keys_for("camera_pan_up"), pan);
+        assert_eq!(own.content_registry_hash, plain.content_registry_hash);
     }
 
     #[test]

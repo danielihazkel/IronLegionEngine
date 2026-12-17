@@ -1,7 +1,8 @@
 // English strings (Modding SDK §7). Keys are <namespace>.<kind>.<item>.<field>;
-// nested objects flatten with dots. The `il` block holds the engine's own
-// labels (menus, the battle UI, the editor), copied from the flagship when
-// the game was scaffolded: change a label here to rename it in this game.
+// nested objects flatten with dots. The engine's own labels (menus, the
+// battle and campaign screens, the editor) are inherited: add an `il` block
+// here with only the keys this game renames (`il: { app: { title: "…" } }`;
+// `il_cli describe interface` lists them).
 {
   {{ns}}: {
     mod: { name: "{{id}}" },
@@ -52,5 +53,4 @@
       first_field: { name: "First field" },
     },
   },
-{{il}}
 }

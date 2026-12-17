@@ -14,6 +14,7 @@ pub mod content_id;
 pub mod de;
 pub mod diagnostic;
 pub mod discover;
+pub mod engine;
 pub mod faction;
 pub mod formation;
 pub mod handle;

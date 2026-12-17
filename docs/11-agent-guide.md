@@ -46,7 +46,7 @@ What a new thing touches:
 - **A general:** every side of a scenario names one (`general`), a unit type of `category: "general"`, as the scaffold's captains are; he rides in the regiment its `bodyguard` names (SIM-GEN-001).
 - **An ability:** `content/abilities/`, the unit's `abilities` list, and a `use_ability` action in `content/ai/actions/regiment_default.json5`, or the engine AI never uses it.
 - **Terrain:** the game's own `content/zones/terrain.json5` sets what marsh, forest or a ford do; a map script paints them.
-- **Every string a player reads** is a key in `locale/en.json5`.
+- **Every string a player reads** is a key in `locale/en.json5`. The engine's own labels and keys are inherited; `cargo run -q -p il_cli -- describe interface` lists them, and the game names one only to change it.
 
 **Assets** are made from recipes: `assets_src/` in, `assets/` and `content/sprites/` out (docs/08 §5i, docs/10 §8).
 

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ironlegion.dev/schemas/input-bindings.schema.json",
   "title": "Iron Legion input bindings (content/input/bindings.json5)",
-  "description": "Action to key-chord bindings (TDD 11, REQ-INP-005). One merged object per enabled mod set; a later mod's entry for the same action replaces the earlier one.",
+  "description": "Action to key-chord bindings (TDD 11, REQ-INP-005). The file is optional (T5-055): the engine's default bindings are loaded first and a game names an action only to change its keys. One merged object per enabled mod set; a later mod's entry for the same action replaces the earlier one.",
   "x-schema-version": 1,
   "type": "object",
   "additionalProperties": false,
@@ -16,7 +16,7 @@
         "required": ["action", "keys"],
         "properties": {
           "action": { "type": "string", "pattern": "^[a-z0-9_]+$", "description": "Engine action name, e.g. select_all, camera_rotate_left." },
-          "keys": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "Chords \"[Ctrl+][Shift+][Alt+]Key\" such as \"Ctrl+A\", \"Shift+LeftClick\", \"MouseWheelUp\", or a bare modifier \"Alt\"; key and mouse token names in Modding SDK 4.11." }
+          "keys": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "No chord at all leaves the action unbound, which is how a game takes a default key away. Chords \"[Ctrl+][Shift+][Alt+]Key\" such as \"Ctrl+A\", \"Shift+LeftClick\", \"MouseWheelUp\", or a bare modifier \"Alt\"; key and mouse token names in Modding SDK 4.11." }
         }
       },
       "description": "One entry per action with its key chords; a later mod's entry for an action replaces the earlier one's keys (Modding SDK 4.11)."

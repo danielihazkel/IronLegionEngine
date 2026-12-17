@@ -47,8 +47,8 @@ il_data::codes! {
         "After the battle, every regiment's initial strength must equal its survivors, its fled and its killed, every side's regiments must sum to the soldiers of the setup, and the summary must be the sums. One of these did not hold for the scenario the message names.",
         "This is a fault of the engine's result accounting, not of data files: report the scenario. `il_cli autoresolve <scenario> --json` prints the result that does not add up.";
     MISSING_STRING = "check.missing_string", "A text the game never wrote",
-        "The content names a locale key (a field ending in `_key`), or the engine's UI uses one of its own (`il.*`), and the game's English locale has no string for it. On screen the key itself would be shown.",
-        "Add the key to the game's `locale/en.json5`. For an engine key, copy the `il` block `il_cli new game` writes: it holds every string of the engine's UI.";
+        "The content names a locale key (a field ending in `_key`) and the game's English locale has no string for it. On screen the key itself would be shown. The engine's own keys (`il.*`) are never missing: every game inherits the engine's strings.",
+        "Add the key to the game's `locale/en.json5`.";
     MINIMUM_UNMET = "check.minimum_unmet", "Less in the game than its manifest asks for",
         "The game's `accept.json5` says under `minimums` how much the game must contain at least, counting only what the game folder itself defines, and the game holds less of the thing the message names.",
         "Add what is missing to the game. Lower the minimum only if it was wrong, and never below a brief's.";

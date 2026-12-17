@@ -211,6 +211,7 @@ cargo run -q -p il_cli -- describe rules                                   # eve
 cargo run -q -p il_cli -- describe commands                                # every Command: fields, phases, rejections, an example
 cargo run -q -p il_cli -- describe ai-inputs                               # what an AI consideration can read
 cargo run -q -p il_cli -- describe diagnostics                             # every diagnostic code with its fix
+cargo run -q -p il_cli -- describe interface                               # the engine's strings (il.*) and default keys, which a game inherits and names only to change
 cargo run -q -p il_cli -- schema unit-type                                 # a JSON Schema; --list names them
 ```
 
@@ -557,7 +558,7 @@ The top bar shows the map's id (marked when there are unsaved changes), Undo and
 
 ## 3. Controls
 
-Every key comes from `game/content/input/bindings.json5`; a mod may rebind any of them, and the settings screen (§2a) rebinds them for you alone.
+Every key comes from the engine's default bindings (`crates/il_data/engine/input/bindings.json5`; `il_cli describe interface` prints them), which every game inherits; a game's or a mod's `content/input/bindings.json5` may rebind any of them, and the settings screen (§2a) rebinds them for you alone.
 
 | Action | Keys |
 |---|---|

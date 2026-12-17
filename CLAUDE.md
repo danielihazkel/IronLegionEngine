@@ -31,7 +31,7 @@ cargo run -q -p il_cli -- new game <id>   # scaffolds games/<id>/: a game that v
 cargo run -q -p il_cli -- accept games/<id>   # is the game complete? validate, asset lints, every scenario's determinism, the bands, results, strings, captures (drawn by il_app) and the manifest's minimums; a report under target/accept/<id>/; --quick between edits, --only <check> for one
 cargo run --release -q -p il_cli -- guard   # is the engine still whole? what every CI job runs: fmt, clippy, the dependency and docs rules, the tests, the hash goldens, a band smoke, `accept game --quick`, the bench comparison; `--quick` between edits; `--only <step>`; `--profile headless|graphics`; `--only hash_goldens --bless-hashes "<reason>"` when results were meant to change (then `Hash-bless: <reason>` in the commit message)
 cargo run -q -p il_cli -- sweep <scenario> --seeds 10 --jobs 8 --set rome:hastati.speed_walk=1.4,1.6   # a scenario over seeds and combinations of content or rules overrides (rules.<file>.<field>=…); a row of outcomes each
-cargo run -q -p il_cli -- describe rules --json    # what the engine has: describe kinds | registry --kind K | rules | commands | ai-inputs | diagnostics; `schema <name>` prints a JSON Schema
+cargo run -q -p il_cli -- describe rules --json    # what the engine has: describe kinds | registry --kind K | rules | commands | ai-inputs | diagnostics | interface (the strings and keys every game inherits); `schema <name>` prints a JSON Schema
 cargo run --release -p il_cli -- bench --soldiers 2000 --baseline benches/baseline.json
 cargo run -p il_app -- shot --list game/shots.json5 --out target/shots --json   # pictures of battles with no window: a PNG and a sidecar per shot; --adapter software needs no GPU; `shot <scenario> --tick N --ui` draws the battle's panels too
 cargo run -q -p il_app -- [scenario] --script tests/app_scripts/mouse_only_battle.json5 --out target/app_script/x --offscreen --adapter software   # the application driven by a script, no window: steps open, click, drag, set, key, wait, shot, tree, assert; a line a step, exit 1 naming the step that failed; `<name>.tree.json` lists every widget's id
@@ -43,7 +43,7 @@ cargo test --release -p il_cli --test timing -- --ignored --nocapture   # the ag
 
 ## Crate map
 - `crates/il_core` ids, `Scalar`, `Vec2`/`Angle`, state hash, RNG streams, tick, events
-- `crates/il_data` JSON5 loading, registries, handles, diagnostics (only crate that touches the filesystem at load)
+- `crates/il_data` JSON5 loading, registries, handles, diagnostics (only crate that touches the filesystem at load); `crates/il_data/engine/` is the engine's own layer, compiled in: the interface's strings (`il.*`) and the default key bindings, which every game inherits and names only to change
 - `crates/il_sim_battle` headless battle ECS: 18-stage schedule, Commands in, Events out, snapshot, hash
 - `crates/il_sim_campaign` headless campaign: plain structs in id order, no ECS (`CampaignWorld`: commands in, events out, `end_turn`, hash, snapshot, `view`); the skeleton since T5-020, each step of a turn filled by its task
 - `crates/il_ai` the utility-AI framework (scores and selects; the data is in `il_data::ai`); `crates/il_save` the save container with the replay and battle-save bodies

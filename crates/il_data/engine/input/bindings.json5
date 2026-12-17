@@ -1,6 +1,7 @@
-// Default key bindings (TDD 11, REQ-INP-004, REQ-INP-005). Chords are
-// "[Ctrl+][Shift+][Alt+]Key" (Modding SDK 4 "Input bindings"); a later
-// mod's entry for the same action replaces this one.
+// The engine's default key bindings (TDD 11, REQ-INP-004, REQ-INP-005,
+// T5-055). Every game inherits them; a game's
+// `content/input/bindings.json5` names an action only to change its keys.
+// Chords are "[Ctrl+][Shift+][Alt+]Key" (Modding SDK 4 "Input bindings").
 {
   bindings: [
     { action: "camera_pan_up", keys: ["W", "ArrowUp"] },
