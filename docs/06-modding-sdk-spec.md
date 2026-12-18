@@ -467,6 +467,7 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `order.not_your_phase` | A command given outside its faction's phase |
 | `order.not_your_province` | A command for another faction's province |
 | `order.nothing_to_cancel` | A cancel where nothing is under way |
+| `order.nothing_to_withdraw` | A withdrawal with no diplomatic order waiting |
 | `order.out_of_sequence` | A command with the wrong sequence number |
 | `order.path_closed` | A path through a province the army may not enter |
 | `order.path_not_connected` | A path whose steps are not neighbours |

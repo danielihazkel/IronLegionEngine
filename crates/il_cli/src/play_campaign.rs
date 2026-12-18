@@ -464,6 +464,13 @@ pub fn observation(world: &CampaignWorld, view: &CampaignView, agent: &[FactionI
                         "researchable": own.researchable.iter().map(ContentId::as_str).collect::<Vec<_>>(),
                         "next_seq": own.next_seq,
                         "ended": own.ended,
+                        // Its diplomatic orders that wait for the turn's
+                        // resolution (T5-034).
+                        "ordered": own
+                            .ordered
+                            .iter()
+                            .map(|o| json!({ "target": faction(o.target), "action": o.action, "gold": o.gold }))
+                            .collect::<Vec<_>>(),
                     }),
                 );
             }
@@ -585,6 +592,25 @@ pub fn observation(world: &CampaignWorld, view: &CampaignView, agent: &[FactionI
             if let (Some(ab), Some(ba)) = (r.attitude_ab, r.attitude_ba) {
                 row.insert("attitude_ab".into(), json!(ab));
                 row.insert("attitude_ba".into(), json!(ba));
+            }
+            // What the next TurnEnd adds to each attitude, term by term
+            // (decision of 2026-12-18).
+            for (key, terms) in [("terms_ab", &r.terms_ab), ("terms_ba", &r.terms_ba)] {
+                if let Some(t) = terms {
+                    row.insert(
+                        key.into(),
+                        json!({
+                            "personality": t.personality,
+                            "border": t.border,
+                            "common_enemy": t.common_enemy,
+                            "relation": t.relation,
+                            "grudge": t.grudge,
+                            "fear": t.fear,
+                            "drift": t.drift,
+                            "change": t.change,
+                        }),
+                    );
+                }
             }
             // What the first could propose to the second, and what it
             // would take (decision of 2026-12-16).

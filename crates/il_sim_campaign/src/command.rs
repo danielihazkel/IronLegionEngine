@@ -93,6 +93,11 @@ pub enum CampaignCommandKind {
         province: ProvinceId,
         index: u16,
     },
+    /// Takes back the faction's `Diplomacy` orders toward `target` that
+    /// wait for Resolution, all of them (SIM-CAMP-030; T5-034).
+    WithdrawDiplomacy {
+        target: FactionId,
+    },
 }
 
 impl CampaignCommandKind {
@@ -113,6 +118,7 @@ impl CampaignCommandKind {
             Self::ApplyBattleResult { .. } => "apply_battle_result",
             Self::CancelBuild { .. } => "cancel_build",
             Self::CancelRecruit { .. } => "cancel_recruit",
+            Self::WithdrawDiplomacy { .. } => "withdraw_diplomacy",
         }
     }
 }
@@ -211,6 +217,9 @@ pub enum RejectReason {
     /// `CancelBuild` or `CancelRecruit` of an order given in an earlier
     /// turn: it stands.
     NotThisTurn,
+    /// `WithdrawDiplomacy` with no order of the faction toward the target
+    /// waiting: none was given this turn, or it was withdrawn already.
+    NothingToWithdraw,
 }
 
 impl RejectReason {
@@ -251,6 +260,7 @@ impl RejectReason {
             Self::BadGold => "bad_gold",
             Self::NothingToCancel => "nothing_to_cancel",
             Self::NotThisTurn => "not_this_turn",
+            Self::NothingToWithdraw => "nothing_to_withdraw",
         }
     }
 }

@@ -113,6 +113,9 @@ il_data::codes! {
     NOT_THIS_TURN = "order.not_this_turn", "A cancel of an order given in an earlier turn",
         "A construction or a recruitment can be called off, with its gold back, only in the turn it was ordered in: once a TurnEnd has passed over it, it stands (SIM-CAMP-022, SIM-CAMP-041).",
         "Let it finish. Only what `can_cancel_construction` and `can_cancel_recruiting` in the observation mark as true can be called off.";
+    NOTHING_TO_WITHDRAW = "order.nothing_to_withdraw", "A withdrawal with no diplomatic order waiting",
+        "`WithdrawDiplomacy` takes back the `Diplomacy` orders this faction gave toward the target in this turn, which wait for the turn's resolution (SIM-CAMP-030). None waits: none was given this turn, it was withdrawn already, or the target is another faction than the one the order named.",
+        "Read `ordered` of the faction's own row in the observation: each waiting order with its target, action and gold. Once the turn is resolved an order has taken effect and cannot be taken back.";
 }
 
 impl RejectReason {
@@ -153,6 +156,7 @@ impl RejectReason {
             RejectReason::BadGold => BAD_GOLD,
             RejectReason::NothingToCancel => NOTHING_TO_CANCEL,
             RejectReason::NotThisTurn => NOT_THIS_TURN,
+            RejectReason::NothingToWithdraw => NOTHING_TO_WITHDRAW,
         }
     }
 }
@@ -198,6 +202,7 @@ mod tests {
             RejectReason::BadGold,
             RejectReason::NothingToCancel,
             RejectReason::NotThisTurn,
+            RejectReason::NothingToWithdraw,
         ];
         assert_eq!(reasons.len(), ALL.len());
         for (reason, info) in reasons.iter().zip(ALL) {

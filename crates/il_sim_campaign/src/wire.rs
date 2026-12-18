@@ -89,6 +89,10 @@ pub enum WireCommand {
         /// The recruitment's place in the province's `recruiting`, from 0.
         index: u16,
     },
+    WithdrawDiplomacy {
+        /// The Content ID of the faction the waiting orders are aimed at.
+        target: ContentId,
+    },
 }
 
 impl WireCommand {
@@ -109,6 +113,7 @@ impl WireCommand {
             Self::ApplyBattleResult { .. } => "ApplyBattleResult",
             Self::CancelBuild { .. } => "CancelBuild",
             Self::CancelRecruit { .. } => "CancelRecruit",
+            Self::WithdrawDiplomacy { .. } => "WithdrawDiplomacy",
         }
     }
 }
@@ -329,6 +334,11 @@ impl CampaignWorld {
                 action: *action,
                 gold: *gold,
             },
+            WireCommand::WithdrawDiplomacy { target } => CampaignCommandKind::WithdrawDiplomacy {
+                target: self
+                    .faction_of(target)
+                    .ok_or_else(|| WireError::UnknownFaction(target.clone()))?,
+            },
             WireCommand::EndTurn => CampaignCommandKind::EndTurn,
             WireCommand::AutoResolve { battle, mode } => CampaignCommandKind::AutoResolve {
                 battle: BattleId(*battle),
@@ -408,6 +418,9 @@ impl CampaignWorld {
                 target: faction(*target),
                 action: *action,
                 gold: *gold,
+            },
+            CampaignCommandKind::WithdrawDiplomacy { target } => WireCommand::WithdrawDiplomacy {
+                target: faction(*target),
             },
             CampaignCommandKind::EndTurn => WireCommand::EndTurn,
             CampaignCommandKind::AutoResolve { battle, mode } => WireCommand::AutoResolve {

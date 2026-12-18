@@ -69,7 +69,7 @@
           "own": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["treasury", "research", "technologies", "budget", "research_points", "researchable", "next_seq", "ended"],
+            "required": ["treasury", "research", "technologies", "budget", "research_points", "researchable", "next_seq", "ended", "ordered"],
             "description": "The faction's books: in the fair view only in the row of the faction observing.",
             "properties": {
               "treasury": { "type": "integer", "description": "Its gold." },
@@ -119,7 +119,22 @@
               "research_points": { "type": "integer", "minimum": 0, "description": "The points its research gains at each TurnEnd: `campaign.research_base`, its buildings' `research` and its technologies' (SIM-CAMP-040). Gathered only while a technology is being researched." },
               "researchable": { "type": "array", "items": { "$ref": "#/$defs/content_id" }, "description": "The technologies a `Research` would be taken for now: of its tree, allowed to its culture, not known, with every prerequisite known." },
               "next_seq": { "type": "integer", "minimum": 0, "description": "The sequence number its next command takes (the protocol numbers commands itself)." },
-              "ended": { "type": "boolean", "description": "Whether it has ended this turn." }
+              "ended": { "type": "boolean", "description": "Whether it has ended this turn." },
+              "ordered": {
+                "type": "array",
+                "description": "Its `Diplomacy` orders that wait for the turn's resolution, in the order given (SIM-CAMP-030). `WithdrawDiplomacy` with a row's `target` takes back every order toward that faction; after `end_turn` the list is empty.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["target", "action", "gold"],
+                  "description": "One waiting order.",
+                  "properties": {
+                    "target": { "$ref": "#/$defs/content_id", "description": "The faction it is aimed at." },
+                    "action": { "enum": ["DeclareWar", "Break", "ProposePeace", "ProposeTrade", "ProposeAlliance", "Accept", "Decline"], "description": "The `action` of the `Diplomacy` command that gave it." },
+                    "gold": { "type": "integer", "description": "The `gold` it carries: 0 on all but a proposal." }
+                  }
+                }
+              }
             }
           }
         }
@@ -280,13 +295,15 @@
         "additionalProperties": false,
         "required": ["a", "b", "state"],
         "description": "What stands between two factions.",
-        "dependentRequired": { "attitude_ab": ["attitude_ba"], "attitude_ba": ["attitude_ab"] },
+        "dependentRequired": { "attitude_ab": ["attitude_ba"], "attitude_ba": ["attitude_ab"], "terms_ab": ["terms_ba", "attitude_ab"], "terms_ba": ["terms_ab"] },
         "properties": {
           "a": { "$ref": "#/$defs/content_id", "description": "The first faction." },
           "b": { "$ref": "#/$defs/content_id", "description": "The second faction." },
           "state": { "enum": ["War", "Peace", "Trade", "Alliance"], "description": "War, peace, a trade agreement or an alliance, which everyone knows." },
           "attitude_ab": { "type": "number", "description": "How `a` regards `b`, from -100 to 100. Fair: only in the pairs the observing faction is part of." },
           "attitude_ba": { "type": "number", "description": "How `b` regards `a`. Present with `attitude_ab`." },
+          "terms_ab": { "$ref": "#/$defs/attitude_terms", "description": "What the next TurnEnd adds to `attitude_ab` as things stand, term by term (SIM-CAMP-031). Present with the attitudes where both factions take part in diplomacy: not with the rebels or a destroyed faction." },
+          "terms_ba": { "$ref": "#/$defs/attitude_terms", "description": "The same of `attitude_ba`. Present with `terms_ab`." },
           "offers_ab": { "$ref": "#/$defs/offers", "description": "What `a` could propose to `b` as they stand, and what it would take (SIM-CAMP-030, 031). Fair: only where the observing faction is `a`." },
           "offers_ba": { "$ref": "#/$defs/offers", "description": "What `b` could propose to `a`. Fair: only where the observing faction is `b`." }
         }
@@ -336,6 +353,22 @@
     }
   },
   "$defs": {
+    "attitude_terms": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["personality", "border", "common_enemy", "relation", "grudge", "fear", "drift", "change"],
+      "description": "What moves one faction's attitude toward another at a TurnEnd, as things stand now: a forecast, like the budget. Each term is the weight of `diplomacy.w` it adds, 0 where it does not hold.",
+      "properties": {
+        "personality": { "type": "number", "description": "The faction's own character: `w.personality` times its loyalty less its aggression." },
+        "border": { "type": "number", "description": "`w.border` where a province of one has a neighbour owned by the other." },
+        "common_enemy": { "type": "number", "description": "`w.common_enemy` where both are at war with a third faction." },
+        "relation": { "type": "number", "description": "The relation's own weight: `w.war_weariness` at war, `w.trade` in a trade agreement, `w.alliance` in an alliance, 0 at peace." },
+        "grudge": { "type": "number", "description": "`w.grudge` where the two were at war within `diplomacy.grudge_turns` and are no longer." },
+        "fear": { "type": "number", "description": "`w.fear` where the other's armies count for more than `diplomacy.fear_ratio` times its own." },
+        "drift": { "type": "number", "description": "The pull toward 0 by `w.drift`, taken after the other terms and never across 0." },
+        "change": { "type": "number", "description": "What the TurnEnd adds in all: the sum of the terms, less whatever would carry the attitude past -100 or 100." }
+      }
+    },
     "offers": {
       "type": "array",
       "description": "The proposal the relation of two factions allows: peace from war, trade from peace, alliance from trade. Empty between allies, and with the rebels or a destroyed faction.",

@@ -285,7 +285,8 @@ fn the_campaign_commands_are_listed_with_what_is_built() {
             "AutoResolve",
             "ApplyBattleResult",
             "CancelBuild",
-            "CancelRecruit"
+            "CancelRecruit",
+            "WithdrawDiplomacy"
         ]
     );
     let mut built = Vec::new();
@@ -331,7 +332,8 @@ fn the_campaign_commands_are_listed_with_what_is_built() {
             "AutoResolve",
             "ApplyBattleResult",
             "CancelBuild",
-            "CancelRecruit"
+            "CancelRecruit",
+            "WithdrawDiplomacy"
         ]
     );
     assert_eq!(

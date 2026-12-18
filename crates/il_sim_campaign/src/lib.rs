@@ -37,7 +37,7 @@ pub use autoresolve::{Odds, odds, statistical};
 pub use command::{
     AutoResolveMode, CampaignCommand, CampaignCommandKind, DiplomacyAction, RejectReason, Rejection,
 };
-pub use diplomacy::OfferNeed;
+pub use diplomacy::{AttitudeTerms, OfferNeed};
 pub use economy::{Budget, ProvinceIncome};
 pub use event::{CampaignEvent, CampaignOutput, TreatyKind};
 pub use order::OrderTerms;
@@ -46,8 +46,8 @@ pub use route::March;
 pub use snapshot::{CAMPAIGN_SNAPSHOT_VERSION, RestoreNote, SnapshotError};
 pub use view::{
     AiChoiceView, ArmyOwnView, ArmyView, BattleForceView, CampaignView, FactionOwnView,
-    FactionView, PendingBattleView, ProposalView, ProvinceOwnView, ProvinceView, RegimentView,
-    RelationView, Viewer,
+    FactionView, OrderedView, PendingBattleView, ProposalView, ProvinceOwnView, ProvinceView,
+    RegimentView, RelationView, Viewer,
 };
 pub use wire::{CampaignRecording, RecordedCommand, ReplayError, WireCommand, WireError};
 pub use world::{

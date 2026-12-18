@@ -62,6 +62,7 @@
         },
         "ended": false,
         "next_seq": 0,
+        "ordered": [],
         "research": null,
         "research_points": 1,
         "researchable": [
@@ -332,7 +333,27 @@
           "gold_needed": 500
         }
       ],
-      "state": "Peace"
+      "state": "Peace",
+      "terms_ab": {
+        "border": 0.0,
+        "change": -0.3500000238418579,
+        "common_enemy": 0.0,
+        "drift": 0.25,
+        "fear": -0.5,
+        "grudge": 0.0,
+        "personality": -0.09999999403953552,
+        "relation": 0.0
+      },
+      "terms_ba": {
+        "border": 0.0,
+        "change": 0.0,
+        "common_enemy": 0.0,
+        "drift": -0.22500000894069672,
+        "fear": 0.0,
+        "grudge": 0.0,
+        "personality": 0.22500000894069672,
+        "relation": 0.0
+      }
     },
     {
       "a": "rome:rome",
@@ -346,7 +367,27 @@
           "gold_needed": 500
         }
       ],
-      "state": "Peace"
+      "state": "Peace",
+      "terms_ab": {
+        "border": 0.0,
+        "change": 0.0,
+        "common_enemy": 0.0,
+        "drift": 0.09999999403953552,
+        "fear": 0.0,
+        "grudge": 0.0,
+        "personality": -0.09999999403953552,
+        "relation": 0.0
+      },
+      "terms_ba": {
+        "border": 0.0,
+        "change": 0.0,
+        "common_enemy": 0.0,
+        "drift": 0.15000000596046448,
+        "fear": 0.0,
+        "grudge": 0.0,
+        "personality": -0.15000000596046448,
+        "relation": 0.0
+      }
     },
     {
       "a": "rome:rome",

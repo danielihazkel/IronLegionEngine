@@ -348,6 +348,9 @@ impl CampaignWorld {
                 self.cancel_recruit(*province, *index)
             }
             CampaignCommandKind::Research { tech } => self.set_research(me, *tech),
+            CampaignCommandKind::WithdrawDiplomacy { target } => {
+                self.withdraw_diplomacy(me, *target)
+            }
             // Checked now, kept for Resolution (SIM-CAMP-030).
             CampaignCommandKind::Diplomacy {
                 target,
