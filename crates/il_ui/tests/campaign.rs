@@ -9,8 +9,13 @@ use std::sync::Arc;
 
 use glam::Vec2;
 use il_data::{ContentId, Registries};
-use il_sim_campaign::{CampaignStart, CampaignView, CampaignWorld, Viewer};
+use il_sim_campaign::{
+    CampaignCommandKind, CampaignStart, CampaignView, CampaignWorld, DiplomacyAction, Viewer,
+};
 use il_ui::widgets::{Value, WidgetRecord};
+use il_ui::{
+    AffairsState, CampaignScreen, diplomacy_screen, idle_notes, overview_screen, research_screen,
+};
 use il_ui::{
     BattleChoice, BattleChoiceModel, Button, CampaignAction, CampaignModel, DefeatModel, EndAction,
     Injected, InputState, LoadAction, LogLine, NewCampaignAction, NewCampaignCatalog,
@@ -58,7 +63,7 @@ impl Drawn {
 fn frame(ui: &mut UiContext, model: &CampaignModel<'_>) -> Drawn {
     let mut actions = Vec::new();
     let mut out = ui.run(None, |ctx| {
-        campaign_top_bar(ctx, model);
+        actions.extend(campaign_top_bar(ctx, model));
         actions.extend(province_panel(ctx, model));
         actions.extend(army_panel(ctx, model));
         actions.extend(end_turn_panel(ctx, model));
@@ -867,4 +872,269 @@ fn a_campaign_is_saved_by_name_and_its_saves_are_listed() {
             std::path::PathBuf::from("saves").join("campaign_quick.ilsv")
         )]
     );
+}
+
+/// T5-053: the three screens over the map draw from the fair view of the
+/// player's faction, and a click on one is the order it names. Diplomacy
+/// shows what a proposal takes and what waits for the turn's end, the
+/// research tree asks before a switch that loses points, the overview
+/// lists the budget term by term.
+#[test]
+fn the_three_screens_draw_and_a_click_is_its_order() {
+    let regs = regs();
+    let mut world = world(&regs);
+    let id = |text: &str| ContentId::new(text).unwrap();
+    let rome = world.faction_of(&id("rome:rome")).unwrap();
+    let greece = world.faction_of(&id("greece:greece")).unwrap();
+    let persia = world.faction_of(&id("persia:persia")).unwrap();
+    let order = |world: &mut CampaignWorld, kind: CampaignCommandKind| {
+        let command = world.command(rome, kind);
+        world.apply(&command).expect("the order is taken");
+    };
+    let split = BTreeSet::new();
+    let log: [LogLine; 0] = [];
+    let tech = |name: &str| regs.technologies.lookup(&id(name)).expect("a technology");
+
+    // The first turn: nothing researched, nothing ordered.
+    {
+        let view = world.view(Viewer::Faction(rome));
+        let m = model(&view, &world, &regs, "latium", &split, &log);
+        let notes = idle_notes(&m);
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].3, CampaignScreen::Research);
+        assert_eq!(
+            click(&m, "campaign_turn.idle.research"),
+            [CampaignAction::Open(CampaignScreen::Research)]
+        );
+        assert_eq!(
+            click(&m, "campaign_top.diplomacy"),
+            [CampaignAction::Open(CampaignScreen::Diplomacy)]
+        );
+
+        let mut state = AffairsState::default();
+        let widgets = drawn(|ctx| {
+            diplomacy_screen(ctx, &m, &mut state);
+        });
+        assert_eq!(
+            text_of(&widgets, "campaign_diplomacy.greece:greece.relation"),
+            "at peace"
+        );
+        assert_eq!(
+            text_of(&widgets, "campaign_diplomacy.greece:greece.need"),
+            "needs 500 gold"
+        );
+        assert!(
+            text_of(&widgets, "campaign_diplomacy.greece:greece.terms").contains("its character"),
+            "the attitude's terms are named"
+        );
+        assert!(
+            !widgets
+                .iter()
+                .any(|w| w.id.starts_with("campaign_diplomacy.rebels")),
+            "the rebels take no part"
+        );
+        // The proposal carries the gold that tips it.
+        assert_eq!(
+            click_on("campaign_diplomacy.greece:greece.propose", |ctx| {
+                diplomacy_screen(ctx, &m, &mut state)
+            }),
+            [CampaignAction::Diplomacy {
+                target: greece,
+                action: DiplomacyAction::ProposeTrade,
+                gold: 500,
+            }]
+        );
+        assert_eq!(
+            click_on("campaign_diplomacy.persia:persia.declare_war", |ctx| {
+                diplomacy_screen(ctx, &m, &mut state)
+            }),
+            [CampaignAction::Diplomacy {
+                target: persia,
+                action: DiplomacyAction::DeclareWar,
+                gold: 0,
+            }]
+        );
+        assert_eq!(
+            click_on("campaign_diplomacy.close", |ctx| diplomacy_screen(
+                ctx, &m, &mut state
+            )),
+            [CampaignAction::CloseScreen]
+        );
+
+        // With no point gathered a technology is ordered at once.
+        let widgets = drawn(|ctx| {
+            research_screen(ctx, &m, &mut state);
+        });
+        assert_eq!(
+            text_of(&widgets, "campaign_research.current"),
+            "Nothing is being researched: no points are gathered"
+        );
+        assert_eq!(
+            text_of(&widgets, "campaign_research.tech.rome:aqueducts.state"),
+            "12 points · needs Roads"
+        );
+        assert_eq!(
+            click_on("campaign_research.tech.rome:roads.research", |ctx| {
+                research_screen(ctx, &m, &mut state)
+            }),
+            [CampaignAction::Research {
+                tech: id("rome:roads")
+            }]
+        );
+        assert_eq!(state.switch_to, None);
+
+        let widgets = drawn(|ctx| {
+            overview_screen(ctx, &m);
+        });
+        assert_eq!(
+            text_of(&widgets, "campaign_overview.budget.tax"),
+            "Taxes +840"
+        );
+        assert_eq!(
+            text_of(&widgets, "campaign_overview.budget.net"),
+            "In all +720"
+        );
+        assert!(
+            widgets
+                .iter()
+                .any(|w| w.id == "campaign_overview.provinces.latium")
+        );
+        assert!(widgets.iter().any(|w| w.id == "campaign_overview.armies.0"));
+    }
+
+    // An order toward Persia waits, a technology is under way, and the
+    // turn ends with a trade offered to Greece.
+    order(
+        &mut world,
+        CampaignCommandKind::Research {
+            tech: tech("rome:manipular_drill"),
+        },
+    );
+    order(
+        &mut world,
+        CampaignCommandKind::Diplomacy {
+            target: persia,
+            action: DiplomacyAction::DeclareWar,
+            gold: 0,
+        },
+    );
+    {
+        let view = world.view(Viewer::Faction(rome));
+        let m = model(&view, &world, &regs, "latium", &split, &log);
+        let mut state = AffairsState::default();
+        let widgets = drawn(|ctx| {
+            diplomacy_screen(ctx, &m, &mut state);
+        });
+        assert_eq!(
+            text_of(&widgets, "campaign_diplomacy.persia:persia.ordered.0"),
+            "Ordered for the turn's end: a declaration of war"
+        );
+        let war = widgets
+            .iter()
+            .find(|w| w.id == "campaign_diplomacy.persia:persia.declare_war")
+            .expect("the button");
+        assert!(!war.enabled, "one order toward a power at a time");
+        assert_eq!(
+            click_on("campaign_diplomacy.persia:persia.withdraw", |ctx| {
+                diplomacy_screen(ctx, &m, &mut state)
+            }),
+            [CampaignAction::Withdraw { target: persia }]
+        );
+        assert!(idle_notes(&m).is_empty(), "a technology is under way");
+    }
+    order(
+        &mut world,
+        CampaignCommandKind::WithdrawDiplomacy { target: persia },
+    );
+    order(
+        &mut world,
+        CampaignCommandKind::Diplomacy {
+            target: greece,
+            action: DiplomacyAction::ProposeTrade,
+            gold: 500,
+        },
+    );
+    order(&mut world, CampaignCommandKind::EndTurn);
+
+    // A turn on: a point is gathered, the trade pays, Persia has proposed.
+    let view = world.view(Viewer::Faction(rome));
+    let m = model(&view, &world, &regs, "latium", &split, &log);
+    assert!(
+        view.proposals
+            .iter()
+            .any(|p| p.from == persia && p.to == rome),
+        "Persia's proposal of the first turn: {:?}",
+        view.proposals
+    );
+    let notes = idle_notes(&m);
+    assert_eq!(notes.len(), 1);
+    assert_eq!((notes[0].2, notes[0].3), (1, CampaignScreen::Diplomacy));
+    let mut state = AffairsState::default();
+    assert_eq!(
+        click_on("campaign_diplomacy.persia:persia.accept", |ctx| {
+            diplomacy_screen(ctx, &m, &mut state)
+        }),
+        [CampaignAction::Diplomacy {
+            target: persia,
+            action: DiplomacyAction::Accept,
+            gold: 0,
+        }]
+    );
+    let widgets = drawn(|ctx| {
+        diplomacy_screen(ctx, &m, &mut state);
+    });
+    assert_eq!(
+        text_of(&widgets, "campaign_diplomacy.greece:greece.relation"),
+        "trading"
+    );
+
+    // The switch asks first, and only its yes is the order.
+    let none: Vec<CampaignAction> = click_on("campaign_research.tech.rome:roads.research", |ctx| {
+        research_screen(ctx, &m, &mut state)
+    });
+    assert!(none.is_empty(), "the click raised the question: {none:?}");
+    assert_eq!(state.switch_to, Some(id("rome:roads")));
+    let widgets = drawn(|ctx| {
+        research_screen(ctx, &m, &mut state);
+    });
+    assert_eq!(
+        text_of(&widgets, "campaign_research.switch.question"),
+        "Abandon Manipular drill for Roads? Its 1 of 6 points will be lost."
+    );
+    assert_eq!(
+        click_on("campaign_research.switch.yes", |ctx| research_screen(
+            ctx, &m, &mut state
+        )),
+        [CampaignAction::Research {
+            tech: id("rome:roads")
+        }]
+    );
+    assert_eq!(state.switch_to, None);
+    state.switch_to = Some(id("rome:roads"));
+    let kept: Vec<CampaignAction> = click_on("campaign_research.switch.no", |ctx| {
+        research_screen(ctx, &m, &mut state)
+    });
+    assert!(kept.is_empty());
+    assert_eq!(state.switch_to, None);
+
+    let widgets = drawn(|ctx| {
+        overview_screen(ctx, &m);
+    });
+    assert!(
+        widgets
+            .iter()
+            .any(|w| w.id == "campaign_overview.budget.trade.greece:greece"),
+        "the trade is a term of the budget"
+    );
+
+    // A turn being played takes no order from a screen either.
+    let busy = CampaignModel { busy: true, ..m };
+    let widgets = drawn(|ctx| {
+        diplomacy_screen(ctx, &busy, &mut state);
+    });
+    let accept = widgets
+        .iter()
+        .find(|w| w.id == "campaign_diplomacy.persia:persia.accept")
+        .expect("the button");
+    assert!(!accept.enabled);
 }

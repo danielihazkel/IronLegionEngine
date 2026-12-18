@@ -32,6 +32,19 @@
     // Another faction's province: what everyone knows of it.
     { op: "click", province: "attica" },
     { op: "tree", name: "foreign" },
+    // The three screens (T5-053): an order that waits and is withdrawn, a
+    // technology under way, the budget.
+    { op: "key", action: "campaign_diplomacy" },
+    { op: "click", widget: { id: "campaign_diplomacy.persia:persia.declare_war" } },
+    { op: "tree", name: "diplomacy" },
+    { op: "click", widget: { id: "campaign_diplomacy.persia:persia.withdraw" } },
+    { op: "key", action: "campaign_research" },
+    { op: "click", widget: { id: "campaign_research.tech.rome:roads.research" } },
+    { op: "tree", name: "research" },
+    { op: "key", action: "campaign_overview" },
+    { op: "tree", name: "overview" },
+    { op: "key", action: "pause_menu" },
+    { op: "assert", widget: { id: "campaign_overview.budget.net" }, exists: false },
     // The next turn: what was seen to happen.
     { op: "click", widget: { id: "campaign_turn.end_turn" } },
     { op: "wait", turn: 1 },

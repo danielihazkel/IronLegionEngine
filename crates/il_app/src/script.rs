@@ -466,7 +466,7 @@ fn screen_name(app: &App) -> &'static str {
                 "pause_menu"
             } else {
                 match session.dialog() {
-                    Dialog::None => "map",
+                    Dialog::None => session.screen.map_or("map", |s| s.name()),
                     Dialog::Choice => "battle_choice",
                     Dialog::Simulating => "simulating",
                     Dialog::Outcome => "result",

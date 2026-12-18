@@ -556,6 +556,137 @@ fn campaign_turn_passes_and_repeats() {
     );
 }
 
+/// T5-053 in the application: the three screens over the campaign map by
+/// clicks and keys. Rome picks a technology from the note beside End
+/// turn, declares war and withdraws it, offers a trade with the gold that
+/// tips it, reads its budget, and a turn on is asked before a switch of
+/// research that would lose a point. The campaign is then the one the
+/// same commands make with no window.
+#[test]
+fn campaign_affairs_are_ordered_from_the_screens() {
+    use il_sim_campaign::{
+        CampaignCommandKind as Kind, CampaignStart, CampaignWorld, DiplomacyAction,
+    };
+    let (_, run) = twice(
+        "campaign_affairs",
+        &ROME,
+        "tests/app_scripts/campaign_affairs.json5",
+        &|| {},
+    );
+    assert_eq!(run.data["state"], "campaign");
+    assert_eq!(run.data["screen"], "diplomacy");
+    assert_eq!(run.data["turn"], 1);
+    let tree = |name: &str| -> Value { serde_json::from_str(&run.trees[name]).unwrap() };
+    for (file, screen) in [
+        ("research.tree.json", "research"),
+        ("ordered.tree.json", "diplomacy"),
+        ("overview.tree.json", "overview"),
+        ("switch.tree.json", "research"),
+        ("after.tree.json", "diplomacy"),
+    ] {
+        assert_eq!(tree(file)["screen"], screen, "{file}");
+    }
+
+    // What each screen showed.
+    let ordered = widgets(&run.trees["ordered.tree.json"]);
+    assert_eq!(
+        widget(&ordered, "campaign_diplomacy.persia:persia.ordered.0")["text"],
+        "Ordered for the turn's end: a declaration of war"
+    );
+    assert_eq!(
+        widget(&ordered, "campaign_diplomacy.persia:persia.withdraw")["enabled"],
+        true
+    );
+    let overview = widgets(&run.trees["overview.tree.json"]);
+    assert_eq!(
+        widget(&overview, "campaign_overview.budget.net")["text"],
+        "In all +720"
+    );
+    let switch = widgets(&run.trees["switch.tree.json"]);
+    assert_eq!(
+        widget(&switch, "campaign_research.switch.question")["text"],
+        "Abandon Manipular drill for Roads? Its 1 of 6 points will be lost."
+    );
+    let after = widgets(&run.trees["after.tree.json"]);
+    assert_eq!(
+        widget(&after, "campaign_diplomacy.greece:greece.relation")["text"],
+        "trading"
+    );
+    let log: Vec<String> = after
+        .iter()
+        .filter(|w| {
+            w["id"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("campaign_log.line."))
+        })
+        .map(|w| w["key"].as_str().expect("a line's key").to_string())
+        .collect();
+    for order in [
+        "research",
+        "diplomacy",
+        "withdraw",
+        "diplomacy_gold",
+        "end_turn",
+        "treaty_signed",
+    ] {
+        let key = format!("il.campaign.log.{order}");
+        assert!(log.contains(&key), "the turn log holds {key}: {log:?}");
+    }
+    assert!(
+        !log.iter().any(|k| k.starts_with("il.campaign.refused.")),
+        "no order was refused: {log:?}"
+    );
+
+    // The same orders given to the campaign with no window.
+    let regs =
+        Arc::new(il_data::load_roots(&[root().join("game")]).unwrap_or_else(|d| panic!("{d}")));
+    let id = |text: &str| il_data::ContentId::new(text).unwrap();
+    let start = CampaignStart {
+        map: id("rome:mediterranean"),
+        seed: 1,
+        humans: vec![id("rome:rome")],
+    };
+    let mut world = CampaignWorld::new(&start, regs.clone()).expect("the campaign starts");
+    let rome = world.faction_of(&id("rome:rome")).unwrap();
+    let greece = world.faction_of(&id("greece:greece")).unwrap();
+    let persia = world.faction_of(&id("persia:persia")).unwrap();
+    let tech = |name: &str| regs.technologies.lookup(&id(name)).unwrap();
+    for kind in [
+        Kind::Research {
+            tech: tech("rome:roads"),
+        },
+        Kind::Research {
+            tech: tech("rome:manipular_drill"),
+        },
+        Kind::Diplomacy {
+            target: persia,
+            action: DiplomacyAction::DeclareWar,
+            gold: 0,
+        },
+        Kind::WithdrawDiplomacy { target: persia },
+        Kind::Diplomacy {
+            target: greece,
+            action: DiplomacyAction::ProposeTrade,
+            gold: 500,
+        },
+        Kind::EndTurn,
+        Kind::Research {
+            tech: tech("rome:roads"),
+        },
+    ] {
+        let command = world.command(rome, kind);
+        world
+            .apply(&command)
+            .unwrap_or_else(|r| panic!("refused: {r}"));
+    }
+    assert_eq!(world.turn().0, 1);
+    assert_eq!(
+        run.data["state_hash"],
+        il_cli::output::hash_text(world.hash().0),
+        "the screens gave the campaign the commands the clicks stand for, and no other"
+    );
+}
+
 /// T5-051 (REQ-LOC-001): under `--show-keys` no panel of the campaign
 /// shows a word that did not come through the locale.
 #[test]
@@ -568,7 +699,7 @@ fn campaign_panels_show_only_keys() {
         "tests/app_scripts/campaign_keys.json5",
         &|| {},
     );
-    assert_eq!(run.trees.len(), 5, "every tree was written");
+    assert_eq!(run.trees.len(), 8, "every tree was written");
     let mut read = 0;
     let mut english = Vec::new();
     let mut panels = std::collections::BTreeSet::new();
@@ -594,6 +725,9 @@ fn campaign_panels_show_only_keys() {
         "campaign_turn",
         "campaign_log",
         "campaign_map",
+        "campaign_diplomacy",
+        "campaign_research",
+        "campaign_overview",
     ] {
         assert!(panels.contains(panel), "{panel} is in a tree: {panels:?}");
     }

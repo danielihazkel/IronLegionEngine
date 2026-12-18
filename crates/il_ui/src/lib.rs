@@ -9,6 +9,7 @@
 
 pub mod bindings;
 pub mod campaign;
+pub mod campaign_affairs;
 pub mod campaign_map;
 pub mod campaign_screens;
 pub mod cards;
@@ -38,6 +39,10 @@ pub use bindings::{
 pub use campaign::{
     CampaignAction, CampaignModel, LogArg, LogLine, army_panel, campaign_ai_overlay,
     campaign_top_bar, end_turn_panel, province_panel, turn_log,
+};
+pub use campaign_affairs::{
+    AffairsState, CampaignScreen, diplomacy_action_key, diplomacy_screen, idle_notes,
+    overview_screen, research_screen,
 };
 pub use campaign_map::{MapLabel, map_labels, march_label, province_labels};
 pub use campaign_screens::{

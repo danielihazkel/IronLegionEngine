@@ -44,12 +44,13 @@ use il_ui::campaign::{
     building_name_key, faction_name_key, province_name_key, season_text, unit_name_key, year_text,
 };
 use il_ui::{
-    Action, BattleChoice, BattleChoiceModel, CampaignAction, CampaignModel, CampaignPick,
-    DefeatModel, EndAction, Gesture, LogLine, MapLabel, PauseAction, PauseModel, ResultAction,
-    ResultScreenModel, ResultSide, SettingsAction, SimulatingModel, UiContext, UiOutput,
-    VictoryModel, army_panel, battle_choice, campaign_ai_overlay, campaign_top_bar, defeat_screen,
-    end_turn_panel, map_labels, march_label, pause_menu, pick_campaign, pick_province,
-    province_labels, province_panel, result_screen, simulating, turn_log, victory_screen,
+    Action, AffairsState, BattleChoice, BattleChoiceModel, CampaignAction, CampaignModel,
+    CampaignPick, CampaignScreen, DefeatModel, EndAction, Gesture, LogLine, MapLabel, PauseAction,
+    PauseModel, ResultAction, ResultScreenModel, ResultSide, SettingsAction, SimulatingModel,
+    UiContext, UiOutput, VictoryModel, army_panel, battle_choice, campaign_ai_overlay,
+    campaign_top_bar, defeat_screen, diplomacy_screen, end_turn_panel, map_labels, march_label,
+    overview_screen, pause_menu, pick_campaign, pick_province, province_labels, province_panel,
+    research_screen, result_screen, simulating, turn_log, victory_screen,
 };
 use winit::window::Window;
 
@@ -298,6 +299,11 @@ pub struct CampaignSession {
     pub(crate) victory_seen: bool,
     /// Where the autosaves go (T5-041); none are taken without it.
     saves: Option<PathBuf>,
+    /// The screen open over the map (T5-053): diplomacy, the research
+    /// tree or the overview. None stands while anything is under way.
+    pub(crate) screen: Option<CampaignScreen>,
+    /// What those screens keep between frames.
+    pub(crate) affairs: AffairsState,
 }
 
 /// The locale key of why an order was refused: the reasons a panel can
@@ -317,6 +323,12 @@ fn refusal_key(reason: RejectReason) -> &'static str {
         RejectReason::BattlePending => "il.campaign.refused.battle_pending",
         RejectReason::NothingToCancel => "il.campaign.refused.nothing_to_cancel",
         RejectReason::NotThisTurn => "il.campaign.refused.not_this_turn",
+        RejectReason::CannotResearch => "il.campaign.refused.cannot_research",
+        RejectReason::BadDiplomacy => "il.campaign.refused.bad_diplomacy",
+        RejectReason::NoOffer => "il.campaign.refused.no_offer",
+        RejectReason::BadGold => "il.campaign.refused.bad_gold",
+        RejectReason::BadTarget => "il.campaign.refused.bad_target",
+        RejectReason::NothingToWithdraw => "il.campaign.refused.nothing_to_withdraw",
         _ => "il.campaign.refused.other",
     }
 }
@@ -433,6 +445,8 @@ impl CampaignSession {
             fallen_to: None,
             victory_seen: false,
             saves: None,
+            screen: None,
+            affairs: AffairsState::default(),
         };
         session.note_provinces();
         // The capital is where a campaign begins: the first army's province.
@@ -867,6 +881,8 @@ impl CampaignSession {
         }
         let line = self.line("il.campaign.log.end_turn");
         self.push(line);
+        self.close_screen();
+        self.affairs.gold.clear();
         self.play(CampaignCommandKind::EndTurn);
     }
 
@@ -1234,11 +1250,62 @@ impl CampaignSession {
         self.order(CampaignCommandKind::MoveArmy { army, path }, line);
     }
 
+    /// Closes the screen over the map, and the question it may have up.
+    pub(crate) fn close_screen(&mut self) {
+        self.screen = None;
+        self.affairs.switch_to = None;
+    }
+
     /// A click on a panel.
     pub(crate) fn act(&mut self, action: CampaignAction) {
         let regs = self.regs().clone();
         match action {
             CampaignAction::EndTurn => self.end_turn(),
+            CampaignAction::Open(screen) => {
+                let open = (self.screen != Some(screen)).then_some(screen);
+                self.close_screen();
+                self.screen = open;
+            }
+            CampaignAction::CloseScreen => self.close_screen(),
+            CampaignAction::Research { tech } => {
+                let Some(handle) = regs.technologies.lookup(&tech) else {
+                    return;
+                };
+                let line = self
+                    .line("il.campaign.log.research")
+                    .key("tech", regs.technologies.get(handle).name_key.clone());
+                self.order(CampaignCommandKind::Research { tech: handle }, line);
+            }
+            CampaignAction::Diplomacy {
+                target,
+                action,
+                gold,
+            } => {
+                let key = if gold == 0 {
+                    "il.campaign.log.diplomacy"
+                } else {
+                    "il.campaign.log.diplomacy_gold"
+                };
+                let line = self
+                    .line(key)
+                    .key("action", diplomacy_key(action))
+                    .key("faction", self.faction_key(target))
+                    .text("gold", gold);
+                let kind = CampaignCommandKind::Diplomacy {
+                    target,
+                    action,
+                    gold,
+                };
+                if self.order(kind, line) {
+                    self.affairs.gold.remove(&target);
+                }
+            }
+            CampaignAction::Withdraw { target } => {
+                let line = self
+                    .line("il.campaign.log.withdraw")
+                    .key("faction", self.faction_key(target));
+                self.order(CampaignCommandKind::WithdrawDiplomacy { target }, line);
+            }
             CampaignAction::SetTax { province, level } => {
                 let line = self
                     .line("il.campaign.log.set_tax")
@@ -1408,8 +1475,25 @@ impl CampaignSession {
             }
         }
         // While something is under way or a screen waits, the map takes
-        // no order and no selection.
+        // no order and no selection, and none of the campaign's own
+        // screens stands over it.
         if !self.idle() || self.dialog() != Dialog::None {
+            self.close_screen();
+            self.hover = None;
+            self.preview = None;
+            return;
+        }
+        for (key, screen) in [
+            (Action::CampaignDiplomacy, CampaignScreen::Diplomacy),
+            (Action::CampaignResearch, CampaignScreen::Research),
+            (Action::CampaignOverview, CampaignScreen::Overview),
+        ] {
+            if input.pressed(bindings, key) {
+                self.act(CampaignAction::Open(screen));
+            }
+        }
+        // An open screen has the pointer and the keys.
+        if self.screen.is_some() {
             self.hover = None;
             self.preview = None;
             return;
@@ -1571,6 +1655,12 @@ impl App {
                 // T5-041: Escape first closes the save dialog or the list.
                 self.battle_ui.save_as = None;
                 self.battle_ui.load_list = None;
+            } else if let AppState::Campaign(session) = &mut self.state
+                && session.screen.is_some()
+                && !self.battle_ui.pause_open
+            {
+                // T5-053: then the campaign's own screen.
+                session.close_screen();
             } else {
                 self.battle_ui.pause_open = !self.battle_ui.pause_open;
             }
@@ -1642,6 +1732,10 @@ impl App {
         let regs = session.world.regs().clone();
         let l = &regs.locale;
         let dialog = session.dialog();
+        let open = session
+            .screen
+            .filter(|_| dialog == Dialog::None && session.idle());
+        let mut affairs = std::mem::take(&mut session.affairs);
         let mut actions: Vec<CampaignAction> = Vec::new();
         let mut choice = None;
         let mut stop = false;
@@ -1702,7 +1796,7 @@ impl App {
                 if let Some((at, turns)) = march {
                     march_label(ctx, &regs.locale, turns, at);
                 }
-                campaign_top_bar(ctx, &model);
+                actions.extend(campaign_top_bar(ctx, &model));
                 actions.extend(province_panel(ctx, &model));
                 actions.extend(army_panel(ctx, &model));
                 actions.extend(end_turn_panel(ctx, &model));
@@ -1710,6 +1804,12 @@ impl App {
                 if let Some(debug) = debug {
                     campaign_ai_overlay(ctx, debug, &regs);
                 }
+                actions.extend(match open {
+                    Some(CampaignScreen::Diplomacy) => diplomacy_screen(ctx, &model, &mut affairs),
+                    Some(CampaignScreen::Research) => research_screen(ctx, &model, &mut affairs),
+                    Some(CampaignScreen::Overview) => overview_screen(ctx, &model),
+                    None => None,
+                });
                 match (dialog, stage) {
                     (Dialog::Choice, _) => {
                         if let Some(battle) = pending {
@@ -1804,6 +1904,7 @@ impl App {
                 }
             })
         };
+        session.affairs = affairs;
         for action in actions {
             session.act(action);
         }
@@ -2467,6 +2568,137 @@ mod tests {
                 .province_point(p, &camera, screen, |_| true)
                 .unwrap_or_else(|| panic!("province {i} has no point"));
             assert_eq!(s.pick(at, &camera, screen), Some(CampaignPick::Province(p)));
+        }
+    }
+
+    /// T5-053: a screen opens over the map, one at a time, and closes by
+    /// its own button, by another's, by its key again and when the turn
+    /// ends; what is clicked on one is the faction's order, logged, and a
+    /// refusal says why in its own sentence.
+    #[test]
+    fn the_screens_open_one_at_a_time_and_their_clicks_are_orders() {
+        let mut s = session();
+        let id = |text: &str| ContentId::new(text).unwrap();
+        let persia = s.world.faction_of(&id("persia:persia")).unwrap();
+        let ordered = |s: &CampaignSession| s.me().and_then(|f| f.own.clone()).unwrap().ordered;
+
+        s.act(CampaignAction::Open(CampaignScreen::Diplomacy));
+        assert_eq!(s.screen, Some(CampaignScreen::Diplomacy));
+        s.act(CampaignAction::Open(CampaignScreen::Research));
+        assert_eq!(s.screen, Some(CampaignScreen::Research), "one at a time");
+        s.act(CampaignAction::Open(CampaignScreen::Research));
+        assert_eq!(s.screen, None, "its own key closes it");
+        s.act(CampaignAction::Open(CampaignScreen::Overview));
+        s.act(CampaignAction::CloseScreen);
+        assert_eq!(s.screen, None);
+
+        // Research.
+        s.act(CampaignAction::Research {
+            tech: id("rome:aqueducts"),
+        });
+        assert_eq!(
+            s.log.last().unwrap().key,
+            "il.campaign.refused.cannot_research",
+            "its prerequisite is not known"
+        );
+        s.act(CampaignAction::Research {
+            tech: id("rome:roads"),
+        });
+        assert!(has(&s, "il.campaign.log.research"));
+        let research = s.me().and_then(|f| f.own.clone()).unwrap().research;
+        assert_eq!(research, Some((id("rome:roads"), 0)));
+
+        // Diplomacy: the order waits, and is taken back.
+        s.affairs.gold.insert(persia, 40);
+        s.act(CampaignAction::Diplomacy {
+            target: persia,
+            action: DiplomacyAction::DeclareWar,
+            gold: 0,
+        });
+        assert_eq!(s.log.last().unwrap().key, "il.campaign.log.diplomacy");
+        assert_eq!(ordered(&s).len(), 1);
+        assert!(
+            s.affairs.gold.is_empty(),
+            "the gold written was for that order"
+        );
+        s.act(CampaignAction::Withdraw { target: persia });
+        assert_eq!(s.log.last().unwrap().key, "il.campaign.log.withdraw");
+        assert!(ordered(&s).is_empty());
+        s.act(CampaignAction::Withdraw { target: persia });
+        assert_eq!(
+            s.log.last().unwrap().key,
+            "il.campaign.refused.nothing_to_withdraw"
+        );
+        for (action, gold, refused) in [
+            (DiplomacyAction::ProposePeace, 0, "bad_diplomacy"),
+            (DiplomacyAction::Accept, 0, "no_offer"),
+            (DiplomacyAction::DeclareWar, 5, "bad_gold"),
+            (DiplomacyAction::ProposeTrade, 1_000_000, "cannot_afford"),
+        ] {
+            s.act(CampaignAction::Diplomacy {
+                target: persia,
+                action,
+                gold,
+            });
+            assert_eq!(
+                s.log.last().unwrap().key,
+                format!("il.campaign.refused.{refused}"),
+                "{action:?}"
+            );
+        }
+        s.act(CampaignAction::Diplomacy {
+            target: persia,
+            action: DiplomacyAction::ProposeTrade,
+            gold: 25,
+        });
+        assert_eq!(s.log.last().unwrap().key, "il.campaign.log.diplomacy_gold");
+
+        // The end of the turn closes what is open.
+        s.act(CampaignAction::Open(CampaignScreen::Diplomacy));
+        s.affairs.switch_to = Some(id("rome:roads"));
+        s.act(CampaignAction::EndTurn);
+        assert_eq!(s.screen, None);
+        assert_eq!(s.affairs.switch_to, None);
+    }
+
+    /// T5-053's first criterion: every command the campaign takes is
+    /// built somewhere in the window's session, so each is reachable from
+    /// a panel, a screen or the map. The kinds are read from the
+    /// simulation's source, so a new one fails here until it has its way.
+    #[test]
+    fn every_campaign_command_is_given_from_the_window() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let read = |path: &str| {
+            std::fs::read_to_string(root.join(path))
+                .unwrap_or_else(|e| panic!("{path}: {e}"))
+                .replace("\r\n", "\n")
+        };
+        let commands = read("crates/il_sim_campaign/src/command.rs");
+        let body = commands
+            .split_once("pub enum CampaignCommandKind {")
+            .expect("the enum")
+            .1
+            .split_once("\n}\n")
+            .expect("its end")
+            .0;
+        let kinds: Vec<&str> = body
+            .lines()
+            .filter(|l| l.starts_with("    ") && !l.starts_with("     "))
+            .map(str::trim)
+            .filter(|l| l.chars().next().is_some_and(char::is_uppercase))
+            .map(|l| l.trim_end_matches(['{', ',', ' ']).trim())
+            .collect();
+        assert_eq!(kinds.len(), 15, "{kinds:?}");
+        let session = read("crates/il_app/src/campaign.rs");
+        let session = session
+            .split_once("#[cfg(test)]")
+            .expect("the tests come last")
+            .0;
+        for kind in kinds {
+            assert!(
+                session.contains(&format!("CampaignCommandKind::{kind}")),
+                "nothing in the window gives {kind}"
+            );
         }
     }
 }

@@ -17,8 +17,11 @@ use std::fmt::Display;
 use egui::RichText;
 use il_core::{ArmyId, FactionId, ProvinceId, Scalar};
 use il_data::{CampaignMap, ContentId, Locale, Registries};
-use il_sim_campaign::{ArmyView, CampaignView, FactionOwnView, ProvinceOwnView, Waiting};
+use il_sim_campaign::{
+    ArmyView, CampaignView, DiplomacyAction, FactionOwnView, ProvinceOwnView, Waiting,
+};
 
+use crate::campaign_affairs::{CampaignScreen, idle_notes};
 use crate::widgets::{self, ButtonStyle};
 
 /// Something a line of the turn log names.
@@ -140,6 +143,24 @@ pub enum CampaignAction {
     Halt {
         army: ArmyId,
     },
+    /// Opens one of the screens over the map, or closes it if it is the
+    /// one open (T5-053).
+    Open(CampaignScreen),
+    /// Closes the screen that is open.
+    CloseScreen,
+    Research {
+        tech: ContentId,
+    },
+    Diplomacy {
+        target: FactionId,
+        action: DiplomacyAction,
+        gold: i64,
+    },
+    /// Takes back the orders toward a faction that wait for the turn's
+    /// end (T5-034).
+    Withdraw {
+        target: FactionId,
+    },
 }
 
 /// The locale key of a faction's name.
@@ -244,8 +265,9 @@ pub fn may_order(model: &CampaignModel<'_>) -> bool {
 }
 
 /// The bar along the top: whose campaign it is, the date, the treasury
-/// and what a turn brings.
-pub fn campaign_top_bar(ctx: &egui::Context, model: &CampaignModel<'_>) {
+/// and what a turn brings, and the buttons of the three screens.
+pub fn campaign_top_bar(ctx: &egui::Context, model: &CampaignModel<'_>) -> Option<CampaignAction> {
+    let mut action = None;
     let l = &model.regs.locale;
     let view = model.view;
     let per_year = model
@@ -301,10 +323,28 @@ pub fn campaign_top_bar(ctx: &egui::Context, model: &CampaignModel<'_>) {
                             ],
                         ),
                     );
+                    for screen in CampaignScreen::ALL {
+                        if widgets::button_styled(
+                            ui,
+                            screen.name(),
+                            Some(screen.title_key()),
+                            l.get(screen.title_key()),
+                            ButtonStyle {
+                                small: true,
+                                enabled: !model.busy,
+                                ..ButtonStyle::default()
+                            },
+                        )
+                        .clicked()
+                        {
+                            action = Some(CampaignAction::Open(screen));
+                        }
+                    }
                 }
             });
         },
     );
+    action
 }
 
 fn own_rows(
@@ -909,6 +949,24 @@ pub fn end_turn_panel(ctx: &egui::Context, model: &CampaignModel<'_>) -> Option<
                 .clicked()
                 {
                     action = Some(CampaignAction::EndTurn);
+                }
+                // What is left undone, each a way to its screen; the turn
+                // ends all the same (decision of 2026-12-18).
+                if orders {
+                    widgets::group(ui, "idle", |ui| {
+                        for (id, key, n, screen) in idle_notes(model) {
+                            if widgets::clickable_label(
+                                ui,
+                                id,
+                                Some(key),
+                                RichText::new(l.fmt(key, &[("n", &n)])).weak(),
+                            )
+                            .clicked()
+                            {
+                                action = Some(CampaignAction::Open(screen));
+                            }
+                        }
+                    });
                 }
             });
         },
