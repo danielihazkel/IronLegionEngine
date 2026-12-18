@@ -481,7 +481,14 @@ impl App {
             locale: l,
         };
         let catalog = builder_catalog(&regs);
+        let loading = self.loading.as_ref().map(|l| l.model.clone());
         let out = ui.run(window, |ctx| match &mut menu.screen {
+            // T5-054: a save with a battle in it is about to open.
+            _ if loading.is_some() => {
+                if let Some(loading) = &loading {
+                    il_ui::loading_screen(ctx, loading, l);
+                }
+            }
             MenuScreen::Root => match main_menu(ctx, &model) {
                 Some(MenuChoice::NewCampaign) => {
                     next_screen = Some(MenuScreen::NewCampaign(Box::new(

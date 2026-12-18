@@ -12,8 +12,8 @@
     "frame": { "type": "integer", "minimum": 0, "description": "Index of the frame, counted from the start of the run." },
     "tick": { "type": ["integer", "null"], "minimum": 0, "description": "The battle's tick in that frame; null outside a battle." },
     "turn": { "type": "integer", "minimum": 0, "description": "In a campaign only: its turn in that frame, counted from 0 at its start." },
-    "state": { "enum": ["main_menu", "battle", "editor", "campaign"], "description": "The application's state." },
-    "screen": { "type": "string", "pattern": "^[a-z0-9_]+$", "description": "The screen inside that state: for the menu `root`, `scenarios`, `custom_battle`, `settings`, `load`, `editor`, `new_campaign`; for a battle `hud`, `pause_menu`, `settings`, `result`, and in a battle of a campaign `save_as` and `load`; for the editor `map`; for a campaign `map`, one of its own screens over it (`diplomacy`, `research`, `overview`), or the screen that waits over it: `battle_choice`, `simulating`, `result`, `defeat`, `victory`, `pause_menu`, `settings`, `save_as`, `load`." },
+    "state": { "enum": ["main_menu", "battle", "editor", "campaign"], "description": "The application's state as the frame showed it, before any change of state the frame ended with." },
+    "screen": { "type": "string", "pattern": "^[a-z0-9_]+$", "description": "The screen inside that state as the frame showed it, or `loading` in the frames before a battle is built: for the menu `root`, `scenarios`, `custom_battle`, `settings`, `load`, `editor`, `new_campaign`; for a battle `hud`, `pause_menu`, `settings`, `result`, and in a battle of a campaign `save_as` and `load`; for the editor `map`; for a campaign `map`, one of its own screens over it (`diplomacy`, `research`, `overview`), or the screen that waits over it: `report`, `battle_choice`, `simulating`, `result`, `defeat`, `victory`, `pause_menu`, `settings`, `save_as`, `load`." },
     "size": {
       "type": "array",
       "prefixItems": [

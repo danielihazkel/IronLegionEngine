@@ -687,6 +687,188 @@ fn campaign_affairs_are_ordered_from_the_screens() {
     );
 }
 
+/// T5-054 in the application: the turn report. Rome offers Greece a
+/// trade and ends the turn; the next opens with one window that has the
+/// treaty under the powers and Persia's proposal to answer. Accepted
+/// there (withdrawn once, and given again), the treaty is in the report
+/// of the turn after. The campaign is the one the same commands make
+/// with no window: the report itself is no command.
+#[test]
+fn campaign_report_opens_the_turn_and_answers_a_proposal() {
+    use il_sim_campaign::{
+        CampaignCommandKind as Kind, CampaignStart, CampaignWorld, DiplomacyAction,
+    };
+    let (_, run) = twice(
+        "campaign_report",
+        &ROME,
+        "tests/app_scripts/campaign_report.json5",
+        &|| {},
+    );
+    assert_eq!(run.data["state"], "campaign");
+    assert_eq!(run.data["screen"], "diplomacy");
+    assert_eq!(run.data["turn"], 2);
+    let tree = |name: &str| -> Value { serde_json::from_str(&run.trees[name]).unwrap() };
+    for file in ["report.tree.json", "answered.tree.json", "signed.tree.json"] {
+        assert_eq!(tree(file)["screen"], "report", "{file}");
+    }
+    let report = widgets(&run.trees["report.tree.json"]);
+    assert_eq!(
+        widget(&report, "campaign_report.proposals.persia:persia.accept")["enabled"],
+        true
+    );
+    assert_eq!(
+        widget(&report, "campaign_turn.phase")["text"],
+        "The turn's report waits"
+    );
+    // What is routine is in the log and not in the report.
+    assert!(
+        report
+            .iter()
+            .any(|w| w["key"] == "il.campaign.log.battle_won")
+    );
+    let in_report: Vec<&str> = report
+        .iter()
+        .filter(|w| {
+            w["id"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("campaign_report."))
+        })
+        .filter_map(|w| w["key"].as_str())
+        .collect();
+    assert!(
+        !in_report.contains(&"il.campaign.log.battle_won"),
+        "{in_report:?}"
+    );
+    assert!(
+        !in_report.contains(&"il.campaign.log.proposal"),
+        "{in_report:?}"
+    );
+    let answered = widgets(&run.trees["answered.tree.json"]);
+    assert_eq!(
+        widget(&answered, "campaign_report.proposals.persia:persia.answer")["text"],
+        "Ordered for the turn's end: acceptance"
+    );
+    let signed = widgets(&run.trees["signed.tree.json"]);
+    assert!(
+        signed.iter().any(|w| w["id"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("campaign_report.powers."))
+            && w["text"] == "Persia and Rome signed a trade agreement"),
+        "the treaty with Persia is reported"
+    );
+
+    // The same orders given to the campaign with no window.
+    let regs =
+        Arc::new(il_data::load_roots(&[root().join("game")]).unwrap_or_else(|d| panic!("{d}")));
+    let id = |text: &str| il_data::ContentId::new(text).unwrap();
+    let start = CampaignStart {
+        map: id("rome:mediterranean"),
+        seed: 1,
+        humans: vec![id("rome:rome")],
+    };
+    let mut world = CampaignWorld::new(&start, regs).expect("the campaign starts");
+    let rome = world.faction_of(&id("rome:rome")).unwrap();
+    let greece = world.faction_of(&id("greece:greece")).unwrap();
+    let persia = world.faction_of(&id("persia:persia")).unwrap();
+    let accept = Kind::Diplomacy {
+        target: persia,
+        action: DiplomacyAction::Accept,
+        gold: 0,
+    };
+    for kind in [
+        Kind::Diplomacy {
+            target: greece,
+            action: DiplomacyAction::ProposeTrade,
+            gold: 500,
+        },
+        Kind::EndTurn,
+        accept.clone(),
+        Kind::WithdrawDiplomacy { target: persia },
+        accept,
+        Kind::EndTurn,
+    ] {
+        let command = world.command(rome, kind);
+        world
+            .apply(&command)
+            .unwrap_or_else(|r| panic!("refused: {r}"));
+    }
+    assert_eq!(world.turn().0, 2);
+    assert_eq!(
+        run.data["state_hash"],
+        il_cli::output::hash_text(world.hash().0),
+        "the report gave the campaign the answers clicked in it, and nothing else"
+    );
+}
+
+/// T5-054 (REQ-PERF-006): a scripted run with `--perf-report` writes how
+/// long each battle it opened took to stand in Deployment, and holds it
+/// to `--assert "load_ms ..."`. The run is the test campaign of two hosts
+/// that meet: more than 10,000 soldiers. The threshold of the requirement
+/// itself, ten seconds on the target machine in a release build, is the
+/// run in `docs/evidence/phase5/load_time.md`; here the limit is one any
+/// machine holds, and a limit that cannot hold fails the run.
+#[test]
+fn campaign_load_is_timed_and_held_to_its_threshold() {
+    const LOAD_SCHEMA: &str = include_str!("../../../docs/schemas/load-report.schema.json");
+    let dir = scratch("campaign_load");
+    let script = root().join("tests/app_scripts/campaign_load.json5");
+    let report = dir.join("load.json");
+    let line = |limit: &'static str| -> Vec<&'static str> {
+        vec![
+            "--mod",
+            "tests/mods/campaign_load",
+            "--campaign",
+            "cl:two_hosts",
+            "--faction",
+            "rome:rome",
+            "--assert",
+            limit,
+        ]
+    };
+    let with_report = |limit: &'static str| {
+        let mut args = line(limit);
+        args.extend(["--perf-report", utf8(&report)]);
+        run(&args, &script, &dir)
+    };
+
+    let held = passed(&with_report("load_ms <= 600000"));
+    assert_eq!(held.data["state"], "battle");
+    let loaded = json(&report);
+    let problems = il_data::schema::validate_free(LOAD_SCHEMA, &loaded);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(loaded["script"], "campaign_load");
+    assert_eq!(loaded["loads"].as_array().map(Vec::len), Some(1));
+    let soldiers = loaded["loads"][0]["soldiers"].as_u64().unwrap();
+    assert!(
+        soldiers >= 10_000,
+        "{soldiers} soldiers stand in Deployment"
+    );
+    let ms = loaded["load_ms"].as_f64().expect("a load was timed");
+    assert!(ms > 0.0 && ms <= 600_000.0, "{ms}");
+    assert_eq!(loaded["asserts"][0]["passed"], true);
+    assert_eq!(loaded["adapter"]["kind"], "software");
+    // The battle's own first frame is in the tree: both hosts stand.
+    let deployment = widgets(&held.trees["deployment.tree.json"]);
+    assert_eq!(
+        widget(&deployment, "casualties.side.0.line")["text"],
+        "6251 alive · 0 killed · 0 fled"
+    );
+
+    // A limit no load holds: the script passes, the run does not.
+    let failed = with_report("load_ms < 0.001");
+    assert_eq!(code(&failed), 1, "{}", text(&failed.stderr));
+    let envelope = envelope(&failed);
+    assert_eq!(envelope["diagnostics"][0]["code"], "check.perf_threshold");
+    assert_eq!(envelope["data"]["failed"], Value::Null, "no step failed");
+    assert_eq!(json(&report)["asserts"][0]["passed"], false);
+
+    // Another metric has no meaning in a scripted run.
+    let mut args = line("tick_ms.p95 <= 50");
+    args.extend(["--perf-report", utf8(&report)]);
+    let refused = run(&args, &script, &dir);
+    assert_eq!(code(&refused), 2, "{}", text(&refused.stderr));
+}
+
 /// T5-051 (REQ-LOC-001): under `--show-keys` no panel of the campaign
 /// shows a word that did not come through the locale.
 #[test]
@@ -699,7 +881,7 @@ fn campaign_panels_show_only_keys() {
         "tests/app_scripts/campaign_keys.json5",
         &|| {},
     );
-    assert_eq!(run.trees.len(), 8, "every tree was written");
+    assert_eq!(run.trees.len(), 9, "every tree was written");
     let mut read = 0;
     let mut english = Vec::new();
     let mut panels = std::collections::BTreeSet::new();
@@ -728,6 +910,7 @@ fn campaign_panels_show_only_keys() {
         "campaign_diplomacy",
         "campaign_research",
         "campaign_overview",
+        "campaign_report",
     ] {
         assert!(panels.contains(panel), "{panel} is in a tree: {panels:?}");
     }
@@ -803,9 +986,9 @@ fn campaign_battle_is_fought_and_continued() {
     assert_eq!(run.data["state"], "campaign");
     assert_eq!(run.data["screen"], "map");
     assert_eq!(run.data["turn"], 1);
-    assert_eq!(run.trees.len(), 4);
+    assert_eq!(run.trees.len(), 5);
 
-    // The form, the choice, the result and the map after.
+    // The form, the choice, the loading frame, the result and the map after.
     let form: Value = serde_json::from_str(&run.trees["form.tree.json"]).unwrap();
     assert_eq!(
         (form["state"].as_str(), form["screen"].as_str()),
@@ -817,6 +1000,26 @@ fn campaign_battle_is_fought_and_continued() {
         (Some("campaign"), Some("battle_choice"))
     );
     assert_eq!(choice["turn"], 0, "the turn has stopped, not ended");
+    // T5-054: the frame before the battle is built says what is coming,
+    // and the choice is no longer there to click.
+    let loading: Value = serde_json::from_str(&run.trees["loading.tree.json"]).unwrap();
+    assert_eq!(
+        (loading["state"].as_str(), loading["screen"].as_str()),
+        (Some("campaign"), Some("loading"))
+    );
+    let coming = widgets(&run.trees["loading.tree.json"]);
+    assert_eq!(
+        widget(&coming, "loading.title")["text"],
+        "Marching to the field in Samnium"
+    );
+    assert_eq!(
+        widget(&coming, "loading.sides")["text"],
+        "Rome against Rebels"
+    );
+    assert!(
+        !coming.iter().any(|w| w["id"] == "campaign_battle.fight"),
+        "the choice is gone"
+    );
     let shown = widgets(&run.trees["choice.tree.json"]);
     let regiments = |side: &str| {
         shown
@@ -1006,7 +1209,7 @@ fn campaign_screens_show_only_keys() {
         "tests/app_scripts/campaign_screens_keys.json5",
         &|| {},
     );
-    assert_eq!(run.trees.len(), 7, "every tree was written");
+    assert_eq!(run.trees.len(), 8, "every tree was written");
     let mut english = Vec::new();
     let mut panels = std::collections::BTreeSet::new();
     let mut screens = Vec::new();
@@ -1043,6 +1246,7 @@ fn campaign_screens_show_only_keys() {
             "map",
             "new_campaign",
             "pause_menu",
+            "report",
             "result",
             "save_as",
             "simulating"
@@ -1080,6 +1284,7 @@ fn the_ai_overlay_needs_the_debug_view() {
     let dir = scratch("campaign_overlay");
     let steps = r#"{ op: "click", widget: { id: "campaign_turn.end_turn" } },
         { op: "wait", turn: 1 },
+        { op: "click", widget: { id: "campaign_report.continue" } },
         { op: "key", action: "debug_ai" },
         { op: "wait", frames: 4 },
         { op: "tree", name: "after_key" },"#;

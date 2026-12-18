@@ -98,6 +98,8 @@ pub struct CampaignModel<'a> {
     pub log: &'a [LogLine],
     /// The marches of the turn are being shown: a click passes over them.
     pub marching: bool,
+    /// The turn's report is up (T5-054): the orders wait behind it.
+    pub report: bool,
     /// The turn is being resolved: no order is taken.
     pub busy: bool,
 }
@@ -161,6 +163,8 @@ pub enum CampaignAction {
     Withdraw {
         target: FactionId,
     },
+    /// The turn report's Continue (T5-054).
+    CloseReport,
 }
 
 /// The locale key of a faction's name.
@@ -917,6 +921,8 @@ pub fn end_turn_panel(ctx: &egui::Context, model: &CampaignModel<'_>) -> Option<
     let orders = may_order(model);
     let phase = if orders {
         "il.campaign.phase.orders"
+    } else if model.report {
+        "il.campaign.phase.report"
     } else if model.marching {
         "il.campaign.phase.marches"
     } else if matches!(model.view.waiting, Waiting::Battle(_)) {
@@ -936,22 +942,10 @@ pub fn end_turn_panel(ctx: &egui::Context, model: &CampaignModel<'_>) -> Option<
         |ui| {
             ui.vertical_centered(|ui| {
                 widgets::label_key(ui, l, "phase", phase);
-                if widgets::button_styled(
-                    ui,
-                    "end_turn",
-                    Some("il.campaign.end_turn"),
-                    RichText::new(l.get("il.campaign.end_turn")).heading(),
-                    ButtonStyle {
-                        enabled: orders,
-                        ..ButtonStyle::default()
-                    },
-                )
-                .clicked()
-                {
-                    action = Some(CampaignAction::EndTurn);
-                }
                 // What is left undone, each a way to its screen; the turn
-                // ends all the same (decision of 2026-12-18).
+                // ends all the same (decision of 2026-12-18). The notes
+                // stand above the button, so the button, at the foot of
+                // a panel anchored by its foot, never moves under a click.
                 if orders {
                     widgets::group(ui, "idle", |ui| {
                         for (id, key, n, screen) in idle_notes(model) {
@@ -967,6 +961,20 @@ pub fn end_turn_panel(ctx: &egui::Context, model: &CampaignModel<'_>) -> Option<
                             }
                         }
                     });
+                }
+                if widgets::button_styled(
+                    ui,
+                    "end_turn",
+                    Some("il.campaign.end_turn"),
+                    RichText::new(l.get("il.campaign.end_turn")).heading(),
+                    ButtonStyle {
+                        enabled: orders,
+                        ..ButtonStyle::default()
+                    },
+                )
+                .clicked()
+                {
+                    action = Some(CampaignAction::EndTurn);
                 }
             });
         },

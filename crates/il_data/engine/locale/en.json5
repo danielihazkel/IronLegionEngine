@@ -109,6 +109,13 @@
       saved: "Settings saved to {path}",
       save_failed: "Could not save the settings: {error}",
     },
+    // What is drawn for the one frame before a battle is built (T5-054).
+    loading: {
+      battle: "Marching to the field in {province}",
+      sides: "{attacker} against {defender}",
+      save: "Opening the save",
+      note: "The armies are being drawn up.",
+    },
     // The load screen (T2-091).
     load: {
       title: "Load a save",
@@ -406,6 +413,7 @@
         orders: "Your orders",
         battle: "A battle waits",
         resolving: "The turn is being played",
+        report: "The turn's report waits",
         marches: "The marches of the turn (click to skip)",
       },
       // The choice a battle of the player's waits for, and what is shown
@@ -555,6 +563,24 @@
       idle: {
         research: "No research chosen",
         proposals: "Proposals unanswered: {n}",
+      },
+      report: {
+        title: "{date}: what the turn brought",
+        proposals: "Proposals to answer",
+        proposal: "{faction} proposes {action}",
+        proposal_pays: "{faction} proposes {action}, and offers {gold} gold with it",
+        proposal_asks: "{faction} proposes {action}, and asks {gold} gold for it",
+        brings: {
+          peace: "Accepted, the war between you ends.",
+          trade: "Accepted, each of you is paid every turn for the goods the other lacks, while a road or the sea joins you.",
+          alliance: "Accepted, you see into each other's lands, fight beside each other's armies, and are called into a war declared on the other.",
+        },
+        answer: "Ordered for the turn's end: {action}",
+        powers: "The powers",
+        lands: "Your lands",
+        generals: "Your generals",
+        research: "Research",
+        continue: "Continue",
       },
       refused: {
         in_debt: "Refused: the treasury is in debt",

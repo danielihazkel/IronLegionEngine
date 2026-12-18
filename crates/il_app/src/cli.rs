@@ -338,7 +338,11 @@ fn run_campaign_perf(
 /// without one. `Some` is the outcome of a measured run.
 fn run_application(args: &Args) -> anyhow::Result<Option<Outcome>> {
     let size = args.size.as_deref().map(gfx::parse_size).transpose()?;
-    if let (Some(map), Some(report)) = (&args.campaign.campaign, &args.perf.perf_report) {
+    if let (Some(map), Some(report), None) = (
+        &args.campaign.campaign,
+        &args.perf.perf_report,
+        &args.script,
+    ) {
         return run_campaign_perf(args, map, report, size).map(Some);
     }
     if args.campaign.campaign.is_some() {
@@ -359,19 +363,21 @@ fn run_application(args: &Args) -> anyhow::Result<Option<Outcome>> {
             ));
         }
     }
+    if let Some(path) = &args.script {
+        if args.bench_sprites {
+            return Err(bad_argument(
+                "--script drives the application; the sprite bench takes no script",
+            ));
+        }
+        // T5-054: with a script, --perf-report is the load report.
+        let load = crate::load_report::LoadPlan::from_args(&args.perf)?;
+        return run_script(args, path, size, load.as_ref()).map(Some);
+    }
     let plan = PerfPlan::from_args(&args.perf)?;
-    if args.json && plan.is_none() && args.script.is_none() {
+    if args.json && plan.is_none() {
         return Err(bad_argument(
             "--json prints the outcome of a measured run (--perf-report) or of a script (--script)",
         ));
-    }
-    if let Some(path) = &args.script {
-        if plan.is_some() || args.bench_sprites {
-            return Err(bad_argument(
-                "--script drives the application; a measured run or the sprite bench takes no script",
-            ));
-        }
-        return run_script(args, path, size).map(Some);
     }
     if let Some(plan) = &plan {
         if args.replay.is_some() {
@@ -460,6 +466,7 @@ fn run_script(
     args: &Args,
     path: &std::path::Path,
     size: Option<(u32, u32)>,
+    load: Option<&crate::load_report::LoadPlan>,
 ) -> anyhow::Result<Outcome> {
     let file = script::load(path)?;
     let size = size.unwrap_or_else(|| file.size());
@@ -580,8 +587,10 @@ fn run_script(
     // script opens them with the `toggle_profiler` action if it wants them.
     app.show_profiler = false;
     app.script = Some(Box::new(ScriptRun::new(file, path, &out)));
+    let mut adapter = None;
     if args.offscreen {
         let renderer = gfx::open_offscreen(size, args.adapter)?;
+        adapter = Some(renderer.adapter().clone());
         app.open_offscreen(size, renderer)?;
         while app.frame() == Flow::Continue {}
     } else {
@@ -592,12 +601,33 @@ fn run_script(
     }
     let mut run = app.script.take().expect("the script rode the whole run");
     run.close(&mut app);
-    let (outcome, lines) = run.outcome();
+    let name = run.name();
+    let (mut outcome, lines) = run.outcome();
     for line in lines {
         if args.json {
             eprintln!("{line}");
         } else {
             println!("{line}");
+        }
+    }
+    // T5-054: the loads the script made, and the thresholds over them. A
+    // script that failed has its own fault to tell first.
+    if let Some(plan) = load {
+        let facts = crate::load_report::LoadFacts {
+            script: &name,
+            offscreen: args.offscreen,
+            size,
+            adapter: adapter.as_ref(),
+            threads,
+        };
+        let failed = if args.json {
+            crate::load_report::finish(plan, &facts, &app.loads, &mut std::io::stderr().lock())?
+        } else {
+            crate::load_report::finish(plan, &facts, &app.loads, &mut std::io::stdout().lock())?
+        };
+        if outcome.class == ExitClass::Ok && !failed.is_empty() {
+            outcome.class = ExitClass::GameFault;
+            outcome.diagnostics.extend(failed);
         }
     }
     Ok(outcome)

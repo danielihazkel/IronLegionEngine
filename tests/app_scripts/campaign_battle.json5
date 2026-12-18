@@ -43,6 +43,9 @@
     // Fight: the battle opens, the engine on both sides here, at the
     // fastest speed.
     { op: "click", widget: { id: "campaign_battle.fight" } },
+    // The frame before the battle is built says what is coming (T5-054);
+    // it is gone with the next, so it is read from the tree of that frame.
+    { op: "tree", name: "loading" },
     { op: "wait", state: "battle" },
     { op: "key", action: "speed_up" },
     { op: "key", action: "speed_up" },
@@ -57,6 +60,9 @@
     { op: "click", widget: { id: "result.continue" } },
     { op: "wait", state: "campaign" },
     { op: "wait", turn: 1 },
+    // The new turn's report names the province taken.
+    { op: "assert", widget: { id: "campaign_report.lands.0" }, text: "Rome took Samnium from Rebels" },
+    { op: "click", widget: { id: "campaign_report.continue" } },
     { op: "assert", widget: { key: "il.campaign.log.fight" }, text: "You chose to fight the battle in Samnium" },
     { op: "assert", widget: { key: "il.campaign.log.province_captured" }, text: "Rome took Samnium from Rebels" },
     { op: "click", province: "samnium" },

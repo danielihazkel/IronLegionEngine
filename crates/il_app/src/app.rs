@@ -140,9 +140,32 @@ pub(crate) struct Parked {
     pub(crate) camera: Option<Camera>,
 }
 
+/// The loading screen is up (T5-054, decision of 2026-12-18): what it
+/// says, and the transition applied once a frame has shown it.
+pub(crate) struct Loading {
+    pub(crate) model: il_ui::LoadingModel,
+    then: Transition,
+    /// The frame that only measured the screen has passed.
+    measured: bool,
+}
+
+/// How long a battle took to open: from the choice of Fight, or from the
+/// load of a save that holds a battle, to the first frame of the battle.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LoadTime {
+    pub ms: f64,
+    pub soldiers: u32,
+    pub regiments: u32,
+}
+
 pub struct App {
     pub(crate) state: AppState,
     pub(crate) parked: Option<Parked>,
+    pub(crate) loading: Option<Loading>,
+    /// When the load being timed began.
+    load_started: Option<Instant>,
+    /// Every battle load of this run, in order.
+    pub(crate) loads: Vec<LoadTime>,
     pub(crate) launch: Launch,
     pub(crate) regs: Arc<Registries>,
     #[allow(dead_code, reason = "unused without the dev feature")]
@@ -395,6 +418,9 @@ impl App {
         Self {
             state,
             parked: None,
+            loading: None,
+            load_started: None,
+            loads: Vec::new(),
             launch,
             regs,
             hot_reload,
@@ -1549,6 +1575,9 @@ impl App {
             script.after_frame(self);
             self.script = Some(script);
         }
+        // The frame's transition is applied once the frame has been
+        // looked at: a script's record of it names the state it showed.
+        self.apply_transition();
         self.clock.end_frame();
         if self.exit {
             Flow::Exit
@@ -1769,6 +1798,7 @@ impl App {
                     let battle_settings = &mut self.battle_ui.settings;
                     let mut settings_click = None;
                     let pause_open = self.battle_ui.pause_open;
+                    let loading = self.loading.as_ref().map(|l| l.model.clone());
                     let armed = self.battle_ui.armed;
                     let replay_path = self.last_replay.as_ref().map(|p| p.display().to_string());
                     let minimap = &mut self.battle_ui.minimap;
@@ -1821,6 +1851,10 @@ impl App {
                                     locale,
                                 },
                             );
+                        }
+                        // T5-054: a save with a battle in it is about to open.
+                        if let Some(loading) = &loading {
+                            il_ui::loading_screen(ctx, loading, locale);
                         }
                     });
                     ui_out = Some(out);
@@ -1927,20 +1961,114 @@ impl App {
             self.build_ms * 0.9 + build_ms * 0.1
         };
         self.submit_frame(ui_frame);
+        self.note_loaded();
 
         self.input.end_frame();
         self.frames += 1;
         if self.frames.is_multiple_of(TITLE_EVERY_FRAMES) {
             self.refresh_title();
         }
-        self.apply_transition();
+    }
+
+    /// Puts the loading screen up for `then` (T5-054): the frames drawn
+    /// until the transition is applied show it, and the load is timed
+    /// from `since` (now, without one). With nothing to say of what is
+    /// loaded the transition is taken as any other.
+    pub(crate) fn begin_loading(
+        &mut self,
+        model: Option<il_ui::LoadingModel>,
+        then: Transition,
+        since: Option<Instant>,
+    ) {
+        self.load_started = Some(since.unwrap_or_else(Instant::now));
+        match model {
+            Some(model) if self.ui.is_some() => {
+                self.loading = Some(Loading {
+                    model,
+                    then,
+                    measured: false,
+                });
+            }
+            _ => self.transition = Some(then),
+        }
+    }
+
+    /// What the loading screen says of a save that opens in a battle;
+    /// `None` for any other transition.
+    fn loading_for(&self, transition: &Transition) -> Option<il_ui::LoadingModel> {
+        let Transition::LoadSave(path) = transition else {
+            return None;
+        };
+        if !crate::campaign_saves::is_campaign(path) {
+            return None;
+        }
+        let header = il_save::read_header(path).ok()?;
+        header.tick?;
+        Some(il_ui::LoadingModel::Save {
+            summary: header.summary,
+        })
+    }
+
+    /// Whether a battle's load is being timed.
+    pub(crate) fn timing_load(&self) -> bool {
+        self.load_started.is_some()
+    }
+
+    /// The first frame of a battle has been drawn: a load that was being
+    /// timed is over.
+    fn note_loaded(&mut self) {
+        if !self.state.is_battle() {
+            return;
+        }
+        let Some(started) = self.load_started.take() else {
+            return;
+        };
+        self.loads.push(LoadTime {
+            ms: started.elapsed().as_secs_f64() * 1000.0,
+            soldiers: self.snapshot.counts.soldiers,
+            regiments: self.snapshot.counts.regiments,
+        });
     }
 
     /// Applies the frame's state transition (SAD §6.1).
     fn apply_transition(&mut self) {
-        let Some(transition) = self.transition.take() else {
-            return;
+        let transition = match self.loading.take() {
+            // The loading screen has been drawn: now what it stood for,
+            // and nothing a click under it may have asked for.
+            Some(mut loading) => {
+                self.transition = None;
+                // A window is measured in the frame it opens in and shown
+                // in the next: the screen stays for that one.
+                if !loading.measured && self.ui.as_ref().is_some_and(UiContext::laying_out) {
+                    loading.measured = true;
+                    self.loading = Some(loading);
+                    return;
+                }
+                loading.then
+            }
+            None => {
+                let Some(transition) = self.transition.take() else {
+                    return;
+                };
+                // A save that opens in a battle shows the loading screen
+                // for a frame first.
+                if self.ui.is_some()
+                    && let Some(model) = self.loading_for(&transition)
+                {
+                    self.begin_loading(Some(model), transition, None);
+                    return;
+                }
+                transition
+            }
         };
+        self.apply(transition);
+        // A load that did not end in a battle is not a battle's load.
+        if !self.state.is_battle() {
+            self.load_started = None;
+        }
+    }
+
+    fn apply(&mut self, transition: Transition) {
         // T5-052: the campaign's transitions.
         match transition {
             Transition::StartCampaign { map, faction, seed } => {
@@ -2032,6 +2160,10 @@ impl App {
             self.state = state;
             return;
         };
+        // The choice is answered, whatever a click under the loading
+        // screen asked for.
+        session.wants_fight = false;
+        session.fight_chosen = None;
         match session.open_battle(threads, &self.launch.ai) {
             Ok((battle, id)) => {
                 self.state = AppState::Battle(Box::new(BattleHandle::new(battle, threaded)));

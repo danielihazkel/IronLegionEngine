@@ -59,6 +59,9 @@
     // The end of the turn.
     { op: "click", widget: { id: "campaign_turn.end_turn" } },
     { op: "wait", turn: 1 },
+    // The new turn opens with its report (T5-054): Persia has a proposal.
+    { op: "assert", widget: { id: "campaign_report.proposals.persia:persia.offer" }, exists: true },
+    { op: "click", widget: { id: "campaign_report.continue" } },
     { op: "assert", widget: { key: "il.campaign.log.end_turn" }, exists: true },
     { op: "assert", widget: { key: "il.campaign.log.regiment_recruited" }, exists: true },
     { op: "assert", widget: { id: "campaign_top.date" }, text: "Summer, 280 BC · turn 2" },

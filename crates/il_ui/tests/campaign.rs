@@ -25,6 +25,9 @@ use il_ui::{
     new_campaign_screen, pause_menu, province_panel, save_dialog, simulating, turn_log,
     victory_screen,
 };
+use il_ui::{
+    LoadingModel, ReportGroup, TurnReport, loading_screen, proposals_to, report_is_due, turn_report,
+};
 
 fn regs() -> Arc<Registries> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../game");
@@ -129,6 +132,7 @@ fn model<'a>(
         split,
         log,
         marching: false,
+        report: false,
         busy: false,
     }
 }
@@ -1137,4 +1141,229 @@ fn the_three_screens_draw_and_a_click_is_its_order() {
         .find(|w| w.id == "campaign_diplomacy.persia:persia.accept")
         .expect("the button");
     assert!(!accept.enabled);
+}
+
+/// T5-054: the turn report draws every group it has a line for, in
+/// their order, and the proposals made to the player with their answers;
+/// an answer given shows as ordered, with Withdraw. A report with no line
+/// and no proposal is not due. The loading screen says what is coming.
+#[test]
+fn the_turn_report_and_the_loading_screen_draw_and_answer() {
+    let regs = regs();
+    let mut world = world(&regs);
+    let id = |text: &str| ContentId::new(text).unwrap();
+    let rome = world.faction_of(&id("rome:rome")).unwrap();
+    let persia = world.faction_of(&id("persia:persia")).unwrap();
+    let split = BTreeSet::new();
+    let log: [LogLine; 0] = [];
+    let date = "Summer, 280 BC · turn 2";
+
+    // The first turn has nothing behind it.
+    let quiet = TurnReport::default();
+    {
+        let view = world.view(Viewer::Faction(rome));
+        assert!(quiet.is_empty());
+        assert!(!report_is_due(&quiet, &view), "no line and no proposal");
+    }
+
+    // A turn on, the two other powers have each proposed a trade.
+    let command = world.command(rome, CampaignCommandKind::EndTurn);
+    world.apply(&command).expect("the turn ends");
+    let mut report = TurnReport::default();
+    let faction = |f: &str| format!("{}.factions.{f}.name", f);
+    let lines = [
+        (
+            ReportGroup::Research,
+            LogLine::new(1, "il.campaign.log.tech_researched")
+                .key("faction", faction("rome"))
+                .key("tech", "rome.technologies.roads.name"),
+        ),
+        (
+            ReportGroup::Powers,
+            LogLine::new(1, "il.campaign.log.war_declared")
+                .key("a", faction("greece"))
+                .key("b", faction("persia")),
+        ),
+        (
+            ReportGroup::Lands,
+            LogLine::new(1, "il.campaign.log.rebellion")
+                .key("province", "rome.provinces.etruria.name"),
+        ),
+        (
+            ReportGroup::Generals,
+            LogLine::new(1, "il.campaign.log.general_died").key("faction", faction("rome")),
+        ),
+        (
+            ReportGroup::Powers,
+            LogLine::new(1, "il.campaign.log.faction_destroyed").key("faction", faction("persia")),
+        ),
+    ];
+    for (group, line) in lines {
+        report.add(group, line);
+    }
+    {
+        let view = world.view(Viewer::Faction(rome));
+        // Greece and Persia have each proposed a trade.
+        assert_eq!(proposals_to(&view, rome).count(), 2, "{:?}", view.proposals);
+        assert!(report_is_due(&quiet, &view), "a proposal alone is a report");
+        let m = CampaignModel {
+            busy: true,
+            report: true,
+            ..model(&view, &world, &regs, "latium", &split, &log)
+        };
+        let widgets = drawn(|ctx| {
+            turn_report(ctx, &m, &report, date);
+        });
+        assert_eq!(
+            text_of(&widgets, "campaign_report.title"),
+            "Summer, 280 BC · turn 2: what the turn brought"
+        );
+        assert_eq!(
+            text_of(&widgets, "campaign_report.proposals.persia:persia.offer"),
+            "Persia proposes a trade agreement"
+        );
+        assert!(
+            text_of(&widgets, "campaign_report.proposals.persia:persia.brings")
+                .starts_with("Accepted, each of you is paid")
+        );
+        // The groups in their order, each line under its own.
+        let titles: Vec<&str> = widgets
+            .iter()
+            .filter(|w| w.id.starts_with("campaign_report.") && w.id.ends_with(".title"))
+            .map(|w| w.id.as_str())
+            .collect();
+        assert_eq!(
+            titles,
+            [
+                "campaign_report.title",
+                "campaign_report.proposals.title",
+                "campaign_report.powers.title",
+                "campaign_report.lands.title",
+                "campaign_report.generals.title",
+                "campaign_report.research.title",
+            ]
+        );
+        assert_eq!(
+            text_of(&widgets, "campaign_report.powers.0"),
+            "Greek city-states declared war on Persia"
+        );
+        assert_eq!(
+            text_of(&widgets, "campaign_report.powers.1"),
+            "Persia is destroyed"
+        );
+        assert_eq!(
+            text_of(&widgets, "campaign_report.lands.0"),
+            "Etruria has risen in rebellion"
+        );
+        assert_eq!(
+            text_of(&widgets, "campaign_report.generals.0"),
+            "A general of Rome fell"
+        );
+        assert_eq!(
+            text_of(&widgets, "campaign_report.research.0"),
+            "Rome learned Roads"
+        );
+        // The model is busy under a dialog; the report's own buttons are not.
+        for (button, action) in [
+            ("accept", DiplomacyAction::Accept),
+            ("decline", DiplomacyAction::Decline),
+        ] {
+            assert_eq!(
+                click_on(
+                    &format!("campaign_report.proposals.persia:persia.{button}"),
+                    |ctx| turn_report(ctx, &m, &report, date)
+                ),
+                [CampaignAction::Diplomacy {
+                    target: persia,
+                    action,
+                    gold: 0,
+                }]
+            );
+        }
+        assert_eq!(
+            click_on("campaign_report.continue", |ctx| turn_report(
+                ctx, &m, &report, date
+            )),
+            [CampaignAction::CloseReport]
+        );
+        // The End turn panel says what waits.
+        let widgets = drawn(|ctx| {
+            end_turn_panel(ctx, &m);
+        });
+        assert_eq!(
+            text_of(&widgets, "campaign_turn.phase"),
+            "The turn's report waits"
+        );
+    }
+
+    // The answer given: shown as ordered, and taken back from here.
+    let command = world.command(
+        rome,
+        CampaignCommandKind::Diplomacy {
+            target: persia,
+            action: DiplomacyAction::Decline,
+            gold: 0,
+        },
+    );
+    world.apply(&command).expect("the answer is taken");
+    let view = world.view(Viewer::Faction(rome));
+    let m = CampaignModel {
+        busy: true,
+        report: true,
+        ..model(&view, &world, &regs, "latium", &split, &log)
+    };
+    let widgets = drawn(|ctx| {
+        turn_report(ctx, &m, &quiet, date);
+    });
+    assert_eq!(
+        text_of(&widgets, "campaign_report.proposals.persia:persia.answer"),
+        "Ordered for the turn's end: refusal"
+    );
+    assert!(
+        !widgets
+            .iter()
+            .any(|w| w.id == "campaign_report.proposals.persia:persia.accept"),
+        "answered"
+    );
+    assert!(
+        widgets
+            .iter()
+            .any(|w| w.id == "campaign_report.proposals.greece:greece.accept"),
+        "the other proposal still waits"
+    );
+    assert!(
+        !widgets
+            .iter()
+            .any(|w| w.id == "campaign_report.powers.title"),
+        "a group with no line is not drawn"
+    );
+    assert_eq!(
+        click_on("campaign_report.proposals.persia:persia.withdraw", |ctx| {
+            turn_report(ctx, &m, &quiet, date)
+        }),
+        [CampaignAction::Withdraw { target: persia }]
+    );
+
+    // The loading screen: a battle, and a save.
+    let l = &regs.locale;
+    let battle = LoadingModel::Battle {
+        province: "rome.provinces.samnium.name".to_string(),
+        attacker: "rome.factions.rome.name".to_string(),
+        defender: "rome.factions.rebels.name".to_string(),
+    };
+    let widgets = drawn(|ctx| loading_screen(ctx, &battle, l));
+    assert_eq!(
+        text_of(&widgets, "loading.title"),
+        "Marching to the field in Samnium"
+    );
+    assert_eq!(text_of(&widgets, "loading.sides"), "Rome against Rebels");
+    let save = LoadingModel::Save {
+        summary: "Rome, turn 3, in a battle".to_string(),
+    };
+    let widgets = drawn(|ctx| loading_screen(ctx, &save, l));
+    assert_eq!(text_of(&widgets, "loading.title"), "Opening the save");
+    assert_eq!(
+        text_of(&widgets, "loading.summary"),
+        "Rome, turn 3, in a battle"
+    );
 }

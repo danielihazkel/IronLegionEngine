@@ -25,6 +25,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use glam::Vec2;
 use il_cli::autoresolve::Simulation;
@@ -45,12 +46,13 @@ use il_ui::campaign::{
 };
 use il_ui::{
     Action, AffairsState, BattleChoice, BattleChoiceModel, CampaignAction, CampaignModel,
-    CampaignPick, CampaignScreen, DefeatModel, EndAction, Gesture, LogLine, MapLabel, PauseAction,
-    PauseModel, ResultAction, ResultScreenModel, ResultSide, SettingsAction, SimulatingModel,
-    UiContext, UiOutput, VictoryModel, army_panel, battle_choice, campaign_ai_overlay,
-    campaign_top_bar, defeat_screen, diplomacy_screen, end_turn_panel, map_labels, march_label,
-    overview_screen, pause_menu, pick_campaign, pick_province, province_labels, province_panel,
-    research_screen, result_screen, simulating, turn_log, victory_screen,
+    CampaignPick, CampaignScreen, DefeatModel, EndAction, Gesture, LoadingModel, LogLine, MapLabel,
+    PauseAction, PauseModel, ReportGroup, ResultAction, ResultScreenModel, ResultSide,
+    SettingsAction, SimulatingModel, TurnReport, UiContext, UiOutput, VictoryModel, army_panel,
+    battle_choice, campaign_ai_overlay, campaign_top_bar, defeat_screen, diplomacy_screen,
+    end_turn_panel, map_labels, march_label, overview_screen, pause_menu, pick_campaign,
+    pick_province, province_labels, province_panel, research_screen, result_screen, simulating,
+    turn_log, victory_screen,
 };
 use winit::window::Window;
 
@@ -227,6 +229,8 @@ pub(crate) enum Dialog {
     Outcome,
     Simulating,
     Choice,
+    /// The report of the turn before (T5-054).
+    Report,
 }
 
 /// Whether `faction` leads a side of `battle`.
@@ -304,6 +308,15 @@ pub struct CampaignSession {
     pub(crate) screen: Option<CampaignScreen>,
     /// What those screens keep between frames.
     pub(crate) affairs: AffairsState,
+    /// What the turn being played has brought so far that the report will
+    /// name (T5-054); a turn that stops at a battle goes on gathering.
+    news: TurnReport,
+    /// The report of the turn before, until its Continue; shown only
+    /// while it has a line or a proposal waits (`dialog`).
+    pub(crate) report: Option<TurnReport>,
+    /// When Fight was chosen at a battle's choice: the start of the load
+    /// the application times.
+    pub(crate) fight_chosen: Option<Instant>,
 }
 
 /// The locale key of why an order was refused: the reasons a panel can
@@ -447,6 +460,9 @@ impl CampaignSession {
             saves: None,
             screen: None,
             affairs: AffairsState::default(),
+            news: TurnReport::default(),
+            report: None,
+            fight_chosen: None,
         };
         session.note_provinces();
         // The capital is where a campaign begins: the first army's province.
@@ -582,6 +598,14 @@ impl CampaignSession {
             Stage::Playing(_) | Stage::Replaying(_) => Dialog::None,
             Stage::Idle if self.defeated() => Dialog::Defeat,
             Stage::Idle if self.view.pending_battle.is_some() => Dialog::Choice,
+            Stage::Idle
+                if self
+                    .report
+                    .as_ref()
+                    .is_some_and(|r| il_ui::report_is_due(r, &self.view)) =>
+            {
+                Dialog::Report
+            }
             Stage::Idle if self.view.winner.is_some() && !self.victory_seen => Dialog::Victory,
             Stage::Idle => Dialog::None,
         }
@@ -665,6 +689,14 @@ impl CampaignSession {
         self.view = self.world.view(Viewer::Faction(self.faction));
         self.debug = self.show_ai.then(|| self.world.view(Viewer::Debug));
         self.note_provinces();
+        // A turn that brought nothing to report shows none.
+        if self
+            .report
+            .as_ref()
+            .is_some_and(|r| !il_ui::report_is_due(r, &self.view))
+        {
+            self.report = None;
+        }
         if let Some(army) = self.army {
             match self.view.armies.iter().find(|a| a.id == army) {
                 Some(a) => {
@@ -734,9 +766,69 @@ impl CampaignSession {
                 continue;
             }
             if let Some(line) = self.event_line(event) {
+                if let Some(group) = self.report_group(event) {
+                    self.news.add(group, line.clone());
+                }
                 self.push(line);
             }
         }
+        // A new turn: what was gathered is its report (T5-054).
+        if events
+            .iter()
+            .any(|e| matches!(e, CampaignEvent::TurnStarted { .. }))
+        {
+            self.report = Some(std::mem::take(&mut self.news));
+        }
+    }
+
+    /// The group of the turn report an event belongs to, if the report
+    /// names it at all (decision of 2026-12-18): what touches the
+    /// player's faction, and what stands between the powers. Routine
+    /// news (a march seen, a building completed, a regiment trained, a
+    /// battle or a conquest among others) stays in the turn log.
+    fn report_group(&self, event: &CampaignEvent) -> Option<ReportGroup> {
+        let me = self.faction;
+        match event {
+            CampaignEvent::WarDeclared { .. }
+            | CampaignEvent::TreatySigned { .. }
+            | CampaignEvent::TreatyBroken { .. }
+            | CampaignEvent::FactionDestroyed { .. } => Some(ReportGroup::Powers),
+            // What became of the player's own proposals.
+            CampaignEvent::ProposalAnswered { from, .. }
+            | CampaignEvent::DiplomacyLapsed { from, .. } => {
+                (*from == me).then_some(ReportGroup::Powers)
+            }
+            CampaignEvent::ProvinceCaptured { by, from, .. } => {
+                (*by == me || *from == me).then_some(ReportGroup::Lands)
+            }
+            CampaignEvent::RebellionSpawned { province, .. } => self
+                .world
+                .provinces()
+                .get(usize::from(province.0))
+                .is_some_and(|p| p.owner == me)
+                .then_some(ReportGroup::Lands),
+            CampaignEvent::GeneralDied { faction, .. } => {
+                (*faction == me).then_some(ReportGroup::Generals)
+            }
+            CampaignEvent::GeneralRansomed { faction, by, .. } => {
+                (*faction == me || *by == me).then_some(ReportGroup::Generals)
+            }
+            CampaignEvent::TechResearched { faction, .. } => {
+                (*faction == me).then_some(ReportGroup::Research)
+            }
+            _ => None,
+        }
+    }
+
+    /// What the loading screen says of the battle the turn waits at.
+    pub(crate) fn loading_model(&self) -> Option<LoadingModel> {
+        let pending = self.world.pending()?;
+        let attacker = self.world.army(pending.attacker)?.faction;
+        Some(LoadingModel::Battle {
+            province: self.province_key(pending.province),
+            attacker: self.faction_key(attacker),
+            defender: self.faction_key(pending.defender),
+        })
     }
 
     fn event_line(&self, event: &CampaignEvent) -> Option<LogLine> {
@@ -1063,7 +1155,10 @@ impl CampaignSession {
         }
         let province = self.province_key(pending.province);
         match choice {
-            BattleChoice::Fight => self.wants_fight = true,
+            BattleChoice::Fight => {
+                self.wants_fight = true;
+                self.fight_chosen = Some(Instant::now());
+            }
             BattleChoice::Formula => {
                 let line = self
                     .line("il.campaign.log.formula")
@@ -1267,6 +1362,7 @@ impl CampaignSession {
                 self.screen = open;
             }
             CampaignAction::CloseScreen => self.close_screen(),
+            CampaignAction::CloseReport => self.report = None,
             CampaignAction::Research { tech } => {
                 let Some(handle) = regs.technologies.lookup(&tech) else {
                     return;
@@ -1699,8 +1795,12 @@ impl App {
             session.input(&self.input, &self.bindings, pointer, &mut camera, screen);
         }
         session.scene(&camera, screen);
+        // T5-054: the loading screen is drawn in this frame, and the
+        // battle is built once it has been.
         if std::mem::take(&mut session.wants_fight) {
-            self.transition = Some(Transition::FightCampaignBattle);
+            let model = session.loading_model();
+            let since = session.fight_chosen.take();
+            self.begin_loading(model, Transition::FightCampaignBattle, since);
         }
         self.camera = Some(camera);
     }
@@ -1732,6 +1832,7 @@ impl App {
         let regs = session.world.regs().clone();
         let l = &regs.locale;
         let dialog = session.dialog();
+        let loading = self.loading.as_ref().map(|l| l.model.clone());
         let open = session
             .screen
             .filter(|_| dialog == Dialog::None && session.idle());
@@ -1751,6 +1852,7 @@ impl App {
                 log: &session.log,
                 busy: !session.idle() || dialog != Dialog::None,
                 marching: matches!(session.stage, Stage::Replaying(_)),
+                report: dialog == Dialog::Report,
             };
             // Where the way under the pointer ends, and how long it takes.
             let march = session.preview.as_ref().and_then(|p| {
@@ -1788,6 +1890,7 @@ impl App {
             let stage = &session.stage;
             let pending = session.view.pending_battle.as_ref();
             let battle_error = session.battle_error.as_deref();
+            let report = session.report.as_ref();
             let turns = session.view.turn.0;
             let peak = session.peak_provinces;
             let faction = session.faction;
@@ -1810,7 +1913,17 @@ impl App {
                     Some(CampaignScreen::Overview) => overview_screen(ctx, &model),
                     None => None,
                 });
+                if let Some(loading) = &loading {
+                    il_ui::loading_screen(ctx, loading, l);
+                }
                 match (dialog, stage) {
+                    // What is about to be left takes no more clicks.
+                    _ if loading.is_some() => {}
+                    (Dialog::Report, _) => {
+                        if let Some(report) = report {
+                            actions.extend(il_ui::turn_report(ctx, &model, report, &date));
+                        }
+                    }
                     (Dialog::Choice, _) => {
                         if let Some(battle) = pending {
                             choice = battle_choice(
@@ -1976,6 +2089,8 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use il_core::Turn;
+    use il_sim_campaign::Relation;
     use std::path::Path;
 
     fn regs() -> Arc<Registries> {
@@ -2372,6 +2487,9 @@ mod tests {
         assert_eq!(outcome.sides.len(), 2);
         s.continue_outcome();
         s.settle();
+        // The turn has ended: its report says what became of the province.
+        assert_eq!(s.dialog(), Dialog::Report);
+        s.act(CampaignAction::CloseReport);
         assert_eq!(s.dialog(), Dialog::None);
         let owner = s.view.provinces[usize::from(samnium.0)].owner;
         assert_eq!(owner == s.faction, winner == Some(0));
@@ -2659,6 +2777,310 @@ mod tests {
         s.act(CampaignAction::EndTurn);
         assert_eq!(s.screen, None);
         assert_eq!(s.affairs.switch_to, None);
+    }
+
+    /// T5-054: what a turn brought is gathered into the report of the
+    /// next, each kind in its group; what is routine, and what happened
+    /// among others, is in the log alone; a turn that brought nothing to
+    /// report shows none.
+    #[test]
+    fn the_turn_report_gathers_what_touches_the_player() {
+        let mut s = session();
+        let id = |text: &str| ContentId::new(text).unwrap();
+        let me = s.faction;
+        let greece = s.world.faction_of(&id("greece:greece")).unwrap();
+        let persia = s.world.faction_of(&id("persia:persia")).unwrap();
+        let home = s.province.unwrap();
+        let army = s.army.unwrap();
+        let far = s
+            .world
+            .province_of("lydia")
+            .expect("a province of Persia's");
+        let trade = DiplomacyAction::ProposeTrade;
+        let kind = TreatyKind::Trade;
+        let reported = [
+            (
+                CampaignEvent::WarDeclared {
+                    a: greece,
+                    b: persia,
+                },
+                ReportGroup::Powers,
+            ),
+            (
+                CampaignEvent::TreatySigned {
+                    a: me,
+                    b: greece,
+                    kind,
+                },
+                ReportGroup::Powers,
+            ),
+            (
+                CampaignEvent::TreatyBroken {
+                    a: greece,
+                    b: persia,
+                    kind,
+                },
+                ReportGroup::Powers,
+            ),
+            (
+                CampaignEvent::ProposalAnswered {
+                    from: me,
+                    to: greece,
+                    action: trade,
+                    accepted: false,
+                },
+                ReportGroup::Powers,
+            ),
+            (
+                CampaignEvent::DiplomacyLapsed {
+                    from: me,
+                    to: persia,
+                    action: trade,
+                },
+                ReportGroup::Powers,
+            ),
+            (
+                CampaignEvent::FactionDestroyed { faction: persia },
+                ReportGroup::Powers,
+            ),
+            (
+                CampaignEvent::ProvinceCaptured {
+                    province: far,
+                    by: me,
+                    from: persia,
+                },
+                ReportGroup::Lands,
+            ),
+            (
+                CampaignEvent::ProvinceCaptured {
+                    province: home,
+                    by: greece,
+                    from: me,
+                },
+                ReportGroup::Lands,
+            ),
+            (
+                CampaignEvent::RebellionSpawned {
+                    province: home,
+                    army,
+                },
+                ReportGroup::Lands,
+            ),
+            (
+                CampaignEvent::GeneralDied { faction: me, army },
+                ReportGroup::Generals,
+            ),
+            (
+                CampaignEvent::GeneralRansomed {
+                    faction: me,
+                    army,
+                    by: greece,
+                    gold: 100,
+                },
+                ReportGroup::Generals,
+            ),
+            (
+                CampaignEvent::TechResearched {
+                    faction: me,
+                    tech: id("rome:roads"),
+                },
+                ReportGroup::Research,
+            ),
+        ];
+        // In the log, and in no report.
+        let routine = [
+            CampaignEvent::ProvinceCaptured {
+                province: far,
+                by: greece,
+                from: persia,
+            },
+            CampaignEvent::ProposalReceived {
+                from: persia,
+                to: me,
+                action: trade,
+                gold: 0,
+            },
+            CampaignEvent::ProposalAnswered {
+                from: persia,
+                to: me,
+                action: trade,
+                accepted: true,
+            },
+            CampaignEvent::BattleResolved {
+                id: il_core::BattleId(0),
+                winner: Some(persia),
+                mode: None,
+            },
+            CampaignEvent::BuildingCompleted {
+                province: home,
+                building: id("rome:farm_1"),
+            },
+            CampaignEvent::RegimentRecruited {
+                army,
+                unit: id("rome:velites"),
+            },
+            CampaignEvent::RebellionSpawned {
+                province: far,
+                army,
+            },
+        ];
+        for (event, group) in &reported {
+            assert_eq!(s.report_group(event), Some(*group), "{event:?}");
+        }
+        for event in &routine {
+            assert_eq!(s.report_group(event), None, "{event:?}");
+            assert!(
+                s.event_line(event).is_some(),
+                "the log has a line for {event:?}"
+            );
+        }
+
+        // The turn's events, then the new turn: its report.
+        let mut events: Vec<CampaignEvent> = reported.iter().map(|(e, _)| e.clone()).collect();
+        events.extend(routine.iter().cloned());
+        s.take_events(&events);
+        assert_eq!(s.report, None, "the turn has not ended");
+        assert_eq!(s.dialog(), Dialog::None);
+        s.take_events(&[CampaignEvent::TurnStarted { turn: Turn(1) }]);
+        let report = s.report.clone().expect("the new turn's report");
+        assert_eq!(report.lines.len(), reported.len());
+        for ((event, group), (in_group, line)) in reported.iter().zip(&report.lines) {
+            assert_eq!(group, in_group, "{event:?}");
+            assert_eq!(Some(line), s.event_line(event).as_ref());
+        }
+        assert_eq!(s.dialog(), Dialog::Report);
+        assert!(s.screen.is_none());
+        s.act(CampaignAction::CloseReport);
+        assert_eq!(s.dialog(), Dialog::None);
+
+        // A turn with nothing to report: no window.
+        s.take_events(&[
+            CampaignEvent::BuildingCompleted {
+                province: home,
+                building: id("rome:farm_1"),
+            },
+            CampaignEvent::TurnStarted { turn: Turn(2) },
+        ]);
+        assert_eq!(s.dialog(), Dialog::None);
+        s.refresh();
+        assert_eq!(s.report, None);
+    }
+
+    /// Ends Rome's first turn: Persia has proposed a trade, which the
+    /// report of the second turn holds.
+    fn to_persias_proposal(s: &mut CampaignSession) -> FactionId {
+        let persia = s
+            .world
+            .faction_of(&ContentId::new("persia:persia").unwrap())
+            .unwrap();
+        s.act(CampaignAction::EndTurn);
+        s.settle();
+        assert_eq!(s.turn(), 1);
+        assert_eq!(
+            s.dialog(),
+            Dialog::Report,
+            "the new turn opens with its report"
+        );
+        assert!(
+            il_ui::proposals_to(&s.view, s.faction).any(|p| p.from == persia),
+            "{:?}",
+            s.view.proposals
+        );
+        persia
+    }
+
+    fn relation_with(s: &CampaignSession, other: FactionId) -> (Relation, Option<il_core::S>) {
+        let me = s.faction;
+        s.view
+            .relations
+            .iter()
+            .find_map(|r| {
+                if r.a == other && r.b == me {
+                    Some((r.state, r.attitude_ab))
+                } else if r.a == me && r.b == other {
+                    Some((r.state, r.attitude_ba))
+                } else {
+                    None
+                }
+            })
+            .expect("the pair")
+    }
+
+    /// T5-054: an engine faction's proposal is answered in the report.
+    /// The answer waits for the turn's end like any order and is
+    /// withdrawn until then; accepted, the treaty stands the turn after
+    /// and that turn's report says so.
+    #[test]
+    fn a_proposal_is_accepted_in_the_report_and_the_treaty_stands() {
+        let mut s = session();
+        let persia = to_persias_proposal(&mut s);
+        assert_eq!(relation_with(&s, persia).0, Relation::Peace);
+        let accept = CampaignAction::Diplomacy {
+            target: persia,
+            action: DiplomacyAction::Accept,
+            gold: 0,
+        };
+        s.act(accept.clone());
+        assert_eq!(s.log.last().unwrap().key, "il.campaign.log.diplomacy");
+        assert_eq!(
+            s.dialog(),
+            Dialog::Report,
+            "the report stays until Continue"
+        );
+        assert_eq!(
+            relation_with(&s, persia).0,
+            Relation::Peace,
+            "at the turn's end"
+        );
+        s.act(CampaignAction::Withdraw { target: persia });
+        assert_eq!(s.log.last().unwrap().key, "il.campaign.log.withdraw");
+        s.act(accept);
+        s.act(CampaignAction::CloseReport);
+        assert_eq!(s.dialog(), Dialog::None);
+        assert!(s.may_order());
+
+        s.act(CampaignAction::EndTurn);
+        s.settle();
+        assert_eq!(s.turn(), 2);
+        assert_eq!(relation_with(&s, persia).0, Relation::Trade);
+        let report = s.report.as_ref().expect("the treaty is news");
+        assert!(
+            report
+                .lines
+                .iter()
+                .any(|(g, l)| *g == ReportGroup::Powers
+                    && l.key == "il.campaign.log.treaty_signed"),
+            "{report:?}"
+        );
+        assert!(!has(&s, "il.campaign.refused.other"), "{:?}", s.log);
+    }
+
+    /// T5-054 (SIM-CAMP-031, decision of 2026-12-18): a decline costs
+    /// nothing. Persia regards Rome the same the turn after whether its
+    /// proposal was declined or left to lapse, and no treaty stands.
+    #[test]
+    fn a_declined_proposal_moves_no_attitude() {
+        let after = |decline: bool| {
+            let mut s = session();
+            let persia = to_persias_proposal(&mut s);
+            if decline {
+                s.act(CampaignAction::Diplomacy {
+                    target: persia,
+                    action: DiplomacyAction::Decline,
+                    gold: 0,
+                });
+                assert_eq!(s.log.last().unwrap().key, "il.campaign.log.diplomacy");
+            }
+            s.act(CampaignAction::CloseReport);
+            s.act(CampaignAction::EndTurn);
+            s.settle();
+            assert_eq!(s.turn(), 2);
+            relation_with(&s, persia)
+        };
+        let declined = after(true);
+        let lapsed = after(false);
+        assert_eq!(declined.0, Relation::Peace);
+        assert_eq!(declined, lapsed, "the same relation and the same attitude");
     }
 
     /// T5-053's first criterion: every command the campaign takes is

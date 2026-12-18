@@ -22,6 +22,7 @@ mod campaign_shot;
 pub mod cli;
 mod gfx;
 mod icons;
+mod load_report;
 mod menus;
 pub mod perf;
 mod profiler;

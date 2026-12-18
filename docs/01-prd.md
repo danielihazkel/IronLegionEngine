@@ -436,7 +436,7 @@ Simulation tick rate and render frame rate are independent. The simulation runs 
 | REQ-UI-001 | Battle UI: regiment cards for the player's army, command card for selected regiments, minimap with fog of war, battle clock and speed controls, morale and fatigue indicators, casualties summary. | M | 2 |
 | REQ-UI-002 | Campaign UI: province panel, settlement and buildings panel, army and recruitment panel, diplomacy screen, research tree, faction overview, end-turn button and turn log. | M | 5 |
 | REQ-UI-003 | Deployment UI: drag regiments into the deployment zone, group formation presets, start battle. | M | 2 |
-| REQ-UI-004 | Battle result screen and campaign event popups. | M | 5 |
+| REQ-UI-004 | Battle result screen and the campaign's turn report: one window at the start of a turn that names what the turn before brought the player's faction and takes the answers to the proposals made to it (decision of 2026-12-18, in place of a popup an event). | M | 5 |
 | REQ-UI-005 | All UI shall be data-driven enough that layout tweaks and string changes do not require engine changes. | S | 7 |
 | REQ-UI-006 | The UI shall be usable at 1080p and 1440p with scalable text. | M | 2 |
 | REQ-UI-007 | Main menu, custom battle setup (choose map, sides, rosters), settings, load/save screens. | M | 2 |

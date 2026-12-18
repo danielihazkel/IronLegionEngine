@@ -48,6 +48,9 @@
     // The next turn: what was seen to happen.
     { op: "click", widget: { id: "campaign_turn.end_turn" } },
     { op: "wait", turn: 1 },
+    // The turn's report (T5-054), then the map again.
+    { op: "tree", name: "report" },
+    { op: "click", widget: { id: "campaign_report.continue" } },
     { op: "key", action: "next_army" },
     { op: "assert", widget: { id: "campaign_army.general" }, exists: true },
     { op: "tree", name: "next_turn" },

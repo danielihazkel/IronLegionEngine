@@ -73,6 +73,9 @@
     { op: "click", widget: { id: "campaign_turn.end_turn" } },
     { op: "wait", turn: 1 },
     { op: "assert", widget: { key: "il.campaign.log.treaty_signed" }, exists: true },
+    // The new turn opens with its report (T5-054); the screens wait behind it.
+    { op: "assert", widget: { id: "campaign_top.research" }, enabled: false },
+    { op: "click", widget: { id: "campaign_report.continue" } },
     { op: "click", widget: { id: "campaign_top.research" } },
     // Now a switch would lose the point: it asks first.
     { op: "click", widget: { id: "campaign_research.tech.rome:roads.research" } },

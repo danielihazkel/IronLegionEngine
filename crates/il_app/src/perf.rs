@@ -86,10 +86,13 @@ pub enum Metric {
     FrameMean,
     FrameP95,
     FrameMax,
+    /// The time a battle takes to open in a scripted run (T5-054): the
+    /// one metric of a load report, and of no other run.
+    LoadMs,
 }
 
 impl Metric {
-    const ALL: [Metric; 9] = [
+    const ALL: [Metric; 10] = [
         Metric::TickMean,
         Metric::TickP95,
         Metric::TickMax,
@@ -99,6 +102,7 @@ impl Metric {
         Metric::FrameMean,
         Metric::FrameP95,
         Metric::FrameMax,
+        Metric::LoadMs,
     ];
 
     pub fn name(self) -> &'static str {
@@ -112,13 +116,17 @@ impl Metric {
             Metric::FrameMean => "frame_ms.mean",
             Metric::FrameP95 => "frame_ms.p95",
             Metric::FrameMax => "frame_ms.max",
+            Metric::LoadMs => "load_ms",
         }
     }
 
     /// Frame metrics are measured per zoom step and mean nothing on a
     /// software adapter; tick metrics are measured once, anywhere.
     pub fn is_frame(self) -> bool {
-        !matches!(self, Metric::TickMean | Metric::TickP95 | Metric::TickMax)
+        !matches!(
+            self,
+            Metric::TickMean | Metric::TickP95 | Metric::TickMax | Metric::LoadMs
+        )
     }
 }
 
@@ -241,13 +249,17 @@ pub fn parse_assert(text: &str) -> anyhow::Result<Assertion> {
         .iter()
         .find_map(|m| rest.strip_prefix(m.name()).map(|r| (*m, r)))
         .ok_or_else(|| {
-            refused("it names no metric (tick_ms.mean|p95|max, fps.mean|low|min, frame_ms.mean|p95|max)")
+refused("it names no metric (tick_ms.mean|p95|max, fps.mean|low|min, frame_ms.mean|p95|max, or load_ms in a scripted run)")
         })?;
     let (zoom, rest) = match rest.strip_prefix('@') {
         None => (None, rest),
         Some(r) => {
             if !metric.is_frame() {
-                return Err(refused("a tick metric takes no zoom filter"));
+                return Err(refused(if metric == Metric::LoadMs {
+                    "a load takes no zoom filter"
+                } else {
+                    "a tick metric takes no zoom filter"
+                }));
             }
             let (op, r) = if let Some(r) = r.strip_prefix("<=") {
                 (ZoomOp::Le, r)
@@ -344,6 +356,12 @@ impl PerfPlan {
             .iter()
             .map(|a| parse_assert(a))
             .collect::<anyhow::Result<Vec<_>>>()?;
+        if let Some(a) = asserts.iter().find(|a| a.metric == Metric::LoadMs) {
+            return Err(bad_argument(format!(
+                "--assert {}: load_ms is the time a battle takes to open in a scripted run; give --script with --perf-report",
+                a.expr
+            )));
+        }
         let plan = Self {
             report,
             from_tick: args.from_tick.unwrap_or(0),
@@ -467,7 +485,8 @@ impl StepReport {
             Metric::FrameMean => self.frame_ms.mean_ms,
             Metric::FrameP95 => self.frame_ms.p95_ms,
             Metric::FrameMax => self.frame_ms.max_ms,
-            Metric::TickMean | Metric::TickP95 | Metric::TickMax => 0.0,
+            // Not a step's: the tick is the run's, a load a scripted run's.
+            Metric::TickMean | Metric::TickP95 | Metric::TickMax | Metric::LoadMs => 0.0,
         }
     }
 }
@@ -1234,7 +1253,20 @@ mod tests {
         let metrics = schema["$defs"]["assert"]["properties"]["metric"]["enum"]
             .as_array()
             .unwrap();
-        let names: Vec<&str> = Metric::ALL.iter().map(|m| m.name()).collect();
+        // (`load_ms` is the load report's, of a scripted run: T5-054.)
+        let names: Vec<&str> = Metric::ALL
+            .iter()
+            .filter(|m| **m != Metric::LoadMs)
+            .map(|m| m.name())
+            .collect();
+        assert_eq!(
+            parse_assert("load_ms <= 10000").unwrap().metric,
+            Metric::LoadMs
+        );
+        assert!(
+            parse_assert("load_ms@4 <= 10000").is_err(),
+            "a load has no zoom"
+        );
         assert_eq!(
             metrics
                 .iter()

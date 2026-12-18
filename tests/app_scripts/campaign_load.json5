@@ -1,0 +1,31 @@
+// The largest battle a campaign is asked to open in ten seconds
+// (T5-054, REQ-PERF-006): on `cl:two_hosts` of the test mod
+// `tests/mods/campaign_load` Rome's 25 regiments of 250 march into
+// Greece's 25, the player chooses to fight, and the battle stands in
+// Deployment with more than 10,000 soldiers. With `--perf-report` the run
+// writes how long the load took, and `--assert "load_ms <= 10000"` holds
+// it to the requirement.
+//
+//   il_app --mod tests/mods/campaign_load --campaign cl:two_hosts --faction rome:rome \
+//     --script tests/app_scripts/campaign_load.json5 --out <dir> --offscreen \
+//     --perf-report <dir>/load.json --assert "load_ms <= 10000"
+{
+  script_version: 1,
+  name: "campaign_load",
+  steps: [
+    { op: "assert", state: "campaign" },
+    { op: "click", army: 0 },
+    { op: "click", province: "campus", button: "right" },
+    { op: "click", widget: { id: "campaign_turn.end_turn" } },
+    { op: "wait", widget: { id: "campaign_battle.fight" } },
+    { op: "assert", widget: { id: "campaign_battle.attackers.0.regiment.24" }, text: "Hastati · soldiers: 250" },
+    { op: "assert", widget: { id: "campaign_battle.defenders.0.regiment.0" }, text: "Hoplite · soldiers: 250" },
+    { op: "click", widget: { id: "campaign_battle.fight" } },
+    { op: "wait", state: "battle" },
+    { op: "assert", phase: "Deployment" },
+    // The battle's own panels are in the frame after the one that built it.
+    { op: "wait", widget: { id: "casualties.side.0.line" } },
+    { op: "assert", widget: { id: "casualties.side.0.line" }, text: "6251 alive · 0 killed · 0 fled" },
+    { op: "tree", name: "deployment" },
+  ],
+}

@@ -1,0 +1,39 @@
+{
+  "adapter": {
+    "backend": "vulkan",
+    "kind": "gpu",
+    "name": "NVIDIA GeForce GTX 1080 Ti"
+  },
+  "asserts": [
+    {
+      "expr": "load_ms <= 10000",
+      "limit": 10000.0,
+      "metric": "load_ms",
+      "op": "<=",
+      "passed": true,
+      "value": 52.7
+    }
+  ],
+  "engine_version": "0.1.0",
+  "load_ms": 52.7,
+  "loads": [
+    {
+      "ms": 52.7,
+      "regiments": 48,
+      "soldiers": 12002
+    }
+  ],
+  "machine": {
+    "cpu": "Intel(R) Core(TM) i9-7900X CPU @ 3.30GHz",
+    "logical_cores": 20,
+    "os": "Windows 11 Pro (26300)"
+  },
+  "offscreen": true,
+  "report_version": 1,
+  "script": "campaign_load",
+  "size": [
+    1280,
+    800
+  ],
+  "threads": 1
+}
