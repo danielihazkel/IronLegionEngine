@@ -3165,9 +3165,9 @@ mod tests {
         close(s);
         assert_eq!(s.turn(), 2);
         assert!(
-            !s.log
-                .iter()
-                .any(|l| l.key.starts_with("il.campaign.refused")),
+            // The prefix is not written as a literal of its own: `locale_keys` reads every
+            // `"il.…"` literal in this crate as a key that must have a string.
+            !s.log.iter().any(|l| l.key.contains(".refused.")),
             "{:?}",
             s.log
         );
