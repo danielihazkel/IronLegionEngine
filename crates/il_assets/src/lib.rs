@@ -21,6 +21,8 @@
 //!
 //! - [`synth`], [`generate`]: the sound generator and `assets gen`
 //!   (T4-042): a sound recipe rendered in fixed point.
+//! - [`music`]: the music generator (T5-060): a recipe of notes rendered
+//!   to a loop with the sound generator's layers.
 //!
 //! The sprite generator arrives with T4-041.
 
@@ -31,6 +33,7 @@ pub mod import;
 pub mod lint;
 pub mod look;
 pub mod measure;
+pub mod music;
 pub mod pack;
 pub mod paint;
 pub mod png_io;

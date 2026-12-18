@@ -5,7 +5,9 @@
 //! of a drawn kind (`assets_src/sprites/<name>.json5`, T4-041, §8.2) makes
 //! its sheet, the team mask when a layer takes the side's colour, the card
 //! icon when it asks for one, and the sprite set that names them; the
-//! `frames` recipes are `assets pack`'s.
+//! `frames` recipes are `assets pack`'s. A music recipe
+//! (`assets_src/music/<name>.json5`, T5-060, §8.9) makes
+//! `assets/music/<name>.wav`.
 //!
 //! Like the packer, this writes nothing: it returns the files as bytes and
 //! the faults it found, and a recipe with a fault makes no file.
@@ -13,6 +15,7 @@
 use std::path::Path;
 
 use crate::figure;
+use crate::music;
 use crate::pack::{self, Fault, Made, SAMPLE_RATE, SetOut};
 use crate::png_io;
 use crate::recipe::{self, Kind, SpriteRecipe};
@@ -61,6 +64,45 @@ pub fn sound_recipes(game: &Path) -> Vec<(String, String, Result<recipe::SoundRe
                             shown.clone(),
                             format!(
                                 "`name` is `{}` and the file is `{name}.json5`: a sound recipe is named after its file",
+                                recipe.name
+                            ),
+                        ))
+                    }
+                });
+            (name, shown, recipe)
+        })
+        .collect()
+}
+
+/// The music recipes of a game, by file name: `(name, path under the
+/// game, the recipe or why it does not read)`.
+pub fn music_recipes(game: &Path) -> Vec<(String, String, Result<music::MusicRecipe, Fault>)> {
+    let dir = game.join("assets_src/music");
+    pack::listed(&dir, ".json5")
+        .into_iter()
+        .map(|file| {
+            let name = file.trim_end_matches(".json5").to_string();
+            let shown = format!("assets_src/music/{file}");
+            let recipe = std::fs::read_to_string(dir.join(&file))
+                .map_err(|e| Fault::new(il_data::codes::UNREADABLE, shown.clone(), e.to_string()))
+                .and_then(|text| {
+                    music::parse_music(&text).map_err(|e| Fault {
+                        code: e.code,
+                        file: shown.clone(),
+                        line: e.line,
+                        col: e.col,
+                        message: e.message,
+                    })
+                })
+                .and_then(|recipe| {
+                    if recipe.name == name {
+                        Ok(recipe)
+                    } else {
+                        Err(Fault::new(
+                            crate::codes::RECIPE_INVALID,
+                            shown.clone(),
+                            format!(
+                                "`name` is `{}` and the file is `{name}.json5`: a music recipe is named after its file",
                                 recipe.name
                             ),
                         ))
@@ -145,8 +187,9 @@ pub fn sprite_files(name: &str, shown: &str, recipe: &SpriteRecipe) -> Result<Ve
 }
 
 /// Generates a game's files from its recipes. With `only`, the recipes
-/// with those file names and no other; a name no recipe has is returned
-/// as the error.
+/// with those file names and no other (a sound, a sprite and a piece of
+/// music of one name are all three taken); a name no recipe has is
+/// returned as the error.
 pub fn generate(game: &Path, only: &[String]) -> Result<Generated, String> {
     let mut out = Generated::default();
     let wanted = |name: &str| only.is_empty() || only.iter().any(|o| o == name);
@@ -168,6 +211,23 @@ pub fn generate(game: &Path, only: &[String]) -> Result<Generated, String> {
                         source: shown.clone(),
                     });
                 }
+            }
+        }
+    }
+    for (name, shown, recipe) in music_recipes(game) {
+        seen.push(name.clone());
+        if !wanted(&name) {
+            continue;
+        }
+        match recipe {
+            Err(fault) => out.faults.push(fault),
+            Ok(recipe) => {
+                out.made.push(Made {
+                    path: format!("assets/music/{name}.wav"),
+                    bytes: wav::write_mono_pcm16(&music::render(&recipe), SAMPLE_RATE),
+                    source: shown.clone(),
+                });
+                out.sources.push(shown);
             }
         }
     }

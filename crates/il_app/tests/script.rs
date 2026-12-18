@@ -62,6 +62,159 @@ fn run(before: &[&str], script: &Path, out: &Path) -> Output {
         .expect("il_app runs")
 }
 
+/// The lines of a sound log, each held to its schema.
+fn sound_log(path: &Path) -> Vec<Value> {
+    const SCHEMA: &str = include_str!("../../../docs/schemas/audio-log.schema.json");
+    let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    text(&bytes)
+        .lines()
+        .map(|line| {
+            let value: Value = serde_json::from_str(line).unwrap_or_else(|e| panic!("{line}: {e}"));
+            let problems = il_data::schema::validate_free(SCHEMA, &value);
+            assert!(problems.is_empty(), "{line}: {problems:?}");
+            value
+        })
+        .collect()
+}
+
+/// The states of a sound log's `music` lines, in order.
+fn music_states(log: &[Value]) -> Vec<&str> {
+    log.iter()
+        .filter(|l| l["record"] == "music")
+        .map(|l| l["state"].as_str().expect("a state"))
+        .collect()
+}
+
+/// The tracks of a sound log's `music` lines, in order.
+fn music_tracks(log: &[Value]) -> Vec<&str> {
+    log.iter()
+        .filter(|l| l["record"] == "music")
+        .map(|l| l["track"].as_str().expect("a track"))
+        .collect()
+}
+
+/// T5-060 (REQ-AUD-004): the music follows the player. A custom battle
+/// from the main menu, fought until the lines have met and then given up,
+/// writes one `music` line for each change, in order: the menu, the calm of
+/// Deployment and the march, the fight, the defeat, the menu. No device is
+/// opened and the frames are counted, so two runs write the same bytes.
+/// (`campaign_battle_is_fought_and_continued` reads the campaign's half.)
+#[test]
+fn the_music_follows_a_battle_and_two_runs_log_the_same() {
+    let script = root().join("tests/app_scripts/battle_music.json5");
+    let mut sounds = Vec::new();
+    for name in ["battle_music_1", "battle_music_2"] {
+        let dir = scratch(name);
+        let sound = dir.join("sound.jsonl");
+        passed(&run(&["--audio-log", utf8(&sound)], &script, &dir));
+        sounds.push(sound);
+    }
+    assert!(
+        std::fs::read(&sounds[0]).unwrap() == std::fs::read(&sounds[1]).unwrap(),
+        "two runs of one script differ"
+    );
+
+    let log = sound_log(&sounds[0]);
+    // The application's own header first, on counted frames, with no
+    // device; then the battle's, with its sound set.
+    assert_eq!(log[0]["record"], "header");
+    assert!(log[0]["sound_set"].is_null());
+    assert_eq!(log[0]["device"], "none");
+    assert!(log[0]["frame_ms"].as_f64().is_some_and(|ms| ms > 16.0));
+    let headers: Vec<&Value> = log.iter().filter(|l| l["record"] == "header").collect();
+    assert_eq!(headers.len(), 2);
+    assert_eq!(headers[1]["sound_set"], "rome:battle");
+    assert_eq!(headers[1]["observer"], 0);
+
+    assert_eq!(
+        music_states(&log),
+        ["menu", "battle_calm", "battle_fight", "defeat", "menu"]
+    );
+    assert_eq!(
+        music_tracks(&log),
+        [
+            "music/menu.wav",
+            "music/battle_calm.wav",
+            "music/battle_fight.wav",
+            "music/lament.wav",
+            "music/menu.wav"
+        ]
+    );
+    let music: Vec<&Value> = log.iter().filter(|l| l["record"] == "music").collect();
+    assert!(
+        music.iter().all(|l| l["set"] == "rome:score"
+            && l["cause"] == "state"
+            && l["crossfade_ms"] == 2500),
+        "{music:?}"
+    );
+    // Frames only go forward, and the first line is the first frame's.
+    assert_eq!(music[0]["frame"], 0);
+    let frames: Vec<u64> = log.iter().filter_map(|l| l["frame"].as_u64()).collect();
+    assert!(frames.windows(2).all(|w| w[0] <= w[1]), "{frames:?}");
+    // The fight starts when two hundred are engaged, as the mix says.
+    let fight = music[2]["frame"].as_u64().unwrap();
+    let engaged = |l: &&Value| l["record"] == "mix" && l["engaged"].as_u64() >= Some(200);
+    let first = log.iter().find(engaged).expect("a mix with 200 engaged");
+    assert_eq!(first["frame"].as_u64(), Some(fight));
+    // And the battle's own sounds are in the same log: the defeat is
+    // heard in the frame the music turns.
+    let defeat = log
+        .iter()
+        .find(|l| l["record"] == "play" && l["event"] == "defeat")
+        .expect("the defeat's sound");
+    assert_eq!(defeat["frame"], music[3]["frame"]);
+}
+
+/// T5-060 (REQ-AUD-004): a faction that names a music set of its own is
+/// heard through it. Under `tests/mods/score_own` Greece names
+/// `score_own:greece`; a campaign started as Greece plays that set's first
+/// campaign track with the set's own fade and gain, and the same campaign
+/// started as Rome plays the first set by Content ID, the flagship's.
+#[test]
+fn a_factions_own_music_set_is_heard_in_place_of_the_first() {
+    let heard = |name: &str, faction: &str| -> Value {
+        let dir = scratch(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("wait.json5");
+        std::fs::write(
+            &script,
+            format!(
+                "{{ script_version: 1, name: \"{name}\", steps: [{{ op: \"wait\", frames: 5 }}] }}"
+            ),
+        )
+        .unwrap();
+        let sound = dir.join("sound.jsonl");
+        passed(&run(
+            &[
+                "--mod",
+                "tests/mods/score_own",
+                "--campaign",
+                "rome:mediterranean",
+                "--faction",
+                faction,
+                "--audio-log",
+                utf8(&sound),
+            ],
+            &script,
+            &dir,
+        ));
+        let log = sound_log(&sound);
+        let music: Vec<&Value> = log.iter().filter(|l| l["record"] == "music").collect();
+        assert_eq!(music.len(), 1, "{faction}: {music:?}");
+        assert_eq!(music[0]["state"], "campaign", "{faction}");
+        music[0].clone()
+    };
+    let greece = heard("music_own_set_greece", "greece:greece");
+    assert_eq!(greece["set"], "score_own:greece");
+    assert_eq!(greece["track"], "music/lament.wav");
+    assert_eq!(greece["crossfade_ms"], 1000);
+    assert_eq!(greece["gain"], 0.5);
+    let rome = heard("music_own_set_rome", "rome:rome");
+    assert_eq!(rome["set"], "rome:score");
+    assert_eq!(rome["track"], "music/campaign.wav");
+    assert_eq!(rome["crossfade_ms"], 2500);
+}
+
 /// The one envelope on standard output, checked against its schema.
 fn envelope(output: &Output) -> Value {
     let stdout = text(&output.stdout);
@@ -982,7 +1135,30 @@ fn campaign_battle_is_fought_and_continued() {
     use il_sim_campaign::CampaignCommandKind as Kind;
     let dir = scratch("campaign_battle");
     let script = root().join("tests/app_scripts/campaign_battle.json5");
-    let run = passed(&run(&["--ai", "0"], &script, &dir));
+    let sound = dir.join("sound.jsonl");
+    let run = passed(&run(
+        &["--ai", "0", "--audio-log", utf8(&sound)],
+        &script,
+        &dir,
+    ));
+    // T5-060: the music of the campaign's half, each change once and in
+    // order. The engine commands the player's side here (`--ai 0`), and
+    // the victory is the player's all the same.
+    let log = sound_log(&sound);
+    assert_eq!(
+        music_states(&log),
+        ["menu", "campaign", "battle_calm", "victory", "campaign"]
+    );
+    assert_eq!(
+        music_tracks(&log),
+        [
+            "music/menu.wav",
+            "music/campaign.wav",
+            "music/battle_calm.wav",
+            "music/triumph.wav",
+            "music/campaign.wav"
+        ]
+    );
     assert_eq!(run.data["state"], "campaign");
     assert_eq!(run.data["screen"], "map");
     assert_eq!(run.data["turn"], 1);

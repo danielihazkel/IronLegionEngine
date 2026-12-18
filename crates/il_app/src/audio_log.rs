@@ -3,15 +3,20 @@
 //! what a player would hear is read instead of listened to.
 //!
 //! The lines are `docs/schemas/audio-log.schema.json`'s: a `header`, then a
-//! `play`, a `drop` with its reason or a `mix` for every decision
+//! `play`, a `drop` with its reason or a `mix` for every decision of the
+//! router, and a `music` for every change of the music
 //! (`il_audio::RouteDecision`), in the order taken.
 //!
-//! In a window the frames are the window's own and two runs differ. With no
-//! window (`il_app shot`, `--offscreen`) the log hangs on the simulation's
-//! ticks instead ([`AudioTap`]): each tick is heard as one frame of a fixed
-//! sixty a second, three to a tick, with no device and the samples' lengths
-//! read from their files, so the log is the same on every run and a test
-//! can assert on it. A drawn frame's wall-clock time decides nothing.
+//! In a window the frames are the window's own and two runs differ. A
+//! battle heard with no application around it (`il_app shot`, `--offscreen
+//! --perf-report`) hangs its log on the simulation's ticks ([`AudioTap`]):
+//! each tick is heard as one frame of a fixed sixty a second, three to a
+//! tick, with no device and the samples' lengths read from their files, so
+//! the log is the same on every run and a test can assert on it. A drawn
+//! frame's wall-clock time decides nothing. The scripted application
+//! (`--script --offscreen`) counts its own frames on its fixed clock, a
+//! sixtieth of a second each, and its log is the same on every run too
+//! (T5-060).
 
 use std::io::{self, BufWriter, Write};
 use std::path::Path;
@@ -32,7 +37,7 @@ use crate::app::start_battle;
 use crate::audio;
 
 /// Version of the records' shape (`log_version`).
-pub const LOG_VERSION: u32 = 1;
+pub const LOG_VERSION: u32 = 2;
 /// Frames a tick lasts where the frames are counted and not drawn: a tick
 /// is a twentieth of a second, a frame a sixtieth.
 pub const FRAMES_PER_TICK: u64 = 3;
@@ -74,7 +79,7 @@ enum Record<'a> {
         scenario: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         seed: Option<u64>,
-        sound_set: &'a str,
+        sound_set: Option<&'a str>,
         device: &'a str,
         frame_ms: Option<f64>,
         observer: Option<u8>,
@@ -110,6 +115,16 @@ enum Record<'a> {
         effects_gain: f64,
         roar_gain: f64,
     },
+    Music {
+        frame: u64,
+        state: &'a str,
+        set: &'a str,
+        track: Option<&'a str>,
+        index: u32,
+        crossfade_ms: u32,
+        gain: f64,
+        cause: &'a str,
+    },
 }
 
 /// What a log's first line says of the battle and of the run.
@@ -117,8 +132,9 @@ pub struct Header<'a> {
     /// The scenario the run started from, when it started from one.
     pub scenario: Option<&'a Path>,
     pub seed: Option<u64>,
-    /// Content id of the sound set in use.
-    pub sound_set: &'a str,
+    /// Content id of the sound set in use; `None` in the header an
+    /// application writes when it starts, outside any battle.
+    pub sound_set: Option<&'a str>,
     /// True when the system's output device played what the log says.
     pub device_open: bool,
     /// True where the frames are counted ([`fixed_frame_ms`]); false in a
@@ -191,6 +207,23 @@ impl LogWriter {
             out: self,
             frame,
             samples,
+        }
+    }
+
+    /// The music director's log for one frame: a change of the music
+    /// becomes a `music` line that carries `frame`, its track named from
+    /// `tracks` and its set from `sets` (the music library's).
+    pub(crate) fn music<'a>(
+        &'a mut self,
+        frame: u64,
+        tracks: &'a [String],
+        sets: &'a [String],
+    ) -> MusicLog<'a> {
+        MusicLog {
+            out: self,
+            frame,
+            tracks,
+            sets,
         }
     }
 
@@ -280,6 +313,48 @@ impl RouteLog for FrameLog<'_> {
                 effects_gain: rounded(effects_gain),
                 roar_gain: rounded(roar_gain),
             },
+            // The director's, never the router's.
+            RouteDecision::Music { .. } => return,
+        };
+        self.out.write(&record);
+    }
+}
+
+/// A [`LogWriter`] for the music's changes of one frame.
+pub(crate) struct MusicLog<'a> {
+    out: &'a mut LogWriter,
+    frame: u64,
+    tracks: &'a [String],
+    sets: &'a [String],
+}
+
+impl RouteLog for MusicLog<'_> {
+    fn record(&mut self, decision: &RouteDecision) {
+        let RouteDecision::Music {
+            state,
+            set,
+            track,
+            index,
+            crossfade_ms,
+            gain,
+            next,
+        } = *decision
+        else {
+            return;
+        };
+        let record = Record::Music {
+            frame: self.frame,
+            state: state.name(),
+            set: self.sets.get(usize::from(set)).map_or("?", String::as_str),
+            track: track.map(|t| {
+                self.tracks
+                    .get(usize::from(t.0))
+                    .map_or("?", String::as_str)
+            }),
+            index,
+            crossfade_ms,
+            gain: rounded(gain),
+            cause: if next { "next" } else { "state" },
         };
         self.out.write(&record);
     }
@@ -370,7 +445,7 @@ impl AudioTap {
         log.header(&Header {
             scenario: setup.scenario,
             seed: world.setup().map(|s| s.seed),
-            sound_set: set.id.as_str(),
+            sound_set: Some(set.id.as_str()),
             device_open: false,
             fixed_frames: true,
             observer: setup.observer,
@@ -507,7 +582,7 @@ mod tests {
         log.header(&Header {
             scenario: Some(Path::new("tests\\scenarios\\x.json5")),
             seed: Some(7),
-            sound_set: "rome:battle",
+            sound_set: Some("rome:battle"),
             device_open: false,
             fixed_frames: true,
             observer: Some(0),
@@ -515,10 +590,40 @@ mod tests {
         log.header(&Header {
             scenario: None,
             seed: None,
-            sound_set: "rome:battle",
+            sound_set: Some("rome:battle"),
             device_open: true,
             fixed_frames: false,
             observer: None,
+        });
+        // What an application writes when it starts: no battle yet.
+        log.header(&Header {
+            scenario: None,
+            seed: None,
+            sound_set: None,
+            device_open: false,
+            fixed_frames: true,
+            observer: None,
+        });
+        let tracks = vec!["music/campaign.wav".to_string()];
+        let sets = vec!["rome:score".to_string()];
+        let mut music = log.music(120, &tracks, &sets);
+        music.record(&RouteDecision::Music {
+            state: il_audio::MusicState::Campaign,
+            set: 0,
+            track: Some(il_audio::MusicTrack(0)),
+            index: 0,
+            crossfade_ms: 2500,
+            gain: 0.8,
+            next: false,
+        });
+        music.record(&RouteDecision::Music {
+            state: il_audio::MusicState::Victory,
+            set: 0,
+            track: None,
+            index: 0,
+            crossfade_ms: 2500,
+            gain: 0.8,
+            next: true,
         });
         let samples = vec!["sounds/charge.wav".to_string()];
         let mut frame = log.frame(36, &samples);
@@ -552,7 +657,7 @@ mod tests {
                 reason,
             });
         }
-        assert_eq!(log.finish().unwrap(), 2 + 2 + 7);
+        assert_eq!(log.finish().unwrap(), 3 + 2 + 2 + 7);
 
         let lines = lines(&buffer);
         for line in &lines {
@@ -566,6 +671,19 @@ mod tests {
         assert_eq!(lines[1]["device"], "default");
         assert!(lines[1]["frame_ms"].is_null() && lines[1]["observer"].is_null());
         assert!(lines[1].get("scenario").is_none() && lines[1].get("seed").is_none());
+        assert!(lines[2]["sound_set"].is_null());
+        assert_eq!(lines[0]["log_version"], 2);
+        assert_eq!(
+            lines[3],
+            serde_json::json!({
+                "record": "music", "frame": 120, "state": "campaign", "set": "rome:score",
+                "track": "music/campaign.wav", "index": 0, "crossfade_ms": 2500, "gain": 0.8,
+                "cause": "state",
+            })
+        );
+        assert!(lines[4]["track"].is_null());
+        assert_eq!(lines[4]["cause"], "next");
+        let lines = &lines[3..];
         assert_eq!(lines[2]["near"], 0.667);
         assert_eq!(lines[3]["frame"], 36);
         assert_eq!(lines[3]["sample"], "sounds/charge.wav");

@@ -224,6 +224,7 @@ fn schema_examples_match_their_schemas() {
         "contact-sheet",
         "map-plot",
         "map-script",
+        "music-recipe",
         "music-set",
         "observation",
         "perf-report",
@@ -942,6 +943,30 @@ fn seeing_and_measuring_schemas_reject_what_the_spec_forbids() {
             v["record"] = serde_json::json!("note");
         },
     );
+    refused(
+        "audio-log",
+        "audio-log.header.json",
+        "the first version's header",
+        &|v| {
+            v["log_version"] = serde_json::json!(1);
+        },
+    );
+    refused(
+        "audio-log",
+        "audio-log.music.json",
+        "a state the music does not have",
+        &|v| {
+            v["state"] = serde_json::json!("siege");
+        },
+    );
+    refused(
+        "audio-log",
+        "audio-log.music.json",
+        "a change of the music without its cause",
+        &|v| {
+            v.as_object_mut().unwrap().remove("cause");
+        },
+    );
 }
 
 /// T4-011 (REQ-AGT-001): every property of every schema under
@@ -1126,6 +1151,30 @@ fn asset_and_map_schemas_reject_what_the_spec_forbids() {
         "a waiver without its reason",
         &|v| {
             v["lint_allow"] = json!([{ "code": "asset.loop_click" }]);
+        },
+    );
+
+    let march = "music-recipe.march.json5";
+    refused(march, "a tempo with a fraction", &|v| {
+        v["bpm"] = json!(62.5);
+    });
+    refused(march, "a piece with no pattern in its order", &|v| {
+        v["order"] = json!([]);
+    });
+    refused(march, "a note without its length", &|v| {
+        v["patterns"]["a"]["notes"]["lyre"][0] = json!([0, 0]);
+    });
+    refused(march, "an instrument with no layer", &|v| {
+        v["instruments"]["drum"]["layers"] = json!([]);
+    });
+    refused(march, "a scale step of an octave or more", &|v| {
+        v["scale"] = json!([0, 5, 12]);
+    });
+    refused(
+        march,
+        "a length in milliseconds (the patterns give it)",
+        &|v| {
+            v["length_ms"] = json!(8000);
         },
     );
 

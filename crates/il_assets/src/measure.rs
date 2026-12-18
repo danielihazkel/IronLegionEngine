@@ -155,6 +155,24 @@ pub enum Use {
     OneShot,
     /// Played end to start for as long as it is needed (the roar).
     Loop,
+    /// A track of a music set: a loop, and a long one.
+    Music,
+}
+
+impl Use {
+    /// True for what wraps onto itself.
+    pub fn wraps(self) -> bool {
+        self != Use::OneShot
+    }
+
+    /// The word a report says it with.
+    pub fn name(self) -> &'static str {
+        match self {
+            Use::OneShot => "one_shot",
+            Use::Loop => "loop",
+            Use::Music => "music",
+        }
+    }
 }
 
 /// One bound a sample is outside of.
@@ -207,6 +225,8 @@ pub struct Bounds {
     pub one_shot_max_ms: u32,
     /// The longest a loop may be (the memory it takes).
     pub loop_max_ms: u32,
+    /// The longest a track of a music set may be.
+    pub music_max_ms: u32,
     /// Silence a one-shot may start with.
     pub leading_silence_max_ms: u32,
     /// Silence a one-shot may end with.
@@ -228,6 +248,7 @@ pub const BOUNDS: Bounds = Bounds {
     length_min_ms: 30,
     one_shot_max_ms: 4_000,
     loop_max_ms: 20_000,
+    music_max_ms: 120_000,
     leading_silence_max_ms: 20,
     trailing_silence_max_ms: 250,
     dc_max: 328,
@@ -252,6 +273,7 @@ impl Measurements {
         let length_max = match used_as {
             Use::OneShot => bounds.one_shot_max_ms,
             Use::Loop => bounds.loop_max_ms,
+            Use::Music => bounds.music_max_ms,
         };
         if self.length_ms < bounds.length_min_ms || self.length_ms > length_max {
             out.push(Fault::Length);
@@ -265,8 +287,7 @@ impl Measurements {
         if self.dc_offset.unsigned_abs() > bounds.dc_max {
             out.push(Fault::DcOffset);
         }
-        if used_as == Use::Loop
-            && self.seam > self.mean_step * bounds.seam_steps_max + bounds.seam_slack
+        if used_as.wraps() && self.seam > self.mean_step * bounds.seam_steps_max + bounds.seam_slack
         {
             out.push(Fault::LoopClick);
         }

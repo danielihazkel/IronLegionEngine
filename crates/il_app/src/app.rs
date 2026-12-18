@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail};
 use glam::Vec2;
+use il_audio::{MusicInput, MusicScene};
 use il_cli::output::Outcome;
 use il_core::{PlayerId, RegimentId, Scalar, V2};
 use il_data::{ContentId, Registries};
@@ -411,6 +412,7 @@ impl App {
         if let Some(log) = launch.audio_log.take() {
             audio.set_log(log);
         }
+        audio.load_music(&regs, &launch.content_root.join("assets"));
         // T3-031: the block sheet, looked up once here so a battle given on
         // the command line (no transition) has it too.
         let block_set = il_render::block_set_index(&regs);
@@ -681,6 +683,7 @@ impl App {
         self.ui = Some(UiContext::headless(self.surface_size, 1.0));
         self.clock = AppClock::fixed();
         self.started = self.clock.now();
+        self.audio.fixed_frames();
         Ok(())
     }
 
@@ -1226,6 +1229,8 @@ impl App {
             let regs = swapped?;
             self.bindings = load_bindings(&regs, &self.launch.settings);
             self.block_set = il_render::block_set_index(&regs);
+            self.audio
+                .load_music(&regs, &self.launch.content_root.join("assets"));
             self.regs = regs.clone();
             Some(regs)
         }
@@ -1356,9 +1361,59 @@ impl App {
                 observer_side,
             );
         }
-        let now_ms = self.started.elapsed().as_millis() as u64;
+        // The application's clock: on the fixed one a frame is a sixtieth
+        // of a second however long the machine took, so the router's
+        // intervals and the sound log do not depend on it (T5-060).
+        let now_ms = self
+            .clock
+            .now()
+            .saturating_duration_since(self.started)
+            .as_millis() as u64;
         self.audio
             .frame(session.view(), &camera, screen, now_ms, observer_side);
+    }
+
+    /// T5-060: where the player is, to the music director; once a frame,
+    /// in every state.
+    fn music_frame(&mut self) {
+        let now_ms = self
+            .clock
+            .now()
+            .saturating_duration_since(self.started)
+            .as_millis() as u64;
+        let mut input = MusicInput {
+            scene: MusicScene::Menu,
+            faction: None,
+            engaged: 0,
+            hold: false,
+            ended: None,
+            now_ms,
+        };
+        let battle_faction;
+        match &self.state {
+            AppState::MainMenu(_) | AppState::Editor(_) => {}
+            AppState::Campaign(campaign) => {
+                input.scene = MusicScene::Campaign;
+                input.faction = campaign
+                    .view
+                    .factions
+                    .get(usize::from(campaign.faction.0))
+                    .map(|f| &f.content);
+            }
+            AppState::Battle(session) => {
+                let view = session.view();
+                let side = self.audio.listening_side(session.observer_side());
+                battle_faction = crate::audio::observer_faction(view, side);
+                input.scene = MusicScene::Battle;
+                input.faction = battle_faction.as_ref();
+                input.engaged = crate::audio::engaged(view);
+                input.hold = view.phase() == BattlePhase::Pursuit;
+                // A draw, or a battle nobody here fights, is nobody's
+                // victory: the battle's own music stays.
+                input.ended = session.result().and_then(|r| Some(r.winner? == side?));
+            }
+        }
+        self.audio.music(&input);
     }
 
     /// The measured run's part of a frame (T4-032): starts it on the first
@@ -1655,6 +1710,7 @@ impl App {
             self.campaign_frame(dt as f32, screen);
             build_start = Instant::now();
         }
+        self.music_frame();
 
         let drag_preview = self.drag_preview();
         let mut ui_out = None;

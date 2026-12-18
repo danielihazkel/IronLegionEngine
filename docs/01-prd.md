@@ -126,7 +126,7 @@ What the engine owes its primary user. The commands, formats and protocols are o
 | REQ-AGT-022 | Performance capture: frame rate and tick time over a scripted run, a zoom sweep included, shall be written to a report with thresholds that can fail the command. | M | 4 |
 | REQ-AGT-023 | Sound shall be checkable without ears: a log of every sound decision and measurements of every sample. | S | 4 |
 | REQ-AGT-030 | Asset pipeline: sprites, sounds and music shall enter a game through one pipeline that imports from any source, packs, validates (sizes, facings, legibility, loudness) and writes previews. | M | 4 |
-| REQ-AGT-031 | Procedural generators (soldier sprites from layered recipes, block sheets, icons, synthesised sounds; music loops in Phase 5) shall let a game be complete with no outside service, deterministically. | M | 4 |
+| REQ-AGT-031 | Procedural generators (soldier sprites from layered recipes, block sheets, icons, synthesised sounds; music loops from recipes since T5-060) shall let a game be complete with no outside service, deterministically. | M | 4 |
 | REQ-AGT-032 | Every editing capability shall exist as a headless command or script before, or instead of, a GUI; the map editor's tools as a map script first of all. | M | 4 |
 | REQ-AGT-040 | Guard: one command shall run everything that protects the engine (format, lints, dependency rules, tests, the determinism corpus, the flagship outcome bands, the hash goldens), and CI shall run that same command. | M | 4 |
 | REQ-AGT-041 | Acceptance: one command shall decide whether a game folder is complete and working (validation, assets, determinism, outcome bands, results, strings, captures) and write a report. | M | 4 |

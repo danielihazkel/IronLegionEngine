@@ -2,8 +2,9 @@
 //!
 //! Tracks: the main track carries the master volume; `effects` (the
 //! settings' effects slider × the zoom mix), `roar` under it (the roar
-//! loop, its gain from the engaged count) and `music` (silent until
-//! Phase 5). Gains are linear on the way in and decibels inside kira.
+//! loop, its gain from the engaged count) and `music` (the settings'
+//! music slider; one looping track at a time, crossfaded into the next,
+//! T5-060). Gains are linear on the way in and decibels inside kira.
 
 use std::path::Path;
 use std::time::Duration;
@@ -12,7 +13,7 @@ use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
 use kira::track::{TrackBuilder, TrackHandle};
 use kira::{AudioManager, AudioManagerSettings, Decibels, DefaultBackend, Panning, Tween};
 
-use crate::sink::{AudioSink, PlayRequest, Volumes};
+use crate::sink::{AudioSink, MusicRequest, PlayRequest, Volumes};
 
 /// How long a mix change (zoom, engaged count) takes to settle.
 const MIX_TWEEN: Duration = Duration::from_millis(250);
@@ -37,6 +38,10 @@ pub struct AudioEngine {
     samples: Vec<Option<StaticSoundData>>,
     roar: Option<StaticSoundData>,
     roar_handle: Option<StaticSoundHandle>,
+    /// The music library's tracks, each set to loop.
+    tracks: Vec<Option<StaticSoundData>>,
+    /// The track that plays.
+    music_handle: Option<StaticSoundHandle>,
     volumes: Volumes,
     mix_effects: f32,
     mix_roar: f32,
@@ -65,6 +70,8 @@ impl AudioEngine {
             samples: Vec::new(),
             roar: None,
             roar_handle: None,
+            tracks: Vec::new(),
+            music_handle: None,
             volumes: Volumes::default(),
             mix_effects: 0.0,
             mix_roar: 0.0,
@@ -112,6 +119,29 @@ impl AudioEngine {
         (durations, warnings)
     }
 
+    /// Loads the music library's tracks (in `MusicTrack` order) from
+    /// `assets_dir` and returns one warning per file that failed. What
+    /// plays is stopped: its track may be gone.
+    pub fn load_music(&mut self, paths: &[String], assets_dir: &Path) -> Vec<String> {
+        let mut warnings = Vec::new();
+        if let Some(mut h) = self.music_handle.take() {
+            h.stop(Tween::default());
+        }
+        self.tracks = paths
+            .iter()
+            .map(
+                |rel| match StaticSoundData::from_file(assets_dir.join(rel)) {
+                    Ok(data) => Some(data.loop_region(..)),
+                    Err(e) => {
+                        warnings.push(format!("{rel}: {e}"));
+                        None
+                    }
+                },
+            )
+            .collect();
+        warnings
+    }
+
     fn stop_roar(&mut self) {
         if let Some(mut h) = self.roar_handle.take() {
             h.stop(Tween::default());
@@ -125,8 +155,7 @@ impl AudioEngine {
         self.effects
             .set_volume(decibels(self.volumes.effects * self.mix_effects), tween);
         self.roar_track.set_volume(decibels(self.mix_roar), tween);
-        self.music
-            .set_volume(decibels(self.volumes.music * 0.0), tween);
+        self.music.set_volume(decibels(self.volumes.music), tween);
     }
 }
 
@@ -175,6 +204,25 @@ impl AudioSink for AudioEngine {
         self.mix_roar = 0.0;
         self.apply_volumes(Tween::default());
     }
+
+    fn play_music(&mut self, req: &MusicRequest) {
+        let fade = Tween {
+            duration: Duration::from_millis(u64::from(req.crossfade_ms)),
+            ..Tween::default()
+        };
+        if let Some(mut h) = self.music_handle.take() {
+            h.stop(fade);
+        }
+        let data = req
+            .track
+            .and_then(|t| self.tracks.get(usize::from(t.0)))
+            .and_then(|t| t.clone());
+        if let Some(data) = data {
+            let sound = data.volume(decibels(req.gain)).fade_in_tween(fade);
+            // A track that cannot start is silence; nothing to report.
+            self.music_handle = self.music.play(sound).ok();
+        }
+    }
 }
 
 #[cfg(test)]
@@ -201,6 +249,22 @@ mod tests {
                 );
                 assert_eq!(durations, [0]);
                 assert_eq!(warnings.len(), 2);
+                assert_eq!(
+                    engine
+                        .load_music(&["missing.wav".to_owned()], Path::new("nowhere"))
+                        .len(),
+                    1
+                );
+                engine.play_music(&MusicRequest {
+                    track: Some(crate::MusicTrack(0)),
+                    crossfade_ms: 500,
+                    gain: 1.0,
+                });
+                engine.play_music(&MusicRequest {
+                    track: None,
+                    crossfade_ms: 0,
+                    gain: 1.0,
+                });
                 engine.set_mix(0.5, 0.5);
                 engine.play(&PlayRequest {
                     sample: crate::SampleId(0),
