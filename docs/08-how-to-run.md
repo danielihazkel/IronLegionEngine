@@ -891,7 +891,7 @@ cargo run --release -p il_app -- --campaign rome:mediterranean --faction rome:ro
 Expect, in order (`tests/app_scripts/campaign_affairs.json5` does all of it without a hand):
 
 1. Above **End turn** a line says `No research chosen`. Click it: the research tree opens, a row a category (Economic, Military, Political), a column a step of prerequisites. Its first line says that nothing is being researched and no points are gathered.
-2. Click **Roads**: its line says `under way`, the note under End turn is gone, the log says `Research turned to Roads`. Click **Manipular drill**: it switches at once, since no point was gathered. `Escape` closes the screen and leaves the campaign as it was.
+2. Click **Roads**: its line says `under way`, the note above End turn is gone, the log says `Research turned to Roads`. Click **Manipular drill**: it switches at once, since no point was gathered. `Escape` closes the screen and leaves the campaign as it was.
 3. `F1`: the diplomacy screen, a block a power. Each says what stands between you, how it regards you with the turn's change, and why that moves (`its character`, `time`). Beside **Propose trade** a gold field holds 500 and the line says `needs 500 gold`.
 4. Click **Declare war** on Persia: nothing happens yet. The block says `Ordered for the turn's end: a declaration of war` with a **Withdraw** button, and takes no second order. Click **Withdraw**: the order is gone and the button is back.
 5. Click **Propose trade** on the Greek city-states with the 500 in the field, then **Close**.
