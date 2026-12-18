@@ -450,6 +450,9 @@ pub struct BattleHandle {
     is_replay: bool,
     replay_ticks: usize,
     local_player: PlayerId,
+    /// The side the local player owned in the first frame, made before
+    /// the battle stepped: under `--ai` the engine takes it at tick 1.
+    came_as: Option<u8>,
     stem: String,
     /// The colour each side is drawn in, from its faction (T4-044); the
     /// sides of a battle do not change, so this is computed once.
@@ -487,6 +490,7 @@ impl BattleHandle {
             SessionMode::Live => 0,
         };
         let local_player = s.local_player();
+        let came_as = frame.observer_side;
         let stem = s.scenario_stem().to_string();
         let side_colours = SideColours::of_battle(&frame.battle, frame.battle.regs());
         let mut events = VecDeque::with_capacity(EVENT_RING);
@@ -507,6 +511,7 @@ impl BattleHandle {
             is_replay,
             replay_ticks,
             local_player,
+            came_as,
             stem,
             side_colours,
             dirty: false,
@@ -672,6 +677,12 @@ impl BattleHandle {
 
     pub fn observer_side(&self) -> Option<u8> {
         self.frame.observer_side
+    }
+
+    /// The side the local player came to the battle with: theirs in the
+    /// frame made before the first tick, whoever commands it since.
+    pub fn came_as(&self) -> Option<u8> {
+        self.came_as
     }
 
     pub fn result(&self) -> Option<&BattleResult> {

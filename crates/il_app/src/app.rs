@@ -1347,19 +1347,18 @@ impl App {
         };
         let observer_side = session.observer_side();
         if !self.audio.has_battle() {
+            // The side the player came with, not the one they own in this
+            // frame: under `--ai` the engine takes it at tick 1, and the
+            // first frame that is heard may already be past it.
+            let came_as = session.came_as();
             let view = session.view();
-            let faction = observer_side
+            let faction = came_as
                 .and_then(|s| view.sides().get(usize::from(s)))
                 .map(|s| s.faction.clone());
             let assets_root = self.launch.content_root.join("assets");
             let seed = session.setup().map(|s| s.seed);
-            self.audio.start_battle(
-                &self.regs,
-                faction.as_ref(),
-                &assets_root,
-                seed,
-                observer_side,
-            );
+            self.audio
+                .start_battle(&self.regs, faction.as_ref(), &assets_root, seed, came_as);
         }
         // The application's clock: on the fixed one a frame is a sixtieth
         // of a second however long the machine took, so the router's
@@ -1617,14 +1616,33 @@ impl App {
         }
     }
 
+    /// On the fixed clock (T4-031) a battle is told the frame's time before
+    /// anything of the frame reaches it. A request sent first (a script's
+    /// key that changes the speed) started the battle's pacing at the
+    /// machine's time, and how many ticks the first frame then stepped
+    /// depended on how fast the machine had drawn the frames before it:
+    /// none on one system, four on another (found by T5-060's campaign
+    /// script, whose battle stood at tick 4 in its first frame on Linux).
+    fn stamp_battle_time(&mut self) {
+        let clock = self.clock;
+        if clock.is_fixed()
+            && let Some(session) = self.state.session_mut()
+        {
+            session.set_frame_time(clock.now());
+        }
+    }
+
     /// One frame: the input since the last, the battle's or the editor's
     /// step, the panels, the picture. A script that drives the application
     /// (T4-031) acts before the frame and looks at it after.
     pub fn frame(&mut self) -> Flow {
+        self.stamp_battle_time();
         if let Some(mut script) = self.script.take() {
             script.before_frame(self);
             self.script = Some(script);
         }
+        // Again: the script may have opened a battle.
+        self.stamp_battle_time();
         self.frame_inner();
         if let Some(mut script) = self.script.take() {
             script.after_frame(self);
