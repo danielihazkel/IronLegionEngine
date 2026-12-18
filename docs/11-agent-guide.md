@@ -220,5 +220,5 @@ The push starts CI: the guard on Windows and on Linux. The nightly accepts every
 - **What to load:** `--content-root`, `--mod`, `--scenarios-dir`, `--replay`, `--replays-dir`, `--saves-dir`, `--settings`, `--ai` (players handed to the engine AI).
 - **How to run:** `--threads`, `--single-thread-sim`, `--single-thread-render`, `--mute`, `--show-keys` (locale keys instead of text), `--bench-sprites`.
 - **Without a window:** `--offscreen`, `--size`, `--adapter`, `--script` with `--out`, `--audio-log`, `--json`.
-- **Measuring:** `--perf-report` with `--from-tick`, `--ticks`, `--zoom-sweep`, `--stages`, `--assert`; a campaign map with `--campaign`, `--turn`, `--faction`, `--seed`, `--frames`.
+- **Measuring:** `--perf-report` with `--from-tick`, `--ticks`, `--zoom-sweep`, `--stages`, `--assert`; a campaign map with `--campaign`, `--turn`, `--faction`, `--seed`, `--frames`. Without `--perf-report`, `--campaign` with `--faction` plays it (`--debug-view`).
 - **`shot`:** a scenario or `--replay`, or `--list`, or `--campaign` (a campaign map: `--turn`, `--faction`, `--hover`, `--select`); `--tick`, `--out`, `--name`, `--camera`, `--observer` (a side's fog), `--overlay`, `--ui`, `--size`, `--seed`, `--ai`, `--only` (names from the list), `--adapter`, `--content-root`, `--mod`, `--threads`, `--audio-log`, `--json`.

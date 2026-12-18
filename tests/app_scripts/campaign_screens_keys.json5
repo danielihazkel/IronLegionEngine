@@ -1,0 +1,47 @@
+// Every screen of the campaign outside its panels, shown with keys in the
+// place of text (T5-052): the New campaign form, the battle's choice, the
+// line shown while the engine fights it, the result the campaign is about
+// to take and the pause menu. The script also leaves the wait: the
+// formula's result is taken in the battle's place.
+//
+//   il_app --show-keys --script tests/app_scripts/campaign_screens_keys.json5 --out <dir> --offscreen
+//
+// `crates/il_app/tests/script.rs` reads the trees: no widget of them shows
+// a letter outside a key.
+{
+  script_version: 1,
+  name: "campaign_screens_keys",
+  steps: [
+    { op: "open", screen: "new_campaign" },
+    { op: "tree", name: "form" },
+    { op: "click", widget: { id: "new_campaign.start" } },
+    { op: "wait", state: "campaign" },
+    { op: "click", army: 0 },
+    { op: "click", province: "samnium", button: "right" },
+    { op: "key", action: "end_turn" },
+    { op: "wait", widget: { id: "campaign_battle.simulate" } },
+    { op: "tree", name: "choice" },
+    { op: "click", widget: { id: "campaign_battle.simulate" } },
+    { op: "wait", widget: { id: "campaign_simulating.stop" } },
+    { op: "tree", name: "simulating" },
+    { op: "click", widget: { id: "campaign_simulating.stop" } },
+    { op: "wait", widget: { id: "result.continue" } },
+    { op: "tree", name: "outcome" },
+    { op: "click", widget: { id: "result.continue" } },
+    { op: "wait", turn: 1 },
+    { op: "key", action: "pause_menu" },
+    { op: "wait", widget: { id: "pause.resume" } },
+    { op: "assert", widget: { id: "pause.surrender" }, exists: false },
+    { op: "tree", name: "pause" },
+    // T5-041: Save asks for a name; Cancel goes back to the pause menu.
+    { op: "click", widget: { id: "pause.save" } },
+    { op: "wait", widget: { id: "save_as.name" } },
+    { op: "tree", name: "save_as" },
+    { op: "click", widget: { id: "save_as.cancel" } },
+    { op: "wait", widget: { id: "pause.resume" } },
+    { op: "click", widget: { id: "pause.resume" } },
+    { op: "wait", frames: 2 },
+    { op: "assert", widget: { id: "pause.resume" }, exists: false },
+    { op: "tree", name: "next_turn" },
+  ],
+}

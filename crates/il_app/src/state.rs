@@ -1,5 +1,5 @@
-//! The app state machine (T1-070, SAD §6.1, TDD §15): `MainMenu`, `Battle`
-//! and, from T3-060, `Editor` (`Campaign` arrives with its phase).
+//! The app state machine (T1-070, SAD §6.1, TDD §15): `MainMenu`, `Battle`,
+//! from T3-060 `Editor` and from T5-051 `Campaign`.
 //! Transitions are pure so they can be tested without a window: the caller
 //! supplies the functions that turn a scenario path, a setup, a save or a
 //! map id into a session.
@@ -10,8 +10,9 @@ use il_core::PlayerId;
 use il_data::ContentId;
 use il_editor::{BlankMap, EditorSession, PickerState};
 use il_sim_battle::BattleSetup;
-use il_ui::{BuilderState, SaveEntry, SettingsState};
+use il_ui::{BuilderState, NewCampaignState, SaveEntry, SettingsState};
 
+use crate::campaign::CampaignSession;
 use crate::sim_thread::BattleHandle;
 
 pub enum AppState {
@@ -21,6 +22,8 @@ pub enum AppState {
     Battle(Box<BattleHandle>),
     /// The map editor (T3-060, TDD §16).
     Editor(Box<EditorSession>),
+    /// A campaign played by one faction (T5-051, TDD §15).
+    Campaign(Box<CampaignSession>),
 }
 
 /// Which menu screen is up (T2-091, REQ-UI-007).
@@ -34,6 +37,8 @@ pub enum MenuScreen {
     Load(Vec<SaveEntry>),
     /// The map editor's picker: open a registry map or a blank one (T3-060).
     Editor(Box<PickerState>),
+    /// The New campaign form: the campaign, the faction, the seed (T5-052).
+    NewCampaign(Box<NewCampaignState>),
 }
 
 /// What the main menu shows: the scenario files it found, the mod roots in
@@ -88,8 +93,24 @@ pub enum Transition {
         map: Option<ContentId>,
         blank: Option<BlankMap>,
     },
-    /// Battle or editor: back to the main menu (the session is dropped).
+    /// Battle, editor or campaign: back to the main menu (the session is
+    /// dropped).
     QuitToMenu,
+    /// Main menu: start a campaign on this campaign map as this faction,
+    /// every other the engine's (T5-052). The application applies the
+    /// three campaign transitions itself (`App::apply_transition`): they
+    /// are no-ops to [`AppState::apply`].
+    StartCampaign {
+        map: ContentId,
+        faction: ContentId,
+        seed: u64,
+    },
+    /// Campaign: open the battle the turn waits for, to be fought here;
+    /// the campaign waits beside it.
+    FightCampaignBattle,
+    /// A battle of a campaign that has ended: back to the campaign, which
+    /// takes the result and plays the turn on.
+    ContinueCampaign,
 }
 
 impl AppState {
@@ -111,6 +132,24 @@ impl AppState {
     pub fn session_mut(&mut self) -> Option<&mut BattleHandle> {
         match self {
             AppState::Battle(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    pub fn is_campaign(&self) -> bool {
+        matches!(self, AppState::Campaign(_))
+    }
+
+    pub fn campaign(&self) -> Option<&CampaignSession> {
+        match self {
+            AppState::Campaign(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    pub fn campaign_mut(&mut self) -> Option<&mut CampaignSession> {
+        match self {
+            AppState::Campaign(s) => Some(s),
             _ => None,
         }
     }
@@ -190,11 +229,12 @@ impl AppState {
                     }
                 }
             }
-            (AppState::Battle(_) | AppState::Editor(_), Transition::QuitToMenu) => {
-                AppState::MainMenu(menu())
-            }
+            (
+                AppState::Battle(_) | AppState::Editor(_) | AppState::Campaign(_),
+                Transition::QuitToMenu,
+            ) => AppState::MainMenu(menu()),
             // Starting from a battle, quitting from the menu, or anything
-            // but Quit from the editor is a no-op.
+            // but Quit from the editor or a campaign is a no-op.
             (state, _) => state,
         }
     }
@@ -444,6 +484,44 @@ mod tests {
             }
             _ => panic!("an unknown map must not open the editor"),
         }
+    }
+
+    /// T5-051: a campaign quits to the menu, and nothing else leaves it.
+    #[test]
+    fn a_campaign_quits_to_the_menu_and_ignores_the_rest() {
+        let id = |text: &str| ContentId::new(text).unwrap();
+        let campaign = crate::campaign::CampaignSession::start(
+            game_regs(),
+            &id("rome:mediterranean"),
+            &id("rome:rome"),
+            1,
+            false,
+        )
+        .expect("the flagship's campaign starts");
+        let state = AppState::Campaign(Box::new(campaign));
+        assert!(state.is_campaign() && state.campaign().is_some());
+        assert!(state.session().is_none() && state.editor().is_none());
+        let still = state.apply(
+            Transition::LoadSave(PathBuf::from("quick.ilsv")),
+            failing,
+            no_build,
+            session,
+            no_editor,
+            menu,
+        );
+        assert!(
+            still.is_campaign(),
+            "a battle save is not loaded over a campaign"
+        );
+        let back = still.apply(
+            Transition::QuitToMenu,
+            failing,
+            no_build,
+            failing,
+            no_editor,
+            menu,
+        );
+        assert!(matches!(back, AppState::MainMenu(_)));
     }
 
     #[test]

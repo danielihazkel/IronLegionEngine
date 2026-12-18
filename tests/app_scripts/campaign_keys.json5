@@ -1,0 +1,42 @@
+// Every panel of the campaign as a widget tree (T5-051, REQ-LOC-001): run
+// with `--show-keys`, every string the engine draws is its locale key, and
+// a word of English in a tree is a string that never went through the
+// locale.
+//
+//   il_app --show-keys --campaign rome:mediterranean --faction rome:rome \
+//     --script tests/app_scripts/campaign_keys.json5 --out <dir> --offscreen
+//
+// `crates/il_app/tests/script.rs` reads the trees: no widget of a campaign
+// panel shows anything but keys, numbers and punctuation.
+{
+  script_version: 1,
+  name: "campaign_keys",
+  steps: [
+    // The player's own province and army.
+    { op: "assert", state: "campaign" },
+    { op: "tree", name: "own" },
+    // Orders given: a building and a regiment that can be called off, an
+    // army on the march, a regiment ticked for a split.
+    { op: "click", widget: { id: "campaign_province.tax.0" } },
+    { op: "click", widget: { id: "campaign_province.build.rome:farm_1" } },
+    { op: "click", widget: { id: "campaign_province.recruit.rome:hastati" } },
+    { op: "click", province: "campania", button: "right" },
+    { op: "click", widget: { id: "campaign_army.regiment.3.split" } },
+    { op: "assert", widget: { id: "campaign_army.split" }, enabled: true },
+    { op: "tree", name: "ordered" },
+    // A split, and the two armies joined again.
+    { op: "click", widget: { id: "campaign_army.split" } },
+    { op: "click", widget: { key: "il.campaign.army_row", nth: 1 } },
+    { op: "click", widget: { key: "il.campaign.merge" } },
+    { op: "tree", name: "split_and_merged" },
+    // Another faction's province: what everyone knows of it.
+    { op: "click", province: "attica" },
+    { op: "tree", name: "foreign" },
+    // The next turn: what was seen to happen.
+    { op: "click", widget: { id: "campaign_turn.end_turn" } },
+    { op: "wait", turn: 1 },
+    { op: "key", action: "next_army" },
+    { op: "assert", widget: { id: "campaign_army.general" }, exists: true },
+    { op: "tree", name: "next_turn" },
+  ],
+}

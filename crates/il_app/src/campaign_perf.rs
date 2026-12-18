@@ -40,16 +40,18 @@ const DEFAULT_FRAMES: u32 = 600;
 /// The flags of a campaign's measured run; each needs `--campaign`.
 #[derive(clap::Args, Debug, Clone, Default)]
 pub(crate) struct CampaignPerfArgs {
-    /// With --perf-report: measure the drawing of this campaign map
-    /// (`rome:mediterranean`) in place of a battle (T5-050). The plan is
-    /// counted in frames (--frames); --zoom-sweep takes pixels a map unit
-    /// (0.4 to 16) and --assert the frame metrics. Needs --offscreen.
-    #[arg(long, value_name = "MAP", requires = "perf_report")]
+    /// A campaign map (`rome:mediterranean`). With --faction: play that
+    /// faction's campaign on it (T5-051). With --perf-report: measure the
+    /// drawing of the map in place of a battle (T5-050); the plan is
+    /// counted in frames (--frames), --zoom-sweep takes pixels a map unit
+    /// (0.4 to 16), --assert the frame metrics, and it needs --offscreen.
+    #[arg(long, value_name = "MAP")]
     pub campaign: Option<String>,
     /// The turn the engine plays the campaign to before measuring.
     #[arg(long, requires = "campaign")]
     pub turn: Option<u32>,
-    /// Draw what this faction sees; without it every army is drawn.
+    /// The faction you play (`rome:rome`); in a measured run, the faction
+    /// whose view is drawn (without it every army is drawn).
     #[arg(long, requires = "campaign")]
     pub faction: Option<String>,
     /// Frames measured (default 600), shared equally among the zoom steps.

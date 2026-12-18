@@ -126,7 +126,7 @@
           "required": ["op", "screen"],
           "properties": {
             "op": { "const": "open", "description": "Go to a menu screen, as its button would." },
-            "screen": { "enum": ["main_menu", "scenarios", "custom_battle", "settings", "load", "editor"], "description": "The screen. From a battle or the editor `main_menu` quits to the menu." }
+            "screen": { "enum": ["main_menu", "scenarios", "custom_battle", "settings", "load", "editor", "new_campaign"], "description": "The screen. From a battle, the editor or a campaign `main_menu` quits to the menu. `new_campaign` is the form a campaign is started from (T5-052)." }
           }
         },
         {
@@ -136,12 +136,14 @@
           "properties": {
             "op": { "const": "click", "description": "Press and release a mouse button on a widget or on a point of the ground." },
             "widget": { "$ref": "#/$defs/widget", "description": "The widget to click; give this or ground." },
-            "ground": { "$ref": "#/$defs/ground", "description": "The ground point to click, projected through the current camera; give this or widget." },
+            "ground": { "$ref": "#/$defs/ground", "description": "The ground point to click, projected through the current camera (on a campaign map a point of the map); give this, widget, province or army." },
+            "province": { "type": "string", "pattern": "^[a-z0-9_]+$", "description": "A province of the campaign map on screen, by its id in the map file: the click goes to a point of it that is in view, under no panel and on no army's banner." },
+            "army": { "type": "integer", "minimum": 0, "description": "An army drawn on the campaign map, by its number (the `army.<n>` of the armies panel, `id` in a campaign observation): the click goes to its banner." },
             "button": { "$ref": "#/$defs/button", "description": "The mouse button; default left." },
             "modifiers": { "$ref": "#/$defs/modifiers", "description": "Keys held during the click." },
             "double": { "type": "boolean", "default": false, "description": "A double click." }
           },
-          "oneOf": [{ "required": ["widget"] }, { "required": ["ground"] }]
+          "oneOf": [{ "required": ["widget"] }, { "required": ["ground"] }, { "required": ["province"] }, { "required": ["army"] }]
         },
         {
           "type": "object",
@@ -187,10 +189,11 @@
             "frames": { "type": "integer", "minimum": 1, "description": "This many frames from now." },
             "event": { "type": "string", "pattern": "^[A-Z][A-Za-z]+$", "description": "Until the battle emits an event of this kind, e.g. `Engaged`, `Ended`." },
             "phase": { "enum": ["Deployment", "Battle", "Pursuit", "Ended"], "description": "Until the battle is in this phase." },
-            "state": { "enum": ["main_menu", "battle", "editor"], "description": "Until the application is in this state." },
+            "state": { "enum": ["main_menu", "battle", "editor", "campaign"], "description": "Until the application is in this state." },
+            "turn": { "type": "integer", "minimum": 0, "description": "Until the campaign on screen has reached this turn, counted from 0 at its start (the top bar shows it from 1)." },
             "widget": { "$ref": "#/$defs/widget", "description": "Until this widget exists." },
             "timeout_ticks": { "type": "integer", "minimum": 1, "description": "Limit in ticks for `until_tick`, `event` and `phase`; the script's default otherwise." },
-            "timeout_frames": { "type": "integer", "minimum": 1, "description": "Limit in frames for `state` and `widget`; the script's default otherwise." }
+            "timeout_frames": { "type": "integer", "minimum": 1, "description": "Limit in frames for `state`, `turn` and `widget`; the script's default otherwise." }
           },
           "oneOf": [
             { "required": ["ticks"] },
@@ -199,6 +202,7 @@
             { "required": ["event"] },
             { "required": ["phase"] },
             { "required": ["state"] },
+            { "required": ["turn"] },
             { "required": ["widget"] }
           ]
         },
@@ -235,7 +239,7 @@
             "enabled": { "type": "boolean", "description": "The widget can, or cannot, be used." },
             "value": { "type": ["boolean", "number", "string", "null"], "description": "The widget's value equals this." },
             "text": { "type": "string", "description": "The widget's shown text, in the script's locale, equals this." },
-            "state": { "enum": ["main_menu", "battle", "editor"], "description": "The application is in this state." },
+            "state": { "enum": ["main_menu", "battle", "editor", "campaign"], "description": "The application is in this state." },
             "phase": { "enum": ["Deployment", "Battle", "Pursuit", "Ended"], "description": "The battle is in this phase." },
             "winner": { "type": ["integer", "null"], "minimum": 0, "description": "The ended battle's winning side; null for a draw." }
           },

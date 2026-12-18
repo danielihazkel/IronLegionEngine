@@ -59,6 +59,25 @@ Part two's walkthroughs are numbered checks a person once made at a window. Each
 | §4i.9 | The nav preview shows the bridge open and narrow | `cargo test -p il_tests --test editor` | the map opens clean and is crossed at its crossings |
 | §4i.10 | No error listed; Save writes the map file and the height file into the target folder | `cargo test -p il_app --test script editor_map_passes_and_repeats` | the two files under the mod folder |
 | §4i.11 | `validate` is clean with the mod, the custom battle lists the map and a battle on it is fought to a result | `cargo test -p il_app --test script editor_map_passes_and_repeats`; `cargo test -p il_tests --test editor` | the game loaded with the mod; `a_battle_on_valley_crossing_ends_with_a_winner` |
+| §4j.1 | A campaign opens on the player's first army and its province, with the treasury and the date in the top bar | `cargo test -p il_app --test script campaign_turn_passes_and_repeats` | `tests/app_scripts/campaign_turn.json5`: the tree `start` |
+| §4j.2 | A tax level is set by a click | `cargo test -p il_app --test script campaign_turn_passes_and_repeats` | the level's toggle holds `true`; the line in the turn log |
+| §4j.3 | A building is paid when ordered and paid back when called off in the same turn; another is ordered | `cargo test -p il_app --test script campaign_turn_passes_and_repeats`; `cargo test -p il_app --lib campaign` | the treasury label before and after; the construction row |
+| §4j.4 | A regiment is ordered | `cargo test -p il_app --test script campaign_turn_passes_and_repeats` | the treasury label; the line in the turn log |
+| §4j.5 | A click on a province selects it (another faction's shows only what everyone knows), a click on a banner the army; a right click sends the army, its way and its turns shown | `cargo test -p il_app --test script campaign_turn_passes_and_repeats` | the trees `foreign` and `marching`; the capture `marching` |
+| §4j.6 | End turn plays the turn: the army stands where it was sent, the regiment has trained, the building has a turn less to go, and every order is in the turn log | `cargo test -p il_app --test script campaign_turn_passes_and_repeats` | the tree `next_turn`; the campaign's hash equals that of the same commands given with no window |
+| §4j.7 | No English word in a campaign panel under `--show-keys` | `cargo test -p il_app --test script campaign_panels_show_only_keys` | the 5 trees of `tests/app_scripts/campaign_keys.json5` |
+| §4k.1 | New campaign on the main menu opens a form with the game's campaigns, their factions and a seed; Start opens the campaign | `cargo test -p il_app --test script campaign_battle_is_fought_and_continued`; `cargo test -p il_ui --test campaign the_new_campaign_form_offers_the_games_campaigns_and_their_factions` | `tests/app_scripts/campaign_battle.json5`: the tree `form` |
+| §4k.2 | An army sent into a hostile province stops the turn at the battle's choice, with both forces, the ground, the weather and the odds | `cargo test -p il_app --test script campaign_battle_is_fought_and_continued`; `cargo test -p il_ui --test campaign the_battles_choice_shows_both_forces_and_answers_a_click` | the tree `choice`: a row a regiment of the campaign's own view |
+| §4k.3 | Fight opens the battle with the player on their side; its result screen has Continue alone | `cargo test -p il_app --test script campaign_battle_is_fought_and_continued` | the tree `result`; `--ai 0` has the engine command the player's side |
+| §4k.4 | Continue goes back to the campaign, which takes the result: the province is taken, the log says so, the next turn begins | `cargo test -p il_app --test script campaign_battle_is_fought_and_continued`; `cargo test -p il_app --lib campaign` | the tree `after`; the campaign's hash equals that of the same orders and the same battle with no window |
+| §4k.5 | Letting the engine fight it shows how far the battle has come; stopping the wait takes the formula's result, which is shown before the campaign takes it | `cargo test -p il_app --test script campaign_screens_show_only_keys`; `cargo test -p il_app --lib campaign` | `tests/app_scripts/campaign_screens_keys.json5`: the trees `simulating` and `outcome`; the hash equals the formula's |
+| §4k.6 | The marches of a turn are shown one after the other and a click passes over them | `cargo test -p il_app --lib campaign` | `a_march_is_shown_step_by_step_and_can_be_skipped` |
+| §4k.7 | Escape opens the pause menu on the campaign map: resume, settings, quit to the menu | `cargo test -p il_app --test script campaign_screens_show_only_keys` | the tree `pause` |
+| §4l.1 | The pause menu of the campaign map saves under a name it offers, and refuses a name that is no file's | `cargo test -p il_app --test script campaign_saves_are_written_listed_and_loaded`; `cargo test -p il_ui --test campaign a_campaign_is_saved_by_name_and_its_saves_are_listed` | `tests/app_scripts/campaign_saves.json5`: the tree `save_as`; the file's header |
+| §4l.2 | A turn played on leaves an autosave, a battle of yours one before its choice; three are kept, the newest `autosave_1` | `cargo test -p il_app --lib the_autosaves_are_the_last_three` | five turns: the files of turns 5, 4 and 3 |
+| §4l.3 | Inside a battle of the campaign `Ctrl+S` saves the campaign with the battle in it and `Ctrl+L` comes back to that tick; the battle and then the campaign go on to the same hashes | `cargo test -p il_app --lib a_campaign_saved_inside_a_battle_loads_and_goes_on_to_the_same_hashes`; `cargo test -p il_app --test script campaign_saves_are_written_listed_and_loaded` | Phase 5's exit criterion 2: 800 battle hashes and the campaign's hash after the result; the tree `loaded` |
+| §4l.4 | The load list shows every save, the newest first, a campaign's with its turn; Load opens it on the map or in its battle | `cargo test -p il_app --test script campaign_saves_are_written_listed_and_loaded` | the tree `list`; the final hash is the campaign's as it began |
+| §4l.5 | A save written under other content loads with a warning, at the battle's choice if it was made in a battle; the list says so beforehand | `cargo test -p il_app --lib a_save_under_changed_content_loads_at_the_battles_choice_with_its_warning` | the same game with a mod more |
 
 The application scripts are under `tests/app_scripts/`; `crates/il_app/tests/script.rs` and `crates/il_app/tests/walkthroughs.rs` run them and read what they leave. A script holds a walkthrough's "expect" as a relation (somebody fell, the weaker side lost more, the regiment that fled is gone), not as a number, so a blessed change to a battle's results (§5l) moves the numbers and leaves the checks standing.
 
@@ -352,16 +371,19 @@ cargo run -q -p il_app -- tests/scenarios/move_reform_2000.json5 --script tests/
 cargo run -q -p il_app -- --script tests/app_scripts/mouse_only_battle.json5 --offscreen --adapter software --json    # --out defaults to target/app_script/<the script's stem>
 cargo run -q -p il_app -- --script tests/app_scripts/rebind.json5 --offscreen --adapter software
 cargo run -q -p il_app -- --show-keys --script tests/app_scripts/show_keys.json5 --offscreen --adapter software
+cargo run -q -p il_app -- --campaign rome:mediterranean --faction rome:rome --script tests/app_scripts/campaign_turn.json5 --offscreen --adapter software   # a campaign: a turn by clicks (T5-051)
+cargo run -q -p il_app -- --ai 0 --script tests/app_scripts/campaign_battle.json5 --offscreen --adapter software   # a campaign's battle fought and continued from (T5-052)
+cargo run -q -p il_app -- --campaign rome:mediterranean --faction rome:rome --ai 0 --script tests/app_scripts/campaign_saves.json5 --offscreen --adapter software   # a campaign saved and loaded, in a battle too (T5-041)
 cargo run -q -p il_app -- --content-root games/<id> --script games/<id>/app_scripts/first_battle.json5 --offscreen
 cargo run -q -p il_app -- --script tests/app_scripts/mouse_only_battle.json5      # in a window (Windows): watch it; its shots are skipped
 cargo run -q -p il_app -- shot tests/scenarios/ai_skirmish_300.json5 --tick 900 --ui --out target/shots --adapter software   # one tick of a battle with its panels
 ```
 
-A script (`docs/schemas/app-script.schema.json`, Agent Interface Spec §7.2) is a list of steps: `open` a menu screen, `click` a widget or a point of the ground, `drag` on the ground, `set` a widget's value, `key` a bound action, `wait` for ticks, an event, a phase, a state or a widget, `shot` the frame, write its widget `tree`, `assert`, `quit`. The run prints a line a step (`step 4 click: ok`) and stops at the first that fails with exit code 1, its index and why (`step 12 (drag): the ground point (200, 280) is outside the camera's view, which shows x 232 to 568, y 90 to 510`); `il_cli explain app.point_out_of_view` says more. Widgets are named by id (`menu.custom_battle`, `cards.0`, `settings.binding.pause.key.0`) or by the locale key of what they show (`il.menu.custom_battle`): put a `tree` step where you are and read `<name>.tree.json` for the ids the screen has, with each widget's text, value, rectangle and whether it is enabled.
+A script (`docs/schemas/app-script.schema.json`, Agent Interface Spec §7.2) is a list of steps: `open` a menu screen, `click` a widget, a point of the ground, or on a campaign map a `province` by its id or an `army` by its number, `drag` on the ground, `set` a widget's value, `key` a bound action, `wait` for ticks, an event, a phase, a state, a campaign's `turn` or a widget, `shot` the frame, write its widget `tree`, `assert`, `quit`. The run prints a line a step (`step 4 click: ok`) and stops at the first that fails with exit code 1, its index and why (`step 12 (drag): the ground point (200, 280) is outside the camera's view, which shows x 232 to 568, y 90 to 510`); `il_cli explain app.point_out_of_view` says more. Widgets are named by id (`menu.custom_battle`, `cards.0`, `settings.binding.pause.key.0`) or by the locale key of what they show (`il.menu.custom_battle`): put a `tree` step where you are and read `<name>.tree.json` for the ids the screen has, with each widget's text, value, rectangle and whether it is enabled.
 
 Without a window (`--offscreen`) frames last a sixtieth of a second by count, not by the clock, the battle steps inside the frame, and the same script gives the same trees, tick and state hash every time; only the frames a `shot` captures are drawn, so a long battle takes seconds. The settings are the defaults unless `--settings` names a file, and what the run saves (a settings file, replays, a quick save) goes under `--out`.
 
-The scripts under `tests/app_scripts/` are the checks of this document (§1a has the table). Five needed hands: `drag_formation` is §4, `mouse_only_battle` is §4f, `rebind` is §2a, `editor_map` is §2b and §4i (it takes `--mod <a mod folder>` to save into; the script's head says what the folder holds), `show_keys` is the last line of §4f; `cargo test -p il_app --test script` runs them all twice and reads what they wrote. Eight needed eyes (T4-052): `melee_check` (§4a), `volley_check` (§4b), `rout_check` (§4c), `hill_check` (§4d), `ai_check` (§4e), `battle_panels` (the rest of §4f), `save_load` and `replay_playback` (§4g); each names in its head the scenario it is run with, and `cargo test -p il_app --test walkthroughs` runs them and reads their trees, captures, saves and replays. A double click rests two thirds of a second before its first press: the UI library counts a third click within 0.6 s of the first as a triple, wherever the first landed. A game's own scripts are in its `app_scripts/` and start at the main menu; `il_cli accept` plays each (§5k, the row `app_scripts`).
+The scripts under `tests/app_scripts/` are the checks of this document (§1a has the table). Five needed hands: `drag_formation` is §4, `mouse_only_battle` is §4f, `rebind` is §2a, `editor_map` is §2b and §4i (it takes `--mod <a mod folder>` to save into; the script's head says what the folder holds), `show_keys` is the last line of §4f; `cargo test -p il_app --test script` runs them all twice and reads what they wrote. Two are the campaign's (T5-051, §4j), started with `--campaign rome:mediterranean --faction rome:rome`: `campaign_turn` plays a turn by clicks and `campaign_keys`, with `--show-keys`, takes a tree of every campaign panel. Two more start in the main menu (T5-052, §4k): `campaign_battle` (with `--ai 0`) starts a campaign from the form, attacks, fights the battle and continues, and `campaign_screens_keys` (with `--show-keys`) takes a tree of every screen that waits over the campaign's map. `campaign_saves` (with `--campaign`, `--faction` and `--ai 0`, T5-041, §4l) saves a campaign by name, quick-saves inside its battle, loads that, and opens the first save from the list. Eight needed eyes (T4-052): `melee_check` (§4a), `volley_check` (§4b), `rout_check` (§4c), `hill_check` (§4d), `ai_check` (§4e), `battle_panels` (the rest of §4f), `save_load` and `replay_playback` (§4g); each names in its head the scenario it is run with, and `cargo test -p il_app --test walkthroughs` runs them and reads their trees, captures, saves and replays. A double click rests two thirds of a second before its first press: the UI library counts a third click within 0.6 s of the first as a triple, wherever the first landed. A game's own scripts are in its `app_scripts/` and start at the main menu; `il_cli accept` plays each (§5k, the row `app_scripts`).
 
 ### 5n. Campaign maps from a script (`il_cli campaign map`, T5-013)
 
@@ -511,7 +533,7 @@ CI (`.github/workflows/ci.yml`) starts on a push to `main` or to a game's branch
 - `docs/evidence/phase2/`: the machine delta, the 10k fight's stage table before and after T2-111, the band table at the close-out and the owner's 10k profiler screenshot.
 - `docs/evidence/phase3/`: the performance reports of the three tiers made by `il_app --perf-report` (T4-032: `perf_2k.json`, `perf_10k.json`, `lod_20k_threaded.json`), the machine notes and bench deltas, the 20k fight's stage table, the 32k memory figure and the report of the cap battle's 3,000 ticks in the application (`cap_32768_app.json`, T3-025's command twin), the mixed-regiment band, and the owner's screenshots: `profiler_20k.png` (the 20k fight), `profiler_10k_threaded.png` (the 10k fight with the render thread, T3-030), `lod_20k.md` (the 20k fight's frame rate at every zoom tier, T3-031).
 - `benches/baseline.json`: stage timings on the target machine.
-- `replays/` and `saves/` under the working directory (ignored by git): every battle's replay and the quick save (T2-101).
+- `replays/` and `saves/` under the working directory (ignored by git): every battle's replay and the quick save (T2-101), and a campaign's saves (T5-041, §4l): `campaign_quick.ilsv`, `autosave_1.ilsv` to `autosave_3.ilsv` and the ones you name.
 - `settings.json5` in the user's config directory (§2): the UI scale, video and audio values, the rebound keys (T2-091).
 - `game/`: the flagship game as a mod; `game/content/rules/*.json5` hold every engine tunable.
 - `games/<id>/`: any other game, made by `il_cli new game <id>` (§5j); `templates/game/` holds what a new game starts from.
@@ -526,15 +548,16 @@ How to run the application, its keys, and the walkthroughs a person can watch. N
 cargo run --release -p il_app -- tests/scenarios/move_reform_2000.json5 --threads 8
 ```
 
-- The positional argument is a scenario file. Without it the main menu opens (T2-091): **Custom battle** builds a battle in the menu (map, weather, seed, time limit, two to four sides with a faction, a controller, a general and roster rows; Start opens it in Deployment; Save writes it as a scenario file so it appears in the list), **Scenario file** lists every `*.json5` under `tests/scenarios/` (change the folder with `--scenarios-dir`; with `--content-root games/<id>` it is that game's own `scenarios/`, T4-012), **Load battle** lists the saves under `saves/`, **Map editor** opens the map editor (§2b), **Settings** opens the settings screen (§2a).
+- The positional argument is a scenario file. Without it the main menu opens (T2-091): **New campaign** (when the game has a campaign, T5-052) asks for the campaign, your faction and a seed, and Start opens it (§4j, §4k), **Custom battle** builds a battle in the menu (map, weather, seed, time limit, two to four sides with a faction, a controller, a general and roster rows; Start opens it in Deployment; Save writes it as a scenario file so it appears in the list), **Scenario file** lists every `*.json5` under `tests/scenarios/` (change the folder with `--scenarios-dir`; with `--content-root games/<id>` it is that game's own `scenarios/`, T4-012), **Load a save** lists the saves under `saves/`, battles' and campaigns', the newest first (§4l), **Map editor** opens the map editor (§2b), **Settings** opens the settings screen (§2a).
 - `--settings <file>` points at a settings file; without it the app reads `%APPDATA%\IronLegion\settings.json5` (Windows), `$XDG_CONFIG_HOME/IronLegion/settings.json5` or `~/.config/IronLegion/settings.json5` elsewhere, and `./settings.json5` when none of those variables is set. A missing file means the defaults.
 - `--threads 8` runs the sim on eight workers; the default is one thread.
 - `--mod <folder>` loads an extra mod after the game, repeatable (see §6).
 - `--ai <player>` hands that player's sides to the engine AI at tick 1, repeatable (T2-081): `--ai 1` turns any two-player scenario into a fight against the AI. The engine's sides deploy and confirm by themselves; the AI's commands join the command count in the title.
+- `--campaign <map> --faction <id>` starts a campaign on that campaign map with that faction yours and every other the engine's (T5-051, §4j): `--campaign rome:mediterranean --faction rome:rome`. `--seed <n>` seeds it (default 1); `--debug-view` lets the engine factions' choices be shown (`Ctrl+F6`). In a battle fought from a campaign the attacker is player 0 and the defender player 1, so `--ai 0` hands your own attacks to the engine too.
 - `--show-keys` shows localisation keys instead of text, to spot a label that bypasses the locale.
 - `--content-root <folder>` points at a different game root (default `game`).
 - `--replay <file.ilrp>` watches a recorded battle instead of playing one (T2-101): no orders are taken, the camera, pause and speed still work, and the title shows `replay 120/600`, then `replay OK` or `replay MISMATCH at tick N`.
-- `--replays-dir <folder>` (default `replays`) is where every battle's replay lands, `--saves-dir <folder>` (default `saves`) where the quick save lives (§4g).
+- `--replays-dir <folder>` (default `replays`) is where every battle's replay lands, `--saves-dir <folder>` (default `saves`) where the quick save lives (§4g) and a campaign's saves (§4l).
 - `--mute` starts with the master volume at 0 (T2-100); the settings file is untouched. Without an audio device the terminal prints `audio disabled: …` once and everything else works.
 - `--single-thread-render` keeps the renderer on the main thread (T3-030). By default the GPU work runs on a render thread: the main thread builds the frame and hands it over, then waits until it was picked up, at most one display period; if the GPU falls behind, the newest frame replaces the waiting one (the profiler counts it as dropped). The flag exists for debugging and for a machine whose surface must stay on the main thread; nothing but the profiler's render row changes.
 - `--single-thread-sim` steps the battle on the main thread (T3-032). By default the sim runs on a thread of its own and the main thread draws the newest tick it published, moving the soldiers smoothly between ticks, so a slow tick (the 20k fight's 41 ms) no longer slows the frame rate. With the flag the sim steps inside the frame as before Phase 3's T3-032; use it for debugging or to compare. Hashes, replays and saves are the same either way: a replay the threaded application writes verifies with `il_cli replay <file> --verify` and ends on the hash `il_cli run` prints for that tick (checked at T3-032's close on 595 ticks of the 10k fight). The 20k fight's frame rates with the sim thread are in `docs/evidence/phase3/lod_20k_threaded.json` (§5b).
@@ -594,8 +617,21 @@ Every key comes from the engine's default bindings (`crates/il_data/engine/input
 | Pause | `Space`, or the HUD button |
 | Speed | `Ctrl+=` / `Ctrl+-` or the numpad `+` / `-`, or the HUD buttons |
 | Pause menu: resume, surrender, quit to the menu | `Escape`, or the HUD's Menu button (T2-090; the battle pauses while it is open) |
-| Quick save / quick load | `Ctrl+S` writes `saves/quick.ilsv`, `Ctrl+L` continues from it (T2-101; the event panel confirms the write) |
+| Quick save / quick load | `Ctrl+S` writes `saves/quick.ilsv`, `Ctrl+L` continues from it (T2-101; the event panel confirms the write). In a battle of a campaign both are the campaign's: `saves/campaign_quick.ilsv`, with the battle in it (T5-041) |
 | Map editor (§2b) | `Ctrl+S` saves into the target folder, `Ctrl+Z` undo, `Ctrl+Y` or `Ctrl+Shift+Z` redo, `Escape` the editor menu, `F5` the nav preview (T3-063, in every build); left-click or left-drag paints or places and right-click finishes or deletes (`editor_paint`, `editor_alt`), `]` / `[` grow and shrink the brush (T3-061) |
+
+On the campaign map (T5-051) the pointer and the camera work as in a battle, with north always up:
+
+| Action | Keys |
+|---|---|
+| Pan, zoom | as in a battle (`W A S D`, the window's edge, middle-drag; the wheel, `=` / `-`); no rotation |
+| Select an army, or the province under the pointer | left-click its banner, or the province |
+| Send the selected army | right-click a province: it takes the cheapest way; the way and its turns are shown while the pointer is over a province. A right-click on the province it stands in halts it |
+| Select your next army | `Tab` (the camera goes to it) |
+| End the turn | `Enter`, or the End turn button. The marches you can see are then shown one after the other; a click on the map or `Enter` passes over them |
+| Pause menu: resume, save (under a name), load, settings, quit to the menu | `Escape` |
+| Quick save / quick load of the campaign | `Ctrl+S` writes `saves/campaign_quick.ilsv` (the log says so), `Ctrl+L` opens it |
+| What the engine's factions chose (`--debug-view` only) | `Ctrl+F6` |
 
 Only your own regiments (player 0 in the scenarios) can be selected. A single selected regiment that is right-dragged gets its rank count from the drag width; two or more get a battle line. The selection card at the bottom lists each selected regiment's soldiers, formation, order, morale (value and state), fatigue state (fresh, active, tired, exhausted; T2-040), the ability slots with their cooldowns and the active status effects with their remaining seconds (T2-050). A refused ability (on cooldown, engaged, out of range) shows in the event panel.
 
@@ -765,3 +801,61 @@ cargo run --release -p il_app -- --mod path/to/mymod --threads 8
 The game ships one map made this way, `rome:valley_crossing` (**Valley Crossing** in the custom battle picker, T3-064). Since T4-043 the steps above are written down as a map script, `game/maps_src/valley_crossing.json5`, one operation per step (§5h), and `cargo run -q -p il_cli -- map apply game/maps_src/valley_crossing.json5 --out game` makes the committed files from it through the same session calls the tool panel makes; the push-time test `cargo test -p il_tests --test map_script` fails if they drift from the script. The check that the map loads and is fought on needs no window (T3-064's Done when): `cargo test -p il_tests --test editor` (the map opens clean and is crossed at its crossings; a battle on it ends with a winner), `cargo run -p il_cli -- validate game/ --deny-warnings`, and `cargo test -p il_app --test shot`, whose `valley_bridge` capture (§5a; `docs/evidence/phase3/valley_bridge.png` is the picture) must hold both armies and the bridge. To look at it by hand: Main menu → **Map editor** → pick `rome:valley_crossing` (Checks lists nothing; `F5` shows the bridge corridor), then **Custom battle** → map Valley Crossing → start, deploy, and fight to the result screen.
 
 Things that would be wrong: Save enabled with an error listed, a painted forest whose edge moved after Save, a bridge that a regiment walks around instead of crossing (narrower than 8 m, or not covering the river's width), or a road drawn over a bridge hiding the bridge's colour.
+
+### 4j. A turn of the campaign (Phase 5, T5-051)
+
+*Optional. The command that holds this check: `cargo test -p il_app --test script campaign_turn_passes_and_repeats` and `cargo test -p il_app --test script campaign_panels_show_only_keys` (§1a has every item's).*
+
+```
+cargo run --release -p il_app -- --campaign rome:mediterranean --faction rome:rome
+```
+
+Expect, in order (`tests/app_scripts/campaign_turn.json5` does all of it without a hand, §5m):
+
+1. The map of the Mediterranean, flat and north up, with Latium selected and Rome's army beside its settlement. Top bar: `Rome`, `Spring, 280 BC · turn 1`, `Treasury 2000` and what a turn brings. Left: the province with its people, public order, taxes, buildings and recruitment. Right: the armies in it and the selected army's regiments. Bottom: the turn log and **End turn**.
+2. Click **high** beside Taxes: public order drops, the income line rises, the log says so.
+3. Click **Market**: the treasury falls by its price at once and a **Call off** button stands beside the building; click it and the gold is back. Click **Farms**.
+4. Click **Velites** under Recruitment: paid at once, one turn to train.
+5. Click Campania: its panel. Click Thrace: only its owner, settlement, ground and goods, since it is not yours. Click the banner in Latium: the army is selected again. Move the pointer over Etruria: a line shows the way and `turns: 1`. Right-click: the army's panel says `Marching to Etruria`, with **Halt** to call it off.
+6. Click **End turn** (or `Enter`): the date is `Summer, 280 BC · turn 2`, the army stands in Etruria, the log lists the velites trained and what was seen of the other factions, and Latium's farms have one turn left.
+7. Start again with `--show-keys`: every label is a key (`il.campaign.end_turn`), with numbers and punctuation only.
+
+A battle of yours stops the turn at its choice (§4k). `--debug-view` lets `Ctrl+F6` show what each engine faction chose at its last turn; the window's title then says the view is not what a player may know.
+
+### 4k. A battle from the campaign (Phase 5, T5-052)
+
+*Optional. The command that holds this check: `cargo test -p il_app --test script campaign_battle_is_fought_and_continued` and `cargo test -p il_app --test script campaign_screens_show_only_keys` (§1a has every item's).*
+
+```
+cargo run --release -p il_app -- --threads 8
+```
+
+Expect, in order (`tests/app_scripts/campaign_battle.json5` does items 1 to 4 without a hand, with `--ai 0` so that the engine commands your side of the battle too, §5m):
+
+1. Main menu → **New campaign**: the campaign (`Mediterranean`), your faction (`Rome`) and a seed → **Start**. The campaign opens as in §4j.
+2. Select the army, right-click Samnium, which the rebels hold, and end the turn. The army is shown marching, then the turn stops: `Rome attacks Rebels in Samnium`, the battle map and the weather, each side's strength and the attacker's chances in a hundred by the formula, and both forces regiment by regiment, the garrison included. The panels take no order while the battle waits.
+3. **Fight the battle**: the battle opens in Deployment with you on the attacker's side and the engine on the other. Fight it (or surrender from the pause menu, which is a defeat the campaign takes). The result screen has **Continue the campaign** and no rematch.
+4. **Continue**: the campaign map is back where you left it, the log says who won and that `Rome took Samnium from Rebels` if you did, and the turn plays on to the next one's orders.
+5. At another battle choose **Let the engine fight it**: a bar shows the tick the battle has reached and each side's soldiers; **Stop waiting** takes the formula's result in its place. Either way the result is shown before the campaign takes it. **Take the formula's result** shows it at once.
+6. End a turn with armies of others in sight: each march is shown in the order it was made; click the map to pass over them.
+7. `Escape` on the campaign map: Resume, Settings, Quit to the menu. Quitting from a battle of the campaign leaves the campaign too.
+
+Things that would be wrong: an order taken while a battle waits; a result applied before it was shown; the campaign back at turn 1 after a battle; a rematch offered on a campaign's battle.
+
+### 4l. Saving and loading a campaign (Phase 5, T5-041)
+
+*Optional. The command that holds this check: `cargo test -p il_app --test script campaign_saves_are_written_listed_and_loaded` and `cargo test -p il_app --lib a_campaign_saved_inside_a_battle_loads_and_goes_on_to_the_same_hashes` (§1a has every item's).*
+
+```
+cargo run --release -p il_app -- --campaign rome:mediterranean --faction rome:rome --threads 8
+```
+
+Expect, in order (`tests/app_scripts/campaign_saves.json5` does items 1, 3 and 4 without a hand):
+
+1. `Escape` → **Save**: a name is offered (`rome_280_bc_spring`); type another and **Save**. The log says `Saved as <name>.ilsv`, and the file is under `saves/`. A name with a `/` or a dot, or an autosave's or a quick save's name, shows why it cannot be used and Save is greyed. A name that exists says that it will be replaced.
+2. Play a few turns. Under `saves/` there are `autosave_1.ilsv` (the newest), `autosave_2.ilsv` and `autosave_3.ilsv`, never more: one is taken each time a turn has been played, and one when the turn stops at a battle of yours, before you choose.
+3. March into a hostile province and choose **Fight the battle**. In the battle press `Ctrl+S` (the event panel, `F12`, prints `Quick save written to saves\campaign_quick.ilsv`), fight on, press `Ctrl+L`: the battle is back at the saved moment, and it goes on to the campaign as before. The battle's pause menu has **Save** and **Load** too.
+4. `Escape` → **Load** (or the main menu's **Load a save**, or **Load a save** on the defeat screen): every save, the newest first, with its kind, its turn, the battle's clock for one made in a battle, and what it holds. **Load** opens a campaign's save on its map, or in its battle with the campaign behind it; the log begins `Loaded <file>`.
+5. Change a number in a unit's file and load a save made in a battle: the list says `Loads with a warning: the game's files have changed since the save was written`, the load opens the campaign at the battle's choice and not in the battle, and the log says the battle is not continued.
+
+Things that would be wrong: a fourth autosave; a campaign that loads at another turn than its row says; a battle that loads at tick 0; a load under changed content that drops you into the old battle.

@@ -125,6 +125,12 @@ enum Step {
         widget: Option<WidgetRef>,
         #[serde(default)]
         ground: Option<Ground>,
+        /// A province of the campaign map, by its id in the map file.
+        #[serde(default)]
+        province: Option<String>,
+        /// An army drawn on the campaign map, by its number.
+        #[serde(default)]
+        army: Option<u32>,
         #[serde(default)]
         button: ButtonName,
         #[serde(default)]
@@ -164,6 +170,9 @@ enum Step {
         phase: Option<String>,
         #[serde(default)]
         state: Option<String>,
+        /// Until the campaign has reached this turn (0 at its start).
+        #[serde(default)]
+        turn: Option<u32>,
         #[serde(default)]
         widget: Option<WidgetRef>,
         #[serde(default)]
@@ -412,6 +421,7 @@ fn state_name(app: &App) -> &'static str {
         AppState::MainMenu(_) => "main_menu",
         AppState::Battle(_) => "battle",
         AppState::Editor(_) => "editor",
+        AppState::Campaign(_) => "campaign",
     }
 }
 
@@ -425,10 +435,15 @@ fn screen_name(app: &App) -> &'static str {
             MenuScreen::Settings(_) => "settings",
             MenuScreen::Load(_) => "load",
             MenuScreen::Editor(_) => "editor",
+            MenuScreen::NewCampaign(_) => "new_campaign",
         },
         AppState::Battle(session) => {
             if app.battle_ui.settings.is_some() {
                 "settings"
+            } else if app.battle_ui.save_as.is_some() {
+                "save_as"
+            } else if app.battle_ui.load_list.is_some() {
+                "load"
             } else if session.result().is_some() {
                 "result"
             } else if app.battle_ui.pause_open {
@@ -438,11 +453,38 @@ fn screen_name(app: &App) -> &'static str {
             }
         }
         AppState::Editor(_) => "map",
+        // T5-052: the screen that waits over the campaign's map, if one does.
+        AppState::Campaign(session) => {
+            use crate::campaign::Dialog;
+            if app.battle_ui.settings.is_some() {
+                "settings"
+            } else if app.battle_ui.save_as.is_some() {
+                "save_as"
+            } else if app.battle_ui.load_list.is_some() {
+                "load"
+            } else if app.battle_ui.pause_open {
+                "pause_menu"
+            } else {
+                match session.dialog() {
+                    Dialog::None => "map",
+                    Dialog::Choice => "battle_choice",
+                    Dialog::Simulating => "simulating",
+                    Dialog::Outcome => "result",
+                    Dialog::Defeat => "defeat",
+                    Dialog::Victory => "victory",
+                }
+            }
+        }
     }
 }
 
 fn tick_of(app: &App) -> Option<u32> {
     app.state.session().map(|s| s.view().tick().0)
+}
+
+/// The campaign's turn, 0 at its start.
+fn turn_of(app: &App) -> Option<u32> {
+    app.state.campaign().map(|s| s.turn())
 }
 
 fn held_json(value: &Held) -> Value {
@@ -586,7 +628,8 @@ impl ScriptRun {
         let state_hash = app
             .state
             .session_mut()
-            .and_then(|s| s.call(|s| s.world.hash().0));
+            .and_then(|s| s.call(|s| s.world.hash().0))
+            .or_else(|| app.state.campaign().map(|s| s.hash().0));
         self.facts = json!({
             "state": state_name(app),
             "screen": screen_name(app),
@@ -594,6 +637,10 @@ impl ScriptRun {
             "state_hash": state_hash.map(hash_text),
             "frames": app.frames,
         });
+        // A campaign's run says the turn it came to.
+        if let (Some(turn), Some(facts)) = (turn_of(app), self.facts.as_object_mut()) {
+            facts.insert("turn".to_string(), json!(turn));
+        }
     }
 
     /// Ends a run the application left before the script did (its window
@@ -757,6 +804,80 @@ impl ScriptRun {
         Ok(at)
     }
 
+    /// The pixel of the frame a click on a province or on an army of the
+    /// campaign map goes to: a point of the province that is under no
+    /// panel and on no banner, or the middle of the army's banner.
+    fn campaign_point(
+        app: &mut App,
+        province: Option<&str>,
+        army: Option<u32>,
+    ) -> Result<Vec2, Fail> {
+        let screen = app.screen();
+        let state = state_name(app);
+        let camera = app.view_camera();
+        let (Some(session), Some(camera)) = (app.state.campaign(), camera) else {
+            return fail(
+                codes::APP_STEP_FAILED,
+                format!(
+                    "a province or an army is clicked on a campaign's map; the application is in the state {state}"
+                ),
+            );
+        };
+        if let Some(id) = army {
+            return match session.markers.iter().find(|(a, _)| u32::from(a.0) == id) {
+                Some((_, at)) => Ok(*at),
+                None => fail(
+                    codes::APP_STEP_FAILED,
+                    format!(
+                        "no army {id} is drawn on the map; drawn are: {}",
+                        session
+                            .markers
+                            .iter()
+                            .map(|(a, _)| a.0.to_string())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ),
+                ),
+            };
+        }
+        let name = province.unwrap_or_default();
+        let Some(id) = session.world.province_of(name) else {
+            return fail(
+                codes::APP_STEP_FAILED,
+                format!(
+                    "the campaign map has no province {name:?}; it has: {}",
+                    session
+                        .world
+                        .map()
+                        .provinces
+                        .iter()
+                        .map(|p| p.id.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            );
+        };
+        // A point under a panel is the panel's: a player could not click
+        // the map there.
+        let free = |at: Vec2| {
+            app.ui.as_ref().is_none_or(|ui| {
+                let scale = ui.ctx().pixels_per_point();
+                ui.ctx()
+                    .layer_id_at(egui::pos2(at.x / scale, at.y / scale))
+                    .is_none_or(|layer| layer.order == egui::Order::Background)
+            })
+        };
+        match session.province_point(id, &camera, screen, free) {
+            Some(at) => Ok(at),
+            None => fail(
+                codes::APP_POINT_OUT_OF_VIEW,
+                format!(
+                    "no point of the province {name:?} is in view, under no panel and on no army's banner; move the camera (the `camera_*` actions) or click another"
+                ),
+            ),
+        }
+    }
+
     /// Plays the next batch of the step's input; `Done` after the frame
     /// that followed the last.
     fn play(&mut self, app: &mut App) -> Result<Progress, Fail> {
@@ -825,6 +946,8 @@ impl ScriptRun {
             Step::Click {
                 widget,
                 ground,
+                province,
+                army,
                 button,
                 modifiers,
                 double,
@@ -838,10 +961,13 @@ impl ScriptRun {
                             self.over_widget(&w, app)?
                         }
                         (None, Some(p)) => Self::project(app, *p)?,
+                        (None, None) if province.is_some() || army.is_some() => {
+                            Self::campaign_point(app, province.as_deref(), *army)?
+                        }
                         (None, None) => {
                             return fail(
                                 codes::APP_STEP_FAILED,
-                                "a click needs a widget or a ground point",
+                                "a click needs a widget, a ground point, a province or an army",
                             );
                         }
                     };
@@ -1094,6 +1220,7 @@ impl ScriptRun {
             event,
             phase,
             state,
+            turn,
             widget,
             timeout_ticks,
             timeout_frames,
@@ -1102,6 +1229,30 @@ impl ScriptRun {
             return Ok(Progress::Done);
         };
         let waited = self.scratch.frames;
+        if let Some(wanted) = turn {
+            let Some(now) = turn_of(app) else {
+                return fail(
+                    codes::APP_STEP_FAILED,
+                    format!(
+                        "a wait on a turn needs a campaign; the application is in the state {}",
+                        state_name(app)
+                    ),
+                );
+            };
+            // The turn is reached once its marches were shown and the
+            // campaign waits for the player again (T5-052).
+            let waits = app.state.campaign().is_some_and(|s| s.idle());
+            if now >= *wanted && waits {
+                return Ok(Progress::Done);
+            }
+            if waited > self.timeout_frames(*timeout_frames) {
+                return fail(
+                    codes::APP_TIMEOUT,
+                    format!("the campaign is in turn {now} after {waited} frames, not {wanted}"),
+                );
+            }
+            return Ok(Progress::Frame);
+        }
         if let Some(n) = frames {
             return Ok(if waited >= *n {
                 Progress::Done
@@ -1357,7 +1508,7 @@ impl ScriptRun {
             })
             .collect();
         let (w, h) = app.surface_size;
-        json!({
+        let mut tree = json!({
             "tree_version": 1,
             "frame": app.frames.saturating_sub(1),
             "tick": tick_of(app),
@@ -1367,7 +1518,11 @@ impl ScriptRun {
             "pixels_per_point": (f64::from(scale) * 1000.0).round() / 1000.0,
             "locale": app.regs.locale.language(),
             "widgets": widgets,
-        })
+        });
+        if let (Some(turn), Some(tree)) = (turn_of(app), tree.as_object_mut()) {
+            tree.insert("turn".to_string(), json!(turn));
+        }
+        tree
     }
 
     fn write_tree(&mut self, name: &str, app: &App) -> Result<(), Fail> {
@@ -1439,7 +1594,13 @@ impl ScriptRun {
                 );
             }
         };
-        let covered = coverage(&image, ClearColour::FIELD);
+        // A campaign's frame is cleared to the sea.
+        let clear = if app.state.is_campaign() {
+            ClearColour::SEA
+        } else {
+            ClearColour::FIELD
+        };
+        let covered = coverage(&image, clear);
         let image_path = self.out.join(format!("{name}.png"));
         let sidecar_path = self.out.join(format!("{name}.json"));
         let screen = app.screen();

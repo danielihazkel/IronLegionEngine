@@ -275,6 +275,10 @@ pub struct ArmyDraw {
     /// A general of rank above captain carries a mark.
     pub general_rank: u8,
     pub selected: bool,
+    /// On its way into `province` (T5-052, the replay of a turn's
+    /// marches): the province it left and how far it has come, 0 there
+    /// to 255 here. `None` for an army that stands.
+    pub marching: Option<(ProvinceId, u8)>,
 }
 
 /// What one frame of the campaign map shows.
@@ -351,6 +355,7 @@ pub fn build_campaign_snapshot(input: &CampaignSnapshotInput<'_>, out: &mut Camp
             colour: faction_tint(input.view, input.regs, a.faction),
             general_rank: a.general_rank,
             selected: input.selected_army == Some(a.id),
+            marching: None,
         });
     }
 }
@@ -361,12 +366,18 @@ pub fn settlement_half(tier: u8) -> f32 {
 }
 
 /// Where an army's banner is drawn: beside its province's settlement, the
-/// armies of a province side by side.
+/// armies of a province side by side; one that is marching, on the
+/// straight line from the settlement it left.
 pub fn army_marker(mesh: &CampaignMesh, camera: &Camera, screen: Vec2, army: &ArmyDraw) -> Vec2 {
-    let at = mesh
-        .provinces
-        .get(usize::from(army.province.0))
-        .map_or(Vec2::ZERO, |p| p.settlement);
+    let site = |p: ProvinceId| {
+        mesh.provinces
+            .get(usize::from(p.0))
+            .map_or(Vec2::ZERO, |p| p.settlement)
+    };
+    let mut at = site(army.province);
+    if let Some((from, done)) = army.marching {
+        at = site(from).lerp(at, f32::from(done) / 255.0);
+    }
     camera.world_to_screen(at, 0.0, screen)
         + Vec2::new(ARMY_FIRST + ARMY_STEP * f32::from(army.slot), -6.0)
 }
@@ -583,6 +594,62 @@ pub fn campaign_scene(
     }
 }
 
+/// The part of a march this turn covers, and the rest of it.
+const MARCH_NOW: [u8; 4] = [255, 236, 140, 255];
+const MARCH_LATER: [u8; 4] = [170, 158, 124, 255];
+const MARCH_WIDTH: f32 = 3.0;
+
+/// Draws an army's way over a frame's `overlay` (T5-051): from the
+/// province `from` through each of `path`, by way of the borders' marks
+/// as the roads run, the first `reach` steps (those this turn covers)
+/// brighter than the rest. Nothing is cleared: it comes after
+/// [`campaign_scene`].
+pub fn march_scene(
+    mesh: &CampaignMesh,
+    camera: &Camera,
+    screen: Vec2,
+    from: ProvinceId,
+    path: &[ProvinceId],
+    reach: u16,
+    overlay: &mut PolygonScene,
+) {
+    let project = |p: Vec2| camera.world_to_screen(p, 0.0, screen);
+    let settlement = |p: ProvinceId| mesh.provinces.get(usize::from(p.0)).map(|s| s.settlement);
+    let mut at = from;
+    for (i, step) in path.iter().enumerate() {
+        let (Some(a), Some(b)) = (settlement(at), settlement(*step)) else {
+            return;
+        };
+        let colour = if i < usize::from(reach) {
+            MARCH_NOW
+        } else {
+            MARCH_LATER
+        };
+        let mark = mesh
+            .edges
+            .iter()
+            .find(|e| (e.a, e.b) == (at.0, step.0) || (e.a, e.b) == (step.0, at.0))
+            .map_or((a + b) * 0.5, |e| e.mark);
+        thick(overlay, project(a), project(mark), MARCH_WIDTH, colour);
+        thick(overlay, project(mark), project(b), MARCH_WIDTH, colour);
+        at = *step;
+    }
+    // The end of the way: a square where the army is going.
+    if let Some(end) = settlement(at).filter(|_| !path.is_empty()) {
+        let c = project(end);
+        plate(
+            overlay,
+            c - Vec2::splat(3.0),
+            c + Vec2::splat(3.0),
+            if path.len() <= usize::from(reach) {
+                MARCH_NOW
+            } else {
+                MARCH_LATER
+            },
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -731,6 +798,7 @@ mod tests {
                 colour: [40, 40, 200],
                 general_rank: rank,
                 selected: slot == 1,
+                marching: None,
             });
         }
         campaign_scene(&snapshot, &mesh, &camera, SCREEN, &mut fills, &mut overlay);
@@ -752,6 +820,44 @@ mod tests {
     /// triangles of each cover its outline's area, lie inside it, and
     /// number two fewer than its points. The flagship's 20 provinces and
     /// the 90 of the generated test campaign.
+    /// T5-052: an army on its way is drawn on the line from the
+    /// settlement it left to the one it goes to.
+    #[test]
+    fn a_marching_army_is_drawn_on_its_way() {
+        let mesh = mesh();
+        let camera = Camera::campaign_fit(mesh.size, SCREEN, 40.0);
+        let stands = ArmyDraw {
+            id: ArmyId(0),
+            faction: FactionId(0),
+            province: ProvinceId(1),
+            slot: 0,
+            colour: [200, 40, 40],
+            general_rank: 0,
+            selected: false,
+            marching: None,
+        };
+        let on_the_way = |done: u8| ArmyDraw {
+            marching: Some((ProvinceId(0), done)),
+            ..stands
+        };
+        let there = army_marker(&mesh, &camera, SCREEN, &stands);
+        let left = army_marker(
+            &mesh,
+            &camera,
+            SCREEN,
+            &ArmyDraw {
+                province: ProvinceId(0),
+                ..stands
+            },
+        );
+        assert!(left.distance(there) > 20.0, "two settlements apart");
+        assert!(army_marker(&mesh, &camera, SCREEN, &on_the_way(0)).distance(left) < 0.01);
+        assert!(army_marker(&mesh, &camera, SCREEN, &on_the_way(255)).distance(there) < 0.01);
+        let half = army_marker(&mesh, &camera, SCREEN, &on_the_way(128));
+        // 128 of 255 is a hair past the middle.
+        assert!(half.distance((left + there) / 2.0) < 3.0);
+    }
+
     #[test]
     fn every_province_of_both_maps_is_cut_into_triangles_that_cover_it() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

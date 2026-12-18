@@ -187,7 +187,11 @@ pub fn captured_chord(input: &InputState) -> Option<String> {
     })
 }
 
-/// The load screen's entries: every `.ilsv` under `dir`, newest name last.
+/// The load screen's entries: every `.ilsv` under `dir`, battles' and
+/// campaigns' (T5-041), the newest first by the time in its header (the
+/// name decides between two of one second). A battle's save loads only
+/// under the content that wrote it; a campaign's is given the verdict of
+/// the compatibility check (Modding SDK §8).
 pub fn save_entries(dir: &Path, regs: &Registries) -> Vec<SaveEntry> {
     let l = &regs.locale;
     let mut paths: Vec<PathBuf> = std::fs::read_dir(dir)
@@ -198,7 +202,7 @@ pub fn save_entries(dir: &Path, regs: &Registries) -> Vec<SaveEntry> {
         .filter(|p| p.extension().is_some_and(|e| e == il_save::SAVE_EXTENSION))
         .collect();
     paths.sort();
-    paths
+    let mut entries: Vec<SaveEntry> = paths
         .into_iter()
         .map(|path| {
             let name = path
@@ -206,6 +210,20 @@ pub fn save_entries(dir: &Path, regs: &Registries) -> Vec<SaveEntry> {
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
             match il_save::read_header(&path) {
+                Ok(h) if h.kind == il_save::SaveKind::Campaign => {
+                    let (problem, warning) = crate::campaign_saves::verdict(&h, regs);
+                    SaveEntry {
+                        path,
+                        name,
+                        created: h.created,
+                        tick: h.tick,
+                        summary: h.summary,
+                        problem,
+                        campaign: true,
+                        turn: h.turn,
+                        warning,
+                    }
+                }
                 Ok(h) => {
                     let problem = if h.kind != il_save::SaveKind::Battle
                         || h.schema_version != il_sim_battle::SNAPSHOT_VERSION
@@ -222,6 +240,9 @@ pub fn save_entries(dir: &Path, regs: &Registries) -> Vec<SaveEntry> {
                         tick: h.tick,
                         summary: h.summary,
                         problem,
+                        campaign: false,
+                        turn: None,
+                        warning: None,
                     }
                 }
                 Err(_) => SaveEntry {
@@ -231,10 +252,17 @@ pub fn save_entries(dir: &Path, regs: &Registries) -> Vec<SaveEntry> {
                     tick: None,
                     summary: String::new(),
                     problem: Some(l.get("il.load.unreadable").to_string()),
+                    campaign: false,
+                    turn: None,
+                    warning: None,
                 },
             }
         })
-        .collect()
+        .collect();
+    // Of one second, the later turn and then the later tick is the newer;
+    // the sort is stable, so the names decide what is left.
+    entries.sort_by(|a, b| (&b.created, b.turn, b.tick).cmp(&(&a.created, a.turn, a.tick)));
+    entries
 }
 
 /// Writes a builder's setup as a scenario file (SDK §4.13; pretty JSON is
@@ -401,6 +429,7 @@ impl App {
             "settings" => MenuScreen::Settings(Box::new(SettingsState::new(draft))),
             "load" => MenuScreen::Load(save_entries(&saves_dir, &regs)),
             "editor" => MenuScreen::Editor(Box::new(PickerState::new(&regs, &namespace))),
+            "new_campaign" => MenuScreen::NewCampaign(Box::new(il_ui::NewCampaignState::new(seed))),
             other => return Err(format!("no menu screen is named {other:?}")),
         };
         menu.error = None;
@@ -442,15 +471,23 @@ impl App {
         let scenarios: Vec<String> = menu.scenarios.iter().map(|p| file_name(p)).collect();
         let mods: Vec<String> = menu.mods.iter().map(|p| file_name(p)).collect();
         let error = menu.error.clone();
+        // T5-052: what the New campaign form chooses from.
+        let campaigns = il_ui::NewCampaignCatalog::of(&regs);
         let model = MenuModel {
             scenarios: &scenarios,
             mods: &mods,
             error: error.as_deref(),
+            campaign: !campaigns.maps.is_empty(),
             locale: l,
         };
         let catalog = builder_catalog(&regs);
         let out = ui.run(window, |ctx| match &mut menu.screen {
             MenuScreen::Root => match main_menu(ctx, &model) {
+                Some(MenuChoice::NewCampaign) => {
+                    next_screen = Some(MenuScreen::NewCampaign(Box::new(
+                        il_ui::NewCampaignState::new(first_seed),
+                    )));
+                }
                 Some(MenuChoice::CustomBattle) => {
                     next_screen = Some(MenuScreen::CustomBattle(Box::new(
                         BuilderState::default_for(&catalog, first_seed),
@@ -493,6 +530,17 @@ impl App {
                 None => {}
             },
             MenuScreen::Editor(state) => picker_click = picker_screen(ctx, state, l),
+            MenuScreen::NewCampaign(state) => {
+                match il_ui::new_campaign_screen(ctx, state, &campaigns, l) {
+                    Some(il_ui::NewCampaignAction::Start) => {
+                        if let Some((map, faction, seed)) = state.chosen(&campaigns) {
+                            transition = Some(Transition::StartCampaign { map, faction, seed });
+                        }
+                    }
+                    Some(il_ui::NewCampaignAction::Back) => next_screen = Some(MenuScreen::Root),
+                    None => {}
+                }
+            }
         });
         match picker_click {
             Some(PickerAction::Open(id)) => {

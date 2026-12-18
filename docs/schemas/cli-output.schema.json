@@ -278,10 +278,11 @@
         "captures": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "The images the `shot` steps wrote, in order; each has its sidecar beside it (capture.schema.json)." },
         "trees": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "The widget trees the `tree` steps wrote, in order (widget-tree.schema.json)." },
         "skipped_shots": { "type": "array", "items": { "type": "string" }, "description": "Names of `shot` steps that wrote nothing because the run had a window: a window's frame is not read back." },
-        "state": { "enum": ["main_menu", "battle", "editor"], "description": "The application's state when the run ended." },
+        "state": { "enum": ["main_menu", "battle", "editor", "campaign"], "description": "The application's state when the run ended." },
+        "turn": { "type": "integer", "minimum": 0, "description": "A run that ended in a campaign only: the campaign's turn, counted from 0 at its start. `state_hash` is then the campaign's." },
         "screen": { "type": "string", "description": "The screen inside that state, as a widget tree names it." },
         "tick": { "type": ["integer", "null"], "minimum": 0, "description": "The battle's tick when the run ended; null outside a battle." },
-        "state_hash": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hash" }], "description": "The battle's state hash at that tick; null outside a battle. Without a window the same script ends on the same hash every time." },
+        "state_hash": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hash" }], "description": "The battle's state hash at that tick, or the campaign's at its turn; null outside both. Without a window the same script ends on the same hash every time." },
         "frames": { "type": "integer", "minimum": 0, "description": "Frames the application made." }
       }
     },

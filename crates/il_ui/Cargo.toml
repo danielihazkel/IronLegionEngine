@@ -10,6 +10,8 @@ description = "egui panels, input mapping to Commands, selection model"
 il_core.workspace = true
 il_data.workspace = true
 il_sim_battle.workspace = true
+# The campaign's view types, which the campaign panels read (T5-051).
+il_sim_campaign.workspace = true
 egui.workspace = true
 egui-winit.workspace = true
 # Direct so `cargo test -p il_ui` unifies winit's rwh_06 feature like il_app does.

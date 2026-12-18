@@ -231,6 +231,9 @@ fn the_menu_screens_draw_headless() {
         tick: Some(1200),
         summary: "a battle".into(),
         problem: None,
+        campaign: false,
+        turn: None,
+        warning: None,
     }];
     let sides = vec![il_ui::ResultSide {
         name: "Rome".into(),
@@ -270,6 +273,7 @@ fn the_menu_screens_draw_headless() {
                     sides: &sides,
                     replay_path: Some("replays/x.ilrp"),
                     can_rematch: true,
+                    continues: false,
                     locale: &regs.locale,
                 },
             )

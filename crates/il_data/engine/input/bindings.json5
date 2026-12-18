@@ -67,6 +67,10 @@
     // T2-101: battle quick save and load.
     { action: "quick_save", keys: ["Ctrl+S"] },
     { action: "quick_load", keys: ["Ctrl+L"] },
+    // The campaign map (T5-051): the pointer selects and orders with `select`
+    // and `order_move`, the camera keys are the battle's.
+    { action: "end_turn", keys: ["Enter"] },
+    { action: "next_army", keys: ["Tab"] },
     // The map editor (T3-060): the primary gesture paints or places, the
     // secondary finishes a polyline or deletes a vertex; Ctrl+S saves
     // (quick_save), Escape opens the editor menu (pause_menu), F5 shows the

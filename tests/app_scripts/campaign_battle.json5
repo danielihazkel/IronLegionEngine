@@ -1,0 +1,68 @@
+// A battle of the flagship campaign fought from the application (T5-052):
+// a campaign is started from the main menu's form, Rome's army marches
+// into Samnium, which the rebels hold, the turn stops at the battle's
+// choice, the battle is fought in the application and its result goes
+// back to the campaign, where Samnium is Rome's.
+//
+//   il_app --ai 0 --script tests/app_scripts/campaign_battle.json5 --out <dir> --offscreen
+//
+// `--ai 0` hands the attacker's side, which is the player's, to the
+// engine, so the battle plays itself; without it the player commands.
+// `crates/il_app/tests/script.rs` runs it and gives the same orders to a
+// campaign with no window: the two end on the same hash.
+{
+  script_version: 1,
+  name: "campaign_battle",
+  steps: [
+    // New campaign: the flagship's, as Rome, on the form's first seed.
+    { op: "click", widget: { id: "menu.new_campaign" } },
+    { op: "assert", widget: { id: "new_campaign.map" }, value: "rome:mediterranean" },
+    { op: "assert", widget: { id: "new_campaign.faction" }, value: "rome:rome" },
+    { op: "assert", widget: { id: "new_campaign.seed" }, value: "1" },
+    { op: "tree", name: "form" },
+    { op: "click", widget: { id: "new_campaign.start" } },
+    { op: "wait", state: "campaign" },
+    { op: "assert", widget: { id: "campaign_province.name" }, text: "Latium" },
+
+    // The army at Samnium, and the turn.
+    { op: "click", army: 0 },
+    { op: "click", province: "samnium", button: "right" },
+    { op: "assert", widget: { key: "il.campaign.log.move_army" }, text: "Army 0 marches to Samnium (turns: 1)" },
+    { op: "click", widget: { id: "campaign_turn.end_turn" } },
+
+    // The turn stops at the battle: both forces, the ground, the odds.
+    { op: "wait", widget: { id: "campaign_battle.fight" } },
+    { op: "assert", widget: { id: "campaign_battle.where" }, text: "Rome attacks Rebels in Samnium" },
+    { op: "assert", widget: { id: "campaign_battle.odds" }, exists: true },
+    { op: "assert", widget: { id: "campaign_battle.attackers.0.regiment.0" }, text: "Hastati · soldiers: 120" },
+    { op: "assert", widget: { id: "campaign_battle.defenders.0.force" }, text: "Rebels · garrison" },
+    { op: "assert", widget: { id: "campaign_turn.end_turn" }, enabled: false },
+    { op: "tree", name: "choice" },
+    { op: "shot", name: "choice" },
+
+    // Fight: the battle opens, the engine on both sides here, at the
+    // fastest speed.
+    { op: "click", widget: { id: "campaign_battle.fight" } },
+    { op: "wait", state: "battle" },
+    { op: "key", action: "speed_up" },
+    { op: "key", action: "speed_up" },
+    { op: "key", action: "speed_up" },
+    { op: "wait", phase: "Ended", timeout_ticks: 48000 },
+    { op: "wait", widget: { id: "result.continue" } },
+    { op: "assert", widget: { id: "result.rematch" }, exists: false },
+    { op: "assert", widget: { id: "result.back" }, exists: false },
+    { op: "tree", name: "result" },
+
+    // Continue: the campaign takes the result and plays the turn on.
+    { op: "click", widget: { id: "result.continue" } },
+    { op: "wait", state: "campaign" },
+    { op: "wait", turn: 1 },
+    { op: "assert", widget: { key: "il.campaign.log.fight" }, text: "You chose to fight the battle in Samnium" },
+    { op: "assert", widget: { key: "il.campaign.log.province_captured" }, text: "Rome took Samnium from Rebels" },
+    { op: "click", province: "samnium" },
+    { op: "assert", widget: { id: "campaign_province.owner" }, text: "Held by Rome" },
+    { op: "assert", widget: { id: "campaign_army.army.0" }, exists: true },
+    { op: "tree", name: "after" },
+    { op: "shot", name: "after" },
+  ],
+}

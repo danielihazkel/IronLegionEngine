@@ -1,0 +1,72 @@
+// A turn of the flagship campaign played by clicks alone (T5-051): Rome
+// sets a tax, orders a building, calls it off and orders another, orders
+// a regiment, sends its army to a neighbouring province and ends the
+// turn. Each order is found in the turn log, and after the turn the army
+// stands where it was sent and the regiment has joined it.
+//
+//   il_app --campaign rome:mediterranean --faction rome:rome \
+//     --script tests/app_scripts/campaign_turn.json5 --out <dir> --offscreen
+//
+// `crates/il_app/tests/script.rs` runs it twice and reads the trees.
+{
+  script_version: 1,
+  name: "campaign_turn",
+  steps: [
+    // A campaign opens on the player's first army and its province.
+    { op: "assert", state: "campaign" },
+    { op: "assert", widget: { id: "campaign_province.name" }, text: "Latium" },
+    { op: "assert", widget: { id: "campaign_top.treasury" }, text: "Treasury 2000" },
+    { op: "tree", name: "start" },
+
+    // Taxes.
+    { op: "click", widget: { id: "campaign_province.tax.2" } },
+    { op: "assert", widget: { id: "campaign_province.tax.2" }, value: true },
+    { op: "assert", widget: { key: "il.campaign.log.set_tax" }, text: "Taxes in Latium set to high" },
+
+    // A building is paid when it is ordered; called off in the same turn
+    // its gold comes back (T5-033). Then another.
+    { op: "click", widget: { id: "campaign_province.build.rome:market_1" } },
+    { op: "assert", widget: { id: "campaign_top.treasury" }, text: "Treasury 1500" },
+    { op: "assert", widget: { key: "il.campaign.log.build" }, text: "Ordered Market in Latium" },
+    { op: "click", widget: { id: "campaign_province.cancel_build" } },
+    { op: "assert", widget: { id: "campaign_top.treasury" }, text: "Treasury 2000" },
+    { op: "assert", widget: { key: "il.campaign.log.cancel_build" }, exists: true },
+    { op: "click", widget: { id: "campaign_province.build.rome:farm_1" } },
+    { op: "assert", widget: { id: "campaign_province.constructing" }, text: "Building Farms · turns left: 2" },
+
+    // A regiment.
+    { op: "click", widget: { id: "campaign_province.recruit.rome:velites" } },
+    { op: "assert", widget: { key: "il.campaign.log.recruit" }, text: "Ordered Velites in Latium" },
+    { op: "assert", widget: { id: "campaign_top.treasury" }, text: "Treasury 1450" },
+    { op: "tree", name: "ordered" },
+
+    // The map: a click on a province selects it, a click on a banner the
+    // army; a right click with the army selected sends it there.
+    { op: "click", province: "campania" },
+    { op: "assert", widget: { id: "campaign_province.name" }, text: "Campania" },
+    { op: "click", province: "thrace" },
+    { op: "assert", widget: { id: "campaign_province.owner" }, text: "Held by Rebels" },
+    { op: "assert", widget: { id: "campaign_province.population" }, exists: false },
+    { op: "tree", name: "foreign" },
+    { op: "click", army: 0 },
+    { op: "assert", widget: { id: "campaign_province.name" }, text: "Latium" },
+    { op: "click", province: "etruria", button: "right" },
+    { op: "assert", widget: { key: "il.campaign.log.move_army" }, text: "Army 0 marches to Etruria (turns: 1)" },
+    { op: "assert", widget: { id: "campaign_army.marching" }, text: "Marching to Etruria · turns: 1" },
+    { op: "tree", name: "marching" },
+    { op: "shot", name: "marching" },
+
+    // The end of the turn.
+    { op: "click", widget: { id: "campaign_turn.end_turn" } },
+    { op: "wait", turn: 1 },
+    { op: "assert", widget: { key: "il.campaign.log.end_turn" }, exists: true },
+    { op: "assert", widget: { key: "il.campaign.log.regiment_recruited" }, exists: true },
+    { op: "assert", widget: { id: "campaign_top.date" }, text: "Summer, 280 BC · turn 2" },
+    { op: "assert", widget: { id: "campaign_province.name" }, text: "Etruria" },
+    { op: "assert", widget: { id: "campaign_army.army.0" }, value: true },
+    { op: "click", province: "latium" },
+    { op: "assert", widget: { id: "campaign_province.constructing" }, text: "Building Farms · turns left: 1" },
+    { op: "tree", name: "next_turn" },
+    { op: "shot", name: "next_turn" },
+  ],
+}

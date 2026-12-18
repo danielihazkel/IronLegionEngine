@@ -1351,6 +1351,7 @@ fn capture_ui(
         ai: Vec::new(),
         replays_dir: own.join("replays"),
         saves_dir: own.join("saves"),
+        debug_view: false,
         settings: crate::settings::Settings::default(),
         settings_path: own.join("settings.json5"),
         mute: true,
