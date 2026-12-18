@@ -371,12 +371,13 @@ fn a_restore_in_the_middle_continues_to_the_same_hashes() {
 }
 
 /// The keys only a row's owner may read, each under the `own` of a row.
-const OWN_ONLY: [&str; 28] = [
+const OWN_ONLY: [&str; 29] = [
     "treasury",
     "research",
     "technologies",
     "next_seq",
     "ended",
+    "ordered",
     "population",
     "tax_level",
     "public_order",
@@ -579,7 +580,7 @@ fn the_fair_campaign_view_never_contains_what_its_faction_may_not_know() {
     for key in OWN_ONLY {
         let rows_of_rome = match key {
             "treasury" | "research" | "technologies" | "budget" | "research_points"
-            | "researchable" | "next_seq" | "ended" => 1,
+            | "researchable" | "next_seq" | "ended" | "ordered" => 1,
             "general_wins" | "general_name_key" | "movement_left" | "path" | "reach"
             | "came_from" => own_armies,
             _ => own_provinces.len(),
@@ -897,4 +898,84 @@ fn an_order_of_this_turn_is_called_off_through_the_protocol() {
         // A building of one turn stands already: nothing is left to call off.
         refused(&responses[13], "order.nothing_to_cancel");
     }
+}
+
+/// T5-034 (SIM-CAMP-030, 031): a diplomatic order waits in the faction's
+/// own row until the turn ends and `WithdrawDiplomacy` takes it back; the
+/// pairs the faction is part of carry the terms that move each attitude.
+#[test]
+fn a_waiting_diplomatic_order_is_read_and_withdrawn_through_the_protocol() {
+    let command = |id: &str, kind: Value| json!({ "id": id, "request": "command", "faction": ROME, "kind": kind });
+    let observe = |id: &str| json!({ "id": id, "request": "observe", "as": ROME });
+    let war = |on: &str| json!({ "Diplomacy": { "target": on, "action": "DeclareWar" } });
+    let withdraw = |from: &str| json!({ "WithdrawDiplomacy": { "target": from } });
+    let responses = play(&[
+        load(Some(ROME)),
+        command("nothing yet", withdraw("greece:greece")),
+        command("war", war("greece:greece")),
+        observe("waiting"),
+        command("no such faction", withdraw("gaul:gaul")),
+        command("another", withdraw("persia:persia")),
+        command("withdraw", withdraw("greece:greece")),
+        observe("withdrawn"),
+        end_turn("turn"),
+        observe("a turn on"),
+    ]);
+    let ordered =
+        |response: &Value| ok(response)["observation"]["factions"][0]["own"]["ordered"].clone();
+    refused(&responses[1], "order.nothing_to_withdraw");
+    ok(&responses[2]);
+    assert_eq!(
+        ordered(&responses[3]),
+        json!([{ "target": "greece:greece", "action": "DeclareWar", "gold": 0 }])
+    );
+    refused(&responses[4], "order.bad_target");
+    refused(&responses[5], "order.nothing_to_withdraw");
+    ok(&responses[6]);
+    assert_eq!(ordered(&responses[7]), json!([]));
+    ok(&responses[8]);
+    let later = &ok(&responses[9])["observation"];
+    let pair = |a: &str, b: &str| -> Value {
+        later["relations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["a"] == a && r["b"] == b)
+            .unwrap()
+            .clone()
+    };
+    let with_greece = pair(ROME, "greece:greece");
+    assert_eq!(with_greece["state"], "Peace", "the war was never declared");
+    // The terms of Rome's own pairs, both ways; none of a pair it is no
+    // part of, none with the rebels.
+    for terms in [&with_greece["terms_ab"], &with_greece["terms_ba"]] {
+        let sum: f64 = [
+            "personality",
+            "border",
+            "common_enemy",
+            "relation",
+            "grudge",
+            "fear",
+            "drift",
+        ]
+        .iter()
+        .map(|term| terms[*term].as_f64().unwrap())
+        .sum();
+        assert!(
+            (sum - terms["change"].as_f64().unwrap()).abs() < 1e-6,
+            "{terms}"
+        );
+    }
+    assert!(
+        pair("greece:greece", "persia:persia")
+            .get("terms_ab")
+            .is_none()
+    );
+    let rebels = later["relations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["a"] == ROME && r.get("terms_ab").is_none())
+        .expect("Rome's pair with the rebels");
+    assert!(rebels.get("attitude_ab").is_some());
 }

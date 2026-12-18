@@ -29,6 +29,10 @@
     { op: "tree", name: "outcome" },
     { op: "click", widget: { id: "result.continue" } },
     { op: "wait", turn: 1 },
+    // T5-054: the new turn's report, then the map.
+    { op: "wait", widget: { id: "campaign_report.continue" } },
+    { op: "tree", name: "report" },
+    { op: "click", widget: { id: "campaign_report.continue" } },
     { op: "key", action: "pause_menu" },
     { op: "wait", widget: { id: "pause.resume" } },
     { op: "assert", widget: { id: "pause.surrender" }, exists: false },

@@ -26,6 +26,41 @@ pub struct OfferNeed {
     pub gold_needed: Option<i64>,
 }
 
+/// What the next TurnEnd adds to one faction's attitude toward another as
+/// things stand (SIM-CAMP-031): each term is the weight it adds, zero
+/// where it does not hold (decision of 2026-12-18).
+#[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AttitudeTerms {
+    /// The faction's own character: its loyalty less its aggression.
+    pub personality: S,
+    /// Their lands touch.
+    pub border: S,
+    /// Both are at war with a third.
+    pub common_enemy: S,
+    /// The relation's own weight: weariness of a war, a trade, an
+    /// alliance; nothing at peace.
+    pub relation: S,
+    /// They were at war within `grudge_turns` and are no longer.
+    pub grudge: S,
+    /// The other is more than `fear_ratio` times as strong.
+    pub fear: S,
+    /// The pull toward zero, taken after the others and never across it.
+    pub drift: S,
+    /// What the TurnEnd adds in all: the terms' sum, the attitude held
+    /// within −100 and 100.
+    pub change: S,
+}
+
+/// What the terms of every pair are read from (`attitude_ground`).
+pub(crate) struct AttitudeGround {
+    powers: Vec<FactionId>,
+    /// `faction_strength` of each faction, by its number.
+    strength: Vec<S>,
+    /// `border[a * n + b]`: a province of `a` has a neighbour of `b`.
+    border: Vec<bool>,
+    n: usize,
+}
+
 /// The proposal that leads on from a relation, and the treaty it makes.
 fn proposal(action: DiplomacyAction) -> Option<(Relation, Relation, TreatyKind)> {
     match action {
@@ -479,15 +514,11 @@ impl CampaignWorld {
         self.relations.offers.retain(|o| o.turn == turn);
     }
 
-    /// TurnEnd (SIM-CAMP-031): what each power thinks of each other moves
-    /// by the weights of what holds between them, then drifts toward
-    /// zero and never across it.
-    pub(crate) fn attitudes_step(&mut self) {
-        let rules = self.diplomacy_rules().clone();
-        let w = &rules.w;
+    /// What the attitudes' terms are read from, gathered once for every
+    /// pair: none of it changes while a TurnEnd moves the attitudes.
+    pub(crate) fn attitude_ground(&self) -> AttitudeGround {
         let n = self.factions.len();
-        let powers = self.powers();
-        let strength: Vec<S> = (0..n)
+        let strength = (0..n)
             .map(|f| self.faction_strength(FactionId(f as u8)))
             .collect();
         let mut border = vec![false; n * n];
@@ -498,57 +529,129 @@ impl CampaignWorld {
                 border[owner * n + other] = true;
             }
         }
+        AttitudeGround {
+            powers: self.powers(),
+            strength,
+            border,
+            n,
+        }
+    }
+
+    /// SIM-CAMP-031: what the next TurnEnd adds to what `a` thinks of `b`
+    /// as things stand, term by term. Both are powers.
+    pub(crate) fn attitude_terms_on(
+        &self,
+        ground: &AttitudeGround,
+        a: FactionId,
+        b: FactionId,
+    ) -> AttitudeTerms {
+        let rules = self.diplomacy_rules();
+        let w = &rules.w;
+        let (ia, ib) = (usize::from(a.0), usize::from(b.0));
+        let person = &self
+            .regs
+            .factions
+            .get(self.factions[ia].content)
+            .diplomacy_personality;
+        let state = self.relations.state(a, b);
+        let held = |holds: bool, weight: S| if holds { weight } else { S::ZERO };
+        let fought = self.relations.last_war(a, b).is_some_and(|peace| {
+            self.turn.0.saturating_sub(peace.0) < u32::from(rules.grudge_turns)
+        });
+        let mut terms = AttitudeTerms {
+            personality: w.personality * (person.loyalty - person.aggression),
+            border: held(ground.border[ia * ground.n + ib], w.border),
+            common_enemy: held(
+                ground.powers.iter().any(|&c| {
+                    c != a && c != b && self.relations.hostile(a, c) && self.relations.hostile(b, c)
+                }),
+                w.common_enemy,
+            ),
+            relation: match state {
+                Relation::War => w.war_weariness,
+                Relation::Trade => w.trade,
+                Relation::Alliance => w.alliance,
+                Relation::Peace => S::ZERO,
+            },
+            grudge: held(state != Relation::War && fought, w.grudge),
+            fear: held(
+                ground.strength[ib] > rules.fear_ratio * ground.strength[ia],
+                w.fear,
+            ),
+            drift: S::ZERO,
+            change: S::ZERO,
+        };
+        let delta = terms.personality
+            + terms.border
+            + terms.common_enemy
+            + terms.relation
+            + terms.grudge
+            + terms.fear;
         let (most, least) = (S::from_i32(100), S::from_i32(-100));
-        let grudge = u32::from(rules.grudge_turns);
-        for &a in &powers {
-            let person = &self
-                .regs
-                .factions
-                .get(self.factions[usize::from(a.0)].content)
-                .diplomacy_personality;
-            let personality = w.personality * (person.loyalty - person.aggression);
-            for &b in &powers {
+        let now = self.relations.attitude(a, b);
+        let moved = (now + delta).clamp(least, most);
+        let settled = if moved > S::ZERO {
+            (moved - w.drift).max(S::ZERO)
+        } else if moved < S::ZERO {
+            (moved + w.drift).min(S::ZERO)
+        } else {
+            moved
+        };
+        terms.drift = settled - moved;
+        terms.change = settled - now;
+        terms
+    }
+
+    /// What the next TurnEnd adds to what `a` thinks of `b`, term by
+    /// term; none where either takes no part in diplomacy.
+    pub fn attitude_terms(&self, a: FactionId, b: FactionId) -> Option<AttitudeTerms> {
+        (a != b && self.power(a) && self.power(b))
+            .then(|| self.attitude_terms_on(&self.attitude_ground(), a, b))
+    }
+
+    /// TurnEnd (SIM-CAMP-031): what each power thinks of each other moves
+    /// by the weights of what holds between them, then drifts toward
+    /// zero and never across it.
+    pub(crate) fn attitudes_step(&mut self) {
+        let ground = self.attitude_ground();
+        for &a in &ground.powers {
+            for &b in &ground.powers {
                 if a == b {
                     continue;
                 }
-                let state = self.relations.state(a, b);
-                let mut delta = personality;
-                if border[usize::from(a.0) * n + usize::from(b.0)] {
-                    delta = delta + w.border;
-                }
-                if powers.iter().any(|&c| {
-                    c != a && c != b && self.relations.hostile(a, c) && self.relations.hostile(b, c)
-                }) {
-                    delta = delta + w.common_enemy;
-                }
-                delta = delta
-                    + match state {
-                        Relation::War => w.war_weariness,
-                        Relation::Trade => w.trade,
-                        Relation::Alliance => w.alliance,
-                        Relation::Peace => S::ZERO,
-                    };
-                let fought = self
-                    .relations
-                    .last_war(a, b)
-                    .is_some_and(|peace| self.turn.0.saturating_sub(peace.0) < grudge);
-                if state != Relation::War && fought {
-                    delta = delta + w.grudge;
-                }
-                if strength[usize::from(b.0)] > rules.fear_ratio * strength[usize::from(a.0)] {
-                    delta = delta + w.fear;
-                }
+                let change = self.attitude_terms_on(&ground, a, b).change;
                 let at = self.relations.at(a, b);
-                let moved = (self.relations.attitude[at] + delta).clamp(least, most);
-                self.relations.attitude[at] = if moved > S::ZERO {
-                    (moved - w.drift).max(S::ZERO)
-                } else if moved < S::ZERO {
-                    (moved + w.drift).min(S::ZERO)
-                } else {
-                    moved
-                };
+                self.relations.attitude[at] = self.relations.attitude[at] + change;
             }
         }
+    }
+
+    /// `WithdrawDiplomacy`: the orders of `me` toward `target` that wait
+    /// for Resolution are taken back, all of them (SIM-CAMP-030).
+    pub(crate) fn withdraw_diplomacy(
+        &mut self,
+        me: FactionId,
+        target: FactionId,
+    ) -> Result<(), RejectReason> {
+        let before = self.diplomacy_queue.len();
+        self.diplomacy_queue
+            .retain(|o| !(o.faction == me && o.target == target));
+        if self.diplomacy_queue.len() == before {
+            return Err(RejectReason::NothingToWithdraw);
+        }
+        Ok(())
+    }
+
+    /// The `Diplomacy` orders of a faction that wait for Resolution, in
+    /// the order it gave them.
+    pub fn ordered(&self, me: FactionId) -> Vec<&DiplomacyOrder> {
+        let mut orders: Vec<_> = self
+            .diplomacy_queue
+            .iter()
+            .filter(|o| o.faction == me)
+            .collect();
+        orders.sort_by_key(|o| o.seq);
+        orders
     }
 }
 
@@ -567,6 +670,7 @@ mod tests {
     use super::*;
     use crate::command::CampaignCommandKind;
     use crate::economy::tests as shared;
+    use crate::view::{OrderedView, Viewer};
     use crate::world::CampaignStart;
     use DiplomacyAction::{
         Accept, Break, DeclareWar, Decline, ProposeAlliance, ProposePeace, ProposeTrade,
@@ -1359,5 +1463,146 @@ mod tests {
         let expected = weights.trade + weights.personality * (person.loyalty - person.aggression)
             - weights.drift;
         assert_eq!(att(&w, greece, rome), expected);
+    }
+
+    /// T5-034 (SIM-CAMP-030): an order that waits is listed in the
+    /// faction's own view, `WithdrawDiplomacy` takes back those toward
+    /// the faction it names, and the turn resolves without them.
+    #[test]
+    fn a_waiting_order_is_listed_and_withdrawn_and_nothing_comes_of_it() {
+        let mut w = shared::flagship();
+        w.set_engine_idle(true);
+        let (rome, greece, persia) = (shared::ROME, shared::GREECE, shared::PERSIA);
+        let withdraw = |w: &mut CampaignWorld, target| {
+            shared::order(w, CampaignCommandKind::WithdrawDiplomacy { target }).map(|_| ())
+        };
+        let ordered = |w: &CampaignWorld| {
+            w.view(Viewer::Faction(rome)).factions[usize::from(rome.0)]
+                .own
+                .clone()
+                .expect("a faction's own row")
+                .ordered
+        };
+        let war = |target| CampaignCommandKind::Diplomacy {
+            target,
+            action: DeclareWar,
+            gold: 0,
+        };
+        let waits = |target| OrderedView {
+            target,
+            action: DeclareWar,
+            gold: 0,
+        };
+        assert_eq!(
+            withdraw(&mut w, greece),
+            Err(RejectReason::NothingToWithdraw)
+        );
+        assert!(ordered(&w).is_empty());
+        shared::order(&mut w, war(greece)).expect("the order is kept");
+        shared::order(&mut w, war(persia)).expect("the order is kept");
+        assert_eq!(ordered(&w), [waits(greece), waits(persia)]);
+        // No other faction's view holds them.
+        let theirs = w.view(Viewer::Faction(greece));
+        assert!(theirs.factions[usize::from(rome.0)].own.is_none());
+
+        assert_eq!(withdraw(&mut w, greece), Ok(()));
+        assert_eq!(ordered(&w), [waits(persia)]);
+        assert_eq!(
+            withdraw(&mut w, greece),
+            Err(RejectReason::NothingToWithdraw)
+        );
+        // Itself, the rebels and no faction at all have no order to them.
+        for target in [rome, FactionId(3), FactionId(99)] {
+            assert_eq!(
+                withdraw(&mut w, target),
+                Err(RejectReason::NothingToWithdraw)
+            );
+        }
+
+        let events = shared::end_turn(&mut w);
+        assert!(events.contains(&CampaignEvent::WarDeclared { a: rome, b: persia }));
+        assert_eq!(w.relations.state(rome, persia), War);
+        assert_eq!(w.relations.state(rome, greece), Peace);
+        assert!(ordered(&w).is_empty(), "the turn took what waited");
+    }
+
+    /// T5-034 (SIM-CAMP-031): the terms the view shows of an attitude are
+    /// what the TurnEnd adds to it, term by term, for every pair.
+    #[test]
+    fn the_terms_of_an_attitude_are_what_the_turns_end_adds() {
+        // Rome at war with both, Greece and Persia allied; Rome's lands
+        // touch Greece's and Greece's touch Persia's.
+        let mut w = marches(&["rome:rome"]);
+        let rules = w.diplomacy_rules().clone();
+        let weights = &rules.w;
+        let powers = [ROME, GREECE, PERSIA];
+        let terms = |w: &CampaignWorld, a, b| w.attitude_terms(a, b).expect("two powers");
+        let sum = |t: &AttitudeTerms| {
+            t.personality + t.border + t.common_enemy + t.relation + t.grudge + t.fear + t.drift
+        };
+
+        let allies = terms(&w, GREECE, PERSIA);
+        assert_eq!(allies.relation, weights.alliance);
+        assert_eq!(allies.common_enemy, weights.common_enemy);
+        assert_eq!(allies.border, weights.border);
+        assert_eq!(allies.grudge, S::ZERO);
+        let foes = terms(&w, ROME, PERSIA);
+        assert_eq!(foes.relation, weights.war_weariness);
+        assert_eq!(foes.common_enemy, S::ZERO);
+        assert_eq!(foes.border, S::ZERO, "their lands do not touch");
+        assert_eq!(terms(&w, ROME, GREECE).border, weights.border);
+
+        for _ in 0..3 {
+            let mut expected = Vec::new();
+            for a in powers {
+                for b in powers {
+                    if a != b {
+                        let t = terms(&w, a, b);
+                        assert_eq!(sum(&t), t.change, "{a:?} of {b:?}: {t:?}");
+                        expected.push((a, b, att(&w, a, b) + t.change));
+                    }
+                }
+            }
+            w.attitudes_step();
+            for (a, b, attitude) in expected {
+                assert_eq!(att(&w, a, b), attitude, "{a:?} of {b:?}");
+            }
+        }
+
+        // An attitude at its bound goes no further, and the change says so.
+        stand(&mut w, GREECE, PERSIA, Alliance, 100);
+        let held = terms(&w, GREECE, PERSIA);
+        assert!(sum(&held) > held.change);
+        assert_eq!(
+            att(&w, GREECE, PERSIA) + held.change,
+            S::from_i32(100) - weights.drift
+        );
+
+        // The rebels have no attitude to move, and a faction none of itself.
+        assert_eq!(w.attitude_terms(ROME, REBELS), None);
+        assert_eq!(w.attitude_terms(ROME, ROME), None);
+
+        // The fair view: a faction reads the terms of its own pairs, both
+        // ways, and of no other.
+        let view = w.view(Viewer::Faction(ROME));
+        for r in &view.relations {
+            let mine = r.a == ROME || r.b == ROME;
+            let both = r.a != REBELS && r.b != REBELS;
+            assert_eq!(r.terms_ab.is_some(), mine && both, "{:?} {:?}", r.a, r.b);
+            assert_eq!(r.terms_ba.is_some(), mine && both);
+            if let Some(t) = r.terms_ab {
+                assert_eq!(t, terms(&w, r.a, r.b));
+            }
+            if let Some(t) = r.terms_ba {
+                assert_eq!(t, terms(&w, r.b, r.a));
+            }
+        }
+        let all = w.view(Viewer::Debug);
+        let pair = all
+            .relations
+            .iter()
+            .find(|r| r.a == GREECE && r.b == PERSIA)
+            .expect("the pair");
+        assert_eq!(pair.terms_ab, Some(terms(&w, GREECE, PERSIA)));
     }
 }

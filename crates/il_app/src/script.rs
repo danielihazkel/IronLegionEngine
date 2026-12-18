@@ -381,6 +381,10 @@ pub struct ScriptRun {
     /// before (tenths of a point).
     last: Vec<WidgetRecord>,
     before: BTreeMap<String, [i32; 4]>,
+    /// The state, the screen, the tick and the turn that frame showed,
+    /// before the transition it ended with: what a tree of its widgets is
+    /// headed with.
+    shown: (&'static str, &'static str, Option<u32>, Option<u32>),
     /// The battle's events since the step began.
     events: Vec<&'static str>,
     lines: Vec<String>,
@@ -427,6 +431,10 @@ fn state_name(app: &App) -> &'static str {
 
 /// The screen inside the state (`widget-tree.schema.json`, `screen`).
 fn screen_name(app: &App) -> &'static str {
+    // T5-054: the one frame before a battle is built.
+    if app.loading.is_some() {
+        return "loading";
+    }
     match &app.state {
         AppState::MainMenu(menu) => match menu.screen {
             MenuScreen::Root => "root",
@@ -466,8 +474,9 @@ fn screen_name(app: &App) -> &'static str {
                 "pause_menu"
             } else {
                 match session.dialog() {
-                    Dialog::None => "map",
+                    Dialog::None => session.screen.map_or("map", |s| s.name()),
                     Dialog::Choice => "battle_choice",
+                    Dialog::Report => "report",
                     Dialog::Simulating => "simulating",
                     Dialog::Outcome => "result",
                     Dialog::Defeat => "defeat",
@@ -526,6 +535,7 @@ impl ScriptRun {
             scratch: Scratch::default(),
             last: Vec::new(),
             before: BTreeMap::new(),
+            shown: ("main_menu", "root", None, None),
             events: Vec::new(),
             lines: Vec::new(),
             captures: Vec::new(),
@@ -538,7 +548,7 @@ impl ScriptRun {
         }
     }
 
-    fn name(&self) -> String {
+    pub(crate) fn name(&self) -> String {
         self.file.name.clone().unwrap_or_else(|| {
             self.path
                 .file_stem()
@@ -556,7 +566,9 @@ impl ScriptRun {
         }
         // Without a window only a captured frame is looked at: the others
         // are made in full and not drawn.
-        app.hold_frame = app.window.is_none();
+        // A load being timed draws its frames, the battle's first among
+        // them: that frame is part of what a player waits for.
+        app.hold_frame = app.window.is_none() && !app.timing_load();
         if app.frames < WARM_FRAMES {
             return;
         }
@@ -620,6 +632,12 @@ impl ScriptRun {
             .as_ref()
             .map(|ui| ui.widgets().to_vec())
             .unwrap_or_default();
+        self.shown = (
+            state_name(app),
+            screen_name(app),
+            tick_of(app),
+            turn_of(app),
+        );
     }
 
     fn finish(&mut self, app: &mut App) {
@@ -1511,15 +1529,15 @@ impl ScriptRun {
         let mut tree = json!({
             "tree_version": 1,
             "frame": app.frames.saturating_sub(1),
-            "tick": tick_of(app),
-            "state": state_name(app),
-            "screen": screen_name(app),
+            "tick": self.shown.2,
+            "state": self.shown.0,
+            "screen": self.shown.1,
             "size": [w, h],
             "pixels_per_point": (f64::from(scale) * 1000.0).round() / 1000.0,
             "locale": app.regs.locale.language(),
             "widgets": widgets,
         });
-        if let (Some(turn), Some(tree)) = (turn_of(app), tree.as_object_mut()) {
+        if let (Some(turn), Some(tree)) = (self.shown.3, tree.as_object_mut()) {
             tree.insert("turn".to_string(), json!(turn));
         }
         tree

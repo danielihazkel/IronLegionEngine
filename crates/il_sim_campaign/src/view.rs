@@ -17,7 +17,7 @@ use il_sim_battle::Weather;
 use serde::{Deserialize, Serialize};
 
 use crate::command::DiplomacyAction;
-use crate::diplomacy::OfferNeed;
+use crate::diplomacy::{AttitudeTerms, OfferNeed};
 use crate::economy::{Budget, ProvinceIncome};
 use crate::order::OrderTerms;
 use crate::phase::{TurnPhase, Waiting};
@@ -46,6 +46,18 @@ pub struct FactionOwnView {
     /// The sequence number its next command carries.
     pub next_seq: u32,
     pub ended: bool,
+    /// Its `Diplomacy` orders that wait for Resolution, in the order
+    /// given; `WithdrawDiplomacy` takes those toward one faction back
+    /// (T5-034).
+    pub ordered: Vec<OrderedView>,
+}
+
+/// A `Diplomacy` order that waits for the turn's Resolution.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrderedView {
+    pub target: FactionId,
+    pub action: DiplomacyAction,
+    pub gold: i64,
 }
 
 /// What an engine faction chose in one category at its last `AiPhase`
@@ -172,6 +184,12 @@ pub struct RelationView {
     pub attitude_ab: Option<S>,
     /// What `b` thinks of `a`.
     pub attitude_ba: Option<S>,
+    /// What the next TurnEnd adds to `attitude_ab` as things stand, term
+    /// by term: known with the attitude, none where either takes no part
+    /// in diplomacy (T5-034).
+    pub terms_ab: Option<AttitudeTerms>,
+    /// The same of `attitude_ba`.
+    pub terms_ba: Option<AttitudeTerms>,
     /// What `a` could propose to `b` now and what it would take: known
     /// to `a`.
     pub offers_ab: Option<Vec<OfferNeed>>,
@@ -308,6 +326,15 @@ impl CampaignWorld {
                         .collect(),
                     next_seq: f.next_seq,
                     ended: f.ended,
+                    ordered: self
+                        .ordered(f.id)
+                        .into_iter()
+                        .map(|o| OrderedView {
+                            target: o.target,
+                            action: o.action,
+                            gold: o.gold,
+                        })
+                        .collect(),
                 }),
                 ai: match (me, self.ai_of(f.id)) {
                     (None, Some((_, set))) => self
@@ -419,6 +446,11 @@ impl CampaignWorld {
             .collect();
 
         let n = self.factions.len();
+        let ground = self.attitude_ground();
+        let power = |f: FactionId| {
+            let row = &self.factions[usize::from(f.0)];
+            !row.rebels && !row.destroyed
+        };
         let mut relations = Vec::with_capacity(n * n.saturating_sub(1) / 2);
         for a in 0..n {
             for b in a + 1..n {
@@ -430,6 +462,10 @@ impl CampaignWorld {
                     state: self.relations.state(a, b),
                     attitude_ab: party.then(|| self.relations.attitude(a, b)),
                     attitude_ba: party.then(|| self.relations.attitude(b, a)),
+                    terms_ab: (party && power(a) && power(b))
+                        .then(|| self.attitude_terms_on(&ground, a, b)),
+                    terms_ba: (party && power(a) && power(b))
+                        .then(|| self.attitude_terms_on(&ground, b, a)),
                     offers_ab: me.is_none_or(|f| f == a).then(|| self.offer_needs(a, b)),
                     offers_ba: me.is_none_or(|f| f == b).then(|| self.offer_needs(b, a)),
                 });

@@ -1,0 +1,62 @@
+// The turn report (T5-054): a new turn opens with one window that names
+// what the turn before brought Rome, and the proposals made to it are
+// answered there. Rome offers Greece a trade and ends the turn; the
+// report of the next turn has the treaty under "The powers" and Persia's
+// proposal with Accept and Decline. The answer waits for the turn's end,
+// is withdrawn and given again, and the turn after reports the treaty.
+//
+//   il_app --campaign rome:mediterranean --faction rome:rome \
+//     --script tests/app_scripts/campaign_report.json5 --out <dir> --offscreen
+//
+// `crates/il_app/tests/script.rs` runs it and reads the trees.
+{
+  script_version: 1,
+  name: "campaign_report",
+  steps: [
+    // The first turn has nothing behind it: no report.
+    { op: "assert", state: "campaign" },
+    { op: "assert", widget: { id: "campaign_report.title" }, exists: false },
+    { op: "key", action: "campaign_diplomacy" },
+    { op: "click", widget: { id: "campaign_diplomacy.greece:greece.propose" } },
+    { op: "key", action: "pause_menu" },
+    { op: "click", widget: { id: "campaign_turn.end_turn" } },
+    { op: "wait", turn: 1 },
+
+    // The report: the date, what stands between the powers, the proposal.
+    { op: "assert", widget: { id: "campaign_report.title" }, text: "Summer, 280 BC · turn 2: what the turn brought" },
+    { op: "assert", widget: { id: "campaign_report.proposals.persia:persia.offer" }, text: "Persia proposes a trade agreement" },
+    { op: "assert", widget: { id: "campaign_report.proposals.persia:persia.brings" }, exists: true },
+    { op: "assert", widget: { id: "campaign_report.powers.0" }, text: "Greek city-states accepted a trade agreement with Rome" },
+    { op: "assert", widget: { id: "campaign_report.powers.1" }, text: "Rome and Greek city-states signed a trade agreement" },
+    // What is routine is in the log only, and the map waits behind it.
+    { op: "assert", widget: { id: "campaign_report.lands.title" }, exists: false },
+    { op: "assert", widget: { id: "campaign_turn.end_turn" }, enabled: false },
+    { op: "tree", name: "report" },
+    { op: "shot", name: "report" },
+
+    // An answer is an order for the turn's end, withdrawn until then.
+    { op: "click", widget: { id: "campaign_report.proposals.persia:persia.accept" } },
+    { op: "assert", widget: { id: "campaign_report.proposals.persia:persia.answer" }, text: "Ordered for the turn's end: acceptance" },
+    { op: "assert", widget: { id: "campaign_report.proposals.persia:persia.accept" }, exists: false },
+    { op: "click", widget: { id: "campaign_report.proposals.persia:persia.withdraw" } },
+    { op: "assert", widget: { id: "campaign_report.proposals.persia:persia.answer" }, exists: false },
+    { op: "click", widget: { id: "campaign_report.proposals.persia:persia.accept" } },
+    { op: "tree", name: "answered" },
+    { op: "click", widget: { id: "campaign_report.continue" } },
+    { op: "assert", widget: { id: "campaign_report.title" }, exists: false },
+    { op: "assert", widget: { id: "campaign_turn.end_turn" }, enabled: true },
+    // Answered, so nothing is noted as unanswered.
+    { op: "assert", widget: { id: "campaign_turn.idle.proposals" }, exists: false },
+
+    // The turn after: the treaty with Persia is reported.
+    { op: "click", widget: { id: "campaign_turn.end_turn" } },
+    { op: "wait", turn: 2 },
+    { op: "assert", widget: { id: "campaign_report.title" }, text: "Autumn, 280 BC · turn 3: what the turn brought" },
+    { op: "assert", widget: { key: "il.campaign.log.treaty_signed", nth: 0 }, exists: true },
+    { op: "tree", name: "signed" },
+    { op: "shot", name: "signed" },
+    { op: "click", widget: { id: "campaign_report.continue" } },
+    { op: "key", action: "campaign_diplomacy" },
+    { op: "assert", widget: { id: "campaign_diplomacy.persia:persia.relation" }, text: "trading" },
+  ],
+}

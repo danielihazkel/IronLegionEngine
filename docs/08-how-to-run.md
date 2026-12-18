@@ -65,7 +65,7 @@ Part two's walkthroughs are numbered checks a person once made at a window. Each
 | §4j.4 | A regiment is ordered | `cargo test -p il_app --test script campaign_turn_passes_and_repeats` | the treasury label; the line in the turn log |
 | §4j.5 | A click on a province selects it (another faction's shows only what everyone knows), a click on a banner the army; a right click sends the army, its way and its turns shown | `cargo test -p il_app --test script campaign_turn_passes_and_repeats` | the trees `foreign` and `marching`; the capture `marching` |
 | §4j.6 | End turn plays the turn: the army stands where it was sent, the regiment has trained, the building has a turn less to go, and every order is in the turn log | `cargo test -p il_app --test script campaign_turn_passes_and_repeats` | the tree `next_turn`; the campaign's hash equals that of the same commands given with no window |
-| §4j.7 | No English word in a campaign panel under `--show-keys` | `cargo test -p il_app --test script campaign_panels_show_only_keys` | the 5 trees of `tests/app_scripts/campaign_keys.json5` |
+| §4j.7 | No English word in a campaign panel or screen under `--show-keys` | `cargo test -p il_app --test script campaign_panels_show_only_keys` | the 8 trees of `tests/app_scripts/campaign_keys.json5` |
 | §4k.1 | New campaign on the main menu opens a form with the game's campaigns, their factions and a seed; Start opens the campaign | `cargo test -p il_app --test script campaign_battle_is_fought_and_continued`; `cargo test -p il_ui --test campaign the_new_campaign_form_offers_the_games_campaigns_and_their_factions` | `tests/app_scripts/campaign_battle.json5`: the tree `form` |
 | §4k.2 | An army sent into a hostile province stops the turn at the battle's choice, with both forces, the ground, the weather and the odds | `cargo test -p il_app --test script campaign_battle_is_fought_and_continued`; `cargo test -p il_ui --test campaign the_battles_choice_shows_both_forces_and_answers_a_click` | the tree `choice`: a row a regiment of the campaign's own view |
 | §4k.3 | Fight opens the battle with the player on their side; its result screen has Continue alone | `cargo test -p il_app --test script campaign_battle_is_fought_and_continued` | the tree `result`; `--ai 0` has the engine command the player's side |
@@ -78,6 +78,21 @@ Part two's walkthroughs are numbered checks a person once made at a window. Each
 | §4l.3 | Inside a battle of the campaign `Ctrl+S` saves the campaign with the battle in it and `Ctrl+L` comes back to that tick; the battle and then the campaign go on to the same hashes | `cargo test -p il_app --lib a_campaign_saved_inside_a_battle_loads_and_goes_on_to_the_same_hashes`; `cargo test -p il_app --test script campaign_saves_are_written_listed_and_loaded` | Phase 5's exit criterion 2: 800 battle hashes and the campaign's hash after the result; the tree `loaded` |
 | §4l.4 | The load list shows every save, the newest first, a campaign's with its turn; Load opens it on the map or in its battle | `cargo test -p il_app --test script campaign_saves_are_written_listed_and_loaded` | the tree `list`; the final hash is the campaign's as it began |
 | §4l.5 | A save written under other content loads with a warning, at the battle's choice if it was made in a battle; the list says so beforehand | `cargo test -p il_app --lib a_save_under_changed_content_loads_at_the_battles_choice_with_its_warning` | the same game with a mod more |
+| §4m.1 | The note above End turn says no research is chosen, and a click on it opens the research tree | `cargo test -p il_app --test script campaign_affairs_are_ordered_from_the_screens` | `tests/app_scripts/campaign_affairs.json5`: the note's text; the tree `research` |
+| §4m.2 | A click on a technology starts it; another click switches at once while no point is gathered; `Escape` closes the screen | `cargo test -p il_app --test script campaign_affairs_are_ordered_from_the_screens` | no question in the tree; the line in the turn log |
+| §4m.3 | The diplomacy screen shows each power's attitude with its terms, and what a proposal needs | `cargo test -p il_app --test script campaign_affairs_are_ordered_from_the_screens`; `cargo test -p il_ui --test campaign the_three_screens_draw_and_a_click_is_its_order` | `needs 500 gold` and the gold field at 500 |
+| §4m.4 | A declaration of war waits for the turn's end, is shown as ordered and is withdrawn | `cargo test -p il_app --test script campaign_affairs_are_ordered_from_the_screens`; `cargo test -p il_app --lib the_screens_open_one_at_a_time_and_their_clicks_are_orders` | the tree `ordered`; the button enabled again after Withdraw |
+| §4m.5 | A trade offered with the gold it needs is signed at the turn's end and is a term of the budget | `cargo test -p il_app --test script campaign_affairs_are_ordered_from_the_screens` | the tree `after`: `trading`; the overview's trade row; the campaign's hash equals that of the same commands with no window |
+| §4m.6 | The overview lists a turn's gold term by term, the provinces and the armies | `cargo test -p il_app --test script campaign_affairs_are_ordered_from_the_screens` | the tree `overview`: `In all +720` |
+| §4m.7 | A switch of research that would lose points asks first, and only its yes switches | `cargo test -p il_app --test script campaign_affairs_are_ordered_from_the_screens`; `cargo test -p il_ui --test campaign the_three_screens_draw_and_a_click_is_its_order` | the tree `switch`: the question's text |
+| §4m.8 | Every command the campaign takes can be given from the window | `cargo test -p il_app --lib every_campaign_command_is_given_from_the_window` | the 15 kinds read from the simulation's source |
+| §4n.1 | A new turn opens with one report: its date, the proposals to answer, what the turn brought group by group; what is routine is in the log only | `cargo test -p il_app --test script campaign_report_opens_the_turn_and_answers_a_proposal`; `cargo test -p il_app --lib the_turn_report_gathers_what_touches_the_player` | `tests/app_scripts/campaign_report.json5`: the tree `report` |
+| §4n.2 | Accept in the report is an order for the turn's end, shown as ordered and withdrawn until then | `cargo test -p il_app --test script campaign_report_opens_the_turn_and_answers_a_proposal`; `cargo test -p il_ui --test campaign the_turn_report_and_the_loading_screen_draw_and_answer` | the tree `answered` |
+| §4n.3 | Continue gives the map back; the turn after, the treaty is reported and stands | `cargo test -p il_app --test script campaign_report_opens_the_turn_and_answers_a_proposal`; `cargo test -p il_app --lib a_proposal_is_accepted_in_the_report_and_the_treaty_stands` | the tree `signed`; the final hash equals that of the same commands with no window |
+| §4n.4 | A declined proposal costs nothing | `cargo test -p il_app --lib a_declined_proposal_moves_no_attitude` | the same attitude after a decline as after a lapse |
+| §4n.5 | A turn that brought nothing to report shows no window | `cargo test -p il_app --lib the_turn_report_gathers_what_touches_the_player` | `Dialog::None` after a turn of routine events |
+| §4n.6 | Fight shows what is coming before the battle is built | `cargo test -p il_app --test script campaign_battle_is_fought_and_continued` | `tests/app_scripts/campaign_battle.json5`: the tree `loading` |
+| §4n.7 | A campaign battle of 10,000 soldiers and more stands in Deployment in under ten seconds on the target machine | `cargo run --release -q -p il_app -- --mod tests/mods/campaign_load --campaign cl:two_hosts --faction rome:rome --script tests/app_scripts/campaign_load.json5 --offscreen --perf-report target/perf/load.json --assert "load_ms <= 10000"`; `cargo test -p il_app --test script campaign_load_is_timed_and_held_to_its_threshold` | exit 0; `docs/evidence/phase5/load_time.md` |
 
 The application scripts are under `tests/app_scripts/`; `crates/il_app/tests/script.rs` and `crates/il_app/tests/walkthroughs.rs` run them and read what they leave. A script holds a walkthrough's "expect" as a relation (somebody fell, the weaker side lost more, the regiment that fled is gone), not as a number, so a blessed change to a battle's results (§5l) moves the numbers and leaves the checks standing.
 
@@ -163,6 +178,7 @@ cargo run --release -q -p il_app -- --perf-report target/perf/campaign_30.json -
 - `--offscreen` measures with no window on any machine, Linux included: tick times mean what they mean in a window, frame times measure drawing without a display. `--adapter software` asks for WARP or lavapipe. CI runs this form.
 - The first three commands are the evidence of the 2k, 10k and 20k tiers (PRD §6.1); their reports are in `docs/evidence/phase3/`.
 - The last two measure a campaign map (T5-050): `--campaign <map>` with `--offscreen`, the plan counted in frames (`--frames`, default 600, shared among the zooms of `--zoom-sweep`, here pixels a map unit from 0.4 to 16), after `--turn` turns the engine played alone. Only the frame metrics can be asserted. The report is `docs/schemas/campaign-perf-report.schema.json`; the two runs on the target machine are `docs/evidence/phase5/campaign_fps.md`.
+- With `--script`, `--perf-report` writes the load report instead (T5-054, `docs/schemas/load-report.schema.json`): how long each battle the script opened took from the choice of Fight (or the load of a save with a battle in it) to the battle's first frame, and `load_ms`, the longest, which is the one metric `--assert` takes there. The script's own outcome holds no time. The run of the 12,000-soldier test campaign on the target machine is `docs/evidence/phase5/load_time.md`.
 
 ### 5c. Play a battle over the protocol (`il_cli play`, T4-020..022)
 
@@ -374,6 +390,9 @@ cargo run -q -p il_app -- --show-keys --script tests/app_scripts/show_keys.json5
 cargo run -q -p il_app -- --campaign rome:mediterranean --faction rome:rome --script tests/app_scripts/campaign_turn.json5 --offscreen --adapter software   # a campaign: a turn by clicks (T5-051)
 cargo run -q -p il_app -- --ai 0 --script tests/app_scripts/campaign_battle.json5 --offscreen --adapter software   # a campaign's battle fought and continued from (T5-052)
 cargo run -q -p il_app -- --campaign rome:mediterranean --faction rome:rome --ai 0 --script tests/app_scripts/campaign_saves.json5 --offscreen --adapter software   # a campaign saved and loaded, in a battle too (T5-041)
+cargo run -q -p il_app -- --campaign rome:mediterranean --faction rome:rome --script tests/app_scripts/campaign_affairs.json5 --offscreen --adapter software   # a campaign's diplomacy, research and overview screens (T5-053)
+cargo run -q -p il_app -- --campaign rome:mediterranean --faction rome:rome --script tests/app_scripts/campaign_report.json5 --offscreen --adapter software   # the turn report and a proposal answered in it (T5-054)
+cargo run --release -q -p il_app -- --mod tests/mods/campaign_load --campaign cl:two_hosts --faction rome:rome --script tests/app_scripts/campaign_load.json5 --offscreen --perf-report target/perf/load.json --assert "load_ms <= 10000"   # how long a campaign battle of 12,000 takes to open (T5-054)
 cargo run -q -p il_app -- --content-root games/<id> --script games/<id>/app_scripts/first_battle.json5 --offscreen
 cargo run -q -p il_app -- --script tests/app_scripts/mouse_only_battle.json5      # in a window (Windows): watch it; its shots are skipped
 cargo run -q -p il_app -- shot tests/scenarios/ai_skirmish_300.json5 --tick 900 --ui --out target/shots --adapter software   # one tick of a battle with its panels
@@ -628,8 +647,9 @@ On the campaign map (T5-051) the pointer and the camera work as in a battle, wit
 | Select an army, or the province under the pointer | left-click its banner, or the province |
 | Send the selected army | right-click a province: it takes the cheapest way; the way and its turns are shown while the pointer is over a province. A right-click on the province it stands in halts it |
 | Select your next army | `Tab` (the camera goes to it) |
+| Diplomacy, research, overview | `F1`, `F2`, `F3`, or the three buttons of the top bar; the same key or `Escape` closes the screen. One is open at a time, and none while a turn is played |
 | End the turn | `Enter`, or the End turn button. The marches you can see are then shown one after the other; a click on the map or `Enter` passes over them |
-| Pause menu: resume, save (under a name), load, settings, quit to the menu | `Escape` |
+| Pause menu: resume, save (under a name), load, settings, quit to the menu | `Escape` (with a screen open it closes the screen first) |
 | Quick save / quick load of the campaign | `Ctrl+S` writes `saves/campaign_quick.ilsv` (the log says so), `Ctrl+L` opens it |
 | What the engine's factions chose (`--debug-view` only) | `Ctrl+F6` |
 
@@ -859,3 +879,44 @@ Expect, in order (`tests/app_scripts/campaign_saves.json5` does items 1, 3 and 4
 5. Change a number in a unit's file and load a save made in a battle: the list says `Loads with a warning: the game's files have changed since the save was written`, the load opens the campaign at the battle's choice and not in the battle, and the log says the battle is not continued.
 
 Things that would be wrong: a fourth autosave; a campaign that loads at another turn than its row says; a battle that loads at tick 0; a load under changed content that drops you into the old battle.
+
+### 4m. Diplomacy, research and the overview (Phase 5, T5-053)
+
+*Optional. The command that holds this check: `cargo test -p il_app --test script campaign_affairs_are_ordered_from_the_screens` and `cargo test -p il_app --lib every_campaign_command_is_given_from_the_window` (§1a has every item's).*
+
+```
+cargo run --release -p il_app -- --campaign rome:mediterranean --faction rome:rome
+```
+
+Expect, in order (`tests/app_scripts/campaign_affairs.json5` does all of it without a hand):
+
+1. Above **End turn** a line says `No research chosen`. Click it: the research tree opens, a row a category (Economic, Military, Political), a column a step of prerequisites. Its first line says that nothing is being researched and no points are gathered.
+2. Click **Roads**: its line says `under way`, the note above End turn is gone, the log says `Research turned to Roads`. Click **Manipular drill**: it switches at once, since no point was gathered. `Escape` closes the screen and leaves the campaign as it was.
+3. `F1`: the diplomacy screen, a block a power. Each says what stands between you, how it regards you with the turn's change, and why that moves (`its character`, `time`). Beside **Propose trade** a gold field holds 500 and the line says `needs 500 gold`.
+4. Click **Declare war** on Persia: nothing happens yet. The block says `Ordered for the turn's end: a declaration of war` with a **Withdraw** button, and takes no second order. Click **Withdraw**: the order is gone and the button is back.
+5. Click **Propose trade** on the Greek city-states with the 500 in the field, then **Close**.
+6. `F3` (or **Overview** in the top bar): the treasury, a turn's gold term by term down to `In all +720`, your provinces, your army. `F3` again closes it.
+7. **End turn**. The log says the trade was signed. `F2`, click **Roads**: now a point is gathered, and the screen asks `Abandon Manipular drill for Roads? Its 1 of 6 points will be lost.` **Keep it** changes nothing; click **Roads** again and **Abandon it**.
+8. `F3`: the budget has a row `Trade with Greek city-states`. `F1`: Greece is `trading`, and Persia's block may hold a proposal of its own with **Accept** and **Decline**.
+
+Things that would be wrong: a war that starts the moment it is clicked; a research switch that loses points without asking; a screen that stays open while the turn's marches are shown; a number in the overview that differs from the top bar's.
+
+### 4n. The turn report and the loading screen (Phase 5, T5-054)
+
+*Optional. The command that holds this check: `cargo test -p il_app --test script campaign_report_opens_the_turn_and_answers_a_proposal` and `cargo test -p il_app --test script campaign_battle_is_fought_and_continued` (§1a has every item's).*
+
+```
+cargo run --release -p il_app -- --campaign rome:mediterranean --faction rome:rome
+```
+
+Expect, in order (`tests/app_scripts/campaign_report.json5` does items 1 to 4 without a hand, `campaign_battle.json5` item 5):
+
+1. `F1`, **Propose trade** on the Greek city-states with the 500 in the field, `Escape`, **End turn**. The second turn opens with one window headed `Summer, 280 BC · turn 2: what the turn brought`. Under **Proposals to answer**: `Persia proposes a trade agreement`, what accepting brings, **Accept** and **Decline**. Under **The powers**: Greece accepted, and the treaty was signed. The march you saw and Persia's conquest are in the turn log only. Beside End turn it says `The turn's report waits`, and the map takes no click.
+2. Click **Accept**: the line becomes `Ordered for the turn's end: acceptance` with **Withdraw**. Click **Withdraw**: the two buttons are back. Click **Accept** again.
+3. **Continue**: the map is yours again, and no note says a proposal is unanswered.
+4. **End turn**: the third turn's report has `Persia and Rome signed a trade agreement` under The powers. `F1` after **Continue**: Persia is `trading`.
+5. Send your army into Samnium, **End turn**, **Fight the battle**: for a moment a window says `Marching to the field in Samnium` and `Rome against Rebels`, then the battle stands in Deployment. After the battle and **Continue**, the next turn's report has `Rome took Samnium from Rebels` under **Your lands**.
+6. Play a turn in which nothing of note happens to you (no proposal, no treaty, nothing won or lost): the new turn opens on the map, with no report.
+7. Start the test campaign of two hosts, `cargo run --release -p il_app -- --mod tests/mods/campaign_load --campaign cl:two_hosts --faction rome:rome`: right-click the province to the east, **End turn**, **Fight the battle**. More than 10,000 soldiers stand in Deployment within a moment of the click; the requirement allows ten seconds (§5b measures it: `--script` with `--perf-report`).
+
+Things that would be wrong: a window for every event; a report on a turn that brought nothing; a proposal accepted the moment it is clicked; a frozen window with nothing drawn between **Fight the battle** and Deployment.

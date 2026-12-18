@@ -9,7 +9,9 @@
 
 pub mod bindings;
 pub mod campaign;
+pub mod campaign_affairs;
 pub mod campaign_map;
+pub mod campaign_report;
 pub mod campaign_screens;
 pub mod cards;
 pub mod casualties;
@@ -39,7 +41,14 @@ pub use campaign::{
     CampaignAction, CampaignModel, LogArg, LogLine, army_panel, campaign_ai_overlay,
     campaign_top_bar, end_turn_panel, province_panel, turn_log,
 };
+pub use campaign_affairs::{
+    AffairsState, CampaignScreen, diplomacy_action_key, diplomacy_screen, idle_notes,
+    overview_screen, research_screen,
+};
 pub use campaign_map::{MapLabel, map_labels, march_label, province_labels};
+pub use campaign_report::{
+    LoadingModel, ReportGroup, TurnReport, loading_screen, proposals_to, report_is_due, turn_report,
+};
 pub use campaign_screens::{
     BattleChoice, BattleChoiceModel, CampaignChoice, DefeatModel, EndAction, NewCampaignAction,
     NewCampaignCatalog, NewCampaignState, SimulatingModel, VictoryModel, battle_choice,

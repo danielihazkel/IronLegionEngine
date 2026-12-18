@@ -622,6 +622,37 @@
           }
         ],
         "summary": "Calls off a recruitment a province was given in this turn; its cost comes back whole and its slot is free. After a TurnEnd a recruitment stands (SIM-CAMP-041)."
+      },
+      {
+        "built": true,
+        "example": {
+          "WithdrawDiplomacy": {
+            "target": "greece:greece"
+          }
+        },
+        "fields": [
+          {
+            "description": "A faction of the campaign: the `target` of a row of `ordered`.",
+            "name": "target",
+            "required": true,
+            "type": "content id of a faction"
+          }
+        ],
+        "kind": "WithdrawDiplomacy",
+        "phases": [
+          "PlayerPhase"
+        ],
+        "rejections": [
+          {
+            "code": "order.bad_target",
+            "title": "A diplomacy action with no one to receive it"
+          },
+          {
+            "code": "order.nothing_to_withdraw",
+            "title": "A withdrawal with no diplomatic order waiting"
+          }
+        ],
+        "summary": "Takes back the `Diplomacy` orders this faction gave toward the target in this turn, all of them: they wait for the turn's resolution and take no effect if withdrawn before `end_turn`. The faction's `ordered` in the observation lists what waits (SIM-CAMP-030)."
       }
     ],
     "campaign_common_rejections": [

@@ -468,7 +468,12 @@ pub fn clickable_label(
     let (id, _) = enter(ui.ctx(), id);
     let text = text.into();
     let shown = shown(&text);
-    let response = ui.add(egui::Label::new(text).sense(Sense::click()));
+    // A click on it is an order, not the start of a selection of its text.
+    let response = ui.add(
+        egui::Label::new(text)
+            .selectable(false)
+            .sense(Sense::click()),
+    );
     note(
         ui,
         &response,

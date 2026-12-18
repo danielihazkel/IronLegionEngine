@@ -71,6 +71,11 @@
     // and `order_move`, the camera keys are the battle's.
     { action: "end_turn", keys: ["Enter"] },
     { action: "next_army", keys: ["Tab"] },
+    // The campaign's screens (T5-053): a key opens its screen and closes
+    // it again; Escape closes the one open.
+    { action: "campaign_diplomacy", keys: ["F1"] },
+    { action: "campaign_research", keys: ["F2"] },
+    { action: "campaign_overview", keys: ["F3"] },
     // The map editor (T3-060): the primary gesture paints or places, the
     // secondary finishes a polyline or deletes a vertex; Ctrl+S saves
     // (quick_save), Escape opens the editor menu (pause_menu), F5 shows the

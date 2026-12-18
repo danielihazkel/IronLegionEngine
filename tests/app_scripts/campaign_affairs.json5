@@ -1,0 +1,101 @@
+// The campaign's three screens (T5-053) by clicks and keys: Rome picks a
+// technology from the note beside End turn, declares war on Persia and
+// withdraws it, offers Greece a trade with the gold that tips it, reads
+// its own budget, ends the turn, and a turn on is asked before a switch
+// of research that would lose a point.
+//
+//   il_app --campaign rome:mediterranean --faction rome:rome \
+//     --script tests/app_scripts/campaign_affairs.json5 --out <dir> --offscreen
+//
+// `crates/il_app/tests/script.rs` runs it and reads the trees.
+{
+  script_version: 1,
+  name: "campaign_affairs",
+  steps: [
+    { op: "assert", state: "campaign" },
+
+    // Nothing is being researched: the note beside End turn says so and
+    // leads to the tree (decision of 2026-12-18).
+    { op: "assert", widget: { id: "campaign_turn.idle.research" }, text: "No research chosen" },
+    { op: "click", widget: { id: "campaign_turn.idle.research" } },
+    { op: "assert", widget: { id: "campaign_research.current" }, text: "Nothing is being researched: no points are gathered" },
+    { op: "tree", name: "research" },
+    { op: "shot", name: "research" },
+    { op: "click", widget: { id: "campaign_research.tech.rome:roads.research" } },
+    { op: "assert", widget: { key: "il.campaign.log.research" }, exists: true },
+    { op: "assert", widget: { id: "campaign_turn.idle.research" }, exists: false },
+    // With no point gathered a switch loses nothing and asks nothing.
+    { op: "click", widget: { id: "campaign_research.tech.rome:manipular_drill.research" } },
+    { op: "assert", widget: { id: "campaign_research.switch.question" }, exists: false },
+    { op: "assert", widget: { id: "campaign_research.tech.rome:manipular_drill.research" }, enabled: false },
+    // Escape closes the screen, not the campaign.
+    { op: "key", action: "pause_menu" },
+    { op: "assert", widget: { id: "campaign_research.current" }, exists: false },
+    { op: "assert", widget: { id: "campaign_turn.end_turn" }, enabled: true },
+
+    // Diplomacy, by its key.
+    { op: "key", action: "campaign_diplomacy" },
+    { op: "assert", widget: { id: "campaign_diplomacy.greece:greece.relation" }, text: "at peace" },
+    { op: "assert", widget: { id: "campaign_diplomacy.greece:greece.need" }, text: "needs 500 gold" },
+    { op: "assert", widget: { id: "campaign_diplomacy.greece:greece.gold" }, value: 500 },
+    { op: "assert", widget: { id: "campaign_diplomacy.greece:greece.attitude" }, exists: true },
+
+    // A declaration of war waits for the turn's end and is taken back.
+    { op: "click", widget: { id: "campaign_diplomacy.persia:persia.declare_war" } },
+    { op: "assert", widget: { id: "campaign_diplomacy.persia:persia.ordered.0" }, exists: true },
+    { op: "assert", widget: { id: "campaign_diplomacy.persia:persia.declare_war" }, enabled: false },
+    { op: "assert", widget: { key: "il.campaign.log.diplomacy" }, exists: true },
+    { op: "tree", name: "ordered" },
+    { op: "shot", name: "ordered" },
+    { op: "click", widget: { id: "campaign_diplomacy.persia:persia.withdraw" } },
+    { op: "assert", widget: { id: "campaign_diplomacy.persia:persia.ordered.0" }, exists: false },
+    { op: "assert", widget: { id: "campaign_diplomacy.persia:persia.declare_war" }, enabled: true },
+    { op: "assert", widget: { key: "il.campaign.log.withdraw" }, exists: true },
+
+    // A coin short is refused at the turn's end; the field takes what tips it.
+    { op: "set", widget: { id: "campaign_diplomacy.greece:greece.gold" }, value: 500 },
+    { op: "click", widget: { id: "campaign_diplomacy.greece:greece.propose" } },
+    { op: "assert", widget: { key: "il.campaign.log.diplomacy_gold" }, exists: true },
+    { op: "assert", widget: { id: "campaign_diplomacy.greece:greece.ordered.0" }, exists: true },
+    { op: "click", widget: { id: "campaign_diplomacy.close" } },
+    { op: "assert", widget: { id: "campaign_diplomacy.note" }, exists: false },
+
+    // The overview, from the bar.
+    { op: "click", widget: { id: "campaign_top.overview" } },
+    { op: "assert", widget: { id: "campaign_overview.budget.net" }, exists: true },
+    { op: "assert", widget: { id: "campaign_overview.provinces.latium" }, exists: true },
+    { op: "tree", name: "overview" },
+    { op: "shot", name: "overview" },
+    { op: "key", action: "campaign_overview" },
+    { op: "assert", widget: { id: "campaign_overview.budget.net" }, exists: false },
+
+    // The turn ends: the trade is signed, a point of research is gathered.
+    { op: "click", widget: { id: "campaign_turn.end_turn" } },
+    { op: "wait", turn: 1 },
+    { op: "assert", widget: { key: "il.campaign.log.treaty_signed" }, exists: true },
+    // The new turn opens with its report (T5-054); the screens wait behind it.
+    { op: "assert", widget: { id: "campaign_top.research" }, enabled: false },
+    { op: "click", widget: { id: "campaign_report.continue" } },
+    { op: "click", widget: { id: "campaign_top.research" } },
+    // Now a switch would lose the point: it asks first.
+    { op: "click", widget: { id: "campaign_research.tech.rome:roads.research" } },
+    { op: "assert", widget: { id: "campaign_research.switch.question" }, exists: true },
+    { op: "tree", name: "switch" },
+    { op: "shot", name: "switch" },
+    { op: "click", widget: { id: "campaign_research.switch.no" } },
+    { op: "assert", widget: { id: "campaign_research.switch.question" }, exists: false },
+    { op: "assert", widget: { id: "campaign_research.tech.rome:roads.research" }, enabled: true },
+    { op: "click", widget: { id: "campaign_research.tech.rome:roads.research" } },
+    { op: "click", widget: { id: "campaign_research.switch.yes" } },
+    { op: "assert", widget: { id: "campaign_research.tech.rome:roads.research" }, enabled: false },
+    { op: "click", widget: { id: "campaign_research.close" } },
+
+    // The trade is in the budget, partner by partner.
+    { op: "key", action: "campaign_overview" },
+    { op: "assert", widget: { id: "campaign_overview.budget.trade.greece:greece" }, exists: true },
+    { op: "key", action: "campaign_diplomacy" },
+    { op: "assert", widget: { id: "campaign_diplomacy.greece:greece.relation" }, text: "trading" },
+    { op: "tree", name: "after" },
+    { op: "shot", name: "after" },
+  ],
+}

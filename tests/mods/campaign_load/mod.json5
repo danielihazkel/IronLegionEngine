@@ -1,0 +1,13 @@
+// T5-054 test mod: the largest battle a campaign is asked to open in ten
+// seconds (REQ-PERF-006). Over the flagship: an army may hold 25
+// regiments and a regiment of hastati or hoplites 250 soldiers, and on
+// `cl:two_hosts` Rome's 6,250 stand a march away from Greece's host,
+// at war. `tests/app_scripts/campaign_load.json5` marches Rome in and
+// chooses to fight; the application times the load to Deployment.
+{
+  id: "cl",
+  name_key: "cl.mod.name",
+  version: "0.1.0",
+  engine_version: "*",
+  dependencies: [{ id: "rome", version: ">=0.1.0" }],
+}

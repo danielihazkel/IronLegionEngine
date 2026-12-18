@@ -357,6 +357,19 @@ pub fn campaign_command_doc(command: &WireCommand) -> CampaignCommandDoc {
             ],
             built: true,
         },
+        WireCommand::WithdrawDiplomacy { .. } => CampaignCommandDoc {
+            kind: "WithdrawDiplomacy",
+            summary: "Takes back the `Diplomacy` orders this faction gave toward the target in this turn, all of them: they wait for the turn's resolution and take no effect if withdrawn before `end_turn`. The faction's `ordered` in the observation lists what waits (SIM-CAMP-030).",
+            fields: &[FieldDoc {
+                name: "target",
+                ty: "content id of a faction",
+                required: true,
+                meaning: "A faction of the campaign: the `target` of a row of `ordered`.",
+            }],
+            phase: ORDERS,
+            rejections: &[order::BAD_TARGET, order::NOTHING_TO_WITHDRAW],
+            built: true,
+        },
     }
 }
 
@@ -421,6 +434,9 @@ pub fn campaign_command_examples() -> Vec<WireCommand> {
             province: "latium".into(),
             index: 0,
         },
+        WireCommand::WithdrawDiplomacy {
+            target: id("greece:greece"),
+        },
     ]
 }
 
@@ -455,7 +471,7 @@ mod tests {
             .map(|c| campaign_command_doc(c).kind)
             .collect();
         let variants = variants_in_source();
-        assert_eq!(variants.len(), 14, "{variants:?}");
+        assert_eq!(variants.len(), 15, "{variants:?}");
         assert_eq!(kinds, variants);
         for example in campaign_command_examples() {
             assert_eq!(campaign_command_doc(&example).kind, example.name());

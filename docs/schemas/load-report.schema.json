@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/load-report.schema.json",
+  "title": "Iron Legion load report (il_app --script --perf-report)",
+  "description": "How long the battles a scripted run opened took to stand in Deployment (T5-054, REQ-PERF-006, Agent Interface Spec §7.3). A load is counted from the choice to fight a campaign's battle, or from the load of a save with a battle in it, to the first frame of the battle; the one frame of the loading screen is inside it. Every number of milliseconds was measured on this machine and differs from run to run.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["report_version", "engine_version", "machine", "script", "offscreen", "size", "adapter", "threads", "loads", "load_ms", "asserts"],
+  "properties": {
+    "report_version": { "const": 1, "description": "Version of this file's shape." },
+    "engine_version": { "type": "string", "description": "The engine's version." },
+    "machine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["os", "cpu", "logical_cores"],
+      "properties": {
+        "os": { "type": "string", "description": "Operating system and version." },
+        "cpu": { "type": "string", "description": "Processor name." },
+        "logical_cores": { "type": "integer", "minimum": 1, "description": "Logical processors." }
+      },
+      "description": "The machine measured, so that two reports are compared only when it is the same."
+    },
+    "script": { "type": "string", "description": "The name of the application script that was played." },
+    "offscreen": { "type": "boolean", "description": "Whether the run had no window." },
+    "size": {
+      "type": "array",
+      "prefixItems": [
+        { "type": "integer", "minimum": 64, "maximum": 4096 },
+        { "type": "integer", "minimum": 64, "maximum": 4096 }
+      ],
+      "items": false,
+      "minItems": 2,
+      "description": "Width and height drawn, in pixels."
+    },
+    "adapter": {
+      "description": "The graphics adapter of an offscreen run; null in a window, which takes the system's.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "backend", "kind"],
+          "properties": {
+            "name": { "type": "string", "description": "The adapter's name as the graphics library reports it." },
+            "backend": { "type": "string", "description": "The graphics backend: dx12, vulkan, metal, gl." },
+            "kind": { "enum": ["gpu", "software"], "description": "gpu: a hardware adapter. software: WARP or lavapipe, on which the first frame of a large battle takes longer than on a GPU." }
+          }
+        }
+      ]
+    },
+    "threads": { "type": "integer", "minimum": 0, "description": "The simulation's worker threads asked for; 0 for as many as the machine has." },
+    "loads": {
+      "type": "array",
+      "description": "The battles the run opened, in order.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["soldiers", "regiments", "ms"],
+        "properties": {
+          "soldiers": { "type": "integer", "minimum": 0, "description": "Soldiers on the field in the battle's first frame." },
+          "regiments": { "type": "integer", "minimum": 0, "description": "Regiments on the field in the battle's first frame." },
+          "ms": { "type": "number", "minimum": 0, "description": "Milliseconds from the choice to the battle's first frame." }
+        }
+      }
+    },
+    "load_ms": { "type": ["number", "null"], "minimum": 0, "description": "The longest of the loads, which an assertion reads; null when the script opened no battle." },
+    "asserts": {
+      "type": "array",
+      "description": "The thresholds asked for with `--assert`, each with what was measured.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["expr", "metric", "op", "limit", "value", "passed"],
+        "properties": {
+          "expr": { "type": "string", "description": "The assertion in one spelling (`load_ms <= 10000`)." },
+          "metric": { "const": "load_ms", "description": "What was read: a scripted run measures loads only." },
+          "op": { "enum": ["<", "<=", ">", ">="], "description": "The comparison." },
+          "limit": { "type": "number", "description": "The threshold." },
+          "value": { "type": ["number", "null"], "description": "The longest load measured; null when no battle was opened." },
+          "passed": { "type": "boolean", "description": "Whether it held. With nothing measured it did not." }
+        }
+      }
+    }
+  }
+}

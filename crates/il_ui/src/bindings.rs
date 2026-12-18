@@ -209,6 +209,11 @@ pub enum Action {
     /// and `order_move`, the camera keys are the battle's.
     EndTurn,
     NextArmy,
+    /// The campaign's screens (T5-053): each key opens its screen, or
+    /// closes it if it is the one open.
+    CampaignDiplomacy,
+    CampaignResearch,
+    CampaignOverview,
     /// The map editor (T3-060): the primary tool gesture (a click or a drag
     /// paints, places a vertex, moves one), the secondary one (finishes a
     /// polyline, deletes a vertex), undo, redo and the brush radius steps
@@ -264,6 +269,9 @@ const FIXED_ACTIONS: &[(&str, Action)] = &[
     ("quick_load", Action::QuickLoad),
     ("end_turn", Action::EndTurn),
     ("next_army", Action::NextArmy),
+    ("campaign_diplomacy", Action::CampaignDiplomacy),
+    ("campaign_research", Action::CampaignResearch),
+    ("campaign_overview", Action::CampaignOverview),
     ("editor_paint", Action::EditorPaint),
     ("editor_alt", Action::EditorAlt),
     ("editor_undo", Action::EditorUndo),

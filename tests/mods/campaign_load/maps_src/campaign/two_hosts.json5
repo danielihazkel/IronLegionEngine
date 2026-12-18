@@ -1,0 +1,45 @@
+// T5-054 test map `cl:two_hosts`: three provinces west to east. Rome's
+// army of 25 regiments of 250 stands in roma, Greece's in campus beside
+// it, and the two are at war: a march of one turn is a battle of more than 10,000.
+// `il_cli campaign map apply tests/mods/campaign_load/maps_src/campaign/two_hosts.json5
+// --out tests/mods/campaign_load` makes content/campaign/two_hosts.json5.
+{
+  map: { id: "cl:two_hosts", size: [420, 300] },
+  land: [
+    [[20, 40], [400, 40], [400, 260], [20, 260]],
+  ],
+  provinces: [
+    { id: "roma", at: [80, 150], terrain: "plains", settlement: { tier: 3 }, population: 30000 },
+    { id: "campus", at: [200, 150], terrain: "plains", settlement: { tier: 1 }, population: 5000 },
+    { id: "polis", at: [320, 150], terrain: "plains", settlement: { tier: 2 }, population: 12000 },
+  ],
+  edges: [
+    { between: ["roma", "campus"], road: true, cost: 100 },
+    { between: ["campus", "polis"], road: true, cost: 100 },
+  ],
+  start: {
+    year: -280,
+    rebels: "rome:rebels",
+    factions: [
+      {
+        faction: "rome:rome",
+        provinces: ["roma"],
+        treasury: 50000,
+        armies: [
+          { province: "roma", general: "rome:general", general_rank: 1, regiments: [{ unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }, { unit_type: "rome:hastati" }] },
+        ],
+      },
+      {
+        faction: "greece:greece",
+        provinces: ["campus", "polis"],
+        treasury: 50000,
+        armies: [
+          { province: "campus", general: "greece:general", general_rank: 1, regiments: [{ unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }, { unit_type: "greece:hoplite" }] },
+        ],
+      },
+    ],
+    relations: [
+      { a: "rome:rome", b: "greece:greece", state: "war" },
+    ],
+  },
+}
