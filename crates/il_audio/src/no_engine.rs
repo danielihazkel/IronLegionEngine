@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use crate::sink::{AudioSink, PlayRequest, Volumes};
+use crate::sink::{AudioSink, MusicRequest, PlayRequest, Volumes};
 
 /// Never constructed off Windows.
 pub enum AudioEngine {}
@@ -26,6 +26,11 @@ impl AudioEngine {
     ) -> (Vec<u32>, Vec<String>) {
         match *self {}
     }
+
+    /// The Windows engine's signature; unreachable, there is no engine.
+    pub fn load_music(&mut self, _paths: &[String], _assets_dir: &Path) -> Vec<String> {
+        match *self {}
+    }
 }
 
 impl AudioSink for AudioEngine {
@@ -42,6 +47,10 @@ impl AudioSink for AudioEngine {
     }
 
     fn stop_all(&mut self) {
+        match *self {}
+    }
+
+    fn play_music(&mut self, _req: &MusicRequest) {
         match *self {}
     }
 }

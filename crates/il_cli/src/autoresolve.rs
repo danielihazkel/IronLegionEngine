@@ -169,6 +169,11 @@ impl Simulation {
         self.session.ended() || self.session.world.tick().0 >= self.max_ticks
     }
 
+    /// The battle itself has ended (not only been cut at a tick).
+    pub fn ended(&self) -> bool {
+        self.session.ended()
+    }
+
     pub fn tick(&self) -> u32 {
         self.session.world.tick().0
     }

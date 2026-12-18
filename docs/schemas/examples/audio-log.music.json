@@ -1,0 +1,1 @@
+{ "record": "music", "frame": 412, "state": "battle_fight", "set": "rome:score", "track": "music/battle_fight.wav", "index": 0, "crossfade_ms": 2500, "gain": 0.8, "cause": "state" }

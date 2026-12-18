@@ -1067,7 +1067,7 @@
       "required": ["kind", "game", "source", "files"],
       "description": "Result of `il_cli assets import`: frames or a sample brought into the game's `assets_src/`. With an error among the diagnostics nothing is imported and `files` is empty.",
       "properties": {
-        "kind": { "enum": ["sprites", "sound"], "description": "What was imported: frames with their recipe (--sprites) or a sample (--sound)." },
+        "kind": { "enum": ["sprites", "sound", "music"], "description": "What was imported: frames with their recipe (--sprites), a sample (--sound) or a piece of music (--music, T5-060)." },
         "game": { "$ref": "#/$defs/path", "description": "The game folder (--game)." },
         "source": { "$ref": "#/$defs/path", "description": "The PNG, the folder of frames or the WAV file that was brought in." },
         "files": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "The files written under `assets_src/`: for frames the recipe first, then the frames or the grid; for a sample the converted WAV." }
@@ -1194,14 +1194,14 @@
         },
         "samples": {
           "type": "array",
-          "description": "Every sample a sound set or a unit names that could be read, once per use.",
+          "description": "Every sample a sound set, a unit or a music set names that could be read, once per use.",
           "items": {
             "type": "object",
             "additionalProperties": false,
             "required": ["file", "used_as", "length_ms", "peak", "loudness", "clipped", "leading_silence_ms", "trailing_silence_ms", "dc_offset", "seam", "mean_step"],
             "properties": {
               "file": { "$ref": "#/$defs/path", "description": "The sample under the game's `assets/`." },
-              "used_as": { "enum": ["one_shot", "loop"], "description": "How the content plays it: a loop (a sound set's roar) wraps, so its seam is judged and its ends are not." },
+              "used_as": { "enum": ["one_shot", "loop", "music"], "description": "How the content plays it: a loop (a sound set's roar) wraps, so its seam is judged and its ends are not; music (a track a music set names, T5-060) wraps too and may be up to 120 seconds long." },
               "length_ms": { "type": "integer", "minimum": 0, "x-unit": "ms", "description": "The sample's length." },
               "peak": { "type": "integer", "minimum": 0, "maximum": 32768, "description": "The largest sample magnitude, of 32,768." },
               "loudness": { "type": "integer", "minimum": 0, "maximum": 32768, "description": "The root mean square over the 20 ms windows that are not silent, of 32,768." },

@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail};
 use glam::Vec2;
+use il_audio::{MusicInput, MusicScene};
 use il_cli::output::Outcome;
 use il_core::{PlayerId, RegimentId, Scalar, V2};
 use il_data::{ContentId, Registries};
@@ -411,6 +412,7 @@ impl App {
         if let Some(log) = launch.audio_log.take() {
             audio.set_log(log);
         }
+        audio.load_music(&regs, &launch.content_root.join("assets"));
         // T3-031: the block sheet, looked up once here so a battle given on
         // the command line (no transition) has it too.
         let block_set = il_render::block_set_index(&regs);
@@ -681,6 +683,7 @@ impl App {
         self.ui = Some(UiContext::headless(self.surface_size, 1.0));
         self.clock = AppClock::fixed();
         self.started = self.clock.now();
+        self.audio.fixed_frames();
         Ok(())
     }
 
@@ -1226,6 +1229,8 @@ impl App {
             let regs = swapped?;
             self.bindings = load_bindings(&regs, &self.launch.settings);
             self.block_set = il_render::block_set_index(&regs);
+            self.audio
+                .load_music(&regs, &self.launch.content_root.join("assets"));
             self.regs = regs.clone();
             Some(regs)
         }
@@ -1342,23 +1347,72 @@ impl App {
         };
         let observer_side = session.observer_side();
         if !self.audio.has_battle() {
+            // The side the player came with, not the one they own in this
+            // frame: under `--ai` the engine takes it at tick 1, and the
+            // first frame that is heard may already be past it.
+            let came_as = session.came_as();
             let view = session.view();
-            let faction = observer_side
+            let faction = came_as
                 .and_then(|s| view.sides().get(usize::from(s)))
                 .map(|s| s.faction.clone());
             let assets_root = self.launch.content_root.join("assets");
             let seed = session.setup().map(|s| s.seed);
-            self.audio.start_battle(
-                &self.regs,
-                faction.as_ref(),
-                &assets_root,
-                seed,
-                observer_side,
-            );
+            self.audio
+                .start_battle(&self.regs, faction.as_ref(), &assets_root, seed, came_as);
         }
-        let now_ms = self.started.elapsed().as_millis() as u64;
+        // The application's clock: on the fixed one a frame is a sixtieth
+        // of a second however long the machine took, so the router's
+        // intervals and the sound log do not depend on it (T5-060).
+        let now_ms = self
+            .clock
+            .now()
+            .saturating_duration_since(self.started)
+            .as_millis() as u64;
         self.audio
             .frame(session.view(), &camera, screen, now_ms, observer_side);
+    }
+
+    /// T5-060: where the player is, to the music director; once a frame,
+    /// in every state.
+    fn music_frame(&mut self) {
+        let now_ms = self
+            .clock
+            .now()
+            .saturating_duration_since(self.started)
+            .as_millis() as u64;
+        let mut input = MusicInput {
+            scene: MusicScene::Menu,
+            faction: None,
+            engaged: 0,
+            hold: false,
+            ended: None,
+            now_ms,
+        };
+        let battle_faction;
+        match &self.state {
+            AppState::MainMenu(_) | AppState::Editor(_) => {}
+            AppState::Campaign(campaign) => {
+                input.scene = MusicScene::Campaign;
+                input.faction = campaign
+                    .view
+                    .factions
+                    .get(usize::from(campaign.faction.0))
+                    .map(|f| &f.content);
+            }
+            AppState::Battle(session) => {
+                let view = session.view();
+                let side = self.audio.listening_side(session.observer_side());
+                battle_faction = crate::audio::observer_faction(view, side);
+                input.scene = MusicScene::Battle;
+                input.faction = battle_faction.as_ref();
+                input.engaged = crate::audio::engaged(view);
+                input.hold = view.phase() == BattlePhase::Pursuit;
+                // A draw, or a battle nobody here fights, is nobody's
+                // victory: the battle's own music stays.
+                input.ended = session.result().and_then(|r| Some(r.winner? == side?));
+            }
+        }
+        self.audio.music(&input);
     }
 
     /// The measured run's part of a frame (T4-032): starts it on the first
@@ -1562,14 +1616,33 @@ impl App {
         }
     }
 
+    /// On the fixed clock (T4-031) a battle is told the frame's time before
+    /// anything of the frame reaches it. A request sent first (a script's
+    /// key that changes the speed) started the battle's pacing at the
+    /// machine's time, and how many ticks the first frame then stepped
+    /// depended on how fast the machine had drawn the frames before it:
+    /// none on one system, four on another (found by T5-060's campaign
+    /// script, whose battle stood at tick 4 in its first frame on Linux).
+    fn stamp_battle_time(&mut self) {
+        let clock = self.clock;
+        if clock.is_fixed()
+            && let Some(session) = self.state.session_mut()
+        {
+            session.set_frame_time(clock.now());
+        }
+    }
+
     /// One frame: the input since the last, the battle's or the editor's
     /// step, the panels, the picture. A script that drives the application
     /// (T4-031) acts before the frame and looks at it after.
     pub fn frame(&mut self) -> Flow {
+        self.stamp_battle_time();
         if let Some(mut script) = self.script.take() {
             script.before_frame(self);
             self.script = Some(script);
         }
+        // Again: the script may have opened a battle.
+        self.stamp_battle_time();
         self.frame_inner();
         if let Some(mut script) = self.script.take() {
             script.after_frame(self);
@@ -1655,6 +1728,7 @@ impl App {
             self.campaign_frame(dt as f32, screen);
             build_start = Instant::now();
         }
+        self.music_frame();
 
         let drag_preview = self.drag_preview();
         let mut ui_out = None;

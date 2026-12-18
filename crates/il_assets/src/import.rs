@@ -276,9 +276,20 @@ pub fn sprites(game: &Path, import: &SpriteImport) -> Result<Vec<Made>, ImportEr
 /// Imports a sample: converted to the engine's format and written as
 /// `assets_src/sounds/<name>.wav`.
 pub fn sound(source: &Path, name: &str) -> Result<Vec<Made>, ImportError> {
+    wav_into("sounds", "a sample", source, name)
+}
+
+/// Imports a piece of music (T5-060): converted to the engine's format and
+/// written as `assets_src/music/<name>.wav`.
+pub fn music(source: &Path, name: &str) -> Result<Vec<Made>, ImportError> {
+    wav_into("music", "a track", source, name)
+}
+
+/// A WAV file from outside into `assets_src/<folder>/<name>.wav`.
+fn wav_into(folder: &str, what: &str, source: &Path, name: &str) -> Result<Vec<Made>, ImportError> {
     if !usable_name(name) {
         return Err(ImportError::Refused(format!(
-            "`{name}` cannot name a sample: lower-case letters, digits and `_`"
+            "`{name}` cannot name {what}: lower-case letters, digits and `_`"
         )));
     }
     let shown = source.display().to_string().replace('\\', "/");
@@ -288,7 +299,7 @@ pub fn sound(source: &Path, name: &str) -> Result<Vec<Made>, ImportError> {
         ImportError::Faults(vec![Fault::new(codes::SAMPLE_FORMAT, shown.clone(), why)])
     })?;
     Ok(vec![Made {
-        path: format!("assets_src/sounds/{name}.wav"),
+        path: format!("assets_src/{folder}/{name}.wav"),
         bytes: wav::write_mono_pcm16(&pcm, SAMPLE_RATE),
         source: shown,
     }])
@@ -323,5 +334,10 @@ mod tests {
         assert!(matches!(e, ImportError::Refused(_)), "{e:?}");
         let e = sound(Path::new("no_such.wav"), "clash_1").unwrap_err();
         assert!(matches!(e, ImportError::Io(_)), "{e:?}");
+        let e = music(Path::new("no_such.wav"), "The March").unwrap_err();
+        assert!(
+            matches!(&e, ImportError::Refused(why) if why.contains("a track")),
+            "{e:?}"
+        );
     }
 }

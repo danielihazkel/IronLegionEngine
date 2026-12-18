@@ -710,7 +710,12 @@ fn every_subcommand_speaks_the_envelope() {
                         assert_eq!(d["errors"].as_u64(), Some(codes(&e).len() as u64));
                         assert!(codes(&e).is_empty(), "the flagship passes");
                         assert_eq!(d["sprite_sets"].as_array().unwrap().len(), 11);
-                        assert_eq!(d["samples"].as_array().unwrap().len(), 18);
+                        // Eighteen battle sounds and the six tracks of
+                        // music (T5-060).
+                        let samples = d["samples"].as_array().unwrap();
+                        assert_eq!(samples.len(), 24);
+                        let music = samples.iter().filter(|s| s["used_as"] == "music");
+                        assert_eq!(music.count(), 6);
                     }
                     _ => {
                         assert!(codes(&e).is_empty());

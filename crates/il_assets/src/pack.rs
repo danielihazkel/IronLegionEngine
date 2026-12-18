@@ -392,8 +392,8 @@ fn pack_sprite(game: &Path, name: &str, shown: &str, recipe: &SpriteRecipe, out:
     ));
 }
 
-/// Packs a game: every `frames` recipe of `assets_src/sprites/` and every
-/// sample of `assets_src/sounds/`.
+/// Packs a game: every `frames` recipe of `assets_src/sprites/`, every
+/// sample of `assets_src/sounds/` and every track of `assets_src/music/`.
 pub fn pack(game: &Path) -> Packed {
     let mut out = Packed::default();
     for (name, shown, recipe) in sprite_recipes(game) {
@@ -405,9 +405,19 @@ pub fn pack(game: &Path) -> Packed {
             Ok(_) => out.left_to_gen.push(shown),
         }
     }
-    let sounds = game.join("assets_src/sounds");
+    for folder in ["sounds", "music"] {
+        pack_wavs(game, folder, &mut out);
+    }
+    out.made.sort_by(|a, b| a.path.cmp(&b.path));
+    out
+}
+
+/// The WAV files of `assets_src/<folder>/` copied into `assets/<folder>/`,
+/// each held to the engine's format.
+fn pack_wavs(game: &Path, folder: &str, out: &mut Packed) {
+    let sounds = game.join("assets_src").join(folder);
     for file in listed(&sounds, ".wav") {
-        let shown = format!("assets_src/sounds/{file}");
+        let shown = format!("assets_src/{folder}/{file}");
         let bytes = match std::fs::read(sounds.join(&file)) {
             Ok(bytes) => bytes,
             Err(e) => {
@@ -418,7 +428,7 @@ pub fn pack(game: &Path) -> Packed {
         };
         match Wav::parse(&bytes) {
             Ok(wav) if wav.is_mono_pcm16_at(SAMPLE_RATE) => out.made.push(Made {
-                path: format!("assets/sounds/{file}"),
+                path: format!("assets/{folder}/{file}"),
                 bytes,
                 source: shown,
             }),
@@ -435,8 +445,6 @@ pub fn pack(game: &Path) -> Packed {
                 .push(Fault::new(codes::SAMPLE_FORMAT, shown, e.to_string())),
         }
     }
-    out.made.sort_by(|a, b| a.path.cmp(&b.path));
-    out
 }
 
 /// One file of a write: its path under the game folder, its size, and

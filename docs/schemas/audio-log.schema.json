@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ironlegion.dev/schemas/audio-log.schema.json",
   "title": "Iron Legion sound log record (one line of il_app --audio-log)",
-  "description": "One record of the sound log (Agent Interface Spec §7.4, REQ-AGT-023). The log is JSON Lines: a `header` record first, then one record for every decision the sound router took, in the order taken. It is written with or without an audio device, so what a player would hear is checked by reading it. Time is the frame index and the simulation tick; no wall-clock value is written. Every battle event that asks for a sound is exactly one `play` or one `drop`. A window that plays several battles writes a `header` at the start of each.",
-  "x-schema-version": 1,
+  "description": "One record of the sound log (Agent Interface Spec §7.4, REQ-AGT-023). The log is JSON Lines: a `header` record first, then one record for every decision the sound router took and for every change of the music, in the order taken. It is written with or without an audio device, so what a player would hear is checked by reading it. Time is the frame index and the simulation tick; no wall-clock value is written. Every battle event that asks for a sound is exactly one `play` or one `drop`. An application (a window, or `--script`) writes a `header` when it starts, with no sound set, and one at the start of each battle; there every record's `frame` counts the application's frames from its start. Version 2 (T5-060) added the `music` record and the header outside a battle.",
+  "x-schema-version": 2,
   "oneOf": [
     {
       "type": "object",
@@ -11,13 +11,13 @@
       "required": ["record", "log_version", "engine_version", "sound_set", "device", "frame_ms", "observer"],
       "properties": {
         "record": { "const": "header", "description": "The first line of the log." },
-        "log_version": { "const": 1, "description": "Version of the records' shape." },
+        "log_version": { "const": 2, "description": "Version of the records' shape." },
         "engine_version": { "type": "string", "minLength": 1, "description": "The engine version that wrote the log." },
         "scenario": { "type": "string", "minLength": 1, "pattern": "^[^\\\\]*$", "description": "The scenario of the battle, as a path from the working directory with forward slashes, when the run started from one." },
         "seed": { "type": "integer", "minimum": 0, "description": "The battle's seed." },
-        "sound_set": { "type": "string", "pattern": "^[a-z0-9_]+:[a-z0-9_]+$", "description": "Content id of the sound set in use." },
+        "sound_set": { "type": ["string", "null"], "pattern": "^[a-z0-9_]+:[a-z0-9_]+$", "description": "Content id of the sound set of the battle this header starts. Null in the header an application writes when it starts, before any battle." },
         "device": { "enum": ["none", "default"], "description": "none: no audio device was opened (offscreen, or the machine has none) and nothing was audible. default: the system's output device played what the log says." },
-        "frame_ms": { "type": ["number", "null"], "exclusiveMinimum": 0, "description": "The fixed length of a frame in milliseconds in a run with no window: the router's intervals and voice lengths are counted on `frame × frame_ms`, so the log is the same on every run. A tick is heard in one such frame, three frames to a tick (`frame` is `tick × 3`). Null in a window, where frames take the time they take and two runs differ." },
+        "frame_ms": { "type": ["number", "null"], "exclusiveMinimum": 0, "description": "The fixed length of a frame in milliseconds in a run with no window: the router's intervals and voice lengths are counted on `frame × frame_ms`, so the log is the same on every run. For a battle heard by itself (`il_app shot`, `--offscreen --perf-report`) a tick is heard in one such frame, three frames to a tick (`frame` is `tick × 3`); in a scripted application `frame` counts the application's own frames. Null in a window, where frames take the time they take and two runs differ." },
         "observer": { "type": ["integer", "null"], "minimum": 0, "description": "The side whose victory or defeat is heard; null for a spectator." }
       }
     },
@@ -71,6 +71,22 @@
         "engaged": { "type": "integer", "minimum": 0, "description": "Soldiers of regiments that are engaged." },
         "effects_gain": { "type": "number", "minimum": 0, "maximum": 1, "description": "Target gain of the effects track." },
         "roar_gain": { "type": "number", "minimum": 0, "maximum": 1, "description": "Target gain of the roar loop." }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["record", "frame", "state", "set", "track", "index", "crossfade_ms", "gain", "cause"],
+      "properties": {
+        "record": { "const": "music", "description": "The music changed: the state it follows changed, the player's music set did, or a state's playlist moved on to its next track. Written by an application only, never for a battle heard by itself." },
+        "frame": { "type": "integer", "minimum": 0, "description": "The application's frame the change was decided in, counted from its start." },
+        "state": { "enum": ["menu", "campaign", "battle_calm", "battle_fight", "victory", "defeat"], "description": "The state the music is in from this frame: a menu, the campaign map, a battle before or between its fighting, a battle with `fight_on` soldiers engaged, the result of a battle the player won or lost." },
+        "set": { "type": "string", "pattern": "^[a-z0-9_]+:[a-z0-9_]+$", "description": "Content id of the music set the track is taken from: the player's faction's, or the first by Content ID." },
+        "track": { "type": ["string", "null"], "pattern": "^[^\\\\]*$", "description": "The track that fades in, as the music set names it (a path under the game's `assets/`). Null when the set has no track for the state: what played fades to silence." },
+        "index": { "type": "integer", "minimum": 0, "description": "The track's place in the state's list, from 0. A state's tracks are taken in the order written and then again from the first." },
+        "crossfade_ms": { "type": "integer", "minimum": 0, "description": "Milliseconds the new track fades in over while what played fades out: the set's `crossfade_ms`." },
+        "gain": { "type": "number", "minimum": 0, "description": "The music set's linear gain, before the settings' music and master volumes." },
+        "cause": { "enum": ["state", "next"], "description": "state: the state or the music set changed. next: the track of a playlist of several ran its length and the next one starts." }
       }
     }
   ],

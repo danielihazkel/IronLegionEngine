@@ -1,0 +1,53 @@
+// The music of a battle (T5-060): a custom battle is started from the main
+// menu and fought with the mouse until the lines have met, then given up.
+// The music is the menu's, a battle's while it is calm, the fight's once
+// `fight_on` soldiers are engaged, the defeat's, and the menu's again.
+//
+//   il_app --script tests/app_scripts/battle_music.json5 --out <dir> --offscreen --audio-log <dir>/sound.jsonl
+//
+// The sound log has a `music` line for each change, once and in order. No
+// device is opened and the frames are counted, so two runs write the same
+// log. `tests/app_scripts/campaign_battle.json5` walks the campaign's half
+// (the menu, the map, a battle that is won, the map again);
+// `crates/il_app/tests/script.rs` reads both logs.
+{
+  script_version: 1,
+  name: "battle_music",
+  steps: [
+    // The main menu is up for a moment: its music is the log's first line.
+    { op: "wait", frames: 20 },
+
+    // A custom battle, two regiments a side; the player has side 0.
+    { op: "click", widget: { key: "il.menu.custom_battle" } },
+    { op: "click", widget: { id: "custom.side.0.add_row" } },
+    { op: "click", widget: { id: "custom.side.1.add_row" } },
+    { op: "click", widget: { key: "il.custom.start" } },
+    { op: "wait", state: "battle" },
+
+    // Deployment and the march are calm.
+    { op: "assert", phase: "Deployment" },
+    { op: "click", widget: { key: "il.battle.confirm" } },
+    { op: "wait", phase: "Battle", timeout_ticks: 200 },
+    { op: "click", widget: { id: "cards.0" } },
+    { op: "click", widget: { id: "cards.1" }, modifiers: ["shift"] },
+    { op: "click", widget: { key: "il.command.attack_move" } },
+    { op: "click", ground: { x: 400, y: 230 } },
+    { op: "key", action: "speed_up" },
+    { op: "key", action: "speed_up" },
+    { op: "key", action: "speed_up" },
+
+    // The lines meet: the fight.
+    { op: "wait", event: "Engaged" },
+    { op: "wait", ticks: 300 },
+
+    // Given up: the defeat, then the menu.
+    { op: "click", widget: { key: "il.battle.menu" } },
+    { op: "click", widget: { key: "il.pause.surrender" } },
+    { op: "wait", phase: "Ended" },
+    { op: "assert", winner: 1 },
+    { op: "wait", frames: 30 },
+    { op: "click", widget: { key: "il.result.back" } },
+    { op: "wait", state: "main_menu" },
+    { op: "wait", frames: 10 },
+  ],
+}

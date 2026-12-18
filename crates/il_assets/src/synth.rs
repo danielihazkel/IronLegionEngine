@@ -16,29 +16,34 @@ use crate::pack::SAMPLE_RATE;
 use crate::raster;
 use crate::recipe::{Envelope, FilterKind, HZ_RANGE, Layer, SoundRecipe, Wave};
 
-const RATE: i64 = SAMPLE_RATE as i64;
+pub(crate) const RATE: i64 = SAMPLE_RATE as i64;
 /// Full scale of a wave.
-const ONE: i64 = 1 << 14;
+pub(crate) const ONE: i64 = 1 << 14;
 /// 2π in Q16.
-const TWO_PI_Q16: i64 = 411_775;
+pub(crate) const TWO_PI_Q16: i64 = 411_775;
 
 /// Milliseconds as a count of samples.
-fn samples(ms: u32) -> i64 {
+pub(crate) fn samples(ms: u32) -> i64 {
     i64::from(ms) * RATE / 1000
 }
 
 /// xorshift64, the generator's only randomness.
-struct Rng(u64);
+pub(crate) struct Rng(u64);
 
 impl Rng {
     /// Seeded from the recipe's name and seed, the variation, the layer
     /// and what the numbers are for, so that no two streams are the same.
     fn new(recipe: &SoundRecipe, variation: u32, layer: u32, purpose: u32) -> Self {
+        Self::seeded(&recipe.name, &[recipe.seed, variation, layer, purpose])
+    }
+
+    /// Seeded from a name and the words that tell one stream from another.
+    pub(crate) fn seeded(name: &str, words: &[u32]) -> Self {
         let mut state = 0xcbf2_9ce4_8422_2325u64;
         let mut mix =
             |byte: u8| state = (state ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01B3);
-        recipe.name.bytes().for_each(&mut mix);
-        for word in [recipe.seed, variation, layer, purpose] {
+        name.bytes().for_each(&mut mix);
+        for word in words {
             word.to_le_bytes().into_iter().for_each(&mut mix);
         }
         Self(state.max(1))
@@ -54,7 +59,7 @@ impl Rng {
     }
 
     /// White noise in Q14.
-    fn noise(&mut self) -> i64 {
+    pub(crate) fn noise(&mut self) -> i64 {
         ((self.next() >> 49) as i64) - ONE
     }
 
@@ -67,14 +72,14 @@ impl Rng {
 
 /// An envelope as samples: breakpoints `(sample, value in Q8)`, walked
 /// forward.
-struct Curve {
+pub(crate) struct Curve {
     points: Vec<(i64, i64)>,
     at: usize,
 }
 
 impl Curve {
     /// `scale` multiplies every value, in per mille.
-    fn new(envelope: &Envelope, scale: i64) -> Self {
+    pub(crate) fn new(envelope: &Envelope, scale: i64) -> Self {
         Self {
             points: envelope
                 .points()
@@ -86,7 +91,7 @@ impl Curve {
     }
 
     /// The value at sample `i`; `i` must not go backwards between calls.
-    fn value(&mut self, i: i64) -> i64 {
+    pub(crate) fn value(&mut self, i: i64) -> i64 {
         while self.at + 1 < self.points.len() && self.points[self.at + 1].0 <= i {
             self.at += 1;
         }
@@ -100,7 +105,7 @@ impl Curve {
 
 /// A tone of `wave` at `phase`, in Q14. Every wave but the square starts
 /// at zero and rises, so that a tone that starts loud does not click.
-fn tone(wave: Wave, phase: u32) -> i64 {
+pub(crate) fn tone(wave: Wave, phase: u32) -> i64 {
     let p = i64::from(phase >> 16);
     match wave {
         Wave::Sine => {
@@ -197,12 +202,17 @@ pub fn render(recipe: &SoundRecipe, variation: u32) -> Vec<i16> {
         sum[k] = (head * k as i64 + tail * (fade - k) as i64) / fade as i64;
     }
     sum.truncate(length);
+    to_peak(&sum, recipe.peak)
+}
+
+/// A sum of layers scaled so that its largest sample is `peak` per mille
+/// of full scale, rounded to the nearest sample; silence stays silence.
+pub(crate) fn to_peak(sum: &[i64], peak: u32) -> Vec<i16> {
     let largest = sum.iter().map(|s| s.abs()).max().unwrap_or(0);
     if largest == 0 {
-        return vec![0; length];
+        return vec![0; sum.len()];
     }
-    // The peak in per mille of full scale, rounded to the nearest sample.
-    let target = i64::from(recipe.peak) * 32_767 / 1000;
+    let target = i64::from(peak) * 32_767 / 1000;
     sum.iter()
         .map(|s| ((s * target * 2 + s.signum() * largest) / (largest * 2)) as i16)
         .collect()

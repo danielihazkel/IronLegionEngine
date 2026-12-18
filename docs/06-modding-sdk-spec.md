@@ -1052,7 +1052,7 @@ Schema: [`schemas/music-set.schema.json`](schemas/music-set.schema.json). Satisf
 | `calm_hold_ms` | i | 8000 | How long the count must stay at or below `fight_off` before it does |
 | `gain` | f | 1.0 | Linear gain of the set |
 
-A state's tracks play in the order written and then again from the first; nothing is drawn at random, so a scripted run's sound log is the same every time. A faction names its set through `music_set` (§4.3); the player hears their own faction's, or the first set by Content ID when the faction names none, and a game with no music set is silent. Tracks are rendered from music recipes by `il_cli assets gen` (§4.17, from T5-060) or brought in as WAV files. A missing file is a warning when the music starts, not a load error.
+A state's tracks play in the order written and then again from the first; nothing is drawn at random, so a scripted run's sound log is the same every time. A faction names its set through `music_set` (§4.3); the player hears their own faction's, or the first set by Content ID when the faction names none, and a game with no music set is silent. A state with one track loops it; with several, each plays its length and the next fades in, and a state counts the tracks it has started, so coming back to the campaign map takes the list's next. Tracks are rendered from music recipes by `il_cli assets gen` (§4.17, T5-060) or brought in as WAV files (`il_cli assets import <wav> --game <dir> --music <name>`, then `assets pack`). A missing file is not a load error: it is one `audio:` warning when the application starts and silence where it would have played, and `il_cli assets lint` reports it as `asset.sample_missing`. The flagship's set is `rome:score` (`game/content/music/default.json5`): six tracks, one for each state, shared by every power.
 
 ```json5
 {
@@ -1081,6 +1081,8 @@ Not content: nothing here is loaded by the engine or counted in the content hash
 | `assets_src/sprites/<name>/`, the frames of a `frames` recipe | the recipe's `frames` | the same | `il_cli assets pack` |
 | `assets_src/sounds/<name>.json5`, a sound recipe | [`schemas/sound-recipe.schema.json`](schemas/sound-recipe.schema.json) | `assets/sounds/<name>.wav`, or `<name>_1.wav` … with `variations` | `il_cli assets gen` |
 | `assets_src/sounds/<name>.wav`, a sample from outside | the engine's sample format | `assets/sounds/<name>.wav` | `il_cli assets pack` |
+| `assets_src/music/<name>.json5`, a music recipe (T5-060) | [`schemas/music-recipe.schema.json`](schemas/music-recipe.schema.json) | `assets/music/<name>.wav`, a loop | `il_cli assets gen` |
+| `assets_src/music/<name>.wav`, music from outside | the engine's sample format | `assets/music/<name>.wav` | `il_cli assets pack` |
 
 Every number in a recipe is an integer (pixels, centimetres, milliseconds, hertz, per cent, per mille), and the generators compute in integers, so the same recipe gives the same bytes everywhere.
 
@@ -1146,7 +1148,28 @@ A colour is a palette name or `#rrggbb`. Give `team` to something large (the tun
 
 An envelope is one integer, or breakpoints `[[ms, value], …]` joined by straight lines. A sound set (§4.14) names the files a recipe makes; the set itself is written by hand, since its intervals, voices and gains follow from nothing in the samples.
 
-**Lints.** `il_cli assets lint <game dir>` holds every sheet and sample the content names to the rules of Agent Interface Spec §8.6. Structural rules (a sheet that is there and of the size its sprite set says, eight facings, `idle` and `walk` present, no empty frame, the sample format, a named sample that is missing, a recipe the schema reads) cannot be waived. Perceptual rules (a soldier's contrast against every ground under every colour his side can take, his size at the zooms he is drawn at, facings that differ, units that differ, a figure cut by its frame, a sample's peak, loudness, length, silence, offset, a loop's seam) are errors that the recipe of the file may waive one by one in `lint_allow` with a written reason; a waived rule is reported with the severity `note` and its reason. A sample brought in from outside has no recipe and so no waiver: it is fixed in the tool that made it. The codes are the `asset.*` rows of §3.6 (T4-040).
+**Music recipe** (T5-060; Agent Interface Spec §8.9).
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | string | required | The file's stem under `assets/music/`; the recipe file's own name |
+| `seed` | i | 0 | Seed of the noise in the instruments |
+| `bpm` | i | required | The tempo, 30 to 240 beats a minute |
+| `steps_per_beat` | i | 4 | Steps a beat is cut into; a note starts on a step and lasts whole steps |
+| `root` | i | required | The pitch of degree 0, as a MIDI note number (57 is 220 Hz, 60 middle C) |
+| `scale` | [i] | required | Semitones above the root, rising, the first 0: `[0, 2, 3, 5, 7, 9, 10]` is the Dorian mode |
+| `peak` | i | 700 | The peak the piece is scaled to, per mille of full scale |
+| `instruments.<name>.layers[]` | object | required | One to four layers: `wave`, `level` and `filter` as in a sound recipe, over the note's time, and either `ratio_pct` (100: a tone that follows the note, as a percentage of its pitch) or `freq_hz` (a tone of its own, a drum) |
+| `instruments.<name>.gain` | i | 1000 | The instrument's level in the mix, per mille |
+| `instruments.<name>.release_ms` | i | 60 | After a note's length its level falls to nothing over this long |
+| `patterns.<name>.beats` | i | required | How long the pattern is |
+| `patterns.<name>.notes.<instrument>` | [[i]] | none | Notes, each `[step, degree, steps]` or `[step, degree, steps, level]`: where it starts, the degree of the scale (0 the root; in a scale of seven, 7 an octave up and -1 the degree under the root), how long it is held, its loudness per mille |
+| `order` | [string] | required | The patterns in the order played; the piece lasts their beats together, 1 to 120 seconds |
+| `lint_allow` | [object] | `[]` | As for sprites |
+
+A piece is a loop: a note that rings past the end sounds on at the start, so the file wraps onto itself with no seam. A music set (§4.16) names the files; the set is written by hand, like a sound set.
+
+**Lints.** `il_cli assets lint <game dir>` holds every sheet, every sample and every track of music the content names to the rules of Agent Interface Spec §8.6. Structural rules (a sheet that is there and of the size its sprite set says, eight facings, `idle` and `walk` present, no empty frame, the sample format, a named sample that is missing, a recipe the schema reads) cannot be waived. Perceptual rules (a soldier's contrast against every ground under every colour his side can take, his size at the zooms he is drawn at, facings that differ, units that differ, a figure cut by its frame, a sample's peak, loudness, length, silence, offset, a loop's seam) are errors that the recipe of the file may waive one by one in `lint_allow` with a written reason; a waived rule is reported with the severity `note` and its reason. A sample brought in from outside has no recipe and so no waiver: it is fixed in the tool that made it. The codes are the `asset.*` rows of §3.6 (T4-040).
 
 ## 5. Events and missions (Tier 2)
 

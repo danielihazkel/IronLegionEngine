@@ -2,17 +2,23 @@
 //! device exists, the event router, and the frame's inputs from the camera
 //! and the view. Without a device (or with `--mute`'s master at 0) the
 //! router still runs, into a null sink, so the code path is the same.
+//!
+//! Music (T5-060): the director is told every frame, in every state, where
+//! the player is, and asks the same sink for its tracks.
 
 use std::path::Path;
 
 use glam::Vec2;
-use il_audio::{AudioEngine, AudioSink, EventRouter, FrameInput, NullSink, RegimentPos, Volumes};
+use il_audio::{
+    AudioEngine, AudioSink, EventRouter, FrameInput, MusicDirector, MusicInput, MusicLibrary,
+    NoLog, NullSink, RegimentPos, Volumes,
+};
 use il_core::Scalar;
 use il_data::{ContentId, Registries, SoundSet};
 use il_render::Camera;
 use il_sim_battle::{BattleEvent, BattleFrame};
 
-use crate::audio_log::{Header, LogWriter};
+use crate::audio_log::{Header, LogWriter, sample_lengths};
 use crate::settings::Volume;
 
 /// The sound set a battle is heard through (plan I1): the observer's
@@ -77,12 +83,23 @@ pub(crate) fn listen(
     (input, regiments)
 }
 
-/// The sound log of a window (`--audio-log`, T4-033): the frames are the
-/// window's own, so two runs differ.
+/// The soldiers of the regiments that are fighting: what the roar and
+/// the music follow.
+pub(crate) fn engaged(view: &BattleFrame) -> u32 {
+    view.regiments()
+        .filter(|r| r.engaged)
+        .map(|r| r.soldier_count)
+        .sum()
+}
+
+/// The sound log of an application (`--audio-log`, T4-033): every line's
+/// `frame` counts the application's frames since it started. In a window
+/// the frames are the window's own, so two runs differ; on the fixed clock
+/// they are counted, and two runs write the same log (T5-060).
 struct WindowLog {
     out: LogWriter,
-    /// Frames routed since the battle's header.
-    frame: u64,
+    /// The application's own header, the log's first line, is written.
+    opened: bool,
     /// The router's sample paths, to name a play's sample.
     samples: Vec<String>,
 }
@@ -95,6 +112,20 @@ pub struct AppAudio {
     /// The events of every tick stepped this frame.
     events: Vec<BattleEvent>,
     log: Option<WindowLog>,
+    /// What music plays (T5-060).
+    director: MusicDirector,
+    /// The library's track paths and set ids, to name them in the log.
+    music_tracks: Vec<String>,
+    music_sets: Vec<String>,
+    /// The application's frames since it started.
+    frame: u64,
+    /// The frames are counted, not timed (no window): no device plays, and
+    /// the lengths of samples and tracks come from their files.
+    fixed: bool,
+    /// The side the player came to the battle with. A player whose side
+    /// the engine commands (`--ai`) owns no side while it does, and the
+    /// battle's end is theirs to hear all the same.
+    battle_side: Option<u8>,
 }
 
 impl AppAudio {
@@ -115,9 +146,87 @@ impl AppAudio {
             muted: mute,
             events: Vec::new(),
             log: None,
+            director: MusicDirector::default(),
+            music_tracks: Vec::new(),
+            music_sets: Vec::new(),
+            frame: 0,
+            fixed: false,
+            battle_side: None,
         };
         a.set_volumes(volumes);
         a
+    }
+
+    /// The application runs with no window, on counted frames: nothing is
+    /// played on a device, so that what the sound log says does not depend
+    /// on the machine having one.
+    pub fn fixed_frames(&mut self) {
+        self.fixed = true;
+        self.engine = None;
+    }
+
+    /// Reads the game's music sets (T5-060): every track they name is
+    /// loaded once, here, and the music starts over from the next frame. A
+    /// file that is missing or is not a WAV is one warning, and silence
+    /// where it would have played.
+    pub fn load_music(&mut self, regs: &Registries, assets_root: &Path) {
+        let mut library = MusicLibrary::new(regs);
+        let (lengths, mut warnings) = sample_lengths(library.paths(), assets_root);
+        library.set_lengths(&lengths);
+        if let Some(engine) = self.engine.as_mut() {
+            // What the device's decoder refuses and the header did not.
+            for w in engine.load_music(library.paths(), assets_root) {
+                let file = w.split(':').next().unwrap_or("");
+                if !warnings.iter().any(|known| known.starts_with(file)) {
+                    warnings.push(w);
+                }
+            }
+        }
+        for w in warnings {
+            eprintln!("audio: {w}");
+        }
+        self.music_tracks = library.paths().to_vec();
+        self.music_sets = library.set_ids();
+        self.director = MusicDirector::new(library);
+    }
+
+    /// The log's first line: the application's own header, before any
+    /// battle's.
+    fn open_log(&mut self) {
+        if let Some(log) = self.log.as_mut().filter(|log| !log.opened) {
+            log.opened = true;
+            log.out.header(&Header {
+                scenario: None,
+                seed: None,
+                sound_set: None,
+                device_open: self.engine.is_some(),
+                fixed_frames: self.fixed,
+                observer: None,
+            });
+        }
+    }
+
+    /// The frame's music: where the player is goes to the director, whose
+    /// changes go to the sink and to the log. Called once a frame, last,
+    /// in every state of the application.
+    pub fn music(&mut self, input: &MusicInput<'_>) {
+        self.open_log();
+        let sink: &mut dyn AudioSink = match self.engine.as_mut() {
+            Some(e) => e,
+            None => &mut self.null,
+        };
+        match self.log.as_mut() {
+            Some(log) => {
+                let mut lines = log
+                    .out
+                    .music(self.frame, &self.music_tracks, &self.music_sets);
+                self.director.update(input, sink, &mut lines);
+            }
+            None => self.director.update(input, sink, &mut NoLog),
+        }
+        self.frame += 1;
+        // The null sink only records; keep it from growing forever.
+        self.null.music.clear();
     }
 
     /// Every decision of the router goes to `out` from here on, a header
@@ -125,7 +234,7 @@ impl AppAudio {
     pub fn set_log(&mut self, out: LogWriter) {
         self.log = Some(WindowLog {
             out,
-            frame: 0,
+            opened: false,
             samples: Vec::new(),
         });
     }
@@ -168,35 +277,46 @@ impl AppAudio {
         observer_side: Option<u8>,
     ) {
         self.stop_battle();
+        self.battle_side = observer_side;
         let Some(set) = sound_set(regs, faction) else {
             return;
         };
+        self.open_log();
         let mut router = EventRouter::new(set, &regs.units);
         if let Some(log) = self.log.as_mut() {
-            log.frame = 0;
             log.samples = router.sample_paths().to_vec();
             log.out.header(&Header {
                 scenario: None,
                 seed,
-                sound_set: set.id.as_str(),
+                sound_set: Some(set.id.as_str()),
                 device_open: self.engine.is_some(),
-                fixed_frames: false,
+                fixed_frames: self.fixed,
                 observer: observer_side,
             });
         }
-        if let Some(engine) = self.engine.as_mut() {
-            let (durations, warnings) =
-                engine.load(router.sample_paths(), &set.roar.sample, assets_root);
-            for w in warnings {
-                eprintln!("audio: {w}");
-            }
-            router.set_durations(&durations);
+        let (durations, warnings) = match self.engine.as_mut() {
+            Some(engine) => engine.load(router.sample_paths(), &set.roar.sample, assets_root),
+            // No device: the lengths the voices are held for come from the
+            // files, as in a battle heard with no window.
+            None if self.fixed => sample_lengths(router.sample_paths(), assets_root),
+            None => (Vec::new(), Vec::new()),
+        };
+        for w in warnings {
+            eprintln!("audio: {w}");
         }
+        router.set_durations(&durations);
         self.router = Some(router);
+    }
+
+    /// The side whose victory or defeat is heard: the one the player owns
+    /// now, else the one they came to the battle with.
+    pub fn listening_side(&self, observer_side: Option<u8>) -> Option<u8> {
+        observer_side.or(self.battle_side)
     }
 
     /// Stops the roar and forgets the rate limits.
     pub fn stop_battle(&mut self) {
+        self.battle_side = None;
         if let Some(mut router) = self.router.take() {
             let sink: &mut dyn AudioSink = match self.engine.as_mut() {
                 Some(e) => e,
@@ -226,6 +346,7 @@ impl AppAudio {
             self.events.clear();
             return;
         };
+        let observer_side = observer_side.or(self.battle_side);
         let (input, regiments) = listen(view, camera, screen, now_ms, observer_side);
         let sink: &mut dyn AudioSink = match self.engine.as_mut() {
             Some(e) => e,
@@ -233,9 +354,8 @@ impl AppAudio {
         };
         match self.log.as_mut() {
             Some(log) => {
-                let mut lines = log.out.frame(log.frame, &log.samples);
+                let mut lines = log.out.frame(self.frame, &log.samples);
                 router.route_logged(&input, &self.events, &regiments, sink, &mut lines);
-                log.frame += 1;
             }
             None => router.route(&input, &self.events, &regiments, sink),
         }

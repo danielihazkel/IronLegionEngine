@@ -1,0 +1,68 @@
+// A music recipe (Agent Interface Spec §8.9, T5-060): eight seconds of a
+// slow march in the Dorian mode on D. A drone, a plucked line over it and a
+// frame drum; `il_cli assets gen` renders it to `assets/music/march.wav`,
+// which wraps onto itself.
+{
+  name: "march",
+  seed: 1,
+  bpm: 60,
+  steps_per_beat: 4,
+  // D below middle C; the notes name degrees of the scale above it.
+  root: 50,
+  scale: [0, 2, 3, 5, 7, 9, 10],
+  peak: 700,
+  instruments: {
+    // Two notes hand the drone on: the release is as long as the attack,
+    // so its level does not move where they meet or where the piece wraps.
+    drone: {
+      gain: 450,
+      release_ms: 1000,
+      layers: [
+        { wave: "sine", ratio_pct: 50, level: [[0, 0], [1000, 1000]] },
+        { wave: "triangle", ratio_pct: 75, level: [[0, 0], [1000, 350]],
+          filter: { kind: "lowpass", cutoff_hz: 500 } },
+      ],
+    },
+    // A plucked string: bright at the attack, dull as it rings.
+    lyre: {
+      release_ms: 900,
+      layers: [
+        { wave: "saw", level: [[0, 0], [4, 1000], [150, 420], [700, 140], [1800, 0]],
+          filter: { kind: "lowpass", cutoff_hz: [[0, 3200], [300, 1300], [1500, 600]] } },
+        { wave: "triangle", ratio_pct: 200, level: [[0, 0], [4, 260], [250, 50], [800, 0]] },
+      ],
+    },
+    // A frame drum: a low tone that falls, under a short burst of skin.
+    drum: {
+      gain: 700,
+      release_ms: 40,
+      layers: [
+        { wave: "sine", freq_hz: [[0, 130], [70, 72], [300, 60]],
+          level: [[0, 0], [3, 1000], [90, 480], [380, 0]] },
+        { wave: "noise", level: [[0, 500], [30, 140], [130, 0]],
+          filter: { kind: "lowpass", cutoff_hz: 900 } },
+      ],
+    },
+  },
+  patterns: {
+    // [step, degree, steps] or [step, degree, steps, level]; a step is a
+    // sixteenth of a bar here.
+    a: {
+      beats: 4,
+      notes: {
+        drone: [[0, 0, 16]],
+        lyre: [[0, 0, 4], [4, 2, 2], [6, 3, 2], [8, 4, 6], [14, 3, 2, 700]],
+        drum: [[0, 0, 2], [8, 0, 2, 700], [12, 0, 2, 500]],
+      },
+    },
+    b: {
+      beats: 4,
+      notes: {
+        drone: [[0, 0, 16]],
+        lyre: [[0, 2, 4], [4, 1, 2], [6, 0, 2], [8, -1, 4], [12, 0, 4]],
+        drum: [[0, 0, 2], [8, 0, 2, 700]],
+      },
+    },
+  },
+  order: ["a", "b"],
+}
