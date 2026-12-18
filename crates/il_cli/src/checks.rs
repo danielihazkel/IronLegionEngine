@@ -20,7 +20,7 @@ use anyhow::Context;
 use il_core::StateHash;
 use il_data::schema::KindTag;
 use il_data::{ModSet, Registries};
-use il_sim_battle::{BattlePhase, BattleWorld, Scenario, Snapshot};
+use il_sim_battle::{BattlePhase, BattleResult, BattleSetup, BattleWorld, Scenario, Snapshot};
 use serde_json::Value;
 
 use crate::bands::{HarnessEvent, SeedDriver, ai_driven, load_band_file};
@@ -330,7 +330,6 @@ pub fn result(
         .file_name()
         .map(|f| f.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let wrong = |message: String| not_held(codes::RESULT_MISMATCH, path, message);
     let mut script = scenario.script();
     let mut world =
         BattleWorld::new(&scenario.setup, regs.clone()).with_context(|| name.clone())?;
@@ -338,18 +337,116 @@ pub fn result(
         let commands = script.take_for(world.tick().next());
         world.step(&commands);
     }
-    let r = world.result();
-    if r.sides.len() != scenario.setup.sides.len() {
+    reconcile(
+        path,
+        &name,
+        &scenario.setup,
+        &world.result(),
+        world.phase() == BattlePhase::Ended,
+        world.tick().0,
+    )
+}
+
+/// The same sums for a battle a campaign built (T5-070): `setup` is what
+/// `CampaignWorld::battle_setup` or `battle_at` made of the armies and the
+/// garrison that meet, reinforcements and allies included. The battle is
+/// stepped as the campaign's simulated resolver steps it (the engine on
+/// every side, SIM-CAMP-045) to its end or `max_ticks`, and its result
+/// must also be one the campaign takes for that setup
+/// (`il_sim_campaign::result_fits`: the regiments it sent, each with the
+/// soldiers it went in with). `path` names the battle in the message; it
+/// need be no file.
+pub fn result_of_setup(
+    path: &Path,
+    setup: &BattleSetup,
+    regs: &Arc<Registries>,
+    max_ticks: u32,
+) -> anyhow::Result<Reconciled> {
+    let name = path.to_string_lossy().into_owned();
+    let mut simulation =
+        crate::autoresolve::Simulation::new(setup, regs.clone()).with_context(|| name.clone())?;
+    simulation.step(max_ticks);
+    let result = simulation.result();
+    if !il_sim_campaign::result_fits(setup, &result) {
+        return Err(not_held(
+            codes::RESULT_MISMATCH,
+            path,
+            format!("{name}: the campaign would not take this result for the battle it built"),
+        ));
+    }
+    reconcile(
+        path,
+        &name,
+        setup,
+        &result,
+        simulation.ended(),
+        simulation.tick(),
+    )
+}
+
+/// The battles a campaign can open with (T5-070): every army of a power as
+/// the campaign of `map` and `seed` starts, marched into each province
+/// next to its own that its faction does not hold and that something
+/// defends, as `CampaignWorld::battle_at` builds the battle. Each with a
+/// name that says who marches where.
+pub fn opening_battles(
+    regs: &Arc<Registries>,
+    map: &il_data::ContentId,
+    seed: u64,
+) -> anyhow::Result<Vec<(String, BattleSetup)>> {
+    let start = il_sim_campaign::CampaignStart {
+        map: map.clone(),
+        seed,
+        humans: Vec::new(),
+    };
+    let world = il_sim_campaign::CampaignWorld::new(&start, regs.clone())
+        .map_err(|e| anyhow::anyhow!("{map}: {e}"))?;
+    let provinces = &world.map().provinces;
+    let mut battles = Vec::new();
+    for army in world.armies() {
+        let faction = &world.factions()[usize::from(army.faction.0)];
+        if faction.rebels {
+            continue;
+        }
+        for edge in &provinces[usize::from(army.province.0)].neighbours {
+            let target = il_core::ProvinceId(edge.to);
+            if let Some(setup) = world.battle_at(army.id, target) {
+                battles.push((
+                    format!(
+                        "{map} seed {seed}: army {} of {} into {}",
+                        army.id.0,
+                        regs.factions.id_of(faction.content),
+                        edge.province
+                    ),
+                    setup,
+                ));
+            }
+        }
+    }
+    Ok(battles)
+}
+
+/// What [`result`] and [`result_of_setup`] hold a result to.
+fn reconcile(
+    path: &Path,
+    name: &str,
+    setup: &BattleSetup,
+    r: &BattleResult,
+    ended: bool,
+    ticks: u32,
+) -> anyhow::Result<Reconciled> {
+    let wrong = |message: String| not_held(codes::RESULT_MISMATCH, path, message);
+    if r.sides.len() != setup.sides.len() {
         return Err(wrong(format!(
             "{name}: the result has {} sides, the setup {}",
             r.sides.len(),
-            scenario.setup.sides.len()
+            setup.sides.len()
         )));
     }
     let mut killed = 0u32;
     let mut fled = 0u32;
     for (s, side) in r.sides.iter().enumerate() {
-        let setup_side = &scenario.setup.sides[s];
+        let setup_side = &setup.sides[s];
         let setup_regiments = || {
             setup_side.regiments.iter().chain(
                 setup_side
@@ -424,7 +521,6 @@ pub fn result(
             r.summary.total_killed, r.summary.total_fled
         )));
     }
-    let ended = world.phase() == BattlePhase::Ended;
     if !ended && r.winner.is_some() {
         return Err(wrong(format!(
             "{name}: a winner (side {}) before the battle ended",
@@ -432,7 +528,7 @@ pub fn result(
         )));
     }
     Ok(Reconciled {
-        ticks: world.tick().0,
+        ticks,
         ended,
         winner: r.winner,
         killed,

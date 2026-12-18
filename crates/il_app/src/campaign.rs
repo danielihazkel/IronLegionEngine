@@ -3083,6 +3083,194 @@ mod tests {
         assert_eq!(declined, lapsed, "the same relation and the same attitude");
     }
 
+    /// The orders of T5-070's first turn: a research, a trade proposed to
+    /// Greece with the gold that tips it, and a war on Persia declared and
+    /// taken back.
+    fn first_orders(s: &mut CampaignSession) -> (FactionId, FactionId) {
+        let id = |text: &str| ContentId::new(text).unwrap();
+        let greece = s.world.faction_of(&id("greece:greece")).unwrap();
+        let persia = s.world.faction_of(&id("persia:persia")).unwrap();
+        s.act(CampaignAction::Research {
+            tech: id("rome:roads"),
+        });
+        let tips = s.world.offer_needs(s.faction, greece)[0]
+            .gold_needed
+            .expect("an engine faction says what it takes");
+        assert!(tips > 0, "Greece wants gold for a trade at the start");
+        s.act(CampaignAction::Diplomacy {
+            target: greece,
+            action: DiplomacyAction::ProposeTrade,
+            gold: tips,
+        });
+        s.act(CampaignAction::Diplomacy {
+            target: persia,
+            action: DiplomacyAction::DeclareWar,
+            gold: 0,
+        });
+        s.act(CampaignAction::Withdraw { target: persia });
+        let ordered = s.me().and_then(|f| f.own.clone()).unwrap().ordered;
+        assert_eq!(ordered.len(), 1, "the proposal waits; the war does not");
+        (greece, persia)
+    }
+
+    /// What follows the battle of T5-070's campaign: the report closed,
+    /// what the first turn's orders came to, the research switched, and a
+    /// second turn played. The campaign's hash at the end.
+    fn after_the_battle(
+        s: &mut CampaignSession,
+        greece: FactionId,
+        persia: FactionId,
+    ) -> StateHash {
+        let id = |text: &str| ContentId::new(text).unwrap();
+        let close = |s: &mut CampaignSession| {
+            if s.dialog() == Dialog::Report {
+                s.act(CampaignAction::CloseReport);
+            }
+            assert_eq!(s.dialog(), Dialog::None, "{:?}", s.log.last());
+        };
+        s.settle();
+        close(s);
+        assert_eq!(s.turn(), 1, "the battle's turn has ended");
+        assert_eq!(
+            relation_with(s, greece).0,
+            Relation::Trade,
+            "the gold tipped it"
+        );
+        assert_eq!(
+            relation_with(s, persia).0,
+            Relation::Peace,
+            "the war was taken back"
+        );
+
+        // The research gathered points in that turn, and a switch loses
+        // them: the rule a window asks about first.
+        let own = s.me().and_then(|f| f.own.clone()).unwrap();
+        let (tech, points) = own.research.clone().expect("a research is under way");
+        assert_eq!(tech, id("rome:roads"));
+        assert!(points > 0, "a turn of research gathers points");
+        let other = own
+            .researchable
+            .iter()
+            .find(|t| **t != tech)
+            .expect("another technology to research")
+            .clone();
+        s.act(CampaignAction::Research {
+            tech: other.clone(),
+        });
+        let own = s.me().and_then(|f| f.own.clone()).unwrap();
+        assert_eq!(own.research, Some((other, 0)), "the points are lost");
+
+        s.act(CampaignAction::EndTurn);
+        s.settle();
+        close(s);
+        assert_eq!(s.turn(), 2);
+        assert!(
+            !s.log
+                .iter()
+                .any(|l| l.key.starts_with("il.campaign.refused")),
+            "{:?}",
+            s.log
+        );
+        s.hash()
+    }
+
+    /// T5-070 (REQ-TEST-001, 004): a campaign from its start through a
+    /// research, a proposal, a war declared and withdrawn, a march into a
+    /// hostile province and the battle it asks for, resolved each of the
+    /// three ways; then the result applied, the research switched and a
+    /// second turn. The campaign is saved at the battle's choice and
+    /// loaded on content read anew, and the loaded campaign, taken the
+    /// same way, has the same hash after the battle and at the end.
+    #[test]
+    fn a_campaign_goes_through_its_orders_and_each_way_of_a_battle_the_same_across_a_save() {
+        let dir = scratch("three_ways");
+        let mut ends = Vec::new();
+        for way in [
+            BattleChoice::Fight,
+            BattleChoice::Simulate,
+            BattleChoice::Formula,
+        ] {
+            let mut s = session();
+            let (greece, persia) = first_orders(&mut s);
+            let samnium = to_the_battle(&mut s);
+            assert_eq!(s.turn(), 0, "the first turn stops at the battle");
+
+            // Saved in the middle of the turn, at the choice, and loaded.
+            let file = dir.join(format!("{way:?}.ilsave"));
+            crate::campaign_saves::write(&file, s.world(), None).expect("the save is written");
+            let loaded = crate::campaign_saves::load(&file, &regs(), 1, false).expect("it loads");
+            assert!(
+                loaded.battle.is_none(),
+                "saved before the battle was opened"
+            );
+            let mut s2 = *loaded.session;
+            assert_eq!(s2.hash(), s.hash(), "{way:?}");
+            assert_eq!(s2.dialog(), Dialog::Choice);
+            assert!(!has(&s2, "il.campaign.log.load_warning"), "{:?}", s2.log);
+
+            // The battle, the same way in both.
+            let winner = match way {
+                BattleChoice::Fight => {
+                    // Fought once, the engine commanding the player's side
+                    // too; its result is given to both campaigns.
+                    s.choose(way);
+                    assert!(std::mem::take(&mut s.wants_fight));
+                    let (mut fight, id) = s.open_battle(1, &[PlayerId(0)]).expect("it opens");
+                    let limit = il_cli::autoresolve::default_max_ticks(&fight.world);
+                    fight.step_headless_to(Tick(limit));
+                    assert_eq!(fight.world.phase(), il_sim_battle::BattlePhase::Ended);
+                    let result = fight.world.result();
+                    s2.choose(way);
+                    assert!(std::mem::take(&mut s2.wants_fight));
+                    let (_, id2) = s2.open_battle(1, &[PlayerId(0)]).expect("it opens");
+                    assert_eq!(id2, id);
+                    s.fought(id, result.clone());
+                    s2.fought(id2, result.clone());
+                    result.winner
+                }
+                _ => {
+                    let mut winners = Vec::new();
+                    for c in [&mut s, &mut s2] {
+                        c.choose(way);
+                        for _ in 0..400 {
+                            if c.dialog() == Dialog::Outcome {
+                                break;
+                            }
+                            c.advance(0.0);
+                        }
+                        let Stage::Outcome(outcome) = &c.stage else {
+                            panic!("{way:?}: the battle did not end")
+                        };
+                        winners.push(outcome.result.winner);
+                        c.continue_outcome();
+                    }
+                    assert_eq!(winners[0], winners[1], "{way:?}");
+                    winners[0]
+                }
+            };
+            s.settle();
+            s2.settle();
+            assert_eq!(s2.hash(), s.hash(), "{way:?}: after the battle");
+            let key = match way {
+                BattleChoice::Fight => "il.campaign.log.fight",
+                BattleChoice::Simulate => "il.campaign.log.simulate",
+                BattleChoice::Formula => "il.campaign.log.formula",
+            };
+            assert!(has(&s, key) && has(&s2, key), "{way:?}");
+
+            // The result applied: the province follows the winner.
+            let owner = s.view.provinces[usize::from(samnium.0)].owner;
+            assert_eq!(owner == s.faction, winner == Some(0), "{way:?}");
+
+            let end = after_the_battle(&mut s, greece, persia);
+            let end2 = after_the_battle(&mut s2, greece, persia);
+            assert_eq!(end2, end, "{way:?}: at the end");
+            ends.push(end);
+        }
+        assert_eq!(ends.len(), 3);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// T5-053's first criterion: every command the campaign takes is
     /// built somewhere in the window's session, so each is reachable from
     /// a panel, a screen or the map. The kinds are read from the
