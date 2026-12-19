@@ -1,0 +1,56 @@
+// A music recipe (Agent Interface Spec §8.9; schema
+// docs/schemas/music-recipe.schema.json): twelve seconds in the Dorian
+// mode on D, a plucked string over a drone. `il_cli assets gen` renders it
+// to assets/music/theme.wav, a loop; change this file and run it again. A
+// placeholder: a game wants a piece for each state its music set names.
+{
+  name: "theme",
+  seed: 3,
+  bpm: 80,
+  steps_per_beat: 4,
+  // The root is a MIDI note; a note's degree counts steps of the scale
+  // from it, so 7 is the octave.
+  root: 50,
+  scale: [0, 2, 3, 5, 7, 9, 10],
+  peak: 700,
+  instruments: {
+    // The release is as long as the attack, so the drone's level never
+    // moves where one pattern hands it to the next.
+    drone: {
+      gain: 300,
+      release_ms: 1200,
+      layers: [
+        { wave: "sine", ratio_pct: 100, level: [[0, 0], [1200, 1000]] },
+        { wave: "sine", ratio_pct: 150, level: [[0, 0], [1200, 400]] },
+      ],
+    },
+    string: {
+      gain: 1000,
+      release_ms: 700,
+      layers: [
+        { wave: "saw", level: [[0, 0], [4, 1000], [150, 420], [700, 140], [1500, 0]],
+          filter: { kind: "lowpass", cutoff_hz: [[0, 4000], [300, 1600], [1200, 700]] } },
+        { wave: "triangle", ratio_pct: 200, level: [[0, 0], [4, 300], [250, 70], [800, 0]] },
+      ],
+    },
+  },
+  // A note is [step, degree, steps] or [step, degree, steps, level]; a
+  // step is a quarter of a beat.
+  patterns: {
+    a: {
+      beats: 8,
+      notes: {
+        drone: [[0, 0, 32]],
+        string: [[0, 7, 4], [4, 9, 4], [8, 11, 2], [10, 9, 2], [12, 8, 4], [16, 7, 8], [24, 4, 4], [28, 5, 4]],
+      },
+    },
+    b: {
+      beats: 8,
+      notes: {
+        drone: [[0, 0, 32]],
+        string: [[0, 11, 6], [6, 10, 2], [8, 9, 4], [12, 8, 4], [16, 7, 4], [20, 5, 4], [24, 7, 8]],
+      },
+    },
+  },
+  order: ["a", "b"],
+}

@@ -1,0 +1,34 @@
+campaign:
+      land: { name: "The Land" },
+provinces:
+      westhold: { name: "Westhold" },
+      oakham: { name: "Oakham" },
+      stonebridge: { name: "Stonebridge" },
+      millbrook: { name: "Millbrook" },
+      greenfold: { name: "Greenfold" },
+      easthold: { name: "Easthold" },
+settlements:
+      westhold: { name: "Westhold" },
+      oakham: { name: "Oakham" },
+      stonebridge: { name: "Stonebridge" },
+      millbrook: { name: "Millbrook" },
+      greenfold: { name: "Greenfold" },
+      easthold: { name: "Easthold" },
+goods:
+      grain: "Grain",
+      timber: "Timber",
+technologies:
+      {{a_item}}_drill: { name: "Drill", description: "Morale +3 in battle." },
+      {{a_item}}_granaries: { name: "Granaries", description: "Tax x1.10." },
+      {{b_item}}_drill: { name: "Drill", description: "Morale +3 in battle." },
+      {{b_item}}_granaries: { name: "Granaries", description: "Tax x1.10." },
+buildings:
+      farm_1: { name: "Farms", description: "Growth +0.5 % a turn." },
+      farm_2: { name: "Estates", description: "Growth +1 % a turn." },
+      market_1: { name: "Market", description: "Tax x1.10." },
+      market_2: { name: "Great market", description: "Tax x1.20, goods x1.25." },
+factions:
+      free_towns: { name: "The Free Towns" },
+units:
+      town_militia: { name: "Town militia" },
+      town_captain: { name: "Town captain" },

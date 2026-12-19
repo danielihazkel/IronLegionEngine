@@ -1,0 +1,15 @@
+// Broken on purpose (tests/games/campaigns/no_battle): the scaffold's
+// script marches into a free town, and this start has none. A turn ended
+// and nothing more, so that only campaign_battle fails.
+{
+  script_version: 1,
+  name: "first_campaign",
+  steps: [
+    { op: "click", widget: { id: "menu.new_campaign" } },
+    { op: "click", widget: { id: "new_campaign.start" } },
+    { op: "wait", state: "campaign" },
+    { op: "click", widget: { id: "campaign_turn.end_turn" } },
+    { op: "wait", turn: 1 },
+    { op: "tree", name: "next_turn" },
+  ],
+}

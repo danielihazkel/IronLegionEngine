@@ -1,11 +1,12 @@
-//! The agent guide is held to the command line (T4-060, REQ-AGT-050):
+//! The guides are held to the command line (T4-060, REQ-AGT-050): the
+//! agent guide, and since T5-074 the campaign guide beside it.
 //!
-//! - every `il_cli` subcommand is shown by a line of the guide;
-//! - every `il_cli` line the guide, the skills and a scaffolded game's
+//! - every `il_cli` subcommand is shown by a line of one of the guides;
+//! - every `il_cli` line the guides, the skills and a scaffolded game's
 //!   `CLAUDE.md` show parses against the real command tree, so none names a
 //!   command or a flag that does not exist;
-//! - the guide's examples run: the lines of its `sh` blocks, in order, in
-//!   an empty folder, on the game the first of them scaffolds.
+//! - each guide's examples run: the lines of its `sh` blocks, in order, in
+//!   an empty folder of its own, on the game the first of them scaffolds.
 //!
 //! Two kinds of line are not run here. A full `accept` (fifty seeds a band)
 //! is the ignored twin's, which the nightly runs in release on both
@@ -33,14 +34,17 @@ fn read(rel: &str) -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
-/// The documents that show command lines: the guide, each skill of the kit,
-/// and the page a scaffolded game gets (its placeholders filled).
+/// The agent guide: the path of a game.
+const GUIDE: &str = "docs/11-agent-guide.md";
+/// The campaign guide: the path of a game's campaign (T5-074).
+const CAMPAIGN_GUIDE: &str = "docs/12-campaign-guide.md";
+
+/// The documents that show command lines: the guides, each skill of the
+/// kit, and the page a scaffolded game gets (its placeholders filled).
 fn documents() -> Vec<(String, String)> {
     let mut docs = vec![
-        (
-            "docs/11-agent-guide.md".to_string(),
-            read("docs/11-agent-guide.md"),
-        ),
+        (GUIDE.to_string(), read(GUIDE)),
+        (CAMPAIGN_GUIDE.to_string(), read(CAMPAIGN_GUIDE)),
         (
             "templates/game/CLAUDE.md".to_string(),
             read("templates/game/CLAUDE.md")
@@ -102,11 +106,11 @@ fn every_il_cli_line_parses() {
 }
 
 #[test]
-fn the_guide_shows_every_subcommand() {
-    let guide = read("docs/11-agent-guide.md");
-    let shown: BTreeSet<String> = cli_lines(&guide, "the guide")
+fn the_guides_show_every_subcommand() {
+    let shown: BTreeSet<String> = [GUIDE, CAMPAIGN_GUIDE]
         .iter()
-        .filter_map(|l| parse(l).ok())
+        .flat_map(|guide| cli_lines(&read(guide), guide))
+        .filter_map(|l| parse(&l).ok())
         .map(|m| leaf_of(&m))
         .collect();
     let missing: Vec<String> = leaves(&il_cli::cli::command())
@@ -115,8 +119,27 @@ fn the_guide_shows_every_subcommand() {
         .collect();
     assert!(
         missing.is_empty(),
-        "docs/11-agent-guide.md shows no line for: {missing:?}"
+        "neither {GUIDE} nor {CAMPAIGN_GUIDE} shows a line for: {missing:?}"
     );
+    // The campaign's own commands are the campaign guide's to show.
+    let campaign: BTreeSet<String> = cli_lines(&read(CAMPAIGN_GUIDE), CAMPAIGN_GUIDE)
+        .iter()
+        .filter_map(|l| parse(l).ok())
+        .map(|m| leaf_of(&m))
+        .collect();
+    for leaf in [
+        "new campaign",
+        "campaign map apply",
+        "campaign map check",
+        "campaign map plot",
+        "campaign run",
+        "campaign bands",
+    ] {
+        assert!(
+            campaign.contains(leaf),
+            "{CAMPAIGN_GUIDE} shows no `{leaf}`"
+        );
+    }
 }
 
 /// A folder under `target/` for one test, emptied: the guide's lines are
@@ -138,16 +161,16 @@ fn is_full_accept(line: &Line) -> bool {
             .any(|a| a == "--quick" || a == "--only" || a == "--skip")
 }
 
-/// Runs the guide's `sh` lines for `il_cli` in order and returns how many
-/// ran. `slow` chooses the full acceptance lines too.
-fn run_the_guide(dir: &Path, slow: bool) -> usize {
-    let guide = read("docs/11-agent-guide.md");
+/// Runs the `sh` lines of the guide `name` for `il_cli` in order and
+/// returns how many ran. `slow` chooses the full acceptance lines too.
+fn run_the_guide(name: &str, dir: &Path, slow: bool) -> usize {
+    let guide = read(name);
     let all = command_lines(&guide).expect("the guide scans");
     // Nothing but the two tools stands in a block that is run.
     for line in all.iter().filter(|l| l.runs()) {
         assert!(
             line.tool != Tool::Other,
-            "docs/11-agent-guide.md:{}: `{}` is in an `sh` block, which the tests run: only il_cli and il_app lines belong there (`sh engine` for the rest)",
+            "{name}:{}: `{}` is in an `sh` block, which the tests run: only il_cli and il_app lines belong there (`sh engine` for the rest)",
             line.at,
             line.text
         );
@@ -171,7 +194,7 @@ fn run_the_guide(dir: &Path, slow: bool) -> usize {
             .expect("il_cli runs");
         assert!(
             out.status.success(),
-            "docs/11-agent-guide.md:{}: `{}` exits {:?}\n{}\n{}",
+            "{name}:{}: `{}` exits {:?}\n{}\n{}",
             line.at,
             line.text,
             out.status.code(),
@@ -186,7 +209,7 @@ fn run_the_guide(dir: &Path, slow: bool) -> usize {
 #[test]
 fn the_guides_loop_runs() {
     let dir = scratch("loop");
-    let ran = run_the_guide(&dir, false);
+    let ran = run_the_guide(GUIDE, &dir, false);
     assert!(ran >= 25, "only {ran} lines of the guide ran");
     // What the lines say they make is there.
     for made in [
@@ -211,13 +234,51 @@ fn the_guides_loop_runs() {
     assert_eq!(results, 2, "{session}");
 }
 
+/// T5-074: the campaign guide's lines, in an empty folder of their own: a
+/// scaffold, `new campaign` on it, and every tool of a campaign on what
+/// that wrote, to the quick acceptance.
+#[test]
+fn the_campaign_guides_loop_runs() {
+    let dir = scratch("campaign_loop");
+    let ran = run_the_guide(CAMPAIGN_GUIDE, &dir, false);
+    assert!(ran >= 18, "only {ran} lines of the campaign guide ran");
+    for made in [
+        "games/demo/content/campaign/land.json5",
+        "games/demo/assets/music/theme.wav",
+        "target/plot/land.png",
+        "target/plot/land.json",
+        "target/play/campaign.jsonl",
+        "target/campaign/land.jsonl",
+        "target/accept/demo/campaign_bands.txt",
+        "target/accept/demo/report.md",
+    ] {
+        assert!(dir.join(made).exists(), "the guide's lines left no {made}");
+    }
+    // The session stopped at a battle and resolved it two ways.
+    let session = std::fs::read_to_string(dir.join("target/play/campaign.jsonl")).unwrap();
+    let resolved = session
+        .lines()
+        .filter(|l| l.contains("\"request\":\"resolve\"") && l.contains("\"result\":"))
+        .count();
+    assert_eq!(resolved, 2, "{session}");
+    // The table has a row a faction a turn, the turn of the start too.
+    let table = std::fs::read_to_string(dir.join("target/campaign/land.jsonl")).unwrap();
+    assert_eq!(table.lines().count(), 3 * 21, "{table}");
+}
+
 #[test]
 #[ignore = "a full acceptance, fifty seeds a band: the nightly runs it in release (--ignored)"]
 fn the_guides_loop_runs_to_its_full_acceptance() {
-    let dir = scratch("full");
-    run_the_guide(&dir, true);
-    let report = std::fs::read_to_string(dir.join("target/accept/demo/report.json")).unwrap();
-    let report: serde_json::Value = serde_json::from_str(&report).unwrap();
-    assert_eq!(report["quick"], false);
-    assert_eq!(report["partial"], true, "the drawing checks were left out");
+    for (guide, name) in [(GUIDE, "full"), (CAMPAIGN_GUIDE, "campaign_full")] {
+        let dir = scratch(name);
+        run_the_guide(guide, &dir, true);
+        let report = std::fs::read_to_string(dir.join("target/accept/demo/report.json")).unwrap();
+        let report: serde_json::Value = serde_json::from_str(&report).unwrap();
+        assert_eq!(report["quick"], false, "{guide}");
+        assert_eq!(report["passed"], true, "{guide}");
+        assert_eq!(
+            report["partial"], true,
+            "{guide}: the drawing checks were left out"
+        );
+    }
 }

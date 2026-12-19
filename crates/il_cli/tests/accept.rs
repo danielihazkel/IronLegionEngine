@@ -337,9 +337,33 @@ fn a_scaffold_passes_and_a_second_run_writes_the_same_report() {
     assert_eq!(first, second);
 }
 
+/// A scaffold of the game `broken` with the campaign `new campaign` adds
+/// (T5-074), which the corpus under `tests/games/campaigns/` is written
+/// for; made once and copied for each test.
+fn scaffold_with_a_campaign_into(rel: &str) {
+    static BASE: OnceLock<PathBuf> = OnceLock::new();
+    let base = BASE.get_or_init(|| {
+        let rel = format!("{}/broken", scratch("campaign_base"));
+        for line in [
+            vec!["new", "game", "broken", "--namespace", "bk", "--out", &rel],
+            vec!["new", "campaign", &rel],
+        ] {
+            let out = il_cli(&line);
+            assert!(
+                out.status.success(),
+                "{line:?}\n{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+        root().join(rel)
+    });
+    copy_tree(base, &root().join(rel));
+}
+
 /// T4-050's corpus: each folder of `tests/games/` laid over a scaffold
 /// fails the one check it was broken for, with that check's code, and every
-/// other check that ran passes.
+/// other check that ran passes. T5-073's: each folder of
+/// `tests/games/campaigns/` laid over a scaffold with a campaign, the same.
 #[test]
 fn each_broken_game_fails_on_exactly_its_check() {
     // (folder, the check, the code, run in full)
@@ -354,6 +378,30 @@ fn each_broken_game_fails_on_exactly_its_check() {
         ("unknown_map", "scenarios", "setup.unknown_content", false),
         ("failing_lint", "assets", "asset.low_contrast", false),
         ("too_few_units", "minimums", "check.minimum_unmet", false),
+        (
+            "campaigns/stale_map",
+            "campaign_map",
+            "check.campaign_map_stale",
+            false,
+        ),
+        (
+            "campaigns/no_battle",
+            "campaign_battle",
+            "check.campaign_no_battle",
+            false,
+        ),
+        (
+            "campaigns/failing_band",
+            "campaign_bands",
+            "check.band_not_held",
+            true,
+        ),
+        (
+            "campaigns/too_few_provinces",
+            "minimums",
+            "check.minimum_unmet",
+            false,
+        ),
     ];
     let listed: Vec<String> = std::fs::read_dir(root().join("tests/games"))
         .unwrap()
@@ -365,23 +413,42 @@ fn each_broken_game_fails_on_exactly_its_check() {
         // `campaign/` holds campaign map scripts, one for each diagnostic
         // of `il_cli campaign map check` (T5-013, `tests/campaign_map.rs`).
         .filter(|name| name != "warnings" && name != "campaign")
+        // `campaigns/` holds the broken campaigns, a folder each.
+        .flat_map(|name| {
+            if name != "campaigns" {
+                return vec![name];
+            }
+            std::fs::read_dir(root().join("tests/games/campaigns"))
+                .unwrap()
+                .map(|e| e.unwrap().path())
+                .filter(|p| p.is_dir())
+                .map(|p| format!("campaigns/{}", p.file_name().unwrap().to_string_lossy()))
+                .collect()
+        })
         .collect();
     assert_eq!(listed.len(), corpus.len(), "{listed:?}");
     for (name, check, code, full) in corpus {
         assert!(listed.iter().any(|l| l == name), "{name}");
-        let dir = scratch(name);
+        let with_a_campaign = name.starts_with("campaigns/");
+        let dir = scratch(&name.replace('/', "_"));
         let game = format!("{dir}/broken");
-        scaffold_into(&game);
+        if with_a_campaign {
+            scaffold_with_a_campaign_into(&game);
+        } else {
+            scaffold_into(&game);
+        }
         copy_tree(&root().join("tests/games").join(name), &root().join(&game));
         let more: &[&str] = if full { &[] } else { &["--quick"] };
         let e = accept(&game, &format!("{dir}/report"), more, 1);
         assert_eq!(e["data"]["passed"], false, "{name}");
         assert_eq!(rows_with(&e, "fail"), vec![check], "{name}");
-        assert_eq!(
-            rows_with(&e, "skipped"),
-            skipped_without_a_campaign(),
-            "{name}"
-        );
+        // A game with a campaign has its five rows run.
+        let skipped = if with_a_campaign {
+            vec!["captures", "app_scripts"]
+        } else {
+            skipped_without_a_campaign()
+        };
+        assert_eq!(rows_with(&e, "skipped"), skipped, "{name}");
         assert!(codes(&e).contains(&code), "{name}: {:?}", codes(&e));
         let failed = row(&e, check);
         assert!(

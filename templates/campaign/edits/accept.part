@@ -1,0 +1,4 @@
+  // The campaign (`il_cli new campaign`): the maps the five campaign checks
+  // play, the engine alone for `campaign_turns` turns (50 when left out),
+  // and the band files of campaign_bands/.
+  campaigns: ["{{ns}}:land"],

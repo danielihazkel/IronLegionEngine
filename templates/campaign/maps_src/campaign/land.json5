@@ -1,0 +1,71 @@
+// {{ns}}:land as a campaign map script (Agent Interface Spec §8.8; schema
+// docs/schemas/campaign-map-script.schema.json): the land's outline and a
+// site for each province. `il_cli campaign map apply
+// maps_src/campaign/land.json5 --out . --content-root .` (from the game's
+// folder) makes content/campaign/land.json5: each province is the land
+// nearest its site, and two provinces that share a border are neighbours.
+// `il_cli campaign map plot` draws it, `il_cli campaign map check` prints
+// what is wrong with it. A map unit is about a kilometre; north is up.
+{
+  map: { id: "{{ns}}:land", size: [900, 600] },
+  // One island, wider than tall, with a bay in the south.
+  land: [
+    [
+      [60, 80], [300, 50], [420, 110], [520, 110], [640, 50], [840, 90],
+      [860, 300], [820, 520], [600, 560], [320, 540], [90, 520], [40, 300],
+    ],
+  ],
+  goods: [
+    { kind: "grain", name_key: "{{ns}}.goods.grain" },
+    { kind: "timber", name_key: "{{ns}}.goods.timber" },
+  ],
+  // A province's terrain is a tag of one of the game's battle maps
+  // (`meta.tags` in maps_src/): that map is where its battles are fought.
+  provinces: [
+    { id: "westhold", at: [170, 400], terrain: "{{t0}}", settlement: { tier: 2 }, population: 12000, resources: [{ kind: "grain", value: 30 }] },
+    { id: "oakham", at: [180, 180], terrain: "{{t1}}", settlement: { tier: 1 }, population: 5000, resources: [{ kind: "timber", value: 30 }] },
+    { id: "stonebridge", at: [450, 400], terrain: "{{t2}}", settlement: { tier: 1 }, population: 6000 },
+    { id: "millbrook", at: [450, 220], terrain: "{{t3}}", settlement: { tier: 1 }, population: 6000, resources: [{ kind: "grain", value: 20 }] },
+    { id: "greenfold", at: [730, 420], terrain: "{{t4}}", settlement: { tier: 1 }, population: 5000, resources: [{ kind: "timber", value: 20 }] },
+    { id: "easthold", at: [720, 190], terrain: "{{t5}}", settlement: { tier: 2 }, population: 12000, resources: [{ kind: "grain", value: 30 }] },
+  ],
+  // Neighbours come from the borders; an edge here changes one: a road
+  // (cheaper to march), a river crossing or a mountain pass (dearer), or
+  // `kind: "none"` to shut a border.
+  edges: [
+    { between: ["westhold", "stonebridge"], road: true },
+    { between: ["stonebridge", "greenfold"], road: true },
+    { between: ["oakham", "millbrook"], kind: "river_crossing" },
+  ],
+  start: {
+    year: 1,
+    // The faction that holds every province no power starts with.
+    rebels: "{{ns}}:free_towns",
+    factions: [
+      {
+        faction: "{{a}}",
+        provinces: ["westhold"],
+        treasury: 1500,
+        armies: [
+          {
+            province: "westhold",
+            general: "{{a_general}}",
+            regiments: [{ unit_type: "{{a_u0}}" }, { unit_type: "{{a_u0}}" }, { unit_type: "{{a_u1}}" }],
+          },
+        ],
+      },
+      {
+        faction: "{{b}}",
+        provinces: ["easthold"],
+        treasury: 1500,
+        armies: [
+          {
+            province: "easthold",
+            general: "{{b_general}}",
+            regiments: [{ unit_type: "{{b_u0}}" }, { unit_type: "{{b_u0}}" }, { unit_type: "{{b_u1}}" }],
+          },
+        ],
+      },
+    ],
+  },
+}

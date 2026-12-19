@@ -1,7 +1,8 @@
 # {{id}}
 
 A game for the Iron Legion Engine, scaffolded by `new game`. **How to build it is
-`docs/11-agent-guide.md`: read that first.** This page is the map of the folder and the game's own lines.
+`docs/11-agent-guide.md`: read that first; a campaign for it is `docs/12-campaign-guide.md`, which starts
+with `il_cli new campaign games/{{id}}`.** This page is the map of the folder and the game's own lines.
 Run every command from the repository's root.
 
 ## The folder

@@ -186,7 +186,7 @@ fn check_name(what: &str, value: &str) -> anyhow::Result<()> {
 }
 
 /// Line feeds only, whatever the checkout made of the file.
-fn unix(text: &str) -> String {
+pub(crate) fn unix(text: &str) -> String {
     text.replace("\r\n", "\n")
 }
 
@@ -198,7 +198,7 @@ fn fill(text: &str, id: &str, ns: &str) -> String {
 /// A flagship file under the new game's namespace: its content ids
 /// (`rome:line`) and its string keys (`"rome.zones.open.name"`), with a
 /// first line that says where the file came from.
-fn adopt(path: &str, text: &str, ns: &str) -> String {
+pub(crate) fn adopt(path: &str, text: &str, ns: &str) -> String {
     let text = unix(text);
     let bytes = text.as_bytes();
     let mut body = String::with_capacity(text.len() + 96);
@@ -255,7 +255,7 @@ pub fn files_of(id: &str, ns: &str, bare: bool) -> Vec<(String, String)> {
 
 /// The files a generator named in the lines it printed (`wrote <path> (<n>
 /// bytes)`), as the scaffold lists them.
-fn lines_written(text: &str) -> Vec<PathBuf> {
+pub(crate) fn lines_written(text: &str) -> Vec<PathBuf> {
     text.lines()
         .filter_map(|line| line.strip_prefix("wrote "))
         .map(|rest| PathBuf::from(rest.rfind(" (").map_or(rest, |i| &rest[..i])))

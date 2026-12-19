@@ -1,0 +1,132 @@
+// Made by `il_cli campaign map apply target/b8/nb/maps_src/campaign/land.json5`;
+// change the script and apply it again rather than editing this file.
+{
+  id: "bk:land",
+  name_key: "bk.campaign.land.name",
+  size: { w: 900, h: 600 },
+  goods: [
+    { kind: "grain", name_key: "bk.goods.grain" },
+    { kind: "timber", name_key: "bk.goods.timber" },
+  ],
+  provinces: [
+    {
+      id: "westhold",
+      name_key: "bk.provinces.westhold.name",
+      polygon: [[40, 300], [41.46, 283.93], [300.82, 295.72], [310, 310], [310, 539.13], [90, 520]],
+      terrain: "hills",
+      resources: [{ kind: "grain", value: 30 }],
+      settlement: { tier: 2, name_key: "bk.settlements.westhold.name", at: [170, 400] },
+      population: 12000,
+      neighbours: [
+        { province: "oakham", cost: 220, kind: "land" },
+        { province: "stonebridge", cost: 280, kind: "land", road: true },
+        { province: "millbrook", cost: 333, kind: "land" },
+      ],
+    },
+    {
+      id: "oakham",
+      name_key: "bk.provinces.oakham.name",
+      polygon: [[41.46, 283.93], [60, 80], [300, 50], [334.66, 67.33], [300.82, 295.72]],
+      terrain: "forest",
+      resources: [{ kind: "timber", value: 30 }],
+      settlement: { tier: 1, name_key: "bk.settlements.oakham.name", at: [180, 180] },
+      population: 5000,
+      neighbours: [
+        { province: "westhold", cost: 220, kind: "land" },
+        { province: "millbrook", cost: 273, kind: "river_crossing" },
+      ],
+    },
+    {
+      id: "stonebridge",
+      name_key: "bk.provinces.stonebridge.name",
+      polygon: [[310, 310], [596.67, 310], [597.1, 310.56], [579.39, 558.53], [320, 540], [310, 539.13]],
+      terrain: "hills",
+      settlement: { tier: 1, name_key: "bk.settlements.stonebridge.name", at: [450, 400] },
+      population: 6000,
+      neighbours: [
+        { province: "westhold", cost: 280, kind: "land", road: true },
+        { province: "millbrook", cost: 180, kind: "land" },
+        { province: "greenfold", cost: 281, kind: "land", road: true },
+      ],
+    },
+    {
+      id: "millbrook",
+      name_key: "bk.provinces.millbrook.name",
+      polygon: [[300.82, 295.72], [334.66, 67.33], [420, 110], [520, 110], [571.58, 84.21], [596.67, 310], [310, 310]],
+      terrain: "forest",
+      resources: [{ kind: "grain", value: 20 }],
+      settlement: { tier: 1, name_key: "bk.settlements.millbrook.name", at: [450, 220] },
+      population: 6000,
+      neighbours: [
+        { province: "westhold", cost: 333, kind: "land" },
+        { province: "oakham", cost: 273, kind: "river_crossing" },
+        { province: "stonebridge", cost: 180, kind: "land" },
+        { province: "easthold", cost: 272, kind: "land" },
+      ],
+    },
+    {
+      id: "greenfold",
+      name_key: "bk.provinces.greenfold.name",
+      polygon: [[579.39, 558.53], [597.1, 310.56], [859.92, 299.13], [860, 300], [820, 520], [600, 560]],
+      terrain: "hills",
+      resources: [{ kind: "timber", value: 20 }],
+      settlement: { tier: 1, name_key: "bk.settlements.greenfold.name", at: [730, 420] },
+      population: 5000,
+      neighbours: [
+        { province: "stonebridge", cost: 281, kind: "land", road: true },
+        { province: "easthold", cost: 230, kind: "land" },
+      ],
+    },
+    {
+      id: "easthold",
+      name_key: "bk.provinces.easthold.name",
+      polygon: [[571.58, 84.21], [640, 50], [840, 90], [859.92, 299.13], [597.1, 310.56], [596.67, 310]],
+      terrain: "forest",
+      resources: [{ kind: "grain", value: 30 }],
+      settlement: { tier: 2, name_key: "bk.settlements.easthold.name", at: [720, 190] },
+      population: 12000,
+      neighbours: [
+        { province: "millbrook", cost: 272, kind: "land" },
+        { province: "greenfold", cost: 230, kind: "land" },
+      ],
+    },
+  ],
+  start: {
+    year: 1,
+    rebels: "bk:free_towns",
+    factions: [
+      {
+        faction: "bk:north",
+        provinces: ["westhold", "oakham", "stonebridge"],
+        treasury: 1500,
+        armies: [
+          {
+            province: "westhold",
+            general: "bk:north_captain",
+            regiments: [
+              { unit_type: "bk:north_spearman" },
+              { unit_type: "bk:north_spearman" },
+              { unit_type: "bk:north_archer" },
+            ],
+          },
+        ],
+      },
+      {
+        faction: "bk:south",
+        provinces: ["easthold", "millbrook", "greenfold"],
+        treasury: 1500,
+        armies: [
+          {
+            province: "easthold",
+            general: "bk:south_captain",
+            regiments: [
+              { unit_type: "bk:south_spearman" },
+              { unit_type: "bk:south_spearman" },
+              { unit_type: "bk:south_archer" },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+}

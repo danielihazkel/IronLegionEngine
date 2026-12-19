@@ -75,7 +75,7 @@ pub const QUICK_TICKS: u32 = 200;
 /// The result check runs a scenario to its end or this many ticks.
 pub const RESULT_TICKS: u32 = 3_000;
 
-const MANIFEST: &str = "accept.json5";
+pub(crate) const MANIFEST: &str = "accept.json5";
 /// What the `build` line says: the application was built before the first
 /// check that draws with it, and its time is not that check's (T5-088).
 const BUILD_DONE: &str = "`cargo build -p il_app`: the application is as new as the sources";

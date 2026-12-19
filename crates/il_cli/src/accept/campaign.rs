@@ -408,8 +408,8 @@ pub(super) fn check_ai(run: &Run<'_>) -> Done {
     done
 }
 
-/// The first army of a power that stands next to a province something
-/// defends and its faction does not hold.
+/// A march that may open a battle: an army of a power next to a province
+/// something defends and its faction does not hold.
 struct March {
     faction: ContentId,
     army: u32,
@@ -417,8 +417,12 @@ struct March {
     to: String,
 }
 
-fn first_march(world: &CampaignWorld) -> Option<March> {
+/// Every such march at the campaign's start, in the order of the armies
+/// and of each province's neighbours. Whether the rules allow one (a power
+/// at peace may not enter another's land) is the order's own answer.
+fn marches(world: &CampaignWorld) -> Vec<March> {
     let provinces = &world.map().provinces;
+    let mut all = Vec::new();
     for army in world.armies() {
         let faction = &world.factions()[usize::from(army.faction.0)];
         if faction.rebels {
@@ -430,7 +434,7 @@ fn first_march(world: &CampaignWorld) -> Option<March> {
                 .battle_at(army.id, il_core::ProvinceId(edge.to))
                 .is_some()
             {
-                return Some(March {
+                all.push(March {
                     faction: world.faction_content(army.faction).clone(),
                     army: u32::from(army.id.0),
                     from: here.id.clone(),
@@ -439,7 +443,7 @@ fn first_march(world: &CampaignWorld) -> Option<March> {
             }
         }
     }
-    None
+    all
 }
 
 /// One request of the play protocol; a refusal is its code and message.
@@ -510,15 +514,49 @@ fn resolve(protocol: &mut Protocol, mode: &str, first: bool) -> Result<Value, St
     }))
 }
 
-/// One campaign's battle: the march, the wait, the ways.
+/// A session of `march`'s faction with the march ordered; a refusal is
+/// the order's code and message.
+fn ordered(regs: &Arc<Registries>, map: &ContentId, march: &March) -> Result<Protocol, String> {
+    let mut protocol = Protocol::new(regs.clone());
+    let faction = march.faction.as_str();
+    ask(
+        &mut protocol,
+        json!({ "request": "load", "campaign": map.as_str(), "faction": faction, "seed": SEED }),
+    )?;
+    ask(
+        &mut protocol,
+        json!({ "request": "command", "faction": faction,
+                "kind": { "MoveArmy": { "army": march.army, "to": march.to } } }),
+    )?;
+    Ok(protocol)
+}
+
+/// One campaign's battle: the first march the rules allow, the wait, the
+/// ways. With no such march the detail's `march` is null.
 fn battle_of(regs: &Arc<Registries>, map: &ContentId, modes: &[&str]) -> (Value, Vec<String>) {
     let world = match checks::campaign_start(map, SEED, regs) {
         Ok(world) => world,
         Err(e) => return (json!({ "campaign": map.as_str() }), vec![format!("{e:#}")]),
     };
-    let Some(march) = first_march(&world) else {
+    let mut refused = Vec::new();
+    let mut found = None;
+    for march in marches(&world) {
+        match ordered(regs, map, &march) {
+            Ok(protocol) => {
+                found = Some((march, protocol));
+                break;
+            }
+            Err(why) => refused.push(json!({
+                "faction": march.faction.as_str(),
+                "army": march.army,
+                "to": march.to,
+                "why": why,
+            })),
+        }
+    }
+    let Some((march, mut protocol)) = found else {
         return (
-            json!({ "campaign": map.as_str(), "march": Value::Null }),
+            json!({ "campaign": map.as_str(), "march": Value::Null, "refused": refused }),
             Vec::new(),
         );
     };
@@ -530,19 +568,10 @@ fn battle_of(regs: &Arc<Registries>, map: &ContentId, modes: &[&str]) -> (Value,
             "from": march.from,
             "to": march.to,
         },
+        "refused": refused,
     });
-    let mut protocol = Protocol::new(regs.clone());
     let faction = march.faction.as_str();
     let opening = (|| {
-        ask(
-            &mut protocol,
-            json!({ "request": "load", "campaign": map.as_str(), "faction": faction, "seed": SEED }),
-        )?;
-        ask(
-            &mut protocol,
-            json!({ "request": "command", "faction": faction,
-                    "kind": { "MoveArmy": { "army": march.army, "to": march.to } } }),
-        )?;
         for _ in 0..MARCH_TURNS {
             let ended = ask(&mut protocol, json!({ "request": "end_turn" }))?;
             if ended["waiting"]["for"] == "battle" {
@@ -600,7 +629,13 @@ pub(super) fn check_battle(run: &Run<'_>) -> Done {
                 DiagnosticOut::error(
                     codes::CAMPAIGN_NO_BATTLE,
                     format!(
-                        "{map}: no army of a power stands next to a province that something defends and its faction does not hold"
+                        "{map}: at the start no army of a power can march into a province that something defends and its faction does not hold{}",
+                        match detail["refused"].as_array().map_or(0, Vec::len) {
+                            0 => String::new(),
+                            n => format!(
+                                " ({n} refused: a power at peace may not enter another's land)"
+                            ),
+                        }
                     ),
                 )
                 .file(&run.manifest_path),
@@ -617,6 +652,10 @@ pub(super) fn check_battle(run: &Run<'_>) -> Done {
         });
         rows.push(detail);
     }
+    let none = rows
+        .iter()
+        .filter(|r| r.get("march").is_some_and(Value::is_null))
+        .count();
     let mut done = Done::new(
         !diagnostics.is_empty(),
         if diagnostics.is_empty() {
@@ -630,9 +669,9 @@ pub(super) fn check_battle(run: &Run<'_>) -> Done {
             )
         } else {
             format!(
-                "{}: {} of the battle's resolutions did not carry through",
+                "{}: {none} with no battle a power can reach, {} resolutions that did not carry through",
                 count_of(rows.len(), "campaign"),
-                diagnostics.len()
+                diagnostics.len() - none
             )
         },
     )

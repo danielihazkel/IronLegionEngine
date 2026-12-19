@@ -70,6 +70,32 @@ fn scaffold_into(game: &Path) {
     copy_tree(base, game);
 }
 
+/// A scaffold of the game `broken` with the campaign `new campaign` adds
+/// (T5-074), which the corpus under `tests/games/campaigns/` is written
+/// for; made once and copied for each test.
+fn scaffold_with_a_campaign_into(game: &Path) {
+    static BASE: OnceLock<PathBuf> = OnceLock::new();
+    let base = BASE.get_or_init(|| {
+        let dir = scratch("campaign_base").join("broken");
+        let opts = il_cli::newgame::NewGameOptions {
+            id: "broken".to_string(),
+            namespace: Some("bk".to_string()),
+            out: Some(dir.clone()),
+        };
+        il_cli::newgame::new_game(&opts, &mut Vec::new()).expect("the scaffold is written");
+        let opts = il_cli::newcampaign::NewCampaignOptions {
+            game: dir.clone(),
+            factions: Vec::new(),
+        };
+        let made = il_cli::newcampaign::new_campaign(&opts, &mut Vec::new())
+            .expect("the campaign is written");
+        assert_eq!(made.class, ExitClass::Ok, "{}", made.data);
+        assert_eq!(made.data["todo"], serde_json::json!([]));
+        dir
+    });
+    copy_tree(base, game);
+}
+
 /// The options every run here shares: this build's application, the
 /// software adapter, the report under `out`.
 fn options(game: &Path, out: &Path) -> AcceptOptions {
@@ -298,8 +324,45 @@ fn the_flagship_passes_the_quick_checks_with_a_capture_drawn() {
     assert!(text.contains("the quick checks pass"), "{text}");
 }
 
+/// T5-074's Done when: `il_cli new campaign` on a fresh `il_cli new game`
+/// yields a game that is accepted in full with no edit: every check run,
+/// the five of the campaign among them, its capture drawn and the campaign
+/// played through the application by its script.
+#[test]
+fn a_scaffold_given_a_campaign_is_accepted_in_full() {
+    let dir = scratch("campaign");
+    let game = dir.join("broken");
+    scaffold_with_a_campaign_into(&game);
+    let out = dir.join("report");
+    let (outcome, text) = run(&options(&game, &out));
+    assert_eq!(outcome.class, ExitClass::Ok, "{text}");
+    assert!(outcome.diagnostics.is_empty(), "{text}");
+    let report = &outcome.data;
+    assert_eq!(report["passed"], true);
+    assert_eq!(report["quick"], false);
+    assert_eq!(report["partial"], false);
+    assert_eq!(rows_with(report, "pass"), il_cli::accept::CHECKS[..15]);
+    assert!(text.ends_with(": accepted\n"), "{text}");
+    assert_eq!(row(report, "captures")["counts"]["shots"], 3);
+    assert_eq!(row(report, "app_scripts")["counts"]["scripts"], 2);
+    assert_eq!(row(report, "campaign_map")["counts"]["scripts"], 1);
+    assert_eq!(row(report, "campaign_determinism")["counts"]["turns"], 50);
+    assert_eq!(row(report, "campaign_ai")["counts"]["refused"], 0);
+    assert_eq!(row(report, "campaign_battle")["counts"]["ways"], 3);
+    assert_eq!(row(report, "campaign_bands")["counts"]["not_held"], 0);
+    assert_eq!(row(report, "minimums")["counts"]["has_provinces"], 6);
+    assert_eq!(row(report, "minimums")["counts"]["has_music_tracks"], 1);
+    // The campaign's capture and what its script left.
+    assert!(out.join("shots/campaign.png").is_file());
+    assert!(
+        out.join("app_scripts/first_campaign/next_turn.tree.json")
+            .is_file()
+    );
+}
+
 /// The corpus of `tests/games/`, every check run: each game fails on its
-/// own check and on no other, and nothing is skipped.
+/// own check and on no other, and nothing is skipped. The broken campaigns
+/// of `tests/games/campaigns/` are laid over a scaffold with a campaign.
 #[test]
 fn each_broken_game_fails_on_exactly_its_check_with_the_captures_drawn() {
     let corpus = [
@@ -313,11 +376,40 @@ fn each_broken_game_fails_on_exactly_its_check_with_the_captures_drawn() {
         ("unknown_map", "scenarios", "setup.unknown_content", false),
         ("failing_lint", "assets", "asset.low_contrast", false),
         ("too_few_units", "minimums", "check.minimum_unmet", false),
+        (
+            "campaigns/stale_map",
+            "campaign_map",
+            "check.campaign_map_stale",
+            false,
+        ),
+        (
+            "campaigns/no_battle",
+            "campaign_battle",
+            "check.campaign_no_battle",
+            false,
+        ),
+        (
+            "campaigns/failing_band",
+            "campaign_bands",
+            "check.band_not_held",
+            true,
+        ),
+        (
+            "campaigns/too_few_provinces",
+            "minimums",
+            "check.minimum_unmet",
+            false,
+        ),
     ];
     for (name, check, code, full) in corpus {
-        let dir = scratch(name);
+        let with_a_campaign = name.starts_with("campaigns/");
+        let dir = scratch(&name.replace('/', "_"));
         let game = dir.join("broken");
-        scaffold_into(&game);
+        if with_a_campaign {
+            scaffold_with_a_campaign_into(&game);
+        } else {
+            scaffold_into(&game);
+        }
         copy_tree(&root().join("tests/games").join(name), &game);
         let mut opts = options(&game, &dir.join("report"));
         opts.quick = !full;
@@ -325,11 +417,13 @@ fn each_broken_game_fails_on_exactly_its_check_with_the_captures_drawn() {
         assert_eq!(outcome.class, ExitClass::GameFault, "{name}\n{text}");
         let report = &outcome.data;
         assert_eq!(rows_with(report, "fail"), vec![check], "{name}\n{text}");
-        assert_eq!(
-            rows_with(report, "skipped"),
-            il_cli::accept::CAMPAIGN_CHECKS,
-            "{name}\n{text}"
-        );
+        // Nothing is skipped but the campaign's rows of a game with none.
+        let skipped: &[&str] = if with_a_campaign {
+            &[]
+        } else {
+            &il_cli::accept::CAMPAIGN_CHECKS
+        };
+        assert_eq!(rows_with(report, "skipped"), skipped, "{name}\n{text}");
         assert_eq!(report["partial"], false, "{name}");
         assert!(
             outcome.diagnostics.iter().any(|d| d.code == code),

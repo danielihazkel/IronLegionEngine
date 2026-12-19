@@ -183,6 +183,24 @@ enum NewWhat {
     /// map script, a scenario, an outcome band, the capture list, the
     /// acceptance manifest and the documents.
     Game(NewGameArgs),
+    /// Add a campaign to a game that has none, between two of its
+    /// factions: the campaign, diplomacy and weather rules, a faction for
+    /// the provinces nobody starts with, an AI profile that plays a
+    /// campaign for each power, technologies and buildings, a map of six
+    /// provinces from a campaign map script, a piece of music, a campaign
+    /// band, a play session, an application script, a capture and the
+    /// manifest's `campaigns`.
+    Campaign(NewCampaignArgs),
+}
+
+#[derive(Args)]
+struct NewCampaignArgs {
+    /// The game's folder, as `new game` wrote it: `games/<id>`.
+    game: PathBuf,
+    /// The two powers of the campaign, by Content ID or by the part after
+    /// the namespace; not needed for a game with exactly two factions.
+    #[arg(long, value_name = "A,B", value_delimiter = ',')]
+    factions: Vec<String>,
 }
 
 #[derive(Args)]
@@ -1072,6 +1090,7 @@ impl Command {
             },
             Command::New(a) => match a.what {
                 NewWhat::Game(_) => "new game",
+                NewWhat::Campaign(_) => "new campaign",
             },
             Command::Accept(_) => "accept",
             Command::Guard(_) => "guard",
@@ -1167,8 +1186,11 @@ impl Command {
             | Command::Gensound(_)
             | Command::Explain(_)
             | Command::Schema(_)
-            | Command::New(_)
             | Command::Guard(_) => Vec::new(),
+            Command::New(a) => match &a.what {
+                NewWhat::Game(_) => Vec::new(),
+                NewWhat::Campaign(c) => vec![c.game.clone()],
+            },
         }
     }
 }
@@ -1983,6 +2005,14 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
                 } else {
                     crate::newgame::new_game(&opts, out)
                 }
+            }
+            NewWhat::Campaign(c) => {
+                require_dirs([&c.game])?;
+                let opts = crate::newcampaign::NewCampaignOptions {
+                    game: c.game,
+                    factions: c.factions,
+                };
+                crate::newcampaign::new_campaign(&opts, out)
             }
         },
         Command::Accept(a) => {

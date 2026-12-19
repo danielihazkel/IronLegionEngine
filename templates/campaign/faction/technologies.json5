@@ -1,0 +1,25 @@
+// The technologies of {{f}} (schema docs/schemas/technology.schema.json;
+// Modding SDK §4.5): `tree` is the faction's `tech_tree`, a cost is in
+// research points (a settlement gives one a turn), and the second needs
+// the first. Placeholders to rename and extend.
+[
+  {
+    id: "{{ns}}:{{f_item}}_drill",
+    name_key: "{{ns}}.technologies.{{f_item}}_drill.name",
+    description_key: "{{ns}}.technologies.{{f_item}}_drill.description",
+    tree: "{{f_tree}}",
+    category: "military",
+    cost_turns: 6,
+    effects: [{ kind: "modifier", stat: "morale", value: 3 }],
+  },
+  {
+    id: "{{ns}}:{{f_item}}_granaries",
+    name_key: "{{ns}}.technologies.{{f_item}}_granaries.name",
+    description_key: "{{ns}}.technologies.{{f_item}}_granaries.description",
+    tree: "{{f_tree}}",
+    category: "economic",
+    prerequisites: ["{{ns}}:{{f_item}}_drill"],
+    cost_turns: 8,
+    effects: [{ kind: "modifier", stat: "tax_mult", value: 1.1 }],
+  },
+]

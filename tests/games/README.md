@@ -13,6 +13,22 @@ result and read the report.
 | `failing_lint` | a side colour that hides its soldiers in the forest | `assets` |
 | `too_few_units` | a manifest that asks for more unit types than the game has | `minimums` |
 
+## Broken campaigns
+
+`campaigns/` holds four more that `il_cli accept` must refuse, each on exactly one check (T5-073, T5-074).
+These are laid over a scaffold with a campaign: `il_cli new game broken --namespace bk`, then
+`il_cli new campaign` on it. The same two tests run them.
+
+| Folder | What is wrong | The check that fails |
+|---|---|---|
+| `campaigns/stale_map` | a built campaign map edited by hand, so it is no longer what its script makes | `campaign_map` |
+| `campaigns/no_battle` | a start in which the two powers hold the whole land, so no army can march into a battle | `campaign_battle` |
+| `campaigns/failing_band` | a campaign band whose statement cannot hold | `campaign_bands` |
+| `campaigns/too_few_provinces` | a manifest that asks for more provinces than the map has | `minimums` |
+
+No game stands here for `campaign_determinism` or `campaign_ai`: a game's files alone cannot make a campaign
+differ from itself, or make the engine give an order its own rules refuse.
+
 ## Warned games
 
 `warnings/` holds six more, laid over the same scaffold: games that load, and whose scenarios will not fight

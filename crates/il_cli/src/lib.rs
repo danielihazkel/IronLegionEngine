@@ -27,6 +27,7 @@ pub mod guide;
 pub mod inspect;
 pub mod made;
 pub mod map;
+pub mod newcampaign;
 pub mod newgame;
 pub mod observe;
 pub mod output;

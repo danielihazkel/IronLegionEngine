@@ -1,0 +1,12 @@
+{"id": 1, "request": "load", "campaign": "{{ns}}:land", "faction": "{{a}}", "seed": 1}
+{"id": 2, "request": "observe", "as": "{{a}}"}
+{"id": 3, "request": "command", "faction": "{{a}}", "kind": {"MoveArmy": {"army": 0, "to": "stonebridge"}}}
+{"id": 4, "request": "end_turn"}
+{"id": 5, "request": "snapshot", "name": "before_the_battle"}
+{"id": 6, "request": "resolve", "mode": "Statistical"}
+{"id": 7, "request": "end_turn"}
+{"id": 8, "request": "observe", "as": "{{a}}"}
+{"id": 9, "request": "restore", "name": "before_the_battle"}
+{"id": 10, "request": "resolve", "mode": "Simulated"}
+{"id": 11, "request": "end_turn"}
+{"id": 12, "request": "quit"}

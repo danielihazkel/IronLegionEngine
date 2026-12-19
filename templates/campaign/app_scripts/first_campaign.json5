@@ -1,0 +1,47 @@
+// The campaign played through the application, with no window (Agent
+// Interface Spec §7.2): a new campaign from the main menu, the army sent
+// into the free town next door, the turn ended, the battle that stops it
+// settled by the formula, and the next turn reached.
+//
+//   il_app --content-root . --script app_scripts/first_campaign.json5 --out target/app_script/first_campaign --offscreen
+//
+// On the map a step names a `province` or an `army` in a widget's place;
+// `wait` takes a `turn`. Acceptance plays every script of this folder.
+{
+  script_version: 1,
+  name: "first_campaign",
+  steps: [
+    // The form offers the game's first campaign map and its first power.
+    { op: "click", widget: { id: "menu.new_campaign" } },
+    { op: "assert", widget: { id: "new_campaign.map" }, value: "{{ns}}:land" },
+    { op: "assert", widget: { id: "new_campaign.faction" }, value: "{{a}}" },
+    { op: "click", widget: { id: "new_campaign.start" } },
+    { op: "wait", state: "campaign" },
+    { op: "tree", name: "start" },
+    { op: "shot", name: "start" },
+
+    // A click on a banner selects the army; a right click sends it.
+    { op: "click", army: 0 },
+    { op: "click", province: "stonebridge", button: "right" },
+    { op: "click", widget: { id: "campaign_turn.end_turn" } },
+
+    // The turn stops at the battle: fight it, have it simulated, or take
+    // the formula's result.
+    { op: "wait", widget: { id: "campaign_battle.formula" } },
+    { op: "tree", name: "choice" },
+    { op: "click", widget: { id: "campaign_battle.formula" } },
+    // The outcome is shown before the campaign takes it.
+    { op: "wait", widget: { id: "result.continue" } },
+    { op: "shot", name: "outcome" },
+    { op: "click", widget: { id: "result.continue" } },
+    { op: "wait", turn: 1 },
+    // The new turn opens with its report: the town is taken.
+    { op: "wait", widget: { id: "campaign_report.continue" } },
+    { op: "tree", name: "report" },
+    { op: "click", widget: { id: "campaign_report.continue" } },
+    { op: "click", province: "stonebridge" },
+    { op: "assert", widget: { id: "campaign_province.owner" }, text: "Held by {{a_name}}" },
+    { op: "tree", name: "next_turn" },
+    { op: "shot", name: "next_turn" },
+  ],
+}

@@ -1,0 +1,16 @@
+// The game's music (schema docs/schemas/music-set.schema.json; Modding SDK
+// §4.16): the tracks of each state, WAV paths under assets/. The one piece
+// the scaffold has plays in the menus, on the campaign map and in a
+// battle before the fighting; a state left out is silence. Write a recipe
+// under assets_src/music/ for each of the others (`battle_fight`,
+// `victory`, `defeat`) and name its track here.
+{
+  id: "{{ns}}:score",
+  states: {
+    menu: ["music/theme.wav"],
+    campaign: ["music/theme.wav"],
+    battle_calm: ["music/theme.wav"],
+  },
+  crossfade_ms: 2000,
+  gain: 0.7,
+}
