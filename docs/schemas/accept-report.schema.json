@@ -13,7 +13,7 @@
     "game": { "$ref": "#/$defs/path", "description": "The game folder that was checked." },
     "manifest": { "$ref": "#/$defs/path", "description": "The acceptance manifest read: the game folder's `accept.json5`." },
     "brief": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }], "description": "The brief's manifest given with --brief-manifest (the first, when several were given); null without one." },
-    "briefs": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "Every brief's manifest the game was held to, in the order given: a game with a second brief (one for its campaign) is held to both. Empty without one." },
+    "briefs": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "Every brief's manifest the game was held to: those given with --brief-manifest in the order given, then those the game's own manifest names under `briefs`. Empty without one." },
     "engine_version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+", "description": "The engine's version." },
     "content_hash": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hash" }], "description": "The content registry hash of the game with the manifest's mods; null when the content does not load." },
     "quick": { "type": "boolean", "description": "True for a --quick run: every scenario for at most 200 ticks, one seed a band file with no assertion evaluated, the first capture only. A quick run says the game still stands, not that it is complete." },

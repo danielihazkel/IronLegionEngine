@@ -186,14 +186,8 @@ jobs:
             if [ -f "docs/briefs/$id.accept.json5" ]; then
               brief=(--brief-manifest "docs/briefs/$id.accept.json5")
             fi
-            # A game's further briefs (T5-073), as `held_games` finds
-            # them: `<id>-<name>.accept.json5`, unless that whole name is
-            # a game of its own.
-            for more in docs/briefs/"$id"-*.accept.json5; do
-              [ -f "$more" ] || continue
-              [ -d "games/$(basename "$more" .accept.json5)" ] && continue
-              brief+=(--brief-manifest "$more")
-            done
+            # A further brief the game has taken up is named by its own
+            # manifest (`briefs`), and acceptance holds it to that itself.
             cargo run --release -p il_cli -- accept "$game" --adapter software "${brief[@]}" || failed=1
           done
           exit $failed

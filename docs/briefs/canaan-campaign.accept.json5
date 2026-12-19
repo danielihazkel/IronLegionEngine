@@ -1,0 +1,33 @@
+// The minimums the brief docs/briefs/canaan-campaign.md holds the game
+// games/canaan to, beside those of its first brief (Agent Interface Spec
+// §4, §12; docs/schemas/accept.schema.json). The game takes this brief up
+// by naming this file in its own accept.json5:
+//
+//   briefs: ["../../docs/briefs/canaan-campaign.accept.json5"],
+//
+// From then on every `il_cli accept games/canaan` holds it to these too,
+// the guard's and the nightly's among them. Until then the guard says
+// that the brief is not taken up.
+{
+  minimums: {
+    // The two powers and the cities of the land.
+    factions: 3,
+    // The ten the game has, and the cities' militia and captain.
+    units: 12,
+    // A battle map for each of at least four terrains.
+    maps: 4,
+    // The game's six, and four of the campaign.
+    shots: 10,
+    provinces: 12,
+    // Six a power.
+    technologies: 12,
+    // A chain of three levels a power, and the Tabernacle.
+    buildings: 7,
+    // A piece for each of the six states.
+    music_tracks: 6,
+    campaign_bands: 1,
+    // The holy place: a building of the game has the effect the engine
+    // did not have before this campaign.
+    building_effects: ["battle_morale"],
+  },
+}

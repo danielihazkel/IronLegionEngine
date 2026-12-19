@@ -8,7 +8,7 @@ Run every command from the repository's root. In running text a line such as `il
 
 ## 1. What a campaign adds to done
 
-The game's `accept.json5` names its campaign maps under `campaigns`. Acceptance then runs five more checks (§8), and the game is done as the first guide says: accepted in full, the guard green, the branch's CI and nightly green, the build report true. A brief for a campaign ships its own minimums beside the game's first (`docs/briefs/<id>-campaign.accept.json5`); the guard and the nightly hold the game to both, and by hand `--brief-manifest` is given once for each.
+The game's `accept.json5` names its campaign maps under `campaigns`. Where the campaign has a brief of its own with minimums (`docs/briefs/<game>-<name>.accept.json5`), name that file there too, `briefs: ["../../docs/briefs/<game>-<name>.accept.json5"]`, and raise the game's minimums to it: from then on every acceptance, CI's among them, holds the game to that brief. Acceptance then runs five more checks (§8), and the game is done as the first guide says: accepted in full, the guard green, the branch's CI and nightly green, the build report true. A brief for a campaign ships its own minimums beside the game's first (`docs/briefs/<id>-campaign.accept.json5`); the guard and the nightly hold the game to both, and by hand `--brief-manifest` is given once for each.
 
 A campaign is turn-based: provinces with settlements, armies that march between them, a treasury, research, buildings, diplomacy, and battles fought on the game's battle maps with the game's units. The engine plays every faction a person does not, by the same rules.
 

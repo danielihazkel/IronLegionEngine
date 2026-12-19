@@ -964,6 +964,77 @@ fn the_brief_is_one_page_and_names_what_a_brief_names() {
     assert!(bands >= 4, "{bands} numbered outcomes");
 }
 
+/// The campaign's brief (T5-075): one page too, and it names what the
+/// owner decided the campaign proof asks for (2026-12-19): the two powers
+/// and the cities, the start at Gilgal, the holy place as the one engine
+/// change, the story's shape as campaign bands over 20 seeds.
+#[test]
+fn the_campaign_brief_is_one_page_and_names_what_was_decided() {
+    let brief = read(&docs_dir().join("briefs/canaan-campaign.md"));
+    let words = il_cli::guide::words(&brief);
+    assert!(
+        words <= BRIEF_WORDS,
+        "docs/briefs/canaan-campaign.md is {words} words; a brief is one page ({BRIEF_WORDS})"
+    );
+    assert!(
+        words > 250,
+        "docs/briefs/canaan-campaign.md is only {words} words"
+    );
+    let lower = brief.to_lowercase();
+    let missing: Vec<&str> = [
+        // The setting and where the work goes.
+        "joshua",
+        "games/canaan",
+        "game/canaan-campaign",
+        "t5-072",
+        "docs/12-campaign-guide.md",
+        "canaan-campaign.accept.json5",
+        // The land.
+        "campaign map",
+        "twelve to sixteen provinces",
+        "four terrains",
+        "battle map",
+        "seasons",
+        // The powers and their start.
+        "israel",
+        "gilgal alone",
+        "hazor's league",
+        "the cities of the land",
+        "six technologies",
+        "three levels",
+        // The one engine change.
+        "holy place",
+        "`battle_morale`",
+        "tabernacle",
+        "whoever holds",
+        "engine test",
+        // What must hold, hear and show.
+        "campaign bands",
+        "20 seeds",
+        "six states",
+        "four campaign captures",
+        "from the menu",
+    ]
+    .into_iter()
+    .filter(|item| !lower.contains(item))
+    .collect();
+    assert!(
+        missing.is_empty(),
+        "docs/briefs/canaan-campaign.md does not name: {missing:?}"
+    );
+    // The five statements of the story's shape, a numbered list.
+    let bands = brief
+        .lines()
+        .filter(|l| {
+            l.split_once(". ")
+                .is_some_and(|(n, _)| n.parse::<u8>().is_ok())
+        })
+        .count();
+    assert_eq!(bands, 5, "numbered statements");
+    // The sentence the proof is started with names this page.
+    assert!(docs_dir().join("briefs/canaan-campaign.md").is_file());
+}
+
 /// The guide's finish line asks for a green CI run on the pushed branch and
 /// says the push starts it. An unattended run can start CI no other way: it
 /// may open no pull request and start no workflow but the nightly. So the

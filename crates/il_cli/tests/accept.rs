@@ -484,15 +484,16 @@ fn a_brief_holds_the_games_manifest_to_its_minimums() {
     assert_eq!(row(&e, "brief")["status"], "pass");
     assert_eq!(e["data"]["brief"], met.as_str());
     // More units than the game's manifest asks for, a minimum it does not
-    // name at all, and an effect it does not ask for.
+    // name at all, and an effect of an ability and of a building that it
+    // does not ask for.
     let unmet = brief(
         "unmet.json5",
-        "{ minimums: { factions: 2, units: 8, abilities: 1, ability_effects: [\"morale\"] } }\n",
+        "{ minimums: { factions: 2, units: 8, abilities: 1, ability_effects: [\"morale\"], building_effects: [\"growth\"] } }\n",
     );
     let e = accept(&game, &out, &["--quick", "--brief-manifest", &unmet], 1);
     assert_eq!(rows_with(&e, "fail"), vec!["brief"]);
-    assert_eq!(codes(&e), vec!["check.brief_unmet"; 3]);
-    assert_eq!(row(&e, "brief")["counts"]["unmet"], 3);
+    assert_eq!(codes(&e), vec!["check.brief_unmet"; 4]);
+    assert_eq!(row(&e, "brief")["counts"]["unmet"], 4);
     // Without a brief there is no such row.
     let e = accept(&game, &out, &["--quick"], 0);
     assert_eq!(e["data"]["checks"].as_array().unwrap().len(), 15);
@@ -518,12 +519,76 @@ fn a_brief_holds_the_games_manifest_to_its_minimums() {
         serde_json::json!([met.as_str(), unmet.as_str()])
     );
     assert_eq!(rows_with(&e, "fail"), vec!["brief"]);
-    assert_eq!(row(&e, "brief")["counts"]["asked"], 6);
-    assert_eq!(row(&e, "brief")["counts"]["unmet"], 3);
+    assert_eq!(row(&e, "brief")["counts"]["asked"], 7);
+    assert_eq!(row(&e, "brief")["counts"]["unmet"], 4);
     let said = row(&e, "brief")["diagnostics"][0]["message"]
         .as_str()
         .unwrap();
     assert!(said.contains("unmet.json5"), "{said}");
+    // T5-075: a brief the game's own manifest names (`briefs`, a path from
+    // the game folder) is held with no flag, and once when the flag names
+    // it as well.
+    let manifest = root().join(&game).join("accept.json5");
+    let before = std::fs::read_to_string(&manifest).unwrap();
+    let at = before.rfind('}').expect("the manifest is an object");
+    std::fs::write(
+        &manifest,
+        format!("{}  briefs: [\"../unmet.json5\"],\n}}\n", &before[..at]),
+    )
+    .unwrap();
+    for flags in [
+        vec!["--quick"],
+        vec!["--quick", "--brief-manifest", unmet.as_str()],
+    ] {
+        let e = accept(&game, &out, &flags, 1);
+        assert_eq!(rows_with(&e, "fail"), vec!["brief"], "{flags:?}");
+        assert_eq!(row(&e, "brief")["counts"]["asked"], 5, "{flags:?}");
+        assert_eq!(e["data"]["briefs"].as_array().map(Vec::len), Some(1));
+        let held = e["data"]["briefs"][0].as_str().unwrap();
+        assert!(held.ends_with("brief/unmet.json5"), "{held}");
+    }
+}
+
+/// T5-075: a building effect a manifest asks for is one a building of the
+/// game has. This is how a brief holds a game to an effect the engine has
+/// yet to gain: no content can name the kind until the engine knows it.
+#[test]
+fn a_building_effect_asked_for_is_one_a_building_has() {
+    let dir = scratch("building_effects");
+    let game = format!("{dir}/broken");
+    scaffold_with_a_campaign_into(&game);
+    let out = format!("{dir}/report");
+    let manifest = root().join(&game).join("accept.json5");
+    // The scaffold's farms give growth; nothing of it adds to a garrison.
+    std::fs::write(
+        &manifest,
+        "{ campaigns: [\"bk:land\"], minimums: { building_effects: [\"growth\", \"garrison\"] } }\n",
+    )
+    .unwrap();
+    let e = accept(&game, &out, &["--only", "minimums"], 1);
+    assert_eq!(rows_with(&e, "fail"), vec!["minimums"]);
+    assert_eq!(codes(&e), vec!["check.minimum_unmet"]);
+    let minimums = row(&e, "minimums");
+    let said = minimums["diagnostics"][0]["message"].as_str().unwrap();
+    assert!(said.contains("`garrison`"), "{said}");
+    assert_eq!(minimums["counts"]["asked"], 2);
+    let evidence = minimums["evidence"].as_str().expect("a detail file");
+    let detail: Value =
+        serde_json::from_str(&std::fs::read_to_string(root().join(evidence)).unwrap()).unwrap();
+    assert_eq!(
+        detail["building_effects"],
+        serde_json::json!([
+            { "effect": "growth", "buildings": ["bk:farm_1", "bk:farm_2"] },
+            { "effect": "garrison", "buildings": [] },
+        ])
+    );
+    std::fs::write(
+        &manifest,
+        "{ campaigns: [\"bk:land\"], minimums: { building_effects: [\"growth\"] } }\n",
+    )
+    .unwrap();
+    let e = accept(&game, &out, &["--only", "minimums"], 0);
+    assert_eq!(row(&e, "minimums")["status"], "pass");
 }
 
 /// Content that does not load fails `validate`, and the checks that need

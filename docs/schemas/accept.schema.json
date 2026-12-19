@@ -13,6 +13,13 @@
       "items": { "$ref": "#/$defs/path" },
       "description": "Extra mod roots loaded after the game folder for every check."
     },
+    "briefs": {
+      "type": "array",
+      "default": [],
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/path" },
+      "description": "The minimums files of the further briefs the game has taken up (a second brief, for its campaign: `../../docs/briefs/<game>-<name>.accept.json5`). The game is held to each as if `--brief-manifest` named it. A game's first brief, `docs/briefs/<game>.accept.json5`, needs no entry: the guard and the nightly pass it. A brief's own file holds only `minimums`."
+    },
     "scenarios": {
       "type": "array",
       "default": ["scenarios"],
@@ -85,6 +92,12 @@
           "uniqueItems": true,
           "items": { "type": "string", "pattern": "^[a-z_]+$" },
           "description": "Effect kinds (Modding SDK §4.4) that at least one of the game's abilities must use, each of them given to at least one of its unit types."
+        },
+        "building_effects": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z_]+$" },
+          "description": "Building effect kinds (Modding SDK §4.6) that at least one of the game's buildings must have. A brief asks this way for an effect the engine has yet to gain: no content can name the kind until the engine knows it."
         }
       }
     }

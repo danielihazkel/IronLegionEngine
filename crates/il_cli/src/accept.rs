@@ -147,6 +147,11 @@ impl AcceptOptions {
 pub struct Manifest {
     #[serde(default)]
     pub mods: Vec<String>,
+    /// The minimums files of the briefs the game has taken up beside its
+    /// first (T5-075), relative to the game folder: it is held to each
+    /// as if `--brief-manifest` named it.
+    #[serde(default)]
+    pub briefs: Vec<String>,
     /// `None` is the default `["scenarios"]`, which may be absent; a path
     /// the file writes itself must exist.
     pub scenarios: Option<Vec<String>>,
@@ -198,6 +203,10 @@ pub struct Minimums {
     pub campaign_bands: Option<u32>,
     #[serde(default)]
     pub ability_effects: Vec<String>,
+    /// Building effect kinds one of the game's buildings must have
+    /// (T5-075: a brief may ask for an effect the engine has yet to gain).
+    #[serde(default)]
+    pub building_effects: Vec<String>,
 }
 
 impl Minimums {
@@ -246,6 +255,31 @@ fn parse_file(path: &Path) -> anyhow::Result<Value> {
         )
     })?;
     Ok(value.to_json())
+}
+
+/// The briefs a game's manifest says it has taken up (`briefs`), as paths:
+/// each joined to the game folder, its `..` steps folded so that a report
+/// names `docs/briefs/x.accept.json5` and not a way through the game.
+pub fn taken_up(game: &Path, manifest: &Manifest) -> Vec<PathBuf> {
+    manifest
+        .briefs
+        .iter()
+        .map(|rel| {
+            let mut path = game.to_path_buf();
+            for part in rel.split('/') {
+                match part {
+                    "" | "." => {}
+                    ".." => {
+                        if !path.pop() {
+                            path.push("..");
+                        }
+                    }
+                    part => path.push(part),
+                }
+            }
+            path
+        })
+        .collect()
 }
 
 /// Reads a manifest and checks it against its schema: a fault in it is the
@@ -1489,6 +1523,8 @@ struct Holdings {
     effects: BTreeMap<String, Vec<String>>,
     /// Effect kinds some ability of the game uses.
     effects_defined: BTreeSet<String>,
+    /// Building effect kind to the game's buildings that have it.
+    building_effects: BTreeMap<String, Vec<String>>,
 }
 
 fn holdings(run: &Run<'_>) -> anyhow::Result<Holdings> {
@@ -1527,6 +1563,20 @@ fn holdings(run: &Run<'_>) -> anyhow::Result<Holdings> {
             }
         }
     }
+    let mut building_effects: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (id, value) in &merged(KindTag::Building)? {
+        let kinds = value.get("effects").and_then(Value::as_array);
+        for kind in kinds
+            .into_iter()
+            .flatten()
+            .filter_map(|e| e.get("kind").and_then(Value::as_str))
+        {
+            let having = building_effects.entry(kind.to_string()).or_default();
+            if !having.iter().any(|b| b == id.as_str()) {
+                having.push(id.as_str().to_string());
+            }
+        }
+    }
     let shots = match &run.files.shots {
         Some(list) => shot_names(list)?.len(),
         None => 0,
@@ -1556,6 +1606,7 @@ fn holdings(run: &Run<'_>) -> anyhow::Result<Holdings> {
         counts,
         effects,
         effects_defined,
+        building_effects,
     })
 }
 
@@ -1598,6 +1649,18 @@ fn check_minimums(run: &Run<'_>) -> Done {
         diagnostics
             .push(DiagnosticOut::error(codes::MINIMUM_UNMET, message).file(&run.manifest_path));
     }
+    for kind in &wanted.building_effects {
+        asked += 1;
+        if !held.building_effects.contains_key(kind) {
+            diagnostics.push(
+                DiagnosticOut::error(
+                    codes::MINIMUM_UNMET,
+                    format!("building_effects: no building of the game has the effect `{kind}`"),
+                )
+                .file(&run.manifest_path),
+            );
+        }
+    }
     let mut done = Done::new(
         !diagnostics.is_empty(),
         format!("{asked} minimums asked for, {} unmet", diagnostics.len()),
@@ -1613,6 +1676,10 @@ fn check_minimums(run: &Run<'_>) -> Done {
         "ability_effects": wanted.ability_effects.iter().map(|kind| json!({
             "effect": kind,
             "units": held.effects.get(kind).cloned().unwrap_or_default(),
+        })).collect::<Vec<_>>(),
+        "building_effects": wanted.building_effects.iter().map(|kind| json!({
+            "effect": kind,
+            "buildings": held.building_effects.get(kind).cloned().unwrap_or_default(),
         })).collect::<Vec<_>>(),
     });
     done.diagnostics = diagnostics;
@@ -1660,6 +1727,20 @@ fn check_brief(run: &Run<'_>, briefs: &[PathBuf]) -> Done {
                         codes::BRIEF_UNMET,
                         format!(
                             "ability_effects: {whose} asks for the effect `{kind}`, the game's {MANIFEST} does not"
+                        ),
+                    )
+                    .file(&run.manifest_path),
+                );
+            }
+        }
+        for kind in &brief.building_effects {
+            asked += 1;
+            if !own.building_effects.contains(kind) {
+                diagnostics.push(
+                    DiagnosticOut::error(
+                        codes::BRIEF_UNMET,
+                        format!(
+                            "building_effects: {whose} asks for the building effect `{kind}`, the game's {MANIFEST} does not"
                         ),
                     )
                     .file(&run.manifest_path),
@@ -1842,12 +1923,23 @@ pub fn accept(opts: &AcceptOptions, out: &mut dyn Write) -> anyhow::Result<Outco
         if partial { " (partial)" } else { "" }
     )?;
 
-    let briefs: Vec<PathBuf> = opts
+    // The command line's briefs, then those the game's manifest names
+    // itself; a file named both ways is held once.
+    let mut briefs: Vec<PathBuf> = opts
         .brief_manifest
         .iter()
         .chain(&opts.more_briefs)
         .cloned()
         .collect();
+    for taken in taken_up(run.game(), run.manifest) {
+        let same = |a: &Path, b: &Path| match (a.canonicalize(), b.canonicalize()) {
+            (Ok(a), Ok(b)) => a == b,
+            _ => a == b,
+        };
+        if !briefs.iter().any(|b| same(b, &taken)) {
+            briefs.push(taken);
+        }
+    }
     let mut rows: Vec<Row> = Vec::new();
     // The rows that failed for want of an adapter (`captures`, `app_scripts`).
     let mut no_adapter = 0;

@@ -367,7 +367,7 @@ Every `il_cli` subcommand reads another game through `--content-root <folder>` (
 cargo run -q -p il_cli -- accept games/canaan                  # every check, a report under target/accept/canaan/
 cargo run -q -p il_cli -- accept games/canaan --quick          # between edits: 200 ticks a scenario, one seed a band, the first capture
 cargo run -q -p il_cli -- accept games/canaan --only strings --only minimums   # one or two checks; such a report accepts nothing
-cargo run -q -p il_cli -- accept games/canaan --brief-manifest docs/briefs/canaan.accept.json5   # held to a brief's minimums too (the flag may repeat: a game with two briefs)
+cargo run -q -p il_cli -- accept games/canaan --brief-manifest docs/briefs/canaan.accept.json5   # held to a brief's minimums too (a further brief the game's `accept.json5` names under `briefs` is held without the flag)
 cargo run --release -q -p il_cli -- accept game --only campaign_map --only campaign_determinism --only campaign_ai --only campaign_battle --only campaign_bands   # the campaign's five checks alone
 cargo run -q -p il_cli -- accept game --quick                  # the flagship, what every push runs
 ```

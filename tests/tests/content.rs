@@ -499,10 +499,29 @@ fn a_briefs_minimums_fit_the_schema() {
             )
             .unwrap(),
         );
-        let more = ["units", "scenarios", "bands", "shots"]
-            .iter()
-            .all(|k| value["minimums"][*k].as_u64() > scaffold["minimums"][*k].as_u64());
-        assert!(more, "{name} asks no more than a scaffold already has");
+        // A game's first brief asks more of the game than a scaffold has; a
+        // further one, for a campaign, more than `new campaign` gives
+        // (`il_cli::newcampaign`: six provinces, four technologies, four
+        // buildings, one track).
+        if value["minimums"]["provinces"].is_null() {
+            let more = ["units", "scenarios", "bands", "shots"]
+                .iter()
+                .all(|k| value["minimums"][*k].as_u64() > scaffold["minimums"][*k].as_u64());
+            assert!(more, "{name} asks no more than a scaffold already has");
+        } else {
+            let given = [
+                ("provinces", 6),
+                ("technologies", 4),
+                ("buildings", 4),
+                ("music_tracks", 1),
+            ];
+            for (k, has) in given {
+                assert!(
+                    value["minimums"][k].as_u64() > Some(has),
+                    "{name}: `{k}` asks no more than a scaffolded campaign has"
+                );
+            }
+        }
     }
     assert!(seen >= 1, "no brief ships minimums");
     let canaan = json5_value(&std::fs::read_to_string(dir.join("canaan.accept.json5")).unwrap());
@@ -510,6 +529,17 @@ fn a_briefs_minimums_fit_the_schema() {
         canaan["minimums"]["ability_effects"],
         serde_json::json!(["fear"])
     );
+    // The campaign's asks for the building effect the engine did not have
+    // (T5-075), and the game is held to it once its own manifest names the
+    // file: the path a game folder under `games/` writes.
+    let campaign =
+        json5_value(&std::fs::read_to_string(dir.join("canaan-campaign.accept.json5")).unwrap());
+    assert_eq!(
+        campaign["minimums"]["building_effects"],
+        serde_json::json!(["battle_morale"])
+    );
+    let own = std::fs::read_to_string(dir.join("canaan-campaign.accept.json5")).unwrap();
+    assert!(own.contains("briefs: [\"../../docs/briefs/canaan-campaign.accept.json5\"]"));
 }
 
 /// T4-001: the output envelope keeps 64-bit values out of JSON numbers,

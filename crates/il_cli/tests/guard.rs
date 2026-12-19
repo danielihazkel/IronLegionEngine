@@ -604,10 +604,12 @@ fn a_game_under_games_is_held_by_the_guard() {
         games[2].brief.as_deref(),
         Some(dir.join("docs/briefs/zeta.accept.json5").as_path())
     );
-    assert!(games[1].more_briefs.is_empty() && games[2].more_briefs.is_empty());
+    assert!(games[1].pending_briefs.is_empty() && games[2].pending_briefs.is_empty());
     // A second brief for a game (T5-073: one for its campaign) is found by
     // its name, `<id>-<name>.accept.json5`; a file that is another game's
-    // whole name is that game's first brief and nobody's second.
+    // whole name is that game's first brief and nobody's second. Until the
+    // game's own manifest names it, it waits (T5-075): the guard says so
+    // and holds the game to its first brief alone.
     write(
         &dir.join("docs/briefs/zeta-campaign.accept.json5"),
         "{ minimums: { provinces: 6 } }\n",
@@ -619,10 +621,24 @@ fn a_game_under_games_is_held_by_the_guard() {
     write(&dir.join("games/zeta-two/readme.md"), "a game to be\n");
     let again = guard::held_games(&dir);
     assert_eq!(
-        again[2].more_briefs,
+        again[2].pending_briefs,
         [dir.join("docs/briefs/zeta-campaign.accept.json5")]
     );
     assert_eq!(again[2].brief, games[2].brief);
+    // The game takes it up: its manifest names the file, and it waits no
+    // more (acceptance holds the game to it by itself).
+    let manifest = dir.join("games/zeta/accept.json5");
+    let before = std::fs::read_to_string(&manifest).unwrap();
+    let at = before.rfind('}').expect("the manifest is an object");
+    write(
+        &manifest,
+        &format!(
+            "{}  briefs: [\"../../docs/briefs/zeta-campaign.accept.json5\"],\n}}\n",
+            &before[..at]
+        ),
+    );
+    assert!(guard::held_games(&dir)[2].pending_briefs.is_empty());
+    write(&manifest, &before);
     for extra in ["zeta-campaign", "zeta-two"] {
         std::fs::remove_file(dir.join(format!("docs/briefs/{extra}.accept.json5"))).unwrap();
     }
