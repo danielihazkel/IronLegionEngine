@@ -355,6 +355,11 @@ The areas: `schema` (one file's own text and shape), `content` (what the files s
 | `check.band_not_held` | An outcome band that did not hold |
 | `check.bench_regression` | A stage slower than the baseline allows |
 | `check.brief_unmet` | A game's manifest that asks for less than its brief |
+| `check.campaign_battle_unresolved` | A campaign battle that one way of resolving did not carry through |
+| `check.campaign_map_stale` | A campaign map that is not what its script makes |
+| `check.campaign_no_battle` | A campaign in which no power can reach a battle |
+| `check.campaign_not_deterministic` | A campaign that does not reproduce itself |
+| `check.campaign_order_refused` | An order of the engine's own that the campaign refused |
 | `check.capture_blank` | A capture with nothing in it |
 | `check.capture_campaign_counts` | A campaign capture that drew other armies or names than the view holds |
 | `check.capture_counts` | A capture that drew a different number of soldiers than the battle holds |

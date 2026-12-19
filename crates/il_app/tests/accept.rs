@@ -125,7 +125,17 @@ fn a_freshly_scaffolded_game_is_accepted_in_full() {
     assert_eq!(report["passed"], true);
     assert_eq!(report["quick"], false);
     assert_eq!(report["partial"], false);
-    assert_eq!(rows_with(report, "pass"), il_cli::accept::CHECKS[..10]);
+    // A scaffold has no campaign: every check but those five ran.
+    let without_a_campaign: Vec<&str> = il_cli::accept::CHECKS[..15]
+        .iter()
+        .copied()
+        .filter(|c| !il_cli::accept::CAMPAIGN_CHECKS.contains(c))
+        .collect();
+    assert_eq!(rows_with(report, "pass"), without_a_campaign);
+    assert_eq!(
+        rows_with(report, "skipped"),
+        il_cli::accept::CAMPAIGN_CHECKS
+    );
     assert_eq!(row(report, "bands")["counts"]["seeds"], 50);
     assert_eq!(row(report, "bands")["counts"]["held"], 1);
     let captures = row(report, "captures");
@@ -270,7 +280,8 @@ fn the_flagship_passes_the_quick_checks_with_a_capture_drawn() {
     let report = &outcome.data;
     assert_eq!(report["id"], "rome");
     assert_eq!(report["partial"], false);
-    assert_eq!(rows_with(report, "pass"), il_cli::accept::CHECKS[..10]);
+    // The flagship has a campaign (T5-073): its five rows run too.
+    assert_eq!(rows_with(report, "pass"), il_cli::accept::CHECKS[..15]);
     let captures = row(report, "captures");
     assert_eq!(captures["counts"]["asked"], 1);
     assert_eq!(captures["counts"]["drawn"], 1);
@@ -316,7 +327,7 @@ fn each_broken_game_fails_on_exactly_its_check_with_the_captures_drawn() {
         assert_eq!(rows_with(report, "fail"), vec![check], "{name}\n{text}");
         assert_eq!(
             rows_with(report, "skipped"),
-            Vec::<&str>::new(),
+            il_cli::accept::CAMPAIGN_CHECKS,
             "{name}\n{text}"
         );
         assert_eq!(report["partial"], false, "{name}");

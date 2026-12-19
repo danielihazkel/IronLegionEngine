@@ -35,9 +35,22 @@ use crate::output::{
     mod_roots,
 };
 
+mod campaign;
+
+/// The five checks of a campaign, as they stand in [`CHECKS`]: skipped,
+/// each with the same note, for a game whose manifest names no campaign.
+pub const CAMPAIGN_CHECKS: [&str; 5] = [
+    "campaign_map",
+    "campaign_determinism",
+    "campaign_ai",
+    "campaign_battle",
+    "campaign_bands",
+];
+
 /// The checks in the order they run. `brief` runs only with
-/// `--brief-manifest`.
-pub const CHECKS: [&str; 11] = [
+/// `--brief-manifest`; the five of a campaign (T5-073) are skipped for a
+/// game whose manifest names none.
+pub const CHECKS: [&str; 16] = [
     "validate",
     "assets",
     "scenarios",
@@ -47,6 +60,11 @@ pub const CHECKS: [&str; 11] = [
     "strings",
     "captures",
     "app_scripts",
+    "campaign_map",
+    "campaign_determinism",
+    "campaign_ai",
+    "campaign_battle",
+    "campaign_bands",
     "minimums",
     "brief",
 ];
@@ -74,6 +92,9 @@ pub struct AcceptOptions {
     pub quick: bool,
     /// A brief's manifest of minimums the game's own must reach.
     pub brief_manifest: Option<PathBuf>,
+    /// The manifests of the game's further briefs (T5-073: a game that
+    /// was given a second brief is held to both), each as `brief_manifest`.
+    pub more_briefs: Vec<PathBuf>,
     /// Where there is no graphics adapter the rows that draw (`captures`,
     /// `app_scripts`) are `skipped` with a note instead of failing the
     /// command with exit code 3.
@@ -106,6 +127,7 @@ impl AcceptOptions {
             game: game.into(),
             quick: false,
             brief_manifest: None,
+            more_briefs: Vec::new(),
             allow_no_adapter: false,
             only: Vec::new(),
             skip: Vec::new(),
@@ -136,11 +158,24 @@ pub struct Manifest {
     pub shots: Option<String>,
     /// `None` is the default `app_scripts`, which may be absent.
     pub app_scripts: Option<String>,
+    /// The campaign maps the campaign checks play (T5-073), by Content
+    /// ID; `None` or empty is a game with no campaign.
+    pub campaigns: Option<Vec<String>>,
+    /// `None` is the default `["campaign_bands"]`, which may be absent.
+    pub campaign_bands: Option<Vec<String>>,
+    /// The turns the engine plays alone in `campaign_determinism` and
+    /// `campaign_ai`.
+    #[serde(default = "default_campaign_turns")]
+    pub campaign_turns: u32,
     #[serde(default)]
     pub minimums: Minimums,
 }
 
 fn default_band_seeds() -> u32 {
+    50
+}
+
+fn default_campaign_turns() -> u32 {
     50
 }
 
@@ -156,6 +191,11 @@ pub struct Minimums {
     pub scenarios: Option<u32>,
     pub bands: Option<u32>,
     pub shots: Option<u32>,
+    pub provinces: Option<u32>,
+    pub technologies: Option<u32>,
+    pub buildings: Option<u32>,
+    pub music_tracks: Option<u32>,
+    pub campaign_bands: Option<u32>,
     #[serde(default)]
     pub ability_effects: Vec<String>,
 }
@@ -173,6 +213,25 @@ impl Minimums {
             ("bands", self.bands),
             ("shots", self.shots),
         ]
+    }
+
+    /// The counted minimums of a campaign (T5-073), in the schema's order.
+    pub fn campaign_counts(&self) -> [(&'static str, Option<u32>); 5] {
+        [
+            ("provinces", self.provinces),
+            ("technologies", self.technologies),
+            ("buildings", self.buildings),
+            ("music_tracks", self.music_tracks),
+            ("campaign_bands", self.campaign_bands),
+        ]
+    }
+
+    /// Every counted minimum by name.
+    fn every_count(&self) -> Vec<(&'static str, Option<u32>)> {
+        self.counts()
+            .into_iter()
+            .chain(self.campaign_counts())
+            .collect()
     }
 }
 
@@ -387,6 +446,11 @@ struct Files {
     app_scripts: Vec<PathBuf>,
     /// The scripts' folder when the manifest names one that does not exist.
     app_scripts_missing: Option<DiagnosticOut>,
+    /// The campaign band folders (or single files) that exist.
+    campaign_band_roots: Vec<PathBuf>,
+    campaign_bands: Vec<PathBuf>,
+    /// Paths `campaign_bands` writes that do not exist.
+    campaign_bands_missing: Vec<DiagnosticOut>,
 }
 
 fn files(game: &Path, manifest: &Manifest, manifest_path: &Path) -> Files {
@@ -409,6 +473,9 @@ fn files(game: &Path, manifest: &Manifest, manifest_path: &Path) -> Files {
         shots_missing: None,
         app_scripts: Vec::new(),
         app_scripts_missing: None,
+        campaign_band_roots: Vec::new(),
+        campaign_bands: Vec::new(),
+        campaign_bands_missing: Vec::new(),
     };
     let default_scenarios = vec!["scenarios".to_string()];
     for rel in manifest.scenarios.as_ref().unwrap_or(&default_scenarios) {
@@ -454,6 +521,25 @@ fn files(game: &Path, manifest: &Manifest, manifest_path: &Path) -> Files {
         found.app_scripts.sort();
     } else if manifest.app_scripts.is_some() {
         found.app_scripts_missing = Some(not_there("app_scripts", rel));
+    }
+    let default_campaign_bands = vec!["campaign_bands".to_string()];
+    for rel in manifest
+        .campaign_bands
+        .as_ref()
+        .unwrap_or(&default_campaign_bands)
+    {
+        let path = game.join(rel);
+        if path.exists() {
+            let inside = json5_files(&path);
+            if !inside.is_empty() {
+                found.campaign_band_roots.push(path);
+                found.campaign_bands.extend(inside);
+            }
+        } else if manifest.campaign_bands.is_some() {
+            found
+                .campaign_bands_missing
+                .push(not_there("campaign_bands", rel));
+        }
     }
     found
 }
@@ -1454,6 +1540,17 @@ fn holdings(run: &Run<'_>) -> anyhow::Result<Holdings> {
         ("scenarios", run.files.scenarios.len() as u32),
         ("bands", run.files.bands.len() as u32),
         ("shots", shots as u32),
+        (
+            "provinces",
+            regs.campaign_maps
+                .iter()
+                .map(|(_, map)| map.provinces.len() as u32)
+                .sum(),
+        ),
+        ("technologies", regs.technologies.len() as u32),
+        ("buildings", regs.buildings.len() as u32),
+        ("music_tracks", campaign::music_tracks(&regs) as u32),
+        ("campaign_bands", run.files.campaign_bands.len() as u32),
     ]);
     Ok(Holdings {
         counts,
@@ -1473,7 +1570,7 @@ fn check_minimums(run: &Run<'_>) -> Done {
     let wanted = &run.manifest.minimums;
     let mut diagnostics = Vec::new();
     let mut asked = 0usize;
-    for (name, minimum) in wanted.counts() {
+    for (name, minimum) in wanted.every_count() {
         let Some(minimum) = minimum else { continue };
         asked += 1;
         let has = held.counts.get(name).copied().unwrap_or_default();
@@ -1512,7 +1609,7 @@ fn check_minimums(run: &Run<'_>) -> Done {
     }
     done.detail = json!({
         "has": held.counts,
-        "minimums": wanted.counts().iter().filter_map(|(n, m)| m.map(|m| (*n, m))).collect::<BTreeMap<_, _>>(),
+        "minimums": wanted.every_count().iter().filter_map(|(n, m)| m.map(|m| (*n, m))).collect::<BTreeMap<_, _>>(),
         "ability_effects": wanted.ability_effects.iter().map(|kind| json!({
             "effect": kind,
             "units": held.effects.get(kind).cloned().unwrap_or_default(),
@@ -1522,54 +1619,72 @@ fn check_minimums(run: &Run<'_>) -> Done {
     done
 }
 
-fn check_brief(run: &Run<'_>, brief_path: &Path) -> Done {
-    let brief = match load_manifest(brief_path) {
-        Ok(brief) => brief.minimums,
-        Err(e) => return Done::stopped(&e, brief_path),
-    };
+/// Every brief the game is held to: its own minimums reach each one's.
+fn check_brief(run: &Run<'_>, briefs: &[PathBuf]) -> Done {
     let own = &run.manifest.minimums;
     let mut diagnostics = Vec::new();
     let mut asked = 0usize;
-    for ((name, wanted), (_, has)) in brief.counts().into_iter().zip(own.counts()) {
-        let Some(wanted) = wanted else { continue };
-        asked += 1;
-        if has.unwrap_or_default() < wanted {
-            let has = has.map_or_else(|| "no minimum".to_string(), |n| n.to_string());
-            diagnostics.push(
-                DiagnosticOut::error(
-                    codes::BRIEF_UNMET,
-                    format!(
-                        "{name}: the brief asks for at least {wanted}, the game's {MANIFEST} holds it to {has}"
-                    ),
-                )
-                .file(&run.manifest_path),
-            );
+    for brief_path in briefs {
+        let brief = match load_manifest(brief_path) {
+            Ok(brief) => brief.minimums,
+            Err(e) => return Done::stopped(&e, brief_path),
+        };
+        // With one brief the message is as it always was; with several
+        // it says which.
+        let whose = if briefs.len() == 1 {
+            "the brief".to_string()
+        } else {
+            format!("the brief {}", display_path(brief_path))
+        };
+        for ((name, wanted), (_, has)) in brief.every_count().into_iter().zip(own.every_count()) {
+            let Some(wanted) = wanted else { continue };
+            asked += 1;
+            if has.unwrap_or_default() < wanted {
+                let has = has.map_or_else(|| "no minimum".to_string(), |n| n.to_string());
+                diagnostics.push(
+                    DiagnosticOut::error(
+                        codes::BRIEF_UNMET,
+                        format!(
+                            "{name}: {whose} asks for at least {wanted}, the game's {MANIFEST} holds it to {has}"
+                        ),
+                    )
+                    .file(&run.manifest_path),
+                );
+            }
         }
-    }
-    for kind in &brief.ability_effects {
-        asked += 1;
-        if !own.ability_effects.contains(kind) {
-            diagnostics.push(
-                DiagnosticOut::error(
-                    codes::BRIEF_UNMET,
-                    format!(
-                        "ability_effects: the brief asks for the effect `{kind}`, the game's {MANIFEST} does not"
-                    ),
-                )
-                .file(&run.manifest_path),
-            );
+        for kind in &brief.ability_effects {
+            asked += 1;
+            if !own.ability_effects.contains(kind) {
+                diagnostics.push(
+                    DiagnosticOut::error(
+                        codes::BRIEF_UNMET,
+                        format!(
+                            "ability_effects: {whose} asks for the effect `{kind}`, the game's {MANIFEST} does not"
+                        ),
+                    )
+                    .file(&run.manifest_path),
+                );
+            }
         }
     }
     let mut done = Done::new(
         !diagnostics.is_empty(),
         format!(
-            "{asked} minimums in the brief, {} not reached by the game's own",
+            "{asked} minimums in {}, {} not reached by the game's own",
+            if briefs.len() == 1 {
+                "the brief".to_string()
+            } else {
+                count_of(briefs.len(), "brief")
+            },
             diagnostics.len()
         ),
     )
     .count("asked", asked)
     .count("unmet", diagnostics.len());
-    done.detail = json!({ "brief": display_path(brief_path) });
+    done.detail = json!({
+        "brief": briefs.first().map(|b| display_path(b)),
+        "briefs": briefs.iter().map(|b| display_path(b)).collect::<Vec<_>>(),
+    });
     done.diagnostics = diagnostics;
     done
 }
@@ -1727,11 +1842,17 @@ pub fn accept(opts: &AcceptOptions, out: &mut dyn Write) -> anyhow::Result<Outco
         if partial { " (partial)" } else { "" }
     )?;
 
+    let briefs: Vec<PathBuf> = opts
+        .brief_manifest
+        .iter()
+        .chain(&opts.more_briefs)
+        .cloned()
+        .collect();
     let mut rows: Vec<Row> = Vec::new();
     // The rows that failed for want of an adapter (`captures`, `app_scripts`).
     let mut no_adapter = 0;
     for id in CHECKS {
-        if id == "brief" && opts.brief_manifest.is_none() {
+        if id == "brief" && briefs.is_empty() {
             continue;
         }
         // The wall clock, for the line a check prints: how long it took.
@@ -1757,8 +1878,13 @@ pub fn accept(opts: &AcceptOptions, out: &mut dyn Write) -> anyhow::Result<Outco
                 "strings" => check_strings(&run),
                 "captures" => check_captures(&run),
                 "app_scripts" => check_app_scripts(&run),
+                "campaign_map" => campaign::check_map(&run),
+                "campaign_determinism" => campaign::check_determinism(&run),
+                "campaign_ai" => campaign::check_ai(&run),
+                "campaign_battle" => campaign::check_battle(&run),
+                "campaign_bands" => campaign::check_bands(&run),
                 "minimums" => check_minimums(&run),
-                _ => check_brief(&run, opts.brief_manifest.as_deref().expect("checked above")),
+                _ => check_brief(&run, &briefs),
             }
         };
         // The application's build is no part of the check that asked for
@@ -1823,6 +1949,12 @@ pub fn accept(opts: &AcceptOptions, out: &mut dyn Write) -> anyhow::Result<Outco
 
     let failed: Vec<&Row> = rows.iter().filter(|r| r.status == "fail").collect();
     let ran = rows.iter().filter(|r| r.status != "skipped").count();
+    // The rows of a campaign are no part of a game that has none: such a
+    // game is accepted whole without them.
+    let no_campaign = rows
+        .iter()
+        .filter(|r| r.note.as_deref() == Some(campaign::NO_CAMPAIGN))
+        .count();
     let passed = failed.is_empty();
     let class = if passed {
         ExitClass::Ok
@@ -1838,7 +1970,8 @@ pub fn accept(opts: &AcceptOptions, out: &mut dyn Write) -> anyhow::Result<Outco
         "id": id,
         "game": display_path(&opts.game),
         "manifest": display_path(&run.manifest_path),
-        "brief": opts.brief_manifest.as_deref().map(display_path),
+        "brief": briefs.first().map(|b| display_path(b)),
+        "briefs": briefs.iter().map(|b| display_path(b)).collect::<Vec<_>>(),
         "engine_version": env!("CARGO_PKG_VERSION"),
         "content_hash": content_hash,
         "quick": opts.quick,
@@ -1860,7 +1993,7 @@ pub fn accept(opts: &AcceptOptions, out: &mut dyn Write) -> anyhow::Result<Outco
             out,
             "{}: {}",
             display_path(&opts.game),
-            match (opts.quick, partial, ran == rows.len()) {
+            match (opts.quick, partial, ran + no_campaign == rows.len()) {
                 (_, true, _) => "every check that ran passed (a partial run accepts nothing)",
                 (true, false, _) => "the quick checks pass",
                 (false, false, true) => "accepted",

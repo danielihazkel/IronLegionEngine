@@ -604,6 +604,28 @@ fn a_game_under_games_is_held_by_the_guard() {
         games[2].brief.as_deref(),
         Some(dir.join("docs/briefs/zeta.accept.json5").as_path())
     );
+    assert!(games[1].more_briefs.is_empty() && games[2].more_briefs.is_empty());
+    // A second brief for a game (T5-073: one for its campaign) is found by
+    // its name, `<id>-<name>.accept.json5`; a file that is another game's
+    // whole name is that game's first brief and nobody's second.
+    write(
+        &dir.join("docs/briefs/zeta-campaign.accept.json5"),
+        "{ minimums: { provinces: 6 } }\n",
+    );
+    write(
+        &dir.join("docs/briefs/zeta-two.accept.json5"),
+        "{ minimums: { units: 1 } }\n",
+    );
+    write(&dir.join("games/zeta-two/readme.md"), "a game to be\n");
+    let again = guard::held_games(&dir);
+    assert_eq!(
+        again[2].more_briefs,
+        [dir.join("docs/briefs/zeta-campaign.accept.json5")]
+    );
+    assert_eq!(again[2].brief, games[2].brief);
+    for extra in ["zeta-campaign", "zeta-two"] {
+        std::fs::remove_file(dir.join(format!("docs/briefs/{extra}.accept.json5"))).unwrap();
+    }
 
     // The scaffold as it is passes; the one a brief asks more of does not,
     // and the guard says which game and which minimum. Without the

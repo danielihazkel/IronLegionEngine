@@ -6,13 +6,14 @@
   "x-schema-version": 1,
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "id", "game", "manifest", "brief", "engine_version", "content_hash", "quick", "partial", "passed", "report", "summary", "checks"],
+  "required": ["schema_version", "id", "game", "manifest", "brief", "briefs", "engine_version", "content_hash", "quick", "partial", "passed", "report", "summary", "checks"],
   "properties": {
     "schema_version": { "const": 1, "description": "The version of this report's shape." },
     "id": { "type": "string", "minLength": 1, "description": "The game's id: its manifest's `id`, or the folder's name when `mod.json5` does not read." },
     "game": { "$ref": "#/$defs/path", "description": "The game folder that was checked." },
     "manifest": { "$ref": "#/$defs/path", "description": "The acceptance manifest read: the game folder's `accept.json5`." },
-    "brief": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }], "description": "The brief's manifest given with --brief-manifest; null without one." },
+    "brief": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/path" }], "description": "The brief's manifest given with --brief-manifest (the first, when several were given); null without one." },
+    "briefs": { "type": "array", "items": { "$ref": "#/$defs/path" }, "description": "Every brief's manifest the game was held to, in the order given: a game with a second brief (one for its campaign) is held to both. Empty without one." },
     "engine_version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+", "description": "The engine's version." },
     "content_hash": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hash" }], "description": "The content registry hash of the game with the manifest's mods; null when the content does not load." },
     "quick": { "type": "boolean", "description": "True for a --quick run: every scenario for at most 200 ticks, one seed a band file with no assertion evaluated, the first capture only. A quick run says the game still stands, not that it is complete." },
@@ -22,7 +23,7 @@
     "summary": { "$ref": "#/$defs/path", "description": "The Markdown summary written beside it." },
     "checks": {
       "type": "array",
-      "description": "One row per check, in the order run: validate, assets, scenarios, determinism, bands, result, strings, captures, app_scripts, minimums, and brief when a brief's manifest was given. Every check runs whatever the others found.",
+      "description": "One row per check, in the order run: validate, assets, scenarios, determinism, bands, result, strings, captures, app_scripts, campaign_map, campaign_determinism, campaign_ai, campaign_battle, campaign_bands, minimums, and brief when a brief's manifest was given. The five campaign rows are skipped for a game whose manifest names no campaign. Every check runs whatever the others found.",
       "items": { "$ref": "#/$defs/check" }
     }
   },
@@ -44,12 +45,12 @@
       "required": ["id", "status", "summary", "counts", "evidence", "note", "diagnostics"],
       "properties": {
         "id": {
-          "enum": ["validate", "assets", "scenarios", "determinism", "bands", "result", "strings", "captures", "app_scripts", "minimums", "brief"],
-          "description": "The check. validate: the content loads with warnings denied. assets: the asset lints, warnings denied. scenarios: every scenario and band file the manifest names matches the scenario schema and sets up a battle with the game's content. determinism: each of those files run twice on one thread, once on eight and once through a snapshot restored on the way, to equal hashes after every tick. bands: the outcome bands over the manifest's seeds. result: every battle's result reconciles with its setup. strings: every locale key the content names and every key of the engine's UI has a string. captures: the capture list drawn, each capture passing its structural checks. app_scripts: every application script of the game played by the application with no window, each to its last step. minimums: the game holds at least what its manifest asks for. brief: the manifest asks for at least what the brief does."
+          "enum": ["validate", "assets", "scenarios", "determinism", "bands", "result", "strings", "captures", "app_scripts", "campaign_map", "campaign_determinism", "campaign_ai", "campaign_battle", "campaign_bands", "minimums", "brief"],
+          "description": "The check. validate: the content loads with warnings denied. assets: the asset lints, warnings denied. scenarios: every scenario and band file the manifest names matches the scenario schema and sets up a battle with the game's content. determinism: each of those files run twice on one thread, once on eight and once through a snapshot restored on the way, to equal hashes after every tick. bands: the outcome bands over the manifest's seeds. result: every battle's result reconciles with its setup. strings: every locale key the content names and every key of the engine's UI has a string. captures: the capture list drawn, each capture passing its structural checks. app_scripts: every application script of the game played by the application with no window, each to its last step. campaign_map: every campaign map script of the game builds with no diagnostic and the committed map is what it makes. campaign_determinism: each campaign the manifest names played by the engine alone twice from its start and once through a restore at the midpoint, to equal hashes after every turn. campaign_ai: in those turns no order of the engine's own refused. campaign_battle: a power's army marched into a defended province and the battle that waits resolved by the formula, simulated, and fought in a play session, each applied and the turn after it played. campaign_bands: the campaign band files hold. minimums: the game holds at least what its manifest asks for. brief: the manifest asks for at least what each brief does."
         },
         "status": {
           "enum": ["pass", "fail", "skipped"],
-          "description": "pass: the check ran and held. fail: it ran and did not hold, or could not run for a fault of its own (its diagnostics say which). skipped: it did not run, and `note` says why: left out with --only or --skip, the content did not load (then `validate` failed), or no graphics adapter with --allow-no-adapter."
+          "description": "pass: the check ran and held. fail: it ran and did not hold, or could not run for a fault of its own (its diagnostics say which). skipped: it did not run, and `note` says why: left out with --only or --skip, the content did not load (then `validate` failed), no graphics adapter with --allow-no-adapter, or, for the five campaign checks, a manifest that names no campaign (such a game is accepted without them)."
         },
         "summary": { "type": "string", "minLength": 1, "description": "What the check found, in one line." },
         "counts": {

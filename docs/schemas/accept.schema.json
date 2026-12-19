@@ -42,6 +42,26 @@
       "default": "app_scripts",
       "description": "The folder of application scripts (app-script.schema.json): every .json5 file directly in it is played by the application with no window, from the main menu. The default folder may be absent; a folder written here must exist."
     },
+    "campaigns": {
+      "type": "array",
+      "default": [],
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$" },
+      "description": "The campaign maps the campaign checks play, by Content ID (T5-073). Absent or empty is a game with no campaign: its five campaign rows (`campaign_map`, `campaign_determinism`, `campaign_ai`, `campaign_battle`, `campaign_bands`) are skipped and the game is accepted without them. `il_cli new campaign` writes the entry."
+    },
+    "campaign_bands": {
+      "type": "array",
+      "default": ["campaign_bands"],
+      "items": { "$ref": "#/$defs/path" },
+      "description": "Folders of campaign band files (campaign-bands.schema.json), or single files: what must hold over a campaign's seeds with the engine as every faction. Each file names its campaign, its seeds and its turns. The default folder may be absent; a path written here must exist."
+    },
+    "campaign_turns": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 1000,
+      "default": 50,
+      "description": "The turns the engine plays each campaign alone in `campaign_determinism` (twice from the start and once through a restore at the midpoint) and in `campaign_ai` (no order of its own refused). --quick plays 6."
+    },
     "minimums": {
       "type": "object",
       "additionalProperties": false,
@@ -54,7 +74,12 @@
         "maps": { "type": "integer", "minimum": 0, "description": "Battle maps." },
         "scenarios": { "type": "integer", "minimum": 0, "description": "Scenario files outside the band folders." },
         "bands": { "type": "integer", "minimum": 0, "description": "Band files." },
-        "shots": { "type": "integer", "minimum": 0, "description": "Entries in the capture list." },
+        "shots": { "type": "integer", "minimum": 0, "description": "Entries in the capture list, campaign shots among them." },
+        "provinces": { "type": "integer", "minimum": 0, "description": "Provinces, over all the game's campaign maps." },
+        "technologies": { "type": "integer", "minimum": 0, "description": "Technologies, over all trees." },
+        "buildings": { "type": "integer", "minimum": 0, "description": "Buildings: each level of a chain is one." },
+        "music_tracks": { "type": "integer", "minimum": 0, "description": "Distinct tracks the game's music sets name." },
+        "campaign_bands": { "type": "integer", "minimum": 0, "description": "Campaign band files." },
         "ability_effects": {
           "type": "array",
           "uniqueItems": true,

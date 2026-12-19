@@ -23,6 +23,9 @@ use il_data::{ModSet, Registries};
 use il_sim_battle::{BattlePhase, BattleResult, BattleSetup, BattleWorld, Scenario, Snapshot};
 use serde_json::Value;
 
+use il_data::ContentId;
+use il_sim_campaign::{CampaignEvent, CampaignStart, CampaignWorld};
+
 use crate::bands::{HarnessEvent, SeedDriver, ai_driven, load_band_file};
 use crate::codes;
 use crate::output::{CliError, ExitClass};
@@ -424,6 +427,125 @@ pub fn opening_battles(
         }
     }
     Ok(battles)
+}
+
+/// What the engine did as every faction over some turns of a campaign
+/// (T5-073).
+#[derive(Clone, Debug, Default)]
+pub struct CampaignPlayed {
+    /// The hash after each turn played, in order.
+    pub hashes: Vec<StateHash>,
+    /// The orders of the engine's own that the rules refused: the turn,
+    /// the faction and the reason's code.
+    pub refused: Vec<(u32, ContentId, &'static str)>,
+}
+
+/// A campaign of `map` as it starts with `seed`, the engine as every
+/// faction.
+pub fn campaign_start(
+    map: &ContentId,
+    seed: u64,
+    regs: &Arc<Registries>,
+) -> anyhow::Result<CampaignWorld> {
+    let start = CampaignStart {
+        map: map.clone(),
+        seed,
+        humans: Vec::new(),
+    };
+    CampaignWorld::new(&start, regs.clone())
+        .map_err(|e| anyhow::Error::new(e).context(format!("starting `{map}`")))
+}
+
+/// Plays `world` on to the turn `to`, every battle the formula's, as
+/// `il_cli campaign run` does.
+pub fn campaign_turns(world: &mut CampaignWorld, to: u32) -> anyhow::Result<CampaignPlayed> {
+    let mut played = CampaignPlayed::default();
+    while world.turn().0 < to {
+        let ended = world.turn().0;
+        let mut events = world.end_turn().events;
+        while world.turn().0 == ended && world.pending().is_some() {
+            events.extend(world.resolve_waiting().events);
+        }
+        if world.turn().0 == ended {
+            anyhow::bail!(
+                "turn {ended} of `{}` did not end: the campaign waits for {:?}",
+                world.map_id(),
+                world.waiting()
+            );
+        }
+        for event in &events {
+            if let CampaignEvent::AiCommandRejected { faction, reason } = event {
+                let id = world.faction_content(*faction).clone();
+                played.refused.push((ended, id, reason.code().as_str()));
+            }
+        }
+        played.hashes.push(world.hash());
+    }
+    Ok(played)
+}
+
+/// What [`campaign_determinism`] ran.
+#[derive(Clone, Debug)]
+pub struct CampaignDeterminism {
+    pub turns: u32,
+    pub snapshot_at: u32,
+    /// The hash after the last turn.
+    pub hash: StateHash,
+}
+
+/// REQ-TEST-002 for a campaign (T5-073): `turns` turns of `map` with the
+/// engine as every faction, played twice from the start and once from a
+/// snapshot of the midpoint restored into a fresh world. All three give
+/// the same hash after every turn. A failure names the first turn that
+/// differs; `file` is what the error names (the game's manifest).
+pub fn campaign_determinism(
+    file: &Path,
+    map: &ContentId,
+    seed: u64,
+    turns: u32,
+    regs: &Arc<Registries>,
+) -> anyhow::Result<CampaignDeterminism> {
+    let snapshot_at = turns / 2;
+    if snapshot_at == 0 {
+        return Err(not_held(
+            il_data::codes::OUT_OF_RANGE,
+            file,
+            format!("{map}: {turns} turns leave no midpoint to restore at: at least 2"),
+        ));
+    }
+    let diverged = |what: &str, turn: u32| {
+        not_held(
+            codes::CAMPAIGN_NOT_DETERMINISTIC,
+            file,
+            format!("{map}: {what} after turn {turn}"),
+        )
+    };
+    let mut reference = campaign_start(map, seed, regs)?;
+    let mut hashes = campaign_turns(&mut reference, snapshot_at)?.hashes;
+    let snapshot = reference.snapshot();
+    hashes.extend(campaign_turns(&mut reference, turns)?.hashes);
+
+    let mut again = campaign_start(map, seed, regs)?;
+    let second = campaign_turns(&mut again, turns)?.hashes;
+    if let Some(t) = first_divergence(&hashes, &second, 0) {
+        return Err(diverged("two runs from the start differ", t));
+    }
+
+    let mut restored = CampaignWorld::restore(&snapshot, regs.clone())
+        .map_err(|e| anyhow::Error::new(e).context(format!("restoring `{map}`")))?;
+    let tail = campaign_turns(&mut restored, turns)?.hashes;
+    let from = snapshot_at as usize;
+    if let Some(t) = first_divergence(&hashes[from.min(hashes.len())..], &tail, snapshot_at) {
+        return Err(diverged(
+            &format!("the run restored at turn {snapshot_at} differs from the run it was taken in"),
+            t,
+        ));
+    }
+    Ok(CampaignDeterminism {
+        turns,
+        snapshot_at,
+        hash: reference.hash(),
+    })
 }
 
 /// What [`result`] and [`result_of_setup`] hold a result to.

@@ -140,9 +140,10 @@ struct AcceptArgs {
     /// first application script only.
     #[arg(long)]
     quick: bool,
-    /// A brief's manifest: the game's own minimums must reach its.
+    /// A brief's manifest: the game's own minimums must reach its (may
+    /// repeat: a game with two briefs is held to both).
     #[arg(long, value_name = "FILE")]
-    brief_manifest: Option<PathBuf>,
+    brief_manifest: Vec<PathBuf>,
     /// Where the machine has no graphics adapter, record the checks that
     /// draw (captures, app_scripts) as skipped instead of exiting 3.
     #[arg(long)]
@@ -1995,7 +1996,9 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
             }
             let mut opts = crate::accept::AcceptOptions::new(a.game);
             opts.quick = a.quick;
-            opts.brief_manifest = a.brief_manifest;
+            let mut briefs = a.brief_manifest.into_iter();
+            opts.brief_manifest = briefs.next();
+            opts.more_briefs = briefs.collect();
             opts.allow_no_adapter = a.allow_no_adapter;
             opts.only = a.only;
             opts.skip = a.skip;
