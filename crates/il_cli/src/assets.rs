@@ -18,7 +18,6 @@ use std::path::{Path, PathBuf};
 use anyhow::Context;
 use il_assets::import::{self, ImportError, SpriteImport};
 use il_assets::lint::{self, Level};
-use il_assets::measure::Use;
 use il_assets::pack::{self, Fault, Made};
 use il_assets::sheet::{self, Contact};
 use il_assets::{png_io, raster};
@@ -103,6 +102,8 @@ pub enum ImportWhat {
     },
     /// A sample with this name.
     Sound { name: String },
+    /// A piece of music with this name (T5-060).
+    Music { name: String },
 }
 
 pub struct ImportOptions {
@@ -143,6 +144,7 @@ pub fn import(opts: &ImportOptions, out: &mut dyn Write) -> anyhow::Result<Outco
             ("sprites", import::sprites(&opts.game, &request))
         }
         ImportWhat::Sound { name } => ("sound", import::sound(&opts.source, name)),
+        ImportWhat::Music { name } => ("music", import::music(&opts.source, name)),
     };
     let mut data = json!({
         "kind": kind,
@@ -416,7 +418,7 @@ pub fn lint(opts: &LintOptions, out: &mut dyn Write) -> anyhow::Result<Outcome> 
             let m = &s.measured;
             json!({
                 "file": display_path(&opts.game.join(&s.file)),
-                "used_as": if s.used_as == Use::Loop { "loop" } else { "one_shot" },
+                "used_as": s.used_as.name(),
                 "length_ms": m.length_ms,
                 "peak": m.peak,
                 "loudness": m.loudness,

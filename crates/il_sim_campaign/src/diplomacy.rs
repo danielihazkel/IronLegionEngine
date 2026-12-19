@@ -1605,4 +1605,81 @@ mod tests {
             .expect("the pair");
         assert_eq!(pair.terms_ab, Some(terms(&w, GREECE, PERSIA)));
     }
+
+    /// T5-070: the acceptance table over the flagship's three powers
+    /// (SIM-CAMP-031). For every power asked by every other, in each
+    /// relation a proposal can be made from, at attitudes on both sides
+    /// of the threshold: the gold that tips it is `(threshold − attitude)
+    /// / offer_scale`, the offer is taken from exactly that gold on, and
+    /// the view says the same. Rome, Greece and Persia are three
+    /// characters, and the table is one: a character moves the attitude
+    /// turn by turn (its `personality` term), never the answer to an
+    /// attitude.
+    #[test]
+    fn the_flagships_powers_accept_by_relation_attitude_and_gold_alone() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../game");
+        let regs = Arc::new(il_data::load_roots(&[root]).expect("the flagship loads"));
+        let id = |text: &str| ContentId::new(text).expect("a content id");
+        let start = CampaignStart {
+            map: id("rome:mediterranean"),
+            seed: 1,
+            humans: Vec::new(),
+        };
+        let mut w = CampaignWorld::new(&start, regs.clone()).expect("the campaign starts");
+        w.set_engine_idle(true);
+        let powers = ["rome:rome", "greece:greece", "persia:persia"]
+            .map(|f| w.faction_of(&id(f)).expect("a power of the flagship"));
+        let character = |f: FactionId| {
+            regs.factions
+                .get(w.factions[usize::from(f.0)].content)
+                .diplomacy_personality
+                .clone()
+        };
+        assert_ne!(character(powers[0]), character(powers[1]));
+        assert_ne!(character(powers[1]), character(powers[2]));
+        assert_ne!(character(powers[0]), character(powers[2]));
+
+        // The flagship's numbers: fifty gold buy a point of attitude.
+        let rules = w.diplomacy_rules().clone();
+        let t = &rules.accept_threshold;
+        assert_eq!((t.peace, t.trade, t.alliance), (-45, 10, 40));
+        assert_eq!(rules.offer_scale * S::from_i32(50), S::ONE);
+        let table = [
+            (War, ProposePeace, i32::from(t.peace)),
+            (Peace, ProposeTrade, i32::from(t.trade)),
+            (Trade, ProposeAlliance, i32::from(t.alliance)),
+        ];
+        let mut rows = 0;
+        for answerer in powers {
+            for proposer in powers {
+                if proposer == answerer {
+                    continue;
+                }
+                for (state, action, threshold) in table {
+                    for attitude in [-100, -60, -46, -45, -44, 0, 9, 10, 11, 39, 40, 41, 100] {
+                        stand(&mut w, proposer, answerer, state, attitude);
+                        let tips = i64::from(threshold - attitude) * 50;
+                        assert_eq!(
+                            w.offer_needs(proposer, answerer),
+                            [OfferNeed {
+                                action,
+                                accepted_now: Some(attitude >= threshold),
+                                gold_needed: Some(tips),
+                            }],
+                            "{proposer:?} to {answerer:?}, {state:?} at {attitude}"
+                        );
+                        for gold in [tips - 1, tips, tips + 1, 0, -500, 500] {
+                            assert_eq!(
+                                w.would_accept(answerer, proposer, action, gold),
+                                gold >= tips,
+                                "{proposer:?} to {answerer:?}, {state:?} at {attitude}, {gold} gold"
+                            );
+                            rows += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(rows, 6 * 3 * 13 * 6);
+    }
 }

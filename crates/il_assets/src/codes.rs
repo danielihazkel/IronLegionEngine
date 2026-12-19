@@ -30,8 +30,8 @@ il_data::codes! {
         "The engine plays WAV files of 16-bit integer PCM, one channel, 22,050 Hz. The file is another format, or not a WAV at all. `assets import` converts 8, 24 and 32-bit integer PCM, any number of channels, and 44,100 Hz; it refuses float, compressed formats and other rates.",
         "Convert the file in the tool that made it (mono, 16-bit PCM, 22,050 Hz), or bring it in with `il_cli assets import <wav> --game <dir> --sound <name>`.";
     SAMPLE_MISSING = "asset.sample_missing", "A sample that content names and that is not there",
-        "A sound set or a unit names a sample that is not under the game's `assets/` folder. The event would play nothing.",
-        "Make the sample (`assets gen` for a recipe, `assets pack` for an imported file), or correct the path in the sound set or the unit.";
+        "A sound set, a unit or a music set names a sample that is not under the game's `assets/` folder. The event, or the state of the music, would play nothing.",
+        "Make the sample (`assets gen` for a recipe, `assets pack` for an imported file), or correct the path in the sound set, the unit or the music set.";
     RECIPE_INVALID = "asset.recipe_invalid", "A recipe the schema refuses",
         "A file under `assets_src/` is JSON5 but not a recipe: a required field is missing, a field is unknown, or a value is of the wrong type or outside its range (docs/schemas/sprite-recipe.schema.json, sound-recipe.schema.json).",
         "Correct the field the message names; `il_cli schema sprite-recipe` prints the schema.";
@@ -62,7 +62,7 @@ il_data::codes! {
         "The root mean square over the 20 ms windows that are not silent is outside 1,000 to 16,384 of 32,768. Two samples with the same peak can still differ this much in how loud they are heard.",
         "Shorten the silence inside the sound or raise its body for a quiet one; lower a dense one.";
     SAMPLE_LENGTH = "asset.sample_length", "A sample too short to hear or too long to hold a voice",
-        "The sample is under 30 ms, or over 4 s for a sound played once, or over 20 s for a loop. A long one-shot holds one of the mixer's voices for its whole length.",
+        "The sample is under 30 ms, or over 4 s for a sound played once, or over 20 s for a loop, or over 120 s for a track of music. A long one-shot holds one of the mixer's voices for its whole length.",
         "Cut the sample, or make a long bed a loop (the sound set's `roar`).";
     SAMPLE_SILENCE = "asset.sample_silence", "A sample that starts late or ends in nothing",
         "A sound played once starts with more than 20 ms of silence, so it comes after the event it belongs to, or ends with more than 250 ms of it, holding a voice for nothing. Silence is under 1 % of full scale.",
@@ -82,8 +82,8 @@ il_data::codes! {
         "`lint_allow` names a lint that did not fail for what this source makes.",
         "Remove the entry, so that the waivers that remain are the ones that matter.";
     SAMPLE_UNUSED = "asset.sample_unused", "A sample nothing plays",
-        "A file under `assets/sounds/` that no sound set and no unit names.",
-        "Name it in a sound set or delete it and its source.";
+        "A file under `assets/sounds/` that no sound set and no unit names, or a file under `assets/music/` that no music set names.",
+        "Name it in a sound set or a music set, or delete it and its source.";
 }
 
 /// The lints nothing waives.

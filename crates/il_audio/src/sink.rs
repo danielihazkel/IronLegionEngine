@@ -13,6 +13,20 @@ pub struct PlayRequest {
     pub pan: f32,
 }
 
+/// Index into the music library's track list (`MusicLibrary::paths`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct MusicTrack(pub u16);
+
+/// One change of the music: the track to fade in over `crossfade_ms`
+/// while what plays fades out, or `None` for silence.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MusicRequest {
+    pub track: Option<MusicTrack>,
+    pub crossfade_ms: u32,
+    /// The music set's linear gain.
+    pub gain: f32,
+}
+
 /// The settings' sliders, linear 0..1.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Volumes {
@@ -39,8 +53,12 @@ pub trait AudioSink {
     fn set_mix(&mut self, effects: f32, roar: f32);
     /// The settings' volumes.
     fn set_volumes(&mut self, v: Volumes);
-    /// The battle is over or gone: stop the roar, silence the mix.
+    /// The battle is over or gone: stop the roar, silence the mix. The
+    /// music plays on.
     fn stop_all(&mut self);
+    /// Music (T5-060): the track plays end to start on the music track
+    /// until the next request.
+    fn play_music(&mut self, req: &MusicRequest);
 }
 
 /// Records every call; the tests' sink and the no-device fallback.
@@ -50,6 +68,7 @@ pub struct NullSink {
     pub mix: (f32, f32),
     pub volumes: Option<Volumes>,
     pub stops: u32,
+    pub music: Vec<MusicRequest>,
 }
 
 impl AudioSink for NullSink {
@@ -68,5 +87,9 @@ impl AudioSink for NullSink {
     fn stop_all(&mut self) {
         self.stops += 1;
         self.mix = (0.0, 0.0);
+    }
+
+    fn play_music(&mut self, req: &MusicRequest) {
+        self.music.push(*req);
     }
 }

@@ -1,0 +1,6 @@
+// The one change to the flagship's Greece: its music set.
+{
+  $override: "merge",
+  id: "greece:greece",
+  music_set: "score_own:greece",
+}

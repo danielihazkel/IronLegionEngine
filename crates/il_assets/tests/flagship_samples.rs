@@ -104,6 +104,91 @@ fn the_recipes_make_the_committed_samples() {
     }
 }
 
+/// T5-060's Done-when: the six tracks the flagship's music set names are
+/// what the music recipes make, byte for byte, and each is inside the
+/// bounds of the sample lints as a loop of music: its length, its level,
+/// and a seam that does not click.
+#[test]
+fn the_recipes_make_the_committed_music_and_it_passes_the_lints() {
+    let regs = il_data::Registries::load_root(&game()).expect("the flagship content loads");
+    let mut named: BTreeSet<String> = BTreeSet::new();
+    for (_, set) in regs.music_sets.iter() {
+        let s = &set.states;
+        for tracks in [
+            &s.menu,
+            &s.campaign,
+            &s.battle_calm,
+            &s.battle_fight,
+            &s.victory,
+            &s.defeat,
+        ] {
+            assert_eq!(tracks.len(), 1, "{}: a track a state", set.id);
+            named.extend(tracks.iter().map(|t| format!("assets/{t}")));
+        }
+    }
+    assert_eq!(named.len(), 6, "{named:?}");
+
+    let generated = il_assets::generate::generate(&game(), &[]).expect("the recipes read");
+    let music: Vec<_> = generated
+        .made
+        .iter()
+        .filter(|m| m.path.starts_with("assets/music/"))
+        .collect();
+    let made: BTreeSet<String> = music.iter().map(|m| m.path.clone()).collect();
+    assert_eq!(made, named, "the set's tracks and the recipes' files");
+    let mut total_ms = 0;
+    let mut outside = Vec::new();
+    for m in music {
+        let committed =
+            std::fs::read(game().join(&m.path)).unwrap_or_else(|e| panic!("{}: {e}", m.path));
+        assert!(
+            committed == m.bytes,
+            "{} is not what {} makes: run `il_cli assets gen game`",
+            m.path,
+            m.source
+        );
+        let wav = Wav::parse(&committed).unwrap_or_else(|e| panic!("{}: {e}", m.path));
+        assert!(wav.is_mono_pcm16_at(22_050), "{}", m.path);
+        let measured = measure(&wav.pcm, wav.sample_rate);
+        println!(
+            "{:34} {:6} ms peak {:5} loud {:5} dc {:4} seam {:5} step {:5} clipped {}",
+            m.path,
+            measured.length_ms,
+            measured.peak,
+            measured.loudness,
+            measured.dc_offset,
+            measured.seam,
+            measured.mean_step,
+            measured.clipped
+        );
+        total_ms += measured.length_ms;
+        let faults = measured.faults(Use::Music, &BOUNDS);
+        if !faults.is_empty() {
+            outside.push(format!("{}: {faults:?} ({measured:?})", m.path));
+        }
+        // Longer than any battle sound may be: the bound is music's own.
+        assert!(
+            measured.length_ms > BOUNDS.loop_max_ms - 1_000,
+            "{}",
+            m.path
+        );
+    }
+    assert!(outside.is_empty(), "{}", outside.join("\n"));
+    // About three and a half minutes in all (the owner's decision 66).
+    assert!((180_000..=240_000).contains(&total_ms), "{total_ms} ms");
+}
+
+/// The spec's worked music recipe renders, and is no file of the flagship.
+#[test]
+fn the_worked_music_example_is_a_recipe_of_its_own() {
+    let text =
+        std::fs::read_to_string(game().join("../docs/schemas/examples/music-recipe.march.json5"))
+            .unwrap();
+    let recipe = il_assets::music::parse_music(&text).unwrap_or_else(|e| panic!("{}", e.message));
+    assert_eq!(recipe.length_ms(), 8_000);
+    assert!(!game().join("assets_src/music/march.json5").exists());
+}
+
 /// The spec's two worked sound recipes are the flagship's own.
 #[test]
 fn the_worked_examples_are_the_flagships_recipes() {

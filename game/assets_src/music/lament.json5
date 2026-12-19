@@ -1,0 +1,84 @@
+// Defeat (T5-060): twenty seconds in the Aeolian mode on A. The pipe comes
+// down the scale a step at a time over a low drone; the lyre says little,
+// and the drum once a phrase.
+{
+  name: "lament",
+  seed: 16,
+  bpm: 54,
+  steps_per_beat: 4,
+  root: 45,
+  scale: [0, 2, 3, 5, 7, 8, 10],
+  peak: 700,
+  instruments: {
+    // A drone on the root, its fifth and its octave, low. Each pattern hands
+    // it on: the release is as long as the attack, so its level never moves.
+    drone: {
+      gain: 340,
+      release_ms: 1500,
+      layers: [
+        { wave: "sine", ratio_pct: 100, level: [[0, 0], [1500, 1000]] },
+        { wave: "triangle", ratio_pct: 150, level: [[0, 0], [1500, 420]],
+          filter: { kind: "lowpass", cutoff_hz: 520 } },
+        { wave: "sine", ratio_pct: 200, level: [[0, 0], [1500, 380]] },
+      ],
+    },
+    // The lyre: a plucked string, bright at the attack and dull as it rings.
+    lyre: {
+      gain: 800,
+      release_ms: 900,
+      layers: [
+        { wave: "saw", level: [[0, 0], [4, 1000], [150, 420], [700, 140], [1800, 0]],
+          filter: { kind: "lowpass", cutoff_hz: [[0, 4200], [300, 1700], [1500, 700]] } },
+        { wave: "triangle", ratio_pct: 200, level: [[0, 0], [4, 300], [250, 70], [800, 0]] },
+      ],
+    },
+    // The double pipe: two reeds a hair apart, which beat against each
+    // other, and a little breath.
+    pipe: {
+      gain: 640,
+      release_ms: 220,
+      layers: [
+        { wave: "sine", level: [[0, 0], [90, 1000], [500, 800]] },
+        { wave: "sine", ratio_pct: 101, level: [[0, 0], [120, 620], [500, 520]] },
+        { wave: "triangle", ratio_pct: 200, level: [[0, 0], [70, 170], [400, 110]],
+          filter: { kind: "lowpass", cutoff_hz: 2600 } },
+        { wave: "noise", level: [[0, 90], [90, 30]],
+          filter: { kind: "highpass", cutoff_hz: 3200 } },
+      ],
+    },
+    // The frame drum's low stroke: a tone that falls, under a burst of skin.
+    dum: {
+      gain: 560,
+      release_ms: 40,
+      layers: [
+        { wave: "sine", freq_hz: [[0, 130], [70, 72], [300, 60]],
+          level: [[0, 0], [3, 1000], [90, 480], [380, 0]] },
+        { wave: "noise", level: [[0, 500], [30, 140], [130, 0]],
+          filter: { kind: "lowpass", cutoff_hz: 900 } },
+      ],
+    },
+  },
+  // A note is [step, degree, steps] or [step, degree, steps, level]; a step is a
+  // quarter of a beat.
+  patterns: {
+    a: {
+      beats: 10,
+      notes: {
+        drone: [[0, 0, 40]],
+        pipe: [[0, 11, 8], [8, 10, 4], [12, 9, 4], [16, 8, 8], [24, 7, 16]],
+        lyre: [[4, 0, 4], [20, 2, 4], [32, 0, 8]],
+        dum: [[0, 0, 2, 700]],
+      },
+    },
+    b: {
+      beats: 8,
+      notes: {
+        drone: [[0, 0, 32]],
+        pipe: [[0, 9, 8], [8, 8, 4], [12, 7, 4], [16, 5, 8], [24, 4, 8]],
+        lyre: [[4, 3, 4], [20, 4, 4], [28, 0, 4]],
+        dum: [[0, 0, 2, 600]],
+      },
+    },
+  },
+  order: ["a", "b"],
+}

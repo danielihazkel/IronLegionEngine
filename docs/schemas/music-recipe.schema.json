@@ -1,0 +1,223 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ironlegion.dev/schemas/music-recipe.schema.json",
+  "title": "Iron Legion music recipe (assets_src/music/*.json5)",
+  "description": "How one piece of music is made (Agent Interface Spec §8.9, Modding SDK §4.17, REQ-AGT-031): a tempo, a scale, instruments built from the layers of the sound generator, patterns of notes and the order the patterns are played in. `il_cli assets gen` renders it to `assets/music/<name>.wav` in the format the engine loads (16-bit PCM, one channel, 22,050 Hz); a music set names the files (Modding SDK §4.16). A piece is a loop: a note that rings past the end sounds on at the start, so the file wraps onto itself without a seam. Every number is an integer and the synthesis is fixed-point, so the bytes written are the same on every machine.",
+  "x-schema-version": 1,
+  "$defs": {
+    "envelope": {
+      "description": "A value over a note's time: one integer for a constant, or breakpoints `[[ms, value], ...]` in rising time order, joined by straight lines; before the first and after the last the value holds.",
+      "oneOf": [
+        { "type": "integer", "minimum": 0 },
+        {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": { "type": "integer", "minimum": 0 }
+          }
+        }
+      ]
+    },
+    "allow": {
+      "type": "array",
+      "description": "Perceptual lints this recipe is allowed to fail, each with the reason (Agent Interface Spec §8.6). A waived lint is reported as a note with its reason. A structural lint cannot be waived (`asset.waiver_refused`), and a waiver that nothing needed is a warning (`asset.waiver_unused`).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "reason"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^asset\\.[a-z0-9_]+$",
+            "description": "The diagnostic code of the lint that is waived, e.g. `asset.sample_loudness`."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "description": "Why the failure is accepted, in a sentence a reviewer can judge."
+          }
+        }
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "bpm", "root", "scale", "instruments", "patterns", "order"],
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$",
+      "description": "The file's stem: `campaign` writes `assets/music/campaign.wav`. It is the recipe file's own name."
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "default": 0,
+      "description": "Seed of the noise in the instruments. The same recipe with the same seed renders the same bytes."
+    },
+    "bpm": {
+      "type": "integer",
+      "minimum": 30,
+      "maximum": 240,
+      "description": "The tempo, in beats a minute."
+    },
+    "steps_per_beat": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8,
+      "default": 4,
+      "description": "How many steps a beat is cut into. A note starts on a step and lasts a whole number of steps: with 4, a step is a sixteenth note."
+    },
+    "root": {
+      "type": "integer",
+      "minimum": 24,
+      "maximum": 84,
+      "description": "The pitch of scale degree 0, as a MIDI note number: 57 is the A below middle C (220 Hz), 60 is middle C, 62 the D above it. Twelve more is an octave higher."
+    },
+    "scale": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "description": "The scale, as semitones above the root in rising order, the first 0: `[0, 2, 3, 5, 7, 9, 10]` is the Dorian mode, `[0, 1, 3, 5, 7, 8, 10]` the Phrygian, `[0, 2, 4, 5, 7, 9, 11]` the major scale. A note names a degree of it.",
+      "items": { "type": "integer", "minimum": 0, "maximum": 11 }
+    },
+    "peak": {
+      "type": "integer",
+      "minimum": 250,
+      "maximum": 990,
+      "default": 700,
+      "description": "The peak the whole piece is scaled to, in per mille of full scale. A music set's `gain` sets how loud it plays beside the battle."
+    },
+    "instruments": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 8,
+      "description": "The instruments, by name. A pattern gives each its notes.",
+      "propertyNames": { "pattern": "^[a-z0-9_]+$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["layers"],
+        "description": "One instrument: what a note of it sounds like.",
+        "properties": {
+          "gain": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 1000,
+            "description": "The instrument's level in the mix, in per mille."
+          },
+          "release_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8000,
+            "default": 60,
+            "description": "After a note's length its level falls to nothing over this many milliseconds. A plucked string rings on with a long release; a drone whose release equals its attack passes from one note to the next at one level."
+          },
+          "layers": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "description": "The layers of a note, summed.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["wave", "level"],
+              "properties": {
+                "wave": {
+                  "enum": ["sine", "triangle", "saw", "square", "noise"],
+                  "description": "The source: a tone, or white noise shaped by the `filter`."
+                },
+                "ratio_pct": {
+                  "type": "integer",
+                  "minimum": 25,
+                  "maximum": 1600,
+                  "default": 100,
+                  "description": "A tone that follows the note: its pitch as a percentage of the note's, 100 the note itself, 200 an octave above, 150 a fifth, 50 an octave below; 101 beside a layer at 100 beats slowly against it. Not with `freq_hz`."
+                },
+                "freq_hz": {
+                  "$ref": "#/$defs/envelope",
+                  "description": "A tone that does not follow the note (a drum): its pitch in hertz over the note's time, 20 to 10,000. The note's degree is then not read."
+                },
+                "level": {
+                  "$ref": "#/$defs/envelope",
+                  "description": "Loudness of the layer over the note's time, in per mille (0 silent, 1000 full): the attack, the body and the decay. Start at 0, or the note begins with a click. The last value holds until the note's length, then the release takes it down."
+                },
+                "filter": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["kind", "cutoff_hz"],
+                  "description": "A one-pole filter over the layer.",
+                  "properties": {
+                    "kind": {
+                      "enum": ["lowpass", "highpass"],
+                      "description": "lowpass keeps what is below the cutoff (a mellow string, a thud); highpass keeps what is above it (a rim click, a rattle)."
+                    },
+                    "cutoff_hz": {
+                      "$ref": "#/$defs/envelope",
+                      "description": "The cutoff in hertz over the note's time, 20 to 10,000: a falling line is a string that dulls as it rings."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "patterns": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 16,
+      "description": "The patterns, by name: a few beats of music each.",
+      "propertyNames": { "pattern": "^[a-z0-9_]+$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["beats", "notes"],
+        "description": "One pattern.",
+        "properties": {
+          "beats": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64,
+            "description": "How many beats the pattern lasts."
+          },
+          "notes": {
+            "type": "object",
+            "description": "The notes of each instrument that plays in the pattern, by the instrument's name. An instrument left out is silent here.",
+            "propertyNames": { "pattern": "^[a-z0-9_]+$" },
+            "additionalProperties": {
+              "type": "array",
+              "maxItems": 256,
+              "description": "The instrument's notes, in any order.",
+              "items": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 4,
+                "description": "One note: `[step, degree, steps]` or `[step, degree, steps, level]`. `step` is where it starts, counted from 0 in steps from the pattern's start. `degree` is the degree of the scale, 0 the root: in a scale of seven, 7 is the root an octave up and -1 the degree under the root. `steps` is how long it is held. `level` is its loudness in per mille, 1000 when left out.",
+                "items": { "type": "integer", "minimum": -28, "maximum": 1000 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "order": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "description": "The patterns in the order played, by name; a name may come more than once. The piece lasts their beats together, at least one second and at most 120.",
+      "items": { "type": "string", "pattern": "^[a-z0-9_]+$" }
+    },
+    "lint_allow": {
+      "$ref": "#/$defs/allow",
+      "description": "Perceptual lints this recipe is allowed to fail, each with a written reason."
+    }
+  }
+}

@@ -1,0 +1,11 @@
+// T5-060 test mod: a second music set over the flagship's, which the Greek
+// faction names as its own. A player of Greece hears it; every other
+// faction, and the main menu, hear the first set by Content ID, the
+// flagship's `rome:score` (`crates/il_audio/tests/library.rs`).
+{
+  id: "score_own",
+  name_key: "score_own.mod.name",
+  version: "0.1.0",
+  engine_version: "*",
+  dependencies: [{ id: "rome", version: ">=0.1.0" }],
+}

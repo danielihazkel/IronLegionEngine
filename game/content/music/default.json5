@@ -1,0 +1,20 @@
+// The flagship's music (T5-060, Modding SDK §4.16): one piece for each
+// state, shared by every power; no faction names a set of its own, so each
+// hears this one, the first by Content ID. The six tracks are rendered by
+// `il_cli assets gen game` from the recipes under `game/assets_src/music/`.
+{
+  id: "rome:score",
+  states: {
+    menu: ["music/menu.wav"],
+    campaign: ["music/campaign.wav"],
+    battle_calm: ["music/battle_calm.wav"],
+    battle_fight: ["music/battle_fight.wav"],
+    victory: ["music/triumph.wav"],
+    defeat: ["music/lament.wav"],
+  },
+  crossfade_ms: 2500,
+  fight_on: 200,
+  fight_off: 50,
+  calm_hold_ms: 8000,
+  gain: 0.7,
+}

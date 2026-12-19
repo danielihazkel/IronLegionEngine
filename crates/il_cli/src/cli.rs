@@ -211,13 +211,14 @@ struct AssetsArgs {
 #[derive(Subcommand)]
 enum AssetsWhat {
     /// Render the recipes that describe what to synthesise: a sound
-    /// recipe into its samples (the drawn sprites arrive with T4-041).
+    /// recipe into its samples, a music recipe into its loop, a drawn
+    /// sprite recipe into its sheet.
     Gen(AssetsGenArgs),
-    /// Bring frames or a sample made in another tool into the game's
-    /// `assets_src/`, in the layout `assets pack` reads.
+    /// Bring frames, a sample or a piece of music made in another tool
+    /// into the game's `assets_src/`, in the layout `assets pack` reads.
     Import(AssetsImportArgs),
     /// Pack the `frames` recipes into sheets and sprite sets and copy the
-    /// imported samples into `assets/`.
+    /// imported samples and music into `assets/`.
     Pack(AssetsPackArgs),
     /// Check every sheet and sample the game's content names; each
     /// finding is a diagnostic, and an error exits 1.
@@ -253,22 +254,26 @@ struct AssetsImportArgs {
     #[arg(
         long,
         value_name = "SET ID",
-        conflicts_with = "sound",
-        required_unless_present = "sound"
+        conflicts_with_all = ["sound", "music"],
+        required_unless_present_any = ["sound", "music"]
     )]
     sprites: Option<String>,
     /// Import a sample under this name (`assets_src/sounds/<name>.wav`).
-    #[arg(long, value_name = "NAME")]
+    #[arg(long, value_name = "NAME", conflicts_with = "music")]
     sound: Option<String>,
+    /// Import a piece of music under this name
+    /// (`assets_src/music/<name>.wav`), for a music set to name.
+    #[arg(long, value_name = "NAME")]
+    music: Option<String>,
     /// The size of one frame in pixels, `WxH`.
-    #[arg(long, value_name = "WxH", value_parser = pair, required_unless_present = "sound")]
+    #[arg(long, value_name = "WxH", value_parser = pair, required_unless_present_any = ["sound", "music"])]
     frame: Option<[u32; 2]>,
     /// The pixel of a frame that sits on the soldier's ground position.
-    #[arg(long, value_name = "X,Y", value_parser = pair, required_unless_present = "sound")]
+    #[arg(long, value_name = "X,Y", value_parser = pair, required_unless_present_any = ["sound", "music"])]
     origin: Option<[u32; 2]>,
     /// The states and their frames, with the frames per second after `@`
     /// (1 when left out): `idle:1,walk:4@8`.
-    #[arg(long, value_name = "STATES", required_unless_present = "sound")]
+    #[arg(long, value_name = "STATES", required_unless_present_any = ["sound", "music"])]
     anims: Option<String>,
     /// Rows of the sheet: 8 for anything that turns, 1 for a block or an emblem.
     #[arg(long, default_value_t = 8)]
@@ -1904,9 +1909,10 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
         Command::Assets(a) => match a.what {
             AssetsWhat::Import(i) => {
                 require_dirs([&i.game])?;
-                let what = match (i.sprites, i.sound) {
-                    (_, Some(name)) => crate::assets::ImportWhat::Sound { name },
-                    (Some(id), None) => crate::assets::ImportWhat::Sprites {
+                let what = match (i.sprites, i.sound, i.music) {
+                    (_, Some(name), _) => crate::assets::ImportWhat::Sound { name },
+                    (_, None, Some(name)) => crate::assets::ImportWhat::Music { name },
+                    (Some(id), None, None) => crate::assets::ImportWhat::Sprites {
                         id,
                         name: i.name,
                         frame: i.frame.unwrap_or([64, 64]),
@@ -1916,9 +1922,9 @@ fn dispatch(command: Command, json: bool, out: &mut dyn Write) -> anyhow::Result
                         atlas: i.atlas,
                         replace: i.replace,
                     },
-                    (None, None) => {
+                    (None, None, None) => {
                         return Err(crate::output::bad_argument(
-                            "give `--sprites <set id>` or `--sound <name>`",
+                            "give `--sprites <set id>`, `--sound <name>` or `--music <name>`",
                         ));
                     }
                 };

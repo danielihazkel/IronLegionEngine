@@ -1,6 +1,12 @@
 {
   "by": "il_cli assets gen",
   "files": {
+    "assets/music/battle_calm.wav": "assets_src/music/battle_calm.json5",
+    "assets/music/battle_fight.wav": "assets_src/music/battle_fight.json5",
+    "assets/music/campaign.wav": "assets_src/music/campaign.json5",
+    "assets/music/lament.wav": "assets_src/music/lament.json5",
+    "assets/music/menu.wav": "assets_src/music/menu.json5",
+    "assets/music/triumph.wav": "assets_src/music/triumph.json5",
     "assets/sounds/ability.wav": "assets_src/sounds/ability.json5",
     "assets/sounds/arrow_hit.wav": "assets_src/sounds/arrow_hit.json5",
     "assets/sounds/cavalry_charge.wav": "assets_src/sounds/cavalry_charge.json5",

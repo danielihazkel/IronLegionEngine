@@ -1,0 +1,14 @@
+// Greece's own music: the flagship's files in another arrangement, since
+// what matters to the test is which set is asked, not what it sounds like.
+// The campaign has two tracks, played in turn; the menu has none.
+{
+  id: "score_own:greece",
+  states: {
+    campaign: ["music/lament.wav", "music/menu.wav"],
+    battle_calm: ["music/battle_calm.wav"],
+    battle_fight: ["music/battle_fight.wav"],
+    victory: ["music/triumph.wav"],
+  },
+  crossfade_ms: 1000,
+  gain: 0.5,
+}

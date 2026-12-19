@@ -17,7 +17,8 @@ use il_data::{Handle, Registry, SoundEvent, SoundSet, UnitCategory, UnitType};
 use il_sim_battle::BattleEvent;
 use il_sim_battle::components::MoraleState;
 
-use crate::sink::{AudioSink, PlayRequest, SampleId};
+use crate::music::MusicState;
+use crate::sink::{AudioSink, MusicTrack, PlayRequest, SampleId};
 
 /// Plays a frame may start at most (plan I5).
 pub const MAX_PLAYS_PER_FRAME: usize = 8;
@@ -205,6 +206,22 @@ pub enum RouteDecision {
         engaged: u32,
         effects_gain: f32,
         roar_gain: f32,
+    },
+    /// The music changed (T5-060; told by the
+    /// [`MusicDirector`](crate::MusicDirector), never by the router).
+    Music {
+        state: MusicState,
+        /// The music set, counted as `MusicLibrary::set_ids` lists them.
+        set: u16,
+        /// The track asked for; `None` when the state has none (silence).
+        track: Option<MusicTrack>,
+        /// The track's place in the state's list.
+        index: u32,
+        crossfade_ms: u32,
+        gain: f32,
+        /// True when a playlist moved on; false for a change of state or
+        /// of set.
+        next: bool,
     },
 }
 

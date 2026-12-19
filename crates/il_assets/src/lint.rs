@@ -203,12 +203,8 @@ impl Lint<'_> {
 
     /// A perceptual finding about a sample.
     fn perceptual_sample(&mut self, code: Code, file: &str, message: String) {
-        let stem = file
-            .rsplit('/')
-            .next()
-            .unwrap_or(file)
-            .trim_end_matches(".wav");
-        if let Some(i) = self.sound_waivers.get(stem).copied() {
+        let stem = waiver_key(file);
+        if let Some(i) = self.sound_waivers.get(&stem).copied() {
             let w = &mut self.sound_sources[i];
             if let Some(allow) = w.allow.iter().find(|a| a.code == code.as_str()) {
                 w.used.insert(allow.code.clone());
@@ -218,6 +214,25 @@ impl Lint<'_> {
             }
         }
         self.error(code, file, message);
+    }
+
+    /// The tracks every music set names, each as a loop of music.
+    fn music(&self, name: &mut dyn FnMut(&str, Use, String)) {
+        for (_, set) in self.regs.music_sets.iter() {
+            let s = &set.states;
+            for (state, tracks) in [
+                ("menu", &s.menu),
+                ("campaign", &s.campaign),
+                ("battle_calm", &s.battle_calm),
+                ("battle_fight", &s.battle_fight),
+                ("victory", &s.victory),
+                ("defeat", &s.defeat),
+            ] {
+                for track in tracks {
+                    name(track, Use::Music, format!("{}'s `{state}`", set.id));
+                }
+            }
+        }
     }
 
     /// The units that use a sprite set, by id.
@@ -675,6 +690,7 @@ impl Lint<'_> {
                 name(sample, Use::OneShot, unit.id.as_str().to_string());
             }
         }
+        self.music(&mut name);
         let mut heard = BTreeSet::new();
         for ((path, used_as), mut by) in named {
             by.sort();
@@ -737,15 +753,15 @@ impl Lint<'_> {
                             "{} ms: outside {} to {} ms for a {}",
                             m.length_ms,
                             b.length_min_ms,
-                            if used_as == Use::Loop {
-                                b.loop_max_ms
-                            } else {
-                                b.one_shot_max_ms
+                            match used_as {
+                                Use::OneShot => b.one_shot_max_ms,
+                                Use::Loop => b.loop_max_ms,
+                                Use::Music => b.music_max_ms,
                             },
-                            if used_as == Use::Loop {
-                                "loop"
-                            } else {
-                                "sound played once"
+                            match used_as {
+                                Use::OneShot => "sound played once",
+                                Use::Loop => "loop",
+                                Use::Music => "track of music",
                             }
                         ),
                     ),
@@ -783,24 +799,29 @@ impl Lint<'_> {
             });
         }
         // A file nothing plays.
-        let dir = self.game.join("assets/sounds");
-        let mut files: Vec<String> = std::fs::read_dir(&dir)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter_map(|e| e.file_name().into_string().ok())
-            .filter(|f| f.ends_with(".wav"))
-            .map(|f| format!("assets/sounds/{f}"))
-            .collect();
-        files.sort();
-        for file in files {
-            if !heard.contains(&file) {
-                self.push(
-                    codes::SAMPLE_UNUSED,
-                    Level::Warning,
-                    &file,
-                    "no sound set and no unit names this sample".to_string(),
-                );
+        for (folder, nothing) in [
+            ("sounds", "no sound set and no unit names this sample"),
+            ("music", "no music set names this track"),
+        ] {
+            let dir = self.game.join("assets").join(folder);
+            let mut files: Vec<String> = std::fs::read_dir(&dir)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter_map(|e| e.file_name().into_string().ok())
+                .filter(|f| f.ends_with(".wav"))
+                .map(|f| format!("assets/{folder}/{f}"))
+                .collect();
+            files.sort();
+            for file in files {
+                if !heard.contains(&file) {
+                    self.push(
+                        codes::SAMPLE_UNUSED,
+                        Level::Warning,
+                        &file,
+                        nothing.to_string(),
+                    );
+                }
             }
         }
     }
@@ -852,6 +873,20 @@ impl Lint<'_> {
                 Err((code, message)) => self.error(code, &shown, message),
             }
         }
+        for (name, shown, recipe) in crate::generate::music_recipes(self.game) {
+            match recipe {
+                Ok(recipe) => {
+                    self.sound_waivers
+                        .insert(format!("music/{name}"), self.sound_sources.len());
+                    self.sound_sources.push(Waivers {
+                        file: shown,
+                        allow: recipe.lint_allow,
+                        used: BTreeSet::new(),
+                    });
+                }
+                Err(fault) => self.error(fault.code, &fault.file, fault.message),
+            }
+        }
     }
 
     /// The waivers that could not be, and the ones nothing needed.
@@ -886,6 +921,22 @@ impl Lint<'_> {
                 }
             }
         }
+    }
+}
+
+/// What a sample's waivers are filed under: its stem, and for a track
+/// under `assets/music/` the stem behind `music/`, so that a sound and a
+/// piece of music of one name keep their own.
+fn waiver_key(file: &str) -> String {
+    let stem = file
+        .rsplit('/')
+        .next()
+        .unwrap_or(file)
+        .trim_end_matches(".wav");
+    if file.starts_with("assets/music/") {
+        format!("music/{stem}")
+    } else {
+        stem.to_string()
     }
 }
 
