@@ -436,6 +436,7 @@ cargo test -p il_cli --test campaign_map
 - A province is the land nearer to its `at` (and to its `also` points) than to any other province's. When a border falls badly, or `check` warns of land no province reaches, give the province that should have it a point there: `also: [[x, y]]`.
 - Two provinces that share a border are neighbours by a `land` edge; `edges` in the script changes one (`river_crossing`, `mountain_pass`, `road: true`, `none`) or adds a `sea` edge with its `cost`.
 - Like every command these read the flagship unless told otherwise: `--content-root games/<id>` for another game.
+- **A built campaign map that no longer loads** does not stop the tools that make maps (T5-075). Take a terrain tag off a battle map and the built campaign map that names it fails the content's load; `map apply` and `campaign map apply`, given a script, then load the content without the built campaign maps that fail (those on the record `maps_src/campaign/made.json`, and only where nothing else fails), and print for each one that they did not write themselves: `<game>/content/campaign/land.json5 no longer loads beside the game's maps as they are now: apply its script again (…)`. `validate` and every other command still refuse the content until the script is applied.
 
 ### 5o. A campaign played by the engine (`il_cli campaign run`, T5-027)
 

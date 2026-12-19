@@ -5,7 +5,9 @@
 // folder) makes content/campaign/land.json5: each province is the land
 // nearest its site, and two provinces that share a border are neighbours.
 // `il_cli campaign map plot` draws it, `il_cli campaign map check` prints
-// what is wrong with it. A map unit is about a kilometre; north is up.
+// what is wrong with it. A map unit is about a kilometre. A place is
+// `[x, y]` with x east and y north: a larger y is further up the picture,
+// not further down.
 {
   map: { id: "{{ns}}:land", size: [900, 600] },
   // One island, wider than tall, with a bay in the south.

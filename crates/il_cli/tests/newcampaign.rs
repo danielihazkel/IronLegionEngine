@@ -430,6 +430,115 @@ fn a_file_of_another_shape_is_left_with_what_to_write() {
     assert_eq!(tree(Path::new(&bare)), before);
 }
 
+/// T5-075, found by the campaign rehearsal: a tag taken off a battle map
+/// leaves the built campaign map naming a terrain no map carries, and the
+/// content then does not load. The two tools that make the maps anew must
+/// still run: they load the content without the built campaign maps that
+/// fail, say which one is stale, and the campaign map's own script makes
+/// it anew.
+#[test]
+fn a_built_campaign_map_gone_stale_does_not_stop_the_map_tools() {
+    let dir = scratch("stale_terrain");
+    let game = scaffold(&dir);
+    run(&["new", "campaign", &game], 0);
+    let at = |rel: &str| Path::new(&game).join(rel);
+    let edit = |rel: &str, from: &str, to: &str| {
+        let text = std::fs::read_to_string(at(rel)).unwrap();
+        assert!(text.contains(from), "{rel} has no `{from}`");
+        std::fs::write(at(rel), text.replace(from, to)).unwrap();
+    };
+    let battle = at("maps_src/first_field.json5");
+    let campaign = at("maps_src/campaign/land.json5");
+    let (battle, campaign) = (battle.to_str().unwrap(), campaign.to_str().unwrap());
+
+    // The battle map loses its `forest` tag.
+    edit(
+        "maps_src/first_field.json5",
+        "tags: [\"hills\", \"forest\"]",
+        "tags: [\"hills\"]",
+    );
+    let said = run(
+        &[
+            "map",
+            "apply",
+            battle,
+            "--out",
+            &game,
+            "--content-root",
+            &game,
+        ],
+        0,
+    );
+    // Nothing broke yet: the built campaign map loaded beside the old map.
+    assert!(!said.contains("no longer loads"), "{said}");
+    // Now it does not, and `validate` says why.
+    let e = envelope(&["validate", &game], 1);
+    assert!(codes(&e).contains(&"campaign.no_battle_map"), "{e}");
+
+    // The battle map tool still runs, and names the stale map and the line
+    // that makes it anew.
+    let said = run(
+        &[
+            "map",
+            "apply",
+            battle,
+            "--out",
+            &game,
+            "--content-root",
+            &game,
+        ],
+        0,
+    );
+    assert!(
+        said.contains("content/campaign/land.json5 no longer loads")
+            && said.contains("il_cli campaign map apply")
+            && said.contains("maps_src/campaign/land.json5"),
+        "{said}"
+    );
+    // The built map was put back where it was, as it was.
+    assert!(at("content/campaign/land.json5").is_file());
+    assert!(!at("content/campaign/land.json5.stale").exists());
+
+    // The campaign map's script still names the forest: its own diagnostic,
+    // not the content's, and nothing written.
+    let e = envelope(
+        &[
+            "campaign",
+            "map",
+            "apply",
+            campaign,
+            "--out",
+            &game,
+            "--content-root",
+            &game,
+        ],
+        1,
+    );
+    assert_eq!(codes(&e), vec!["campaign.no_battle_map"; 3], "{e}");
+    // With the script's terrains on the map that is left, it builds, says
+    // nothing of a stale map (it wrote that one), and the game loads.
+    edit(
+        "maps_src/campaign/land.json5",
+        "terrain: \"forest\"",
+        "terrain: \"hills\"",
+    );
+    let said = run(
+        &[
+            "campaign",
+            "map",
+            "apply",
+            campaign,
+            "--out",
+            &game,
+            "--content-root",
+            &game,
+        ],
+        0,
+    );
+    assert!(!said.contains("no longer loads"), "{said}");
+    run(&["validate", &game, "--deny-warnings"], 0);
+}
+
 /// The lists the command writes from are the folder `templates/campaign/`.
 #[test]
 fn the_template_lists_are_the_templates_folder() {

@@ -39,7 +39,7 @@ Everything written is a placeholder. Replace the land, the towns and the names w
 
 ## 3. The map
 
-A campaign map is made from a **campaign map script**: the land's outline and a site for each province. Each province is the land nearest its site, and two provinces that share a border are neighbours. Never edit `content/campaign/*.json5`: change the script and apply it again, or acceptance refuses the map as stale.
+A campaign map is made from a **campaign map script**: the land's outline and a site for each province, in map units with `x` east and `y` north (a larger `y` is further up the picture). Each province is the land nearest its site, and two provinces that share a border are neighbours. Never edit `content/campaign/*.json5`: change the script and apply it again, or acceptance refuses the map as stale.
 
 ```sh
 cargo run -q -p il_cli -- campaign map check games/demo/maps_src/campaign/land.json5 --content-root games/demo
@@ -50,8 +50,8 @@ cargo run -q -p il_cli -- schema campaign-map-script
 
 - **Look at it.** `plot` draws the provinces, the roads and the settlements; read the picture, and its sidecar `land.json` for each province's neighbours and size. A province cut in two, or two towns that are not neighbours when the story needs them to be, shows here first.
 - **`check`** prints what is wrong (the `campaign_map.*` codes; `il_cli explain <code>`). Acceptance allows no diagnostic, a warning included.
-- **A province's `terrain`** is a tag of one of the game's battle maps (`{ op: "meta", tags: […] }` in its map script), and that map needs a reinforcement edge for both sides (a new map has them; `{ op: "edge", … }` switches one). The province's battles are fought there. A terrain no such map carries is `campaign.no_battle_map`: write the map (first guide, §2) or use a tag you have.
-- **`edges`** change a border: `road: true` (cheaper to march), `kind: "river_crossing"` or `"mountain_pass"` (dearer), `"sea"` with a `cost` between provinces that do not touch, `"none"` to shut one.
+- **A province's `terrain`** is a tag of one of the game's battle maps (`{ op: "meta", tags: […] }` in its map script), and that map needs a reinforcement edge for both sides (a new map has them; `{ op: "edge", … }` switches one). The province's battles are fought there. A terrain no such map carries is `campaign.no_battle_map`: write the map (first guide, §2) or use a tag you have. Take a tag off a battle map and the built campaign map that names it stops loading: `map apply` and `campaign map apply` still run, say which built map is stale, and applying its script makes it anew.
+- **`edges`** change a border: `road: true` (cheaper to march), `kind: "river_crossing"` or `"mountain_pass"` (dearer), `"sea"` with a `cost` between provinces that do not touch, `"none"` to shut one. A river is only that: crossings and shut borders; no water is drawn.
 - **`start`** names the year, the `rebels` faction and, for each power, its provinces, treasury and armies (a `general` of category general, regiments of the faction's own units). Every province no power is given is the rebels'.
 - A removed or renamed script leaves its map behind: `campaign map apply … --prune` deletes it.
 
@@ -112,6 +112,9 @@ cargo run -q -p il_cli -- sweep games/demo/campaign_bands/first_years.json5 --se
 - **Write the bands from the brief first,** then tune until they hold. They describe the story's shape: who grows, who survives, when the powers meet, that nobody wins too soon.
 - **`sweep`** takes a band file in a scenario's place and plays it over combinations of overrides: `rules.campaign.<field>`, `rules.diplomacy.<field>`, or `<unit id>.<field>`. One row a combination; tune by reading rows, not by guessing.
 - What moves a campaign most: the powers' starting treasuries and armies, the rebel garrison's strength, `tax_rate` and upkeep, `army_strength_target`, and `diplomacy.json5`'s thresholds for war and peace.
+- **An engine power keeps no army above its income.** While its upkeep exceeds its income it raises taxes, then disbands a regiment a turn, whatever its treasury holds. A start of one poor province and a large army loses that army before it marches: lower the units' upkeep or raise the province's income until the table's `regiments` column holds.
+- **When no war comes, read the attitudes before changing a weight.** `observe` lists, for each relation of your faction, the attitude and the terms that move it this turn (`terms_ab`, `terms_ba`). The rebels are no power: a war with them is nobody's common enemy and moves no attitude.
+- **`victory_province_share`** decides how soon somebody wins: on a small map, half the provinces is a few turns' work.
 
 ## 7. Looking
 

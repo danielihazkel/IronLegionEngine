@@ -75,6 +75,79 @@ fn safe(path: &str, within: &[&str]) -> bool {
         && within.iter().any(|dir| path.starts_with(dir))
 }
 
+/// A game's content for a tool that makes its maps from a script, and the
+/// built campaign maps that were left out of it (T5-075; the campaign
+/// rehearsal met this).
+///
+/// A built campaign map names terrains that the battle maps carried when it
+/// was built. Take a tag off a battle map and the built campaign map no
+/// longer loads; nor, then, does anything else, the two tools that would
+/// make the maps anew among them. So where the content fails to load and
+/// every error is in a campaign map that a script made (the record
+/// [`CAMPAIGN_RECORD`]), the content is loaded without those files: each is
+/// moved aside for the load and put back after it. They are returned as
+/// paths under the game folder. Any other error is returned as it is.
+pub fn load_for_maps(
+    game: &Path,
+    mods: &[std::path::PathBuf],
+) -> anyhow::Result<(std::sync::Arc<il_data::Registries>, Vec<String>)> {
+    let strict = match crate::load_registries_with_mods(game, mods) {
+        Ok(regs) => return Ok((regs, Vec::new())),
+        Err(e) => e,
+    };
+    let record = read(game, CAMPAIGN_RECORD);
+    let stale: Vec<String> = {
+        let Some(content) = strict.downcast_ref::<crate::output::ContentError>() else {
+            return Err(strict);
+        };
+        let mut stale = Vec::new();
+        for fault in content.diagnostics.0.iter().filter(|d| d.is_error()) {
+            let Some(built) = record
+                .files
+                .keys()
+                .find(|built| fault.file.ends_with(Path::new(built.as_str())))
+            else {
+                return Err(strict);
+            };
+            if !stale.contains(built) {
+                stale.push(built.clone());
+            }
+        }
+        stale
+    };
+    if stale.is_empty() {
+        return Err(strict);
+    }
+    let aside = |built: &String| game.join(format!("{built}.stale"));
+    let mut moved = Vec::new();
+    for built in &stale {
+        if std::fs::rename(game.join(built), aside(built)).is_ok() {
+            moved.push(built);
+        }
+    }
+    let loaded = if moved.len() == stale.len() {
+        crate::load_registries_with_mods(game, mods)
+    } else {
+        Err(strict)
+    };
+    for built in moved {
+        std::fs::rename(aside(built), game.join(built))
+            .map_err(|e| anyhow::anyhow!("putting {built} back: {e}"))?;
+    }
+    loaded.map(|regs| (regs, stale))
+}
+
+/// The line a map tool prints for a built campaign map [`load_for_maps`]
+/// left out: what to run to make it anew.
+pub fn stale_campaign_line(game: &Path, built: &str) -> String {
+    let record = read(game, CAMPAIGN_RECORD);
+    let root = crate::output::display_path(game);
+    let script = record.files.get(built).cloned().unwrap_or_default();
+    format!(
+        "{root}/{built} no longer loads beside the game's maps as they are now: apply its script again (`il_cli campaign map apply {root}/{script} --out {root} --content-root {root}`)"
+    )
+}
+
 /// A path under the game folder as the record writes it.
 pub fn under(game: &Path, file: &Path) -> Option<String> {
     let relative = match file.strip_prefix(game) {
