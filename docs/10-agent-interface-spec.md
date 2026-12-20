@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Version** | 1.0 (2026-12-11: as built; Phase 4 closed with the proof, §12) |
-| **Status** | As built. Every section describes what the code does: §4 and §5.1 (T4-001), §5.2 to §5.4 (T4-011, T4-013, T4-023), §5.5 (T5-084), §6 (T4-002, T4-020..022), §7 (T4-003, T4-030..033), §8 (T4-004, T4-040..044), §9 (T4-051), §10 (T4-050), §11 (T4-060, T4-061) and §12, the proof and its result (T4-070..072). The campaign's half of the play protocol (§6, T5-028) and music (§7.4 and §8.9, T5-060) are Phase 5, as built. |
+| **Version** | 1.1 (2026-12-20: as built; Phase 5 closed with the campaign proof, §12) |
+| **Status** | As built. Every section describes what the code does: §4 and §5.1 (T4-001), §5.2 to §5.4 (T4-011, T4-013, T4-023), §5.5 (T5-084), §6 (T4-002, T4-020..022), §7 (T4-003, T4-030..033), §8 (T4-004, T4-040..044), §9 (T4-051), §10 (T4-050), §11 (T4-060, T4-061) and §12, the proof and its result (T4-070..072). Phase 5, as built: the campaign's half of the play protocol (§6.9, T5-028), campaign captures and the campaign in the scripted application (§7, T5-050 to T5-054), campaign map scripts (§8.8, T5-013), music (§7.4 and §8.9, T5-060), campaign bands (§5.5, T5-031), the campaign's checks in acceptance (§10, T5-073), the second guide, `new campaign` and the fifth skill (§11, T5-074), and the campaign proof with its result (§12, T5-075, T5-072). |
 | **Upstream** | [PRD](01-prd.md) §1, §3, §4, §4.1 (REQ-VIS-007, 024, 025, 030..033, REQ-AGT-*), §5 (REQ-PLAT-006), §29 (REQ-TEST-007) |
 | **Tasks** | [Task list, Phase 4](09-tasks-phase-3-5.md#phase-4--agent-interface) |
 | **Glossary** | [00-glossary.md](00-glossary.md) |

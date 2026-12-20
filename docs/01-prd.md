@@ -586,6 +586,8 @@ Phases have exit criteria, not dates. A phase is complete when every exit criter
 
 **Exit criteria:** A 30-faction campaign runs 100 turns with AI only in under 5 s per turn; a player campaign can be saved mid-battle, loaded, and continued with identical hashes; battles launched from the campaign apply results correctly; an agent plays campaign turns and a campaign battle through the play protocol; an agent extends the proof game with a campaign that passes acceptance. **This completes MVP.**
 
+*State on 2026-12-20 (T5-071): complete, and the MVP with it.* Every deliverable is built and every task is ticked. A campaign of thirty engine powers plays a hundred turns with its longest turn at 39 ms; a campaign saved inside a battle goes on to the same hashes; a battle is fought on the field, simulated or settled by the formula and applied by one path. The flagship has a campaign of twenty provinces for Rome, Greece and Persia, played in the window and through the play protocol, with music. A headless agent given the one sentence "build the campaign in docs/briefs/canaan-campaign.md" in a fresh clone gave the proof game a campaign in 3 hours 19 minutes with no message after it, on its first attempt: fifteen provinces, a rebel faction, four new battle maps, technologies, buildings, music, campaign bands that hold over 20 seeds, and one engine change under the guard in a commit of its own (a building effect that gives morale), with no hash golden moved (`docs/evidence/phase5/canaan-campaign/`). The audit is `docs/evidence/phase5/exit_audit.md`; what the proof left for a later phase is in the task list under "After Phase 5".
+
 ### Phase 6 — Fantasy and siege
 
 **Deliverables:** Remaining ability effects (damage, heal, summon, fear, area, teleport), energy resource, heroes, walls and gates, siege equipment, siege campaign state, agents, vassalage and coalitions.
@@ -618,6 +620,19 @@ The project is successful when all of the following hold:
 | 6 | The simulation is deterministic and the lockstep seams exist. | REQ-SIM-001..009, REQ-NET-001..003 |
 | 7 | No game content lives in engine code. | REQ-VIS-004, REQ-VIS-020 |
 | 8 | An AI agent builds a complete game, battles and campaign, from a written brief with no human help. | REQ-VIS-030, REQ-AGT-011, REQ-AGT-051 |
+
+*Audited on 2026-12-20 (T5-071), row by row; the commands and their results are in `docs/evidence/phase5/exit_audit.md`.*
+
+| # | State | Held by |
+|---|---|---|
+| 1 | Holds | T5-020 to T5-026 and T5-031: the flagship's three powers and the rebels, and a test campaign of thirty powers, play to the end with the engine as every faction (`il_cli campaign run`, `il_cli campaign bands`; T5-027, T5-029). |
+| 2 | Holds | T5-025, T5-052, T5-054: a march into a defended province stops the turn, the battle is built from the campaign, fought, and its result applied, by clicks alone (`tests/app_scripts/campaign_battle.json5`) and by requests alone (`il_cli play`, T5-028). |
+| 3 | Holds | T3-026 and T4-032 (Phase 3). Measured again on 2026-12-20: 20,042 soldiers at a mean tick of 31 ms and 392 frames a second, and the commit that closed Phase 3 measured the same day is no faster (`docs/evidence/phase5/lod_20k_mvp.md`). |
+| 4 | Phase 6 | The `fear` effect came early with the proof game (T4-071); the remaining ability effects, energy and heroes are Phase 6. |
+| 5 | Phase 7 | An agent already makes factions and units as content alone (T4-071, T5-072); packaging and the game-Rust traits of REQ-MOD-012 are Phase 7. |
+| 6 | Holds | Phases 0 to 2 and T4-053 for battles, on Windows and Linux on every push (T4-014); T5-020 and T5-027 for the campaign. The lockstep seams (commands in, events out, a hash a tick, snapshots) are REQ-NET-001..003, built in Phases 0 to 2; networking itself is Phase 8. |
+| 7 | Holds | T2-112, T4-012: the flagship is a mod, and two games made by agents (`games/canaan`, the scaffold) run on the same engine; the campaign's kinds are content (T5-001, T5-010). |
+| 8 | Holds | T4-071 (the game) and T5-072 (its campaign): one sentence each, no message after it. |
 
 ## 32. Assumptions
 
