@@ -27,7 +27,7 @@ fn a_mod_with_one_of_each_kind_fills_every_new_registry() {
     let game = load(&["game"]).expect("the flagship loads");
     let regs = load(&["game", "tests/mods/campaign_kinds"]).expect("the mod loads");
     assert_eq!(regs.technologies.len(), game.technologies.len() + 2);
-    assert_eq!(regs.buildings.len(), game.buildings.len() + 2);
+    assert_eq!(regs.buildings.len(), game.buildings.len() + 3);
     assert_eq!(regs.campaign_maps.len(), game.campaign_maps.len() + 1);
     assert_eq!(regs.music_sets.len(), game.music_sets.len() + 1);
 
@@ -145,8 +145,43 @@ fn one_changed_campaign_tunable_changes_the_content_hash() {
 
 #[test]
 fn a_campaign_map_without_the_campaigns_rules_is_refused() {
-    let diags = load(&["games/canaan", "tests/mods/campaign_no_rules"])
-        .expect_err("Canaan ships no campaign rules");
+    // Canaan as it was before its campaign (T5-072): a copy of the game
+    // without the three rules files and without its own campaign maps.
+    let game = std::env::temp_dir().join(format!("il_canaan_battles_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&game);
+    fn copy(from: &std::path::Path, to: &std::path::Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for entry in std::fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            let (name, path) = (entry.file_name(), entry.path());
+            let text = name.to_string_lossy();
+            let left_out = (from.ends_with("content") && text == "campaign")
+                || (from.ends_with("rules")
+                    && ["campaign.json5", "diplomacy.json5", "weather.json5"]
+                        .contains(&text.as_ref()))
+                || (from.ends_with("assets") && text != "maps");
+            if left_out {
+                continue;
+            }
+            if path.is_dir() {
+                copy(&path, &to.join(&name));
+            } else {
+                std::fs::copy(&path, to.join(&name)).unwrap();
+            }
+        }
+    }
+    for part in ["mod.json5", "content", "assets", "locale"] {
+        let from = root("games/canaan").join(part);
+        if from.is_dir() {
+            copy(&from, &game.join(part));
+        } else {
+            std::fs::create_dir_all(&game).unwrap();
+            std::fs::copy(&from, game.join(part)).unwrap();
+        }
+    }
+    let result = il_data::load_roots(&[game.clone(), root("tests/mods/campaign_no_rules")]);
+    let _ = std::fs::remove_dir_all(&game);
+    let diags = result.expect_err("the copy ships no campaign rules");
     let missing: Vec<&str> = diags
         .0
         .iter()
@@ -180,16 +215,15 @@ fn a_campaign_map_without_the_campaigns_rules_is_refused() {
 /// commit before T5-010 (`il_cli validate <roots> --verbose`).
 #[test]
 fn games_without_a_campaign_load_and_hash_as_they_did() {
-    for (roots, hash) in [
-        (vec!["games/canaan"], 0x6c3c_ada9_11a5_130e_u64),
-        (
-            vec![
-                "tests/mods/sdk_example/rome",
-                "tests/mods/sdk_example/mymod",
-            ],
-            0x76eb_0e51_62a0_2364,
-        ),
-    ] {
+    // games/canaan was the second of these until it gained its campaign
+    // (T5-072).
+    for (roots, hash) in [(
+        vec![
+            "tests/mods/sdk_example/rome",
+            "tests/mods/sdk_example/mymod",
+        ],
+        0x76eb_0e51_62a0_2364_u64,
+    )] {
         let regs = load(&roots).unwrap_or_else(|d| panic!("{roots:?}: {d}"));
         assert!(regs.rules.campaign.is_none(), "{roots:?}");
         assert!(regs.rules.diplomacy.is_none(), "{roots:?}");

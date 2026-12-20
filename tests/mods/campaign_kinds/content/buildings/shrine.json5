@@ -1,0 +1,11 @@
+// A holy place (T5-072, SIM-CAMP-022): the regiments of whoever holds its
+// province start their battles with eight more morale.
+{
+  id: "ck:shrine",
+  name_key: "ck.buildings.shrine.name",
+  chain: "ck_shrine",
+  cost: 300,
+  build_turns: 2,
+  maintenance: 0,
+  effects: [{ kind: "battle_morale", value: 8 }],
+}

@@ -203,6 +203,9 @@ pub enum BuildingEffectKind {
     Garrison = 6,
     /// Research points a turn.
     Research = 7,
+    /// Morale points every regiment of the faction that holds the
+    /// province starts its battles with (SIM-CAMP-022, T5-072).
+    BattleMorale = 8,
 }
 impl_hashable_fieldless_enum!(BuildingEffectKind);
 
@@ -363,5 +366,17 @@ mod tests {
             Some(crate::de::s(1.0))
         );
         assert_eq!(b.effect(BuildingEffectKind::Research), None);
+
+        // T5-072: a holy place.
+        let shrine: Building = serde_json::from_value(serde_json::json!({
+            "id": "rome:shrine", "name_key": "rome.buildings.shrine", "chain": "shrine",
+            "cost": 300, "build_turns": 2, "maintenance": 0,
+            "effects": [{ "kind": "battle_morale", "value": 8 }],
+        }))
+        .expect("parses");
+        assert_eq!(
+            shrine.effect(BuildingEffectKind::BattleMorale),
+            Some(crate::de::s(8.0))
+        );
     }
 }

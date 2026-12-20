@@ -404,6 +404,7 @@ impl CampaignWorld {
             .effect(BuildingEffectKind::RecruitTier)
             .is_some_and(|v| v.floor_i32() > i32::from(self.recruit_tier(province)));
         let wanted = has(BuildingEffectKind::Research)
+            || has(BuildingEffectKind::BattleMorale)
             || tier_up
             || (has(BuildingEffectKind::PublicOrder) && self.order_terms(province).total < 10)
             || (has(BuildingEffectKind::Garrison) && on_border);
