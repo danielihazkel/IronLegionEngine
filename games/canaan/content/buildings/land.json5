@@ -1,0 +1,47 @@
+// What anyone who holds a town may build: threshing floors and granaries
+// (the people grow), a gate market and a caravan market (taxes and goods
+// bring more). Two chains of two levels.
+[
+  {
+    id: "canaan:granary_1",
+    name_key: "canaan.buildings.granary_1.name",
+    description_key: "canaan.buildings.granary_1.description",
+    chain: "granary",
+    cost: 300,
+    build_turns: 2,
+    maintenance: 0,
+    effects: [{ kind: "growth", value: 0.005 }],
+  },
+  {
+    id: "canaan:granary_2",
+    name_key: "canaan.buildings.granary_2.name",
+    description_key: "canaan.buildings.granary_2.description",
+    chain: "granary",
+    level: 2,
+    cost: 700,
+    build_turns: 3,
+    maintenance: 10,
+    effects: [{ kind: "growth", value: 0.01 }],
+  },
+  {
+    id: "canaan:market_1",
+    name_key: "canaan.buildings.market_1.name",
+    description_key: "canaan.buildings.market_1.description",
+    chain: "market",
+    cost: 500,
+    build_turns: 2,
+    maintenance: 0,
+    effects: [{ kind: "tax_mult", value: 1.1 }],
+  },
+  {
+    id: "canaan:market_2",
+    name_key: "canaan.buildings.market_2.name",
+    description_key: "canaan.buildings.market_2.description",
+    chain: "market",
+    level: 2,
+    cost: 1000,
+    build_turns: 3,
+    maintenance: 10,
+    effects: [{ kind: "tax_mult", value: 1.2 }, { kind: "production", value: 1.25 }],
+  },
+]

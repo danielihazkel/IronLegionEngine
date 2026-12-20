@@ -1,0 +1,83 @@
+// The campaign played through the application, with no window (Agent
+// Interface Spec §7.2; the campaign brief, "What to show"): a campaign
+// started from the main menu as Israel, the host marched from Gilgal on
+// Jericho, the battle fought on the field by the player's own orders to
+// the result screen, and the next turn reached.
+//
+//   il_app --content-root games/canaan --script games/canaan/app_scripts/march_on_jericho.json5 --out target/app_script/jericho --offscreen
+//
+// On the map a step names a `province` or an `army` in a widget's place;
+// `wait` takes a `turn`. Acceptance plays every script of this folder.
+{
+  script_version: 1,
+  name: "march_on_jericho",
+  steps: [
+    // The form: the land, and Israel chosen in the place of the first
+    // power the form offers.
+    { op: "click", widget: { id: "menu.new_campaign" } },
+    { op: "assert", widget: { id: "new_campaign.map" }, value: "canaan:land" },
+    { op: "set", widget: { id: "new_campaign.faction" }, value: "canaan:israel" },
+    { op: "assert", widget: { id: "new_campaign.faction" }, value: "canaan:israel" },
+    { op: "tree", name: "form" },
+    { op: "click", widget: { id: "new_campaign.start" } },
+    { op: "wait", state: "campaign" },
+    { op: "tree", name: "gilgal" },
+    { op: "shot", name: "gilgal" },
+
+    // A click on the banner selects the host; a right click sends it.
+    { op: "click", army: 0 },
+    { op: "click", province: "jericho", button: "right" },
+    { op: "click", widget: { id: "campaign_turn.end_turn" } },
+
+    // The turn stops before the walls: fight it on the field.
+    { op: "wait", widget: { id: "campaign_battle.fight" } },
+    { op: "assert", widget: { id: "campaign_battle.where" }, text: "Israel attacks The cities of the land in The valley of Jericho" },
+    { op: "tree", name: "choice" },
+    { op: "shot", name: "choice" },
+    { op: "click", widget: { id: "campaign_battle.fight" } },
+    { op: "wait", state: "battle" },
+    { op: "wait", widget: { id: "cards.0" } },
+    { op: "assert", phase: "Deployment" },
+    { op: "assert", widget: { id: "casualties.side.1.name" }, text: "The cities of the land" },
+    { op: "tree", name: "field" },
+    { op: "shot", name: "field" },
+    { op: "click", widget: { key: "il.battle.confirm" } },
+    { op: "wait", phase: "Battle", timeout_ticks: 200 },
+
+    // The player's own orders: the guard, the four bodies of spearmen and
+    // the slingers chosen by their cards (the priests stay behind), and an
+    // attack-move on the ground where the city's men stand.
+    { op: "click", widget: { id: "cards.0" } },
+    { op: "click", widget: { id: "cards.1" }, modifiers: ["shift"] },
+    { op: "click", widget: { id: "cards.2" }, modifiers: ["shift"] },
+    { op: "click", widget: { id: "cards.3" }, modifiers: ["shift"] },
+    { op: "click", widget: { id: "cards.4" }, modifiers: ["shift"] },
+    { op: "click", widget: { id: "cards.5" }, modifiers: ["shift"] },
+    { op: "click", widget: { id: "cards.6" }, modifiers: ["shift"] },
+    { op: "assert", widget: { id: "command.selection.6.order" }, text: "idle" },
+    { op: "click", widget: { key: "il.command.attack_move" } },
+    { op: "click", ground: { x: 400, y: 540 } },
+    { op: "assert", widget: { id: "command.selection.0.order" }, text: "attack-moving" },
+    { op: "key", action: "speed_up" },
+    { op: "key", action: "speed_up" },
+    { op: "key", action: "speed_up" },
+    { op: "wait", event: "Engaged", timeout_ticks: 12000 },
+    { op: "shot", name: "before_jericho", camera: { fit: "armies", margin_m: 30 } },
+    { op: "wait", phase: "Ended", timeout_ticks: 48000 },
+    { op: "assert", winner: 0 },
+    { op: "wait", widget: { id: "result.continue" } },
+    { op: "tree", name: "result" },
+    { op: "shot", name: "result" },
+
+    // Continue: the campaign takes the result, and the next turn comes.
+    { op: "click", widget: { id: "result.continue" } },
+    { op: "wait", state: "campaign" },
+    { op: "wait", turn: 1 },
+    { op: "assert", widget: { id: "campaign_report.lands.0" }, text: "Israel took The valley of Jericho from The cities of the land" },
+    { op: "click", widget: { id: "campaign_report.continue" } },
+    { op: "click", province: "jericho" },
+    { op: "assert", widget: { id: "campaign_province.owner" }, text: "Held by Israel" },
+    { op: "tree", name: "after" },
+    { op: "shot", name: "after" },
+  ],
+}

@@ -1,0 +1,46 @@
+// Israel's chain, three levels (Modding SDK §4.6): where the tribes are
+// mustered. A level needs a settlement of its tier and the level below,
+// which it replaces, so each level carries all it gives. Gilgal is a camp
+// (tier 1): the second and third levels wait for a city taken.
+[
+  {
+    id: "canaan:muster_1",
+    name_key: "canaan.buildings.muster_1.name",
+    description_key: "canaan.buildings.muster_1.description",
+    chain: "muster",
+    cost: 300,
+    build_turns: 2,
+    maintenance: 5,
+    cultures: ["hebrew"],
+    effects: [{ kind: "recruit_slots", value: 1 }],
+  },
+  {
+    id: "canaan:muster_2",
+    name_key: "canaan.buildings.muster_2.name",
+    description_key: "canaan.buildings.muster_2.description",
+    chain: "muster",
+    level: 2,
+    cost: 700,
+    build_turns: 3,
+    maintenance: 15,
+    cultures: ["hebrew"],
+    effects: [{ kind: "recruit_slots", value: 1 }, { kind: "recruit_tier", value: 2 }, { kind: "public_order", value: 5 }],
+  },
+  {
+    id: "canaan:muster_3",
+    name_key: "canaan.buildings.muster_3.name",
+    description_key: "canaan.buildings.muster_3.description",
+    chain: "muster",
+    level: 3,
+    cost: 1400,
+    build_turns: 4,
+    maintenance: 30,
+    cultures: ["hebrew"],
+    effects: [
+      { kind: "recruit_slots", value: 1 },
+      { kind: "recruit_tier", value: 3 },
+      { kind: "public_order", value: 10 },
+      { kind: "research", value: 1 },
+    ],
+  },
+]

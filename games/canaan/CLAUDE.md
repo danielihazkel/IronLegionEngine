@@ -31,13 +31,30 @@ cargo run -q -p il_cli -- bands games/canaan/scenarios/bands --content-root game
 cargo run -q -p il_app -- shot --list games/canaan/shots.json5 --out target/shots/canaan
 cargo run -q -p il_app -- --content-root games/canaan --script games/canaan/app_scripts/waters_of_merom.json5 --out target/app_script/canaan --offscreen
 cargo run -q -p il_cli -- accept games/canaan --quick
-cargo run -q -p il_cli -- accept games/canaan
+cargo run -q -p il_cli -- accept games/canaan --brief-manifest docs/briefs/canaan.accept.json5
+```
+
+## The campaign's lines
+
+The campaign (`canaan:land`, the brief `docs/briefs/canaan-campaign.md`) follows `docs/12-campaign-guide.md`.
+Its map is `maps_src/campaign/land.json5`; its rules `content/rules/{campaign,diplomacy,weather}.json5`; its
+bands `campaign_bands/the_conquest.json5`; its music the recipes under `assets_src/music/`.
+
+```sh
+cargo run -q -p il_cli -- campaign map apply games/canaan/maps_src/campaign/land.json5 --out games/canaan --content-root games/canaan
+cargo run -q -p il_cli -- campaign map plot canaan:land --out target/plot/land.png --content-root games/canaan
+cargo run -q -p il_cli -- campaign run canaan:land --turns 40 --table target/campaign/land.jsonl --content-root games/canaan
+cargo run --release -q -p il_cli -- campaign bands --jobs 8 --content-root games/canaan
+cargo run -q -p il_cli -- play --content-root games/canaan --script games/canaan/playtests/first_campaign.jsonl --out target/play/campaign.jsonl
+cargo run -q -p il_app -- --content-root games/canaan --script games/canaan/app_scripts/march_on_jericho.json5 --out target/app_script/jericho --offscreen
+cargo run -q -p il_cli -- sweep games/canaan/scenarios/bands/with_the_tabernacle.json5 --seeds 50 --jobs 8 --content-root games/canaan
 ```
 
 ## Done
 
 The game is done when all four hold (the guide's §1): `il_cli accept games/canaan` passes in full, with the
-brief's minimums where the brief shipped them; `il_cli guard` passes; the branch `game/canaan` is pushed and
+brief's minimums where the brief shipped them; `il_cli guard` passes; the branch (`game/canaan` for the
+battles, `game/canaan-campaign` for the campaign) is pushed and
 green in CI, the nightly dispatched on it too; `BUILD_REPORT.md` is true. Do not stop before that.
 
 ## Rules

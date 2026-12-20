@@ -1,0 +1,76 @@
+// The menus (Agent Interface Spec §8.9; schema
+// docs/schemas/music-recipe.schema.json): the land seen from across the
+// river. Twenty-seven seconds on D in the mode with the lowered second and
+// the raised third, a lyre alone over a drone, a pipe answering at the
+// end. `il_cli assets gen` renders it to assets/music/the_land.wav, a loop.
+{
+  name: "the_land",
+  seed: 41,
+  bpm: 72,
+  steps_per_beat: 4,
+  root: 50,
+  scale: [0, 1, 4, 5, 7, 8, 10],
+  peak: 700,
+  instruments: {
+    // The release is as long as the attack, so the drone's level never
+    // moves where one pattern hands it to the next.
+    drone: {
+      gain: 300,
+      release_ms: 1400,
+      layers: [
+        { wave: "sine", ratio_pct: 50, level: [[0, 0], [1400, 1000]] },
+        { wave: "sine", ratio_pct: 100, level: [[0, 0], [1400, 420]] },
+        { wave: "triangle", ratio_pct: 150, level: [[0, 0], [1400, 260]],
+          filter: { kind: "lowpass", cutoff_hz: 600 } },
+      ],
+    },
+    // The kinnor: a plucked string, bright at the attack.
+    lyre: {
+      gain: 900,
+      release_ms: 800,
+      layers: [
+        { wave: "saw", level: [[0, 0], [4, 1000], [150, 420], [700, 140], [1600, 0]],
+          filter: { kind: "lowpass", cutoff_hz: [[0, 4000], [300, 1600], [1300, 700]] } },
+        { wave: "triangle", ratio_pct: 200, level: [[0, 0], [4, 300], [250, 70], [800, 0]] },
+      ],
+    },
+    // The halil: a reed pipe with a little breath.
+    pipe: {
+      gain: 520,
+      release_ms: 240,
+      layers: [
+        { wave: "sine", level: [[0, 0], [100, 1000], [500, 800]] },
+        { wave: "sine", ratio_pct: 101, level: [[0, 0], [130, 560], [500, 480]] },
+        { wave: "noise", level: [[0, 80], [90, 25]],
+          filter: { kind: "highpass", cutoff_hz: 3200 } },
+      ],
+    },
+  },
+  // A note is [step, degree, steps] or [step, degree, steps, level]; a
+  // step is a quarter of a beat, and degree 7 is the octave.
+  patterns: {
+    a: {
+      beats: 8,
+      notes: {
+        drone: [[0, 0, 32]],
+        lyre: [[0, 7, 4], [4, 8, 2], [6, 7, 2], [8, 6, 4], [12, 5, 4], [16, 4, 8], [24, 2, 4], [28, 3, 4]],
+      },
+    },
+    b: {
+      beats: 8,
+      notes: {
+        drone: [[0, 0, 32]],
+        lyre: [[0, 4, 4], [4, 5, 2], [6, 6, 2], [8, 7, 6], [14, 8, 2], [16, 9, 4], [20, 8, 4], [24, 7, 8]],
+      },
+    },
+    c: {
+      beats: 8,
+      notes: {
+        drone: [[0, 0, 32]],
+        lyre: [[0, 0, 4, 700], [8, 4, 4, 700], [16, 2, 4, 700], [24, 0, 8, 700]],
+        pipe: [[0, 9, 6], [6, 8, 2], [8, 7, 4], [12, 5, 4], [16, 4, 6], [22, 2, 2], [24, 0, 8]],
+      },
+    },
+  },
+  order: ["a", "b", "a", "c"],
+}

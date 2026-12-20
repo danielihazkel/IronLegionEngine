@@ -1,0 +1,31 @@
+// Made by `il_cli map apply maps_src/merom_marsh.json5`; change the
+// script and apply it again rather than editing this file.
+// 800 x 640 m, the marsh by Merom: mire across the middle of the field
+// in two great patches, with a causeway of firm ground and the road
+// between them, and firm ground where each army draws up.
+{
+  id: "canaan:merom_marsh",
+  name_key: "canaan.maps.merom_marsh.name",
+  size: { w: 800, h: 640 },
+  campaign_terrain_tags: ["marsh"],
+  weather_allowed: ["clear", "rain", "fog"],
+  heightmap: { cell: 4, path: "maps/merom_marsh.hgt", scale: 0.01 },
+  base_zone: "canaan:open",
+  zones: [
+    { type: "canaan:marsh", polygon: [[60, 230], [330, 250], [350, 400], [200, 430], [50, 390]] },
+    { type: "canaan:marsh", polygon: [[470, 240], [740, 220], [760, 400], [600, 440], [460, 390]] },
+    { type: "canaan:road", polygon: [[403.9995, -0.062492374], [409.0005, 320], [403.9995, 640.0625], [396.0005, 639.9375], [400.9995, 320], [396.0005, 0.062492374]] },
+  ],
+  rivers: [],
+  deployment: [
+    { side: 0, polygon: [[80, 30], [720, 30], [720, 150], [80, 150]] },
+    { side: 1, polygon: [[80, 490], [720, 490], [720, 610], [80, 610]] },
+  ],
+  reinforcement_edges: [
+    { side: 0, edge: "south" },
+    { side: 1, edge: "north" },
+  ],
+  // Reserved for sieges (REQ-SIM-045).
+  structures: [],
+  siege_points: [],
+}

@@ -1,0 +1,32 @@
+// The king of a city of the land, or his captain: bronze scale over a
+// white tunic, a conical helmet, a cloak in the side's colour, a round
+// shield and a sword.
+{
+  id: "canaan:sprites_city_captain",
+  kind: "figure",
+  palette: {
+    skin: "#b07f52",
+    bronze: "#c89a3c",
+    white: "#efe8d2",
+    dark: "#3a2f2a",
+    grip: "#3f2c1c",
+  },
+  figure: {
+    height_cm: 172,
+    build: "heavy",
+    body: { skin: "skin" },
+    clothing: { tunic: "white", legs: "dark" },
+    armour: { kind: "scale", colour: "bronze", greaves: "bronze" },
+    helmet: { shape: "conical", colour: "bronze" },
+    shield: { shape: "round", colour: "team", rim: "bronze", boss: "bronze" },
+    weapon: { kind: "sword", length_cm: 66, colour: "bronze", shaft: "grip" },
+    cloak: { colour: "team" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

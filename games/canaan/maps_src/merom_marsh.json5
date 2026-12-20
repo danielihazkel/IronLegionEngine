@@ -1,0 +1,29 @@
+// canaan:merom_marsh as a map script (Agent Interface Spec §8.4): the
+// battle map of the campaign's `marsh` provinces. The Waters of Merom of
+// the first brief stays the battle it was; this is the same country for
+// the campaign, with a reinforcement edge for both sides. From the
+// repository's root:
+//
+//   il_cli map apply games/canaan/maps_src/merom_marsh.json5 --out games/canaan --content-root games/canaan
+{
+  map: { new: { id: "canaan:merom_marsh", size: [800, 640], height_cell: 4, base_zone: "canaan:open" } },
+  header: [
+    "Made by `il_cli map apply maps_src/merom_marsh.json5`; change the",
+    "script and apply it again rather than editing this file.",
+    "800 x 640 m, the marsh by Merom: mire across the middle of the field",
+    "in two great patches, with a causeway of firm ground and the road",
+    "between them, and firm ground where each army draws up.",
+  ],
+  ops: [
+    { op: "hill", at: [400, 320], radius: 5000, height: 3, falloff: "constant" },
+    { op: "noise", seed: 85, amplitude: 0.7, scale: 150 },
+    // The mire: a charge into it or out of it has no bonus (SIM-CMBT-019).
+    { op: "polygon", zone: "canaan:marsh", points: [[60, 230], [330, 250], [350, 400], [200, 430], [50, 390]] },
+    { op: "polygon", zone: "canaan:marsh", points: [[470, 240], [740, 220], [760, 400], [600, 440], [460, 390]] },
+    // The causeway road between the two.
+    { op: "road", zone: "canaan:road", width: 8, points: [[400, 0], [405, 320], [400, 640]] },
+    { op: "deployment", side: 0, points: [[80, 30], [720, 30], [720, 150], [80, 150]] },
+    { op: "deployment", side: 1, points: [[80, 490], [720, 490], [720, 610], [80, 610]] },
+    { op: "meta", name_key: "canaan.maps.merom_marsh.name", tags: ["marsh"], weather: ["clear", "rain", "fog"] },
+  ],
+}

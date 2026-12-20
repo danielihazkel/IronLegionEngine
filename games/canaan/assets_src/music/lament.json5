@@ -1,0 +1,69 @@
+// Defeat (Agent Interface Spec §8.9): the elders with dust on their heads
+// before the ark until evening. Twenty-four seconds on D in the minor mode,
+// slow: the pipe alone over the drone, and the lyre answering a note at a
+// time. No drum. `il_cli assets gen` renders it to assets/music/lament.wav.
+{
+  name: "lament",
+  seed: 46,
+  bpm: 60,
+  steps_per_beat: 4,
+  root: 50,
+  scale: [0, 2, 3, 5, 7, 8, 10],
+  peak: 660,
+  instruments: {
+    drone: {
+      gain: 340,
+      release_ms: 1600,
+      layers: [
+        { wave: "sine", ratio_pct: 50, level: [[0, 0], [1600, 1000]] },
+        { wave: "sine", ratio_pct: 100, level: [[0, 0], [1600, 420]] },
+        { wave: "triangle", ratio_pct: 150, level: [[0, 0], [1600, 220]],
+          filter: { kind: "lowpass", cutoff_hz: 600 } },
+      ],
+    },
+    pipe: {
+      gain: 600,
+      release_ms: 320,
+      layers: [
+        { wave: "sine", level: [[0, 0], [140, 1000], [600, 780]] },
+        { wave: "sine", ratio_pct: 101, level: [[0, 0], [160, 600], [600, 480]] },
+        { wave: "noise", level: [[0, 90], [100, 30]],
+          filter: { kind: "highpass", cutoff_hz: 3200 } },
+      ],
+    },
+    lyre: {
+      gain: 620,
+      release_ms: 1000,
+      layers: [
+        { wave: "saw", level: [[0, 0], [4, 1000], [150, 420], [700, 140], [1800, 0]],
+          filter: { kind: "lowpass", cutoff_hz: [[0, 3400], [300, 1400], [1400, 650]] } },
+      ],
+    },
+  },
+  patterns: {
+    a: {
+      beats: 8,
+      notes: {
+        drone: [[0, 0, 32]],
+        pipe: [[0, 7, 8], [8, 6, 4], [12, 5, 4], [16, 4, 10], [26, 2, 6]],
+        lyre: [[4, 0, 4, 600], [20, 2, 4, 600]],
+      },
+    },
+    b: {
+      beats: 8,
+      notes: {
+        drone: [[0, 0, 32]],
+        pipe: [[0, 4, 6], [6, 5, 2], [8, 4, 4], [12, 2, 4], [16, 1, 6], [22, 2, 2], [24, 0, 8]],
+        lyre: [[4, 4, 4, 600], [20, 0, 4, 600]],
+      },
+    },
+    c: {
+      beats: 8,
+      notes: {
+        drone: [[0, 0, 32]],
+        lyre: [[0, 0, 4, 700], [6, 2, 2, 600], [8, 4, 6, 700], [16, 2, 4, 600], [22, 1, 2, 600], [24, 0, 8, 700]],
+      },
+    },
+  },
+  order: ["a", "b", "c"],
+}

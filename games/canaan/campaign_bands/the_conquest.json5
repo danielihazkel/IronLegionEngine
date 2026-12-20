@@ -1,0 +1,30 @@
+// What the campaign must hold (the brief, "What the campaign must hold";
+// Agent Interface Spec §5.7; schema docs/schemas/campaign-bands.schema.json):
+// the engine as every faction of canaan:land, twenty seeds of forty turns,
+// the brief's five statements with the brief's shares.
+//
+//   il_cli campaign bands --content-root games/canaan
+//
+// "By turn T" is an event raised in a turn before T; "at turn T" is the
+// world standing at turn T. `"*"` is each power, never the cities.
+{
+  name: "The conquest: Israel takes land, both powers live, they come to war, nobody wins early",
+  campaign: "canaan:land",
+  bands: {
+    seeds: 20,
+    seed_base: 1,
+    turns: 40,
+    assertions: [
+      // 1. Israel has taken a province by turn 10, in at least 16 seeds of 20.
+      { name: "Israel takes a province by turn 10", kind: "happens_by", event: "province_captured", faction: "canaan:israel", turn: 10, min_fraction: 0.8 },
+      // 2. Neither power is destroyed before turn 20, in at least 18 seeds.
+      { name: "neither power destroyed before turn 20", kind: "alive_at", faction: "*", turn: 20, min_fraction: 0.9 },
+      // 3. The two powers are at war by turn 40, in at least 15 seeds.
+      { name: "the powers at war by turn 40", kind: "happens_by", event: "war_between_powers", turn: 40, min_fraction: 0.75 },
+      // 4. Nobody has won before turn 40, in at least 18 seeds.
+      { name: "nobody has won before turn 40", kind: "not_before", event: "victory", turn: 40, min_fraction: 0.9 },
+      // 5. No order the engine gives is refused, in any seed.
+      { name: "no order of the engine's is refused", kind: "no_rejected_commands" },
+    ],
+  },
+}

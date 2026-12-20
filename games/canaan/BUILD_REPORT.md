@@ -1,5 +1,8 @@
 # canaan: build report
 
+Two briefs, two parts: the battles (`docs/briefs/canaan.md`, below) and, after them, **the campaign**
+(`docs/briefs/canaan-campaign.md`, the second half of this page).
+
 Canaan: the Waters of Merom, built from `docs/briefs/canaan.md` (copied word for word into `BRIEF.md`) on
 the branch `game/canaan`, 2026-12-10 and 11, by an agent with nobody answering questions.
 
@@ -164,3 +167,154 @@ for the exported session under `docs/evidence/phase4/canaan/`, which is the owne
   said.
 - **The play protocol's `step until Engaged regiment N`** ran to `max_ticks` when that
   regiment did not engage; I could tell that the condition was not met only from the tick.
+
+---
+
+# The campaign
+
+Canaan: the conquest, built from `docs/briefs/canaan-campaign.md` on the branch `game/canaan-campaign`,
+2026-12-20, by an agent with nobody answering questions. Everything above stays true of the battles, with
+the changes to them listed under "What the campaign changed in the battles".
+
+## What was built
+
+Against the brief, item by item.
+
+- **One campaign map, fifteen provinces** (`canaan:land`, script `maps_src/campaign/land.json5`, 640 by
+  1000, 28 borders): Gilgal, Jericho, Ai, Gibeon, Jerusalem, Hebron, Lachish, Shechem, Megiddo, Hazor (the
+  brief's ten) and Beth-shean, Gezer, Achshaph, Kinnereth, Merom. Roads up the coast and through the
+  north, mountain passes Jericho–Ai, Gilgal–Jerusalem and Gezer–Gibeon.
+- **Four terrains, a battle map each**, all new and all with reinforcement edges for both sides: `valley`
+  (`jordan_valley`), `hills` (`hill_country`), `plain` (`coastal_plain`), `marsh` (`merom_marsh`). The
+  first brief's `waters_of_merom` is untouched and no province fights on it (its edges are off).
+- **Four seasons whose weather tells in battle**: `weather_by_season` of `rules/campaign.json5` (a dry
+  summer with no rain, a wet winter: rain 5 in 10, fog 2), with the weather rules of
+  `rules/weather.json5`, the flagship's (rain: sight 0.8, a missile's error 1.3, fatigue 1.2; fog: sight
+  0.5, error 1.15).
+- **No walls**: a walled city is a garrison. The chain `walls_1..3` gives 2, 4 and 6 garrison regiments
+  over the tier's own (0, 2, 4), so Hazor, Megiddo and Jerusalem (tier 3, `walls_3`) stand with ten
+  regiments, Jericho (tier 2, `walls_2`) with six, a hill town with none or two.
+- **Three powers.**
+  - *Israel*: Gilgal alone, a camp of tier 1 with no garrison, a treasury of 400, and the host under
+    Joshua (rank 4): his guard, four bodies of tribal spearmen, two of slingers, the priests.
+  - *Hazor's league* (the game's `canaan:canaan`): Hazor, Merom, Kinnereth and Achshaph, a treasury of
+    4000, a small field army under Jabin; rich (a market at Hazor, roads, trade goods) and slow.
+  - *The cities of the land* (`canaan:cities`, the campaign's rebels; nobody plays them): every other
+    province. Their own units, drawn from recipes like the rest: the city militia and the city captain.
+- **Six technologies a power** (`content/technologies/israel.json5`, `hazor.json5`): twelve, a tree each.
+- **Building chains of three levels**: Israel's `muster_1..3` (culture hebrew), Hazor's and the cities'
+  `walls_1..3` (culture canaanite); and for anybody `granary_1..2` and `market_1..2`. Eleven buildings
+  with the Tabernacle.
+- **An AI character each**: Israel bold (`israel_campaign_ai`: an army 1.5 times its enemy is enough, no
+  garrison kept back; diplomacy: aggression 0.8, expansionism 0.95), Hazor guarded
+  (`canaan_campaign_ai`: wants 3 to 1, keeps a garrison; aggression 0.35, greed 0.8).
+- **The Tabernacle** (`canaan:tabernacle`, at Gilgal from the first turn): `battle_morale` 20 and public
+  order 10. See "The engine change" and its honest limit below.
+- **Music: six pieces from recipes**, one for each state the score names (`assets_src/music/`:
+  `the_land`, `the_camp`, `before_the_host`, `the_shout`, `song_of_victory`, `lament`;
+  `content/music/score.json5`).
+- **Campaign bands** (`campaign_bands/the_conquest.json5`): the brief's five statements with the brief's
+  shares, twenty seeds of forty turns. The numbers are under "State".
+- **The Tabernacle's band**: `scenarios/bands/without_the_tabernacle.json5` and
+  `with_the_tabernacle.json5`, the same fight (160 tribal spearmen against 175 city militia in two
+  bodies in the hills, joined at 50 m), fifty seeds: Israel wins 2 of 50 without, 47 of 50 with the
+  20 points the Tabernacle gives.
+- **Captures: the four asked for**, in `shots.json5` after the first brief's six:
+  `the_land_as_israel_sees_it`, `the_land_as_hazor_sees_it`, `the_land_at_turn_20`,
+  `the_land_at_turn_40`. I looked at each: at turn 40 of the capture's seed the south is Israel's, the
+  north Hazor's, with Megiddo and Shechem taken by Hazor.
+- **The campaign through the application**: `app_scripts/march_on_jericho.json5`: the menu, the form with
+  Israel chosen, the host marched on Jericho, the battle fought on the field by the script's own orders
+  (cards chosen, an attack-move by its button and a click on the ground; no `--ai`), the result screen,
+  the next turn and its report ("Israel took The valley of Jericho from The cities of the land").
+- **A play session**: `playtests/first_campaign.jsonl`: Israel marches on Jericho, a snapshot at the
+  battle, resolved by the formula, restored, resolved by the simulation: Israel wins both ways.
+
+## Decisions the brief left open
+
+- **Fifteen provinces**, of the 12 to 16 allowed: the five beyond the brief's ten give Hazor its three
+  neighbours and the coast a road.
+- **Province names are regions** ("The valley of Jericho"), settlements the towns ("Jericho"); Gilgal's
+  province is "The plains of Jericho", as the book calls it.
+- **Hazor holds four provinces**, of the 3 to 4 allowed.
+- **Israel can reach two cities at the start**: Jericho (a pass away from Ai) and Jerusalem; the border
+  with Hebron is closed (`none`): the wilderness of Judah.
+- **Tiers and walls** were set until the bands held. With every city at tier 1 or 2 and the scaffold's
+  garrisons Israel took ten cities in ten turns; Jerusalem and Megiddo became tier 3 and the walls' chain
+  got its 2, 4, 6.
+- **Loot is 2 gold an enemy killed** (`loot_per_enemy_killed`, the scaffold's 10): with 10 Israel's
+  treasury was 20,000 by turn 10 and its "little income" meant nothing.
+- **Upkeep** of Israel's units was lowered (tribal spearmen 14, slingers 10, priests 10, the guard 25):
+  the engine as a power in debt raises its taxes and then disbands its dearest regiments, and Gilgal's
+  income alone does not keep the host at the first brief's prices.
+- **Victory is four provinces in five** (`victory_province_share` 0.8), twelve of the fifteen: the
+  brief wants nobody to have won before turn 40, and a conquest of the land should mean nearly all of it.
+- **The Tabernacle cannot be built**: its `cultures` is `["none"]`, which no faction has. It is placed
+  by the map script at Gilgal and stands for whoever holds Gilgal, as the brief says.
+- **The Tabernacle gives 20 points.** Swept at 0, 10, 15, 20: Israel wins the band's fight 0.04, 0.64,
+  0.88, 0.94 of the time.
+- **The cities have no AI profile of their own**: they are the campaign's rebels; their garrisons are
+  raised from their cheapest unit, the city militia.
+- **The cities' colours are yellow and bone** (`#f0c828`, `#f3ecd8`): the lint asked for contrast with
+  the militia's wicker shield.
+
+## What the campaign changed in the battles
+
+- Units got campaign fields (cost, upkeep, recruit tier). No battle number of an old unit changed, and
+  the first brief's six band files hold as before (see "State").
+- `battle_flow.json5`: `loot_per_enemy_killed` only.
+- The factions got their campaign AI profile, diplomacy personality and buildings' culture.
+- The manifest `accept.json5` asks for more, never less: 3 factions, 12 units, 5 maps, 8 band files,
+  10 shots, 15 provinces, 12 technologies, 11 buildings, 6 music tracks, 1 campaign band file,
+  `battle_morale`.
+
+## The engine change
+
+- `3df6c38` **T5-072: A holy place: the building effect battle_morale (SIM-CAMP-022)**. A building
+  effect `battle_morale`: while a faction holds the province, every regiment of that faction starts its
+  battles with that many more morale points, whoever built it
+  (`CampaignWorld::building_morale_mod`, summed into `morale_mod` with debt and technology; the campaign
+  AI counts it in `building_worth`). Docs: `docs/03-simulation-spec.md` (SIM-CAMP-022, SIM-MOR-001),
+  `docs/06-modding-sdk-spec.md` §4.6, `docs/schemas/building.schema.json`. Tests: `il_sim_campaign`'s
+  `a_holy_place_gives_morale_to_the_regiments_of_whoever_holds_its_province` and `il_data`'s parse test,
+  on `tests/mods/campaign_kinds` (`ck:shrine`). Band: `without_the_tabernacle` with
+  `with_the_tabernacle`. No flagship content uses it: no golden moved.
+- `79b991e` **T5-072: The engine's tests no longer take Canaan for a game without a campaign**. Three
+  tests used `games/canaan` as "a game with no campaign"; they now use the SDK example or a copy with
+  the campaign files left out.
+
+**The honest limit of `battle_morale`.** The effect does what the brief asks: the regiments start with
+more morale. But a regiment's starting morale is all `morale_mod` moves (SIM-MOR-001), and a regiment
+with no enemy within 60 m recovers 3 points a second (SIM-MOR-024). Campaign battles deploy some 340 m
+apart, so by the time the lines meet every regiment on both sides is back at its ceiling and the
+Tabernacle's 20 points are gone; the formula that resolves battles nobody watches (SIM-CAMP-045) counts
+no morale at all. The band shows the effect in a fight joined at 50 m, where it decides the fight; in
+the campaign as it plays today it decides little. The same is true of the morale lost to debt and won
+by technology, which were there before. To make a holy place tell in every battle the engine would
+have to carry the modifier as a morale ceiling or a standing factor, a change to SIM-MOR that moves
+flagship goldens; I did not make it under this brief and say so here rather than tune a band around it.
+
+## Friction
+
+- **`new campaign` refused the game** because its only map had no reinforcement edges; the message
+  said so, and the answer was four new maps, which the brief wanted anyway.
+- **The engine's own tests named `games/canaan` as the game without a campaign**, so the game's first
+  campaign file broke `cargo test`. A proof game should not be a test fixture.
+- **`bands` takes a folder, not a file**: one band file is run with `sweep`. The guide's playtest
+  section could say so.
+- **`morale_mod` is erased by recovery before contact** (above). Nothing in `describe`, the schema or
+  the guide says a starting-morale effect needs a fight that starts close.
+- **The engine power in debt disbands its dearest regiments**, and the table of `campaign run` does not
+  say why an army shrank; the rule is in `ai.rs`.
+- **The scaffold's placeholders are still removed by hand**: a faction, two units, their recipes and
+  made files, two buildings, technologies, a music piece, a band, an app script.
+- **App scripts: the field's y runs up the screen**, the opposite of the screen's. My first attack-move
+  went to my own deployment zone and the script waited 12,000 ticks for `Engaged`. The sidecar of a
+  battle capture has no row a regiment (the `plot` sidecar has); `tree` after `wait state battle` still
+  showed the loading frame, and a `wait` for `cards.0` was needed.
+- **The report line uses the province's name, not the settlement's**; I learnt it from the failed
+  assert, which printed the text, and that was enough.
+- **Shell refusals** as before: a `for` loop and `cd … &&` were refused; one plain command a call works.
+- **`describe rules` prints everything**; a `--file campaign` would be kinder to a context window.
+- **A campaign capture of a tall map covers 23% of a 1280 by 800 picture** with `fit: "map"`; a shot's
+  own `size` would let a tall land fill its picture.

@@ -1,0 +1,24 @@
+// Israel on the campaign map (Simulation Spec SIM-CAMP-050, 051; schema
+// docs/schemas/ai-profile.schema.json): bold. The battle numbers are the
+// default profile's; the `campaign` block is its character on the map,
+// with the faction's `diplomacy_personality` (factions/israel.json5).
+{
+  $from: "canaan:default_ai",
+  id: "canaan:israel_campaign_ai",
+  action_sets: ["canaan:army_default", "canaan:regiment_default", "canaan:campaign_default"],
+  campaign: {
+    // It marches with little more than it needs: its field army is
+    // recruited toward one and a half times the strongest defence next to
+    // its land.
+    army_strength_target: 1.5,
+    // Spearmen in the mass, slingers before them, a few priests behind.
+    composition: [
+      { category: "infantry", fraction: 0.65 },
+      { category: "skirmisher", fraction: 0.25 },
+      { category: "ranged", fraction: 0.1 },
+    ],
+    // It leaves no regiment behind in a town it has taken: the host stays
+    // together.
+    min_garrison: 0,
+  },
+}

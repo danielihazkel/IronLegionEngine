@@ -1,0 +1,63 @@
+// The six of Hazor's league (schema docs/schemas/technology.schema.json;
+// Modding SDK §4.5): `tree` is the faction's `tech_tree`. Two for its
+// armies, two for its wealth, two for the league. No unit waits for a
+// technology: the chariots wait for a citadel (buildings/walls.json5).
+[
+  {
+    id: "canaan:hazor_bronze",
+    name_key: "canaan.technologies.hazor_bronze.name",
+    description_key: "canaan.technologies.hazor_bronze.description",
+    tree: "canaan:canaan_tree",
+    category: "military",
+    cost_turns: 6,
+    effects: [{ kind: "modifier", stat: "morale", value: 3 }],
+  },
+  {
+    id: "canaan:hazor_maryannu",
+    name_key: "canaan.technologies.hazor_maryannu.name",
+    description_key: "canaan.technologies.hazor_maryannu.description",
+    tree: "canaan:canaan_tree",
+    category: "military",
+    prerequisites: ["canaan:hazor_bronze"],
+    cost_turns: 12,
+    effects: [{ kind: "modifier", stat: "recruit_experience", value: 1 }],
+  },
+  {
+    id: "canaan:hazor_tribute",
+    name_key: "canaan.technologies.hazor_tribute.name",
+    description_key: "canaan.technologies.hazor_tribute.description",
+    tree: "canaan:canaan_tree",
+    category: "economic",
+    cost_turns: 6,
+    effects: [{ kind: "modifier", stat: "tax_mult", value: 1.1 }],
+  },
+  {
+    id: "canaan:hazor_sea_trade",
+    name_key: "canaan.technologies.hazor_sea_trade.name",
+    description_key: "canaan.technologies.hazor_sea_trade.description",
+    tree: "canaan:canaan_tree",
+    category: "economic",
+    prerequisites: ["canaan:hazor_tribute"],
+    cost_turns: 10,
+    effects: [{ kind: "modifier", stat: "production", value: 1.25 }],
+  },
+  {
+    id: "canaan:hazor_league",
+    name_key: "canaan.technologies.hazor_league.name",
+    description_key: "canaan.technologies.hazor_league.description",
+    tree: "canaan:canaan_tree",
+    category: "political",
+    cost_turns: 6,
+    effects: [{ kind: "modifier", stat: "public_order", value: 5 }],
+  },
+  {
+    id: "canaan:hazor_royal_roads",
+    name_key: "canaan.technologies.hazor_royal_roads.name",
+    description_key: "canaan.technologies.hazor_royal_roads.description",
+    tree: "canaan:canaan_tree",
+    category: "political",
+    prerequisites: ["canaan:hazor_league"],
+    cost_turns: 8,
+    effects: [{ kind: "modifier", stat: "movement", value: 1.15 }],
+  },
+]

@@ -1,0 +1,21 @@
+// Hazor's league on the campaign map (Simulation Spec SIM-CAMP-050, 051;
+// schema docs/schemas/ai-profile.schema.json): guarded. The battle numbers
+// are those of the kings of Canaan (profiles/hazor.json5); the `campaign`
+// block is its character on the map, with the faction's
+// `diplomacy_personality` (factions/canaan.json5).
+{
+  $from: "canaan:hazor_ai",
+  id: "canaan:canaan_campaign_ai",
+  action_sets: ["canaan:army_default", "canaan:regiment_default", "canaan:campaign_default"],
+  campaign: {
+    // It does not move until it is three times what it would meet.
+    army_strength_target: 3,
+    composition: [
+      { category: "infantry", fraction: 0.6 },
+      { category: "ranged", fraction: 0.2 },
+      { category: "cavalry", fraction: 0.2 },
+    ],
+    // And it keeps a regiment in every one of its cities.
+    min_garrison: 1,
+  },
+}

@@ -39,7 +39,7 @@
   sounds: {},
 
   cost: 500,
-  upkeep: 70,
+  upkeep: 25,
   recruit_turns: 2,
   regiment_size: 80,
   tier: 2,

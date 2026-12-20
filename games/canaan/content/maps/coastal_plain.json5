@@ -1,0 +1,29 @@
+// Made by `il_cli map apply maps_src/coastal_plain.json5`; change the
+// script and apply it again rather than editing this file.
+// 800 x 640 m, the plain by the sea and the valley of Jezreel: open,
+// nearly level ground where chariots run, a line of low dunes along the
+// west and the way of the sea through the middle.
+{
+  id: "canaan:coastal_plain",
+  name_key: "canaan.maps.coastal_plain.name",
+  size: { w: 800, h: 640 },
+  campaign_terrain_tags: ["plain"],
+  weather_allowed: ["clear", "rain", "fog"],
+  heightmap: { cell: 4, path: "maps/coastal_plain.hgt", scale: 0.01 },
+  base_zone: "canaan:open",
+  zones: [
+    { type: "canaan:road", polygon: [[383.99805, -0.12493901], [403.99805, 639.87506], [396.00195, 640.12494], [376.00195, 0.12493901]] },
+  ],
+  rivers: [],
+  deployment: [
+    { side: 0, polygon: [[80, 30], [720, 30], [720, 150], [80, 150]] },
+    { side: 1, polygon: [[80, 490], [720, 490], [720, 610], [80, 610]] },
+  ],
+  reinforcement_edges: [
+    { side: 0, edge: "south" },
+    { side: 1, edge: "north" },
+  ],
+  // Reserved for sieges (REQ-SIM-045).
+  structures: [],
+  siege_points: [],
+}

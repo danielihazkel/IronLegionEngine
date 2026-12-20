@@ -1,0 +1,210 @@
+// From the flagship's game/content/ai/actions/campaign_default.json5, as `il_cli new game` found it: yours to change.
+// The flagship campaign action set (Simulation Spec SIM-CAMP-050, 051;
+// schema docs/schemas/ai-action-set.schema.json; T5-026). An engine
+// faction makes one decision a category a turn (economy, army, research,
+// diplomacy), then one for each of its armies (expansion). An action is
+// scored once for every candidate it could apply to; the best pair at or
+// above the action's `threshold` wins. A candidate the rules would refuse
+// is never scored, so no number here can make a faction break a rule.
+// Every number is *chosen* (15.4); the campaign bands tune them (T5-031).
+{
+  id: "canaan:campaign_default",
+  scope: "campaign",
+  actions: [
+    // ---- expansion: where an army goes -------------------------------
+    {
+      name: "reinforce_threatened", kind: "defend_province", base: 1.6, threshold: 0.4,
+      considerations: [
+        { input: "threat", scale: 2, curve: { type: "linear", m: 1, b: 0 } },
+        { input: "march_turns", scale: 6, curve: { type: "linear", m: -0.8, b: 1 } },
+      ],
+    },
+    {
+      name: "fill_garrison", kind: "defend_province", base: 1.2, threshold: 0.3,
+      considerations: [
+        { input: "garrison_deficit", scale: 2, curve: { type: "linear", m: 0.5, b: 0.5 } },
+        { input: "garrison_deficit", curve: { type: "step", threshold: 0.5 } },
+        { input: "march_turns", scale: 6, curve: { type: "linear", m: -0.8, b: 1 } },
+      ],
+    },
+    {
+      name: "take_rebel_province", kind: "attack_province", base: 1.2, threshold: 0.3,
+      considerations: [
+        { input: "owner_is_rebels", curve: { type: "step", threshold: 0.5 } },
+        { input: "attack_odds", curve: { type: "logistic", k: 12, mid: 0.6 } },
+        { input: "march_turns", scale: 6, curve: { type: "linear", m: -0.8, b: 1 } },
+        { input: "province_value", scale: 400, curve: { type: "linear", m: 0.4, b: 0.6 } },
+        { input: "expansionism", curve: { type: "linear", m: 0.6, b: 0.7 } },
+      ],
+    },
+    {
+      name: "take_enemy_province", kind: "attack_province", base: 1.4, threshold: 0.3,
+      considerations: [
+        { input: "owner_is_rebels", curve: { type: "linear", m: -1, b: 1 } },
+        { input: "attack_odds", curve: { type: "logistic", k: 12, mid: 0.6 } },
+        { input: "march_turns", scale: 6, curve: { type: "linear", m: -0.8, b: 1 } },
+        { input: "province_value", scale: 400, curve: { type: "linear", m: 0.4, b: 0.6 } },
+        { input: "campaign_aggression", curve: { type: "linear", m: 0.6, b: 0.7 } },
+      ],
+    },
+    {
+      name: "join_army", kind: "merge_armies", base: 0.25, threshold: 0.1,
+      considerations: [
+        { input: "march_turns", scale: 6, curve: { type: "linear", m: -0.8, b: 1 } },
+      ],
+    },
+
+    // ---- army: recruiting and disbanding ----------------------------
+    {
+      name: "recruit", kind: "recruit", base: 1, threshold: 0.15,
+      considerations: [
+        { input: "army_shortfall", scale: 3, curve: { type: "linear", m: 0.7, b: 0.3 } },
+        { input: "army_shortfall", curve: { type: "step", threshold: 0.5 } },
+        { input: "composition_need", curve: { type: "linear", m: 0.6, b: 0.4 } },
+        { input: "affordable", scale: 3, curve: { type: "linear", m: 0.5, b: 0.5 } },
+      ],
+    },
+    {
+      name: "disband_unpaid", kind: "disband", base: 1, threshold: 0.1,
+      considerations: [
+        { input: "in_debt", curve: { type: "step", threshold: 0.5 } },
+        { input: "upkeep_share", curve: { type: "linear", m: 1, b: 0 } },
+      ],
+    },
+
+    // ---- economy: building and the tax level --------------------------
+    {
+      name: "lower_tax_for_order", kind: "set_tax", step: -1, base: 1.5, threshold: 0.3,
+      considerations: [
+        { input: "unrest", scale: 20, curve: { type: "linear", m: 0.5, b: 0.5 } },
+      ],
+    },
+    {
+      name: "raise_tax_in_debt", kind: "set_tax", step: 1, base: 1.4, threshold: 0.3,
+      considerations: [
+        { input: "in_debt", curve: { type: "step", threshold: 0.5 } },
+      ],
+    },
+    {
+      name: "raise_tax_for_gold", kind: "set_tax", step: 1, base: 0.5, threshold: 0.3,
+      considerations: [
+        { input: "greed", curve: { type: "logistic", k: 8, mid: 0.7 } },
+      ],
+    },
+    {
+      name: "build_for_income", kind: "build", base: 1, threshold: 0.25,
+      considerations: [
+        { input: "payback_turns", scale: 30, curve: { type: "linear", m: -0.8, b: 1 } },
+        { input: "greed", curve: { type: "linear", m: 0.4, b: 0.8 } },
+      ],
+    },
+    {
+      name: "build_for_need", kind: "build", base: 0.6, threshold: 0.25,
+      considerations: [
+        { input: "building_worth", curve: { type: "linear", m: 1, b: 0 } },
+        { input: "affordable", scale: 3, curve: { type: "linear", m: 1, b: 0 } },
+      ],
+    },
+
+    // ---- research: the bases are the weights of the categories --------
+    {
+      name: "research_military", kind: "research_category", category: "military", base: 1,
+      considerations: [
+        { input: "tech_cost", scale: 20, curve: { type: "linear", m: -0.5, b: 1 } },
+        { input: "campaign_aggression", curve: { type: "linear", m: 0.4, b: 0.8 } },
+      ],
+    },
+    {
+      name: "research_economic", kind: "research_category", category: "economic", base: 1,
+      considerations: [
+        { input: "tech_cost", scale: 20, curve: { type: "linear", m: -0.5, b: 1 } },
+        { input: "greed", curve: { type: "linear", m: 0.4, b: 0.8 } },
+      ],
+    },
+    {
+      name: "research_political", kind: "research_category", category: "political", base: 0.9,
+      considerations: [
+        { input: "tech_cost", scale: 20, curve: { type: "linear", m: -0.5, b: 1 } },
+        { input: "loyalty", curve: { type: "linear", m: 0.4, b: 0.8 } },
+      ],
+    },
+    {
+      // A technology of a category no action above names.
+      name: "research_anything", kind: "research_category", base: 0.5,
+      considerations: [
+        { input: "tech_cost", scale: 20, curve: { type: "linear", m: -0.5, b: 1 } },
+      ],
+    },
+
+    // ---- diplomacy ----------------------------------------------------
+    {
+      // Losing ground: it has lost a province in the war (decision of
+      // 2026-12-16). It offers the gold it can spare.
+      name: "sue_for_peace_losing", kind: "propose_peace", base: 1.4, threshold: 0.3,
+      considerations: [
+        { input: "war_losses", curve: { type: "step", threshold: 0.5 } },
+        { input: "war_gains", scale: 3, curve: { type: "linear", m: -1, b: 1 } },
+      ],
+    },
+    {
+      // Outmatched: its strength is well below the enemy's.
+      name: "sue_for_peace_outmatched", kind: "propose_peace", base: 1.2, threshold: 0.3,
+      considerations: [
+        { input: "power_ratio", curve: { type: "linear", m: -1.5, b: 1.2 } },
+      ],
+    },
+    {
+      // Weary: the war has dragged on with nothing taken.
+      name: "sue_for_peace_weary", kind: "propose_peace", base: 1, threshold: 0.45,
+      considerations: [
+        { input: "war_turns", scale: 20, curve: { type: "logistic", k: 8, mid: 0.5 } },
+        { input: "war_gains", curve: { type: "linear", m: -1, b: 1 } },
+      ],
+    },
+    {
+      name: "declare_war", kind: "declare_war", base: 1, threshold: 0.2, noise: 0.3,
+      considerations: [
+        { input: "borders", curve: { type: "step", threshold: 0.5 } },
+        { input: "campaign_aggression", curve: { type: "logistic", k: 6, mid: 0.5 } },
+        { input: "power_ratio", scale: 2, curve: { type: "logistic", k: 6, mid: 0.4 } },
+        { input: "attitude", curve: { type: "logistic", k: -30, mid: 0.45 } },
+        { input: "wars_now", scale: 2, curve: { type: "linear", m: -1, b: 1 } },
+      ],
+    },
+    {
+      // Loyalty decides (decision of 2026-12-16): at 0.5 only a trade
+      // partner it dislikes and far outmatches; from about 0.63 never.
+      name: "break_trade", kind: "break_treaty", treaty: "trade", base: 2, threshold: 0.15,
+      considerations: [
+        { input: "borders", curve: { type: "step", threshold: 0.5 } },
+        { input: "loyalty", curve: { type: "linear", m: -1.6, b: 1 } },
+        { input: "attitude", curve: { type: "linear", m: -2, b: 1 } },
+        { input: "power_ratio", scale: 4, curve: { type: "logistic", k: 6, mid: 0.5 } },
+      ],
+    },
+    {
+      // An alliance is betrayed only at low loyalty: never from 0.32 up.
+      name: "break_alliance", kind: "break_treaty", treaty: "alliance", base: 2, threshold: 0.15,
+      considerations: [
+        { input: "borders", curve: { type: "step", threshold: 0.5 } },
+        { input: "loyalty", curve: { type: "linear", m: -3.2, b: 1 } },
+        { input: "attitude", curve: { type: "linear", m: -2, b: 1 } },
+        { input: "power_ratio", scale: 4, curve: { type: "logistic", k: 6, mid: 0.5 } },
+      ],
+    },
+    {
+      name: "propose_trade", kind: "propose_trade", base: 1, threshold: 0.3,
+      considerations: [
+        { input: "trade_gain", scale: 100, curve: { type: "linear", m: 0.5, b: 0.5 } },
+        { input: "greed", curve: { type: "linear", m: 0.5, b: 0.5 } },
+      ],
+    },
+    {
+      name: "propose_alliance", kind: "propose_alliance", base: 0.8, threshold: 0.35,
+      considerations: [
+        { input: "attitude", curve: { type: "logistic", k: 8, mid: 0.6 } },
+        { input: "loyalty", curve: { type: "linear", m: 0.5, b: 0.5 } },
+      ],
+    },
+  ],
+}

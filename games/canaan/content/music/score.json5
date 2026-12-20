@@ -1,0 +1,21 @@
+// The game's music (schema docs/schemas/music-set.schema.json; Modding SDK
+// §4.16): a piece for each of the six states, WAV paths under assets/,
+// each rendered by `il_cli assets gen` from its recipe under
+// assets_src/music/. The two battle pieces share a mode and a tempo, so
+// the calm one passes into the fight and back.
+{
+  id: "canaan:score",
+  states: {
+    menu: ["music/the_land.wav"],
+    campaign: ["music/the_camp.wav"],
+    battle_calm: ["music/before_the_host.wav"],
+    battle_fight: ["music/the_shout.wav"],
+    victory: ["music/song_of_victory.wav"],
+    defeat: ["music/lament.wav"],
+  },
+  crossfade_ms: 2500,
+  fight_on: 120,
+  fight_off: 30,
+  calm_hold_ms: 8000,
+  gain: 0.7,
+}

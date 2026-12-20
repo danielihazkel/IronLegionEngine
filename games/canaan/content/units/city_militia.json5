@@ -1,0 +1,48 @@
+// canaan:city_militia: the men of a city of the land on its wall: a spear,
+// a wicker shield, a leather cap, no armour. Weaker than a city spearman of
+// Hazor and without his javelins or his drill. It is the garrison of every
+// city nobody has taken yet (SIM-CAMP-015), so its numbers decide how hard
+// the conquest is; a walled city has more regiments of it, not better ones.
+{
+  id: "canaan:city_militia",
+  name_key: "canaan.units.city_militia.name",
+  category: "infantry",
+
+  soldier_radius: 0.4,
+  mass: 78,
+  hp: 100,
+
+  speed_walk: 1.5,
+  speed_run: 3.8,
+  speed_march: 1.5,
+
+  attack: 24,
+  defence: 26,
+  armour: 2,
+  armour_penetration: 0,
+  damage: 26,
+  attack_interval_ticks: 32,
+  reach: 1.2,
+  charge_bonus: 0.2,
+  anti_cavalry_bonus: 0.2,
+  second_rank_attack: true,
+  shield: true,
+  frontal_arc_deg: 120,
+
+  morale_base: 50,
+  fatigue_rate_mult: 1.0,
+  los_radius: 200,
+
+  abilities: [],
+  formations: ["canaan:line", "canaan:column", "canaan:loose", "canaan:square"],
+
+  sprite_set: "canaan:sprites_city_militia",
+  sounds: {},
+
+  cost: 200,
+  upkeep: 30,
+  recruit_turns: 1,
+  regiment_size: 100,
+  tier: 1,
+  experience_tiers: [],
+}

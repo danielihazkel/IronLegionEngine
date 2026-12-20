@@ -1,0 +1,21 @@
+// The Tabernacle (schema docs/schemas/building.schema.json; Simulation
+// Spec SIM-CAMP-022): the holy place. While a faction holds the province
+// where it stands, every regiment of that faction starts its battles with
+// `battle_morale` more morale, wherever the battle is fought, its
+// garrisons too. It stands at Gilgal from the first turn (the campaign
+// map's start) and it stands for whoever holds Gilgal: Israel's while
+// Israel keeps its camp, the captor's the day the camp falls.
+//
+// Nobody builds a second one: `cultures` names a culture no faction has,
+// so `Build` is refused for all, and the one at Gilgal is the only one.
+{
+  id: "canaan:tabernacle",
+  name_key: "canaan.buildings.tabernacle.name",
+  description_key: "canaan.buildings.tabernacle.description",
+  chain: "tabernacle",
+  cost: 0,
+  build_turns: 1,
+  maintenance: 0,
+  cultures: ["none"],
+  effects: [{ kind: "battle_morale", value: 20 }, { kind: "public_order", value: 10 }],
+}

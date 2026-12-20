@@ -1,0 +1,31 @@
+// canaan:jordan_valley as a map script (Agent Interface Spec §8.4): the
+// battle map of the campaign's `valley` provinces. From the repository's
+// root:
+//
+//   il_cli map apply games/canaan/maps_src/jordan_valley.json5 --out games/canaan --content-root games/canaan
+{
+  map: { new: { id: "canaan:jordan_valley", size: [800, 640], height_cell: 4, base_zone: "canaan:open" } },
+  header: [
+    "Made by `il_cli map apply maps_src/jordan_valley.json5`; change the",
+    "script and apply it again rather than editing this file.",
+    "800 x 640 m, the plain of the Jordan by Jericho: flat ground between",
+    "the river's thickets in the east and the first rise of the hills in",
+    "the west, palm groves on both flanks and the road up the valley.",
+  ],
+  ops: [
+    { op: "hill", at: [400, 320], radius: 5000, height: 3, falloff: "constant" },
+    { op: "noise", seed: 21, amplitude: 0.8, scale: 200 },
+    // The first rise of the hill country, along the west edge.
+    { op: "ridge", points: [[0, 0], [20, 320], [0, 640]], radius: 130, height: 9 },
+    // Palm groves on the flanks; the middle is open.
+    { op: "zone_paint", zone: "canaan:forest", radius: 38, from: [120, 290], to: [150, 360], steps: 6, dt: 0.05 },
+    { op: "zone_paint", zone: "canaan:forest", radius: 42, from: [690, 250], to: [700, 400], steps: 8, dt: 0.05 },
+    // The valley road, south to north.
+    { op: "road", zone: "canaan:road", width: 8, points: [[400, 0], [410, 320], [400, 640]] },
+    // Side 0 in the south, side 1 in the north; the new map's
+    // reinforcement edges (side 0 south, side 1 north) stay.
+    { op: "deployment", side: 0, points: [[80, 30], [720, 30], [720, 150], [80, 150]] },
+    { op: "deployment", side: 1, points: [[80, 490], [720, 490], [720, 610], [80, 610]] },
+    { op: "meta", name_key: "canaan.maps.jordan_valley.name", tags: ["valley"], weather: ["clear", "rain"] },
+  ],
+}

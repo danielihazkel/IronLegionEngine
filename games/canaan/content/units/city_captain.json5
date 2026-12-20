@@ -1,0 +1,46 @@
+// canaan:city_captain: the king of a city of the land, or his captain
+// (category `general`): he leads its garrison from among the militia, and
+// the army of a city that rises again.
+{
+  id: "canaan:city_captain",
+  name_key: "canaan.units.city_captain.name",
+  category: "general",
+
+  soldier_radius: 0.4,
+  mass: 85,
+  hp: 120,
+
+  speed_walk: 1.5,
+  speed_run: 3.8,
+  speed_march: 1.5,
+
+  attack: 38,
+  defence: 34,
+  armour: 10,
+  armour_penetration: 0,
+  damage: 30,
+  attack_interval_ticks: 22,
+  reach: 0.6,
+  charge_bonus: 0.2,
+  anti_cavalry_bonus: 0,
+  second_rank_attack: false,
+  shield: true,
+  frontal_arc_deg: 120,
+
+  morale_base: 75,
+  fatigue_rate_mult: 1.0,
+  los_radius: 250,
+
+  abilities: [],
+  formations: ["canaan:line", "canaan:column", "canaan:loose"],
+
+  sprite_set: "canaan:sprites_city_captain",
+  sounds: {},
+
+  cost: 1000,
+  upkeep: 100,
+  recruit_turns: 4,
+  regiment_size: 1,
+  tier: 3,
+  experience_tiers: [],
+}

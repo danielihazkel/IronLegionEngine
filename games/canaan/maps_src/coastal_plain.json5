@@ -1,0 +1,26 @@
+// canaan:coastal_plain as a map script (Agent Interface Spec §8.4): the
+// battle map of the campaign's `plain` provinces. From the repository's
+// root:
+//
+//   il_cli map apply games/canaan/maps_src/coastal_plain.json5 --out games/canaan --content-root games/canaan
+{
+  map: { new: { id: "canaan:coastal_plain", size: [800, 640], height_cell: 4, base_zone: "canaan:open" } },
+  header: [
+    "Made by `il_cli map apply maps_src/coastal_plain.json5`; change the",
+    "script and apply it again rather than editing this file.",
+    "800 x 640 m, the plain by the sea and the valley of Jezreel: open,",
+    "nearly level ground where chariots run, a line of low dunes along the",
+    "west and the way of the sea through the middle.",
+  ],
+  ops: [
+    { op: "hill", at: [400, 320], radius: 5000, height: 3, falloff: "constant" },
+    { op: "noise", seed: 63, amplitude: 1.0, scale: 260 },
+    // The dunes toward the sea.
+    { op: "ridge", points: [[40, 0], [70, 300], [30, 640]], radius: 70, height: 5 },
+    // The way of the sea.
+    { op: "road", zone: "canaan:road", width: 8, points: [[380, 0], [400, 640]] },
+    { op: "deployment", side: 0, points: [[80, 30], [720, 30], [720, 150], [80, 150]] },
+    { op: "deployment", side: 1, points: [[80, 490], [720, 490], [720, 610], [80, 610]] },
+    { op: "meta", name_key: "canaan.maps.coastal_plain.name", tags: ["plain"], weather: ["clear", "rain", "fog"] },
+  ],
+}

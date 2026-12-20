@@ -1,0 +1,59 @@
+// The holy place, its first half (the campaign brief, "What the engine
+// lacks"): a fight Israel loses more often than not without the
+// Tabernacle. The men of a city, 175 of them in two regiments, come out
+// upon 160 tribal spearmen at close quarters in the hill country: the
+// lines stand 48 m apart when it begins and both go straight in. Without
+// the Tabernacle the spearmen start Unsettled at 55 and break first; with
+// it they start Steady at 75 and the militia breaks.
+// with_the_tabernacle.json5
+// is this fight with the Tabernacle held: keep the two alike but for
+// `morale_mod`.
+//
+//   il_cli bands games/canaan/scenarios/bands --content-root games/canaan --jobs 8
+//
+// Why at close quarters: `battle_morale` moves where a regiment's morale
+// starts (SIM-CAMP-022, SIM-MOR-001), and a regiment that walks for a
+// quarter of a minute with no enemy within 60 m has recovered to 100
+// whatever it started with (SIM-MOR-024). The Tabernacle tells in the
+// fight that begins at once, which is this one. Neither general is near
+// (each side must have one: each stands with a few men 250 m off, outside
+// his aura, and takes no part), so nothing but the fight moves morale.
+//
+// RegimentIds: tribal spearmen 0, Joshua's guard 1, city militia 2 and 3,
+// the king of the city's men 4.
+{
+  map_id: "canaan:hill_country",
+  seed: 0,
+  determinism: { ticks: 1500, snapshot_at: 700 },
+  sides: [
+    {
+      faction: "canaan:israel", player: 0, deployment_zone: 0,
+      general: { unit_type: "canaan:joshua", rank: 4, name_key: "canaan.generals.joshua", bodyguard: 3 },
+      regiments: [
+        { id: 1, unit_type: "canaan:tribal_spearman", count: 160, formation: "canaan:line", position: [400, 296], facing_deg: 90 },
+        { id: 3, unit_type: "canaan:joshua_guard", count: 20, formation: "canaan:line", position: [120, 60], facing_deg: 90 },
+      ],
+    },
+    {
+      faction: "canaan:cities", player: 1, deployment_zone: 1,
+      general: { unit_type: "canaan:city_captain", rank: 0, bodyguard: 7 },
+      regiments: [
+        { id: 4, unit_type: "canaan:city_militia", count: 100, formation: "canaan:line", position: [370, 344], facing_deg: 270 },
+        { id: 5, unit_type: "canaan:city_militia", count: 75, formation: "canaan:line", position: [430, 344], facing_deg: 270 },
+        { id: 7, unit_type: "canaan:city_militia", count: 20, formation: "canaan:line", position: [680, 600], facing_deg: 270 },
+      ],
+    },
+  ],
+  commands: [
+    { tick: 1, player: 0, seq: 0, kind: { AttackRegiment: { regiments: [0], target: 2 } } },
+    { tick: 1, player: 1, seq: 0, kind: { AttackRegiment: { regiments: [2, 3], target: 0 } } },
+  ],
+  bands: {
+    seeds: 50,
+    seed_base: 1000,
+    tick_limit: 6000,
+    assertions: [
+      { name: "Israel wins without the Tabernacle", kind: "winner", side: 0, min_fraction: 0.0, max_fraction: 0.48 },
+    ],
+  },
+}

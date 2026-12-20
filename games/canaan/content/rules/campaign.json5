@@ -1,0 +1,91 @@
+// From the flagship's game/content/rules/campaign.json5, as `il_cli new game` found it: yours to change.
+// Campaign tunables (Simulation Spec §15.1): the spec's defaults, the
+// starting points the campaign bands tune (T5-031).
+{
+  // SIM-CAMP-003, 005: the calendar and the end.
+  turns_per_year: 4,
+  winter_attrition: 0.05,
+  // The flagship's is 0.5: of fifteen provinces that is eight, a few years'
+  // work for Israel, and the brief wants nobody to have won by turn 40.
+  victory_province_share: 0.8,
+  default_treasury: 1000,
+
+  // SIM-CAMP-011, 012: movement and battles joined.
+  base_movement: 300,
+  no_road_mult: 1.5,
+  river_crossing_mult: 1.5,
+  mountain_pass_mult: 2,
+  max_regiments_per_army: 20,
+  reinforce_delay_ticks: 600,
+
+  // SIM-CAMP-015: the garrison, by settlement tier.
+  // A camp (tier 1) has none: Gilgal is the only one, and the brief gives
+  // it no garrison. A city has two regiments and a great city four, and
+  // its walls add two, four or six (buildings/walls.json5): ten regiments
+  // of militia hold Jerusalem and Megiddo, and of spearmen Hazor.
+  garrison_per_tier: [0, 2, 4],
+
+  // SIM-CAMP-020, 021: income and expenses. Tax levels 0, 1, 2.
+  tax_rate: [0.008, 0.012, 0.016],
+  tax_default_level: 1,
+  trade_rate: 0.25,
+  upkeep_growth: 0.02,
+  free_upkeep: 10,
+  debt_morale: 10,
+
+  // SIM-CAMP-023: public order and rebellions.
+  order_base: 20,
+  tax_unrest: [-10, 0, 15],
+  garrison_wanted: [0, 1, 2],   // the flagship's is [1, 2, 3]: a camp wants none, and walls count (SIM-CAMP-015)
+  garrison_unrest: 10,
+  capture_unrest: 30,
+  capture_unrest_turns: 4,
+  rebel_turns: 3,
+  rebel_size_per_pop: 0.02,
+  rebel_max_regiments: 6,
+
+  // SIM-CAMP-024: population.
+  base_growth: 0.01,
+  tax_growth: [-0.005, 0, 0.01],
+  population_cap: [15000, 50000, 200000],
+
+  // SIM-CAMP-040..043: research, recruitment, experience, replenishment.
+  research_base: 1,
+  recruit_tier_base: 1,
+  recruit_slots_base: 1,
+  general_max_rank: 5,
+  wins_per_rank: 2,
+  exp_per_level: 3,
+  replenish_rate: 0.1,
+
+  // SIM-CAMP-044: a battle the campaign sets up. Seasons: spring,
+  // summer, autumn, winter.
+  battle_time_limit: 48000,
+  ransom_per_rank: 100,
+  // The land's year: the latter rains of spring, a summer with no rain at
+  // all (a mist over the marsh at most), the early rains of autumn, and a
+  // wet winter. In rain a sling stone and an arrow scatter by a third more
+  // and men tire a fifth faster; in fog nobody sees further than half his
+  // range (rules/weather.json5).
+  weather_by_season: [
+    { clear: 6, rain: 3, fog: 1 },
+    { clear: 9, rain: 0, fog: 1 },
+    { clear: 6, rain: 3, fog: 1 },
+    { clear: 3, rain: 5, fog: 2 },
+  ],
+
+  // SIM-CAMP-045: the statistical resolver.
+  autoresolve: {
+    k: 4,
+    general_bonus: 0.05,
+    defender_bonus: 0.1,
+    hills_bonus: 0.15,
+    river_bonus: 0.15,
+    winner_loss: 0.15,
+    loser_loss: 0.4,
+    loser_loss_max: 0.5,
+    fled_share: 0.3,
+    general_death_chance: 0.15,
+    max_ticks: 48000,
+  },
+}

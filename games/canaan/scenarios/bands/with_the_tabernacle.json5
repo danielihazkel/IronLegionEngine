@@ -1,0 +1,50 @@
+// The holy place, its second half (the campaign brief, "What the engine
+// lacks"): the fight of without_the_tabernacle.json5 with the Tabernacle
+// held, which Israel wins more often than not. The one difference is
+// `morale_mod: 20` on every regiment of Israel's: what the campaign gives
+// the regiments of the faction that holds Gilgal, the `battle_morale` of
+// canaan:tabernacle (content/buildings/tabernacle.json5; SIM-CAMP-022).
+// Keep the two files alike but for that, and that number the building's.
+//
+// The rule that holds it is the engine's building effect `battle_morale`
+// (il_sim_campaign, battle::tests::a_holy_place_gives_morale_to_the_
+// regiments_of_whoever_holds_its_province).
+//
+// RegimentIds: tribal spearmen 0, Joshua's guard 1, city militia 2 and 3,
+// the king of the city's men 4.
+{
+  map_id: "canaan:hill_country",
+  seed: 0,
+  determinism: { ticks: 1500, snapshot_at: 700 },
+  sides: [
+    {
+      faction: "canaan:israel", player: 0, deployment_zone: 0,
+      general: { unit_type: "canaan:joshua", rank: 4, name_key: "canaan.generals.joshua", bodyguard: 3 },
+      regiments: [
+        { id: 1, unit_type: "canaan:tribal_spearman", count: 160, formation: "canaan:line", position: [400, 296], facing_deg: 90, morale_mod: 20 },
+        { id: 3, unit_type: "canaan:joshua_guard", count: 20, formation: "canaan:line", position: [120, 60], facing_deg: 90, morale_mod: 20 },
+      ],
+    },
+    {
+      faction: "canaan:cities", player: 1, deployment_zone: 1,
+      general: { unit_type: "canaan:city_captain", rank: 0, bodyguard: 7 },
+      regiments: [
+        { id: 4, unit_type: "canaan:city_militia", count: 100, formation: "canaan:line", position: [370, 344], facing_deg: 270 },
+        { id: 5, unit_type: "canaan:city_militia", count: 75, formation: "canaan:line", position: [430, 344], facing_deg: 270 },
+        { id: 7, unit_type: "canaan:city_militia", count: 20, formation: "canaan:line", position: [680, 600], facing_deg: 270 },
+      ],
+    },
+  ],
+  commands: [
+    { tick: 1, player: 0, seq: 0, kind: { AttackRegiment: { regiments: [0], target: 2 } } },
+    { tick: 1, player: 1, seq: 0, kind: { AttackRegiment: { regiments: [2, 3], target: 0 } } },
+  ],
+  bands: {
+    seeds: 50,
+    seed_base: 1000,
+    tick_limit: 6000,
+    assertions: [
+      { name: "Israel wins with the Tabernacle", kind: "winner", side: 0, min_fraction: 0.52 },
+    ],
+  },
+}
