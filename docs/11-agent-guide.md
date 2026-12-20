@@ -209,7 +209,7 @@ The push starts CI: the guard on Windows and on Linux. The nightly accepts every
 | `il_cli autoresolve games/demo/scenarios/first_battle.json5 --content-root games/demo`, `il_cli replay target/demo.ilrp --verify` | a battle to its result; a replay checked | 5 |
 | `il_cli play --content-root games/demo` | a battle by lines on standard input | 5c |
 | `il_cli inspect games/demo/scenarios/first_battle.json5 --content-root games/demo --at-tick 100`, `il_cli plot games/demo/scenarios/first_battle.json5 --content-root games/demo --at-tick 100 --strip 3 --fog 0 --out target/plot/strip.png` | state, events and traces; a picture without a GPU | 5d |
-| `il_cli bands --content-root games/demo`, `il_cli sweep games/demo/scenarios/first_battle.json5 --content-root games/demo --seeds 2` | outcome bands; a change over seeds | 5, 5e |
+| `il_cli bands --content-root games/demo`, `il_cli sweep games/demo/scenarios/first_battle.json5 --content-root games/demo --seeds 2` | outcome bands (a folder or one file); a change over seeds | 5, 5e |
 | `il_cli bench --scenario games/demo/scenarios/first_battle.json5 --content-root games/demo --ticks 300` | stage timings | 5 |
 | `il_cli accept games/demo --only strings`, `il_cli guard --only dep_rules` | is the game complete; is the engine whole | 5k, 5l |
 | `il_cli genart --content-root games/demo`, `il_cli gensound --content-root games/demo`, `il_cli genmap --content-root games/demo --id demo:plain --preset plains` | the older generators; prefer recipes and map scripts | 5 |

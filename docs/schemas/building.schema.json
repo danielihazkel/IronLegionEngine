@@ -52,7 +52,7 @@
             "research",
             "battle_morale"
           ],
-          "description": "recruit_tier: units of tier up to the value may be recruited here (the greatest counts). recruit_slots: more recruitments at once. tax_mult and production: multiplied into the province's tax and goods. growth: added to its growth rate, a fraction a turn. public_order: points added. garrison: regiments added to the garrison. research: points a turn for the faction. battle_morale: morale points every regiment of the faction that holds the province starts its battles with, armies and garrisons, wherever they fight; it works for whoever holds the province."
+          "description": "recruit_tier: units of tier up to the value may be recruited here (the greatest counts). recruit_slots: more recruitments at once. tax_mult and production: multiplied into the province's tax and goods. growth: added to its growth rate, a fraction a turn. public_order: points added. garrison: regiments added to the garrison. research: points a turn for the faction. battle_morale: morale points every regiment of the faction that holds the province starts its battles with, armies and garrisons, wherever they fight; it works for whoever holds the province. It moves the morale a regiment starts with and nothing after: a regiment with no enemy near recovers to its ceiling, so the effect tells in a fight joined soon and is gone in one that opens far apart."
         },
         "value": {
           "type": "number",
