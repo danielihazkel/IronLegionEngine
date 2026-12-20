@@ -294,7 +294,43 @@ by technology, which were there before. To make a holy place tell in every battl
 have to carry the modifier as a morale ceiling or a standing factor, a change to SIM-MOR that moves
 flagship goldens; I did not make it under this brief and say so here rather than tune a band around it.
 
-## Friction
+- `eb18bc4` **T5-072: The engine's tests count the proof game's five maps**. A records test expected
+  one scripted map in `games/canaan`; the first guard run found it, and a clippy lint in the test
+  changed by `79b991e`.
+
+## State (the campaign)
+
+The last run of each, all on 2026-12-20:
+
+- `il_cli accept games/canaan --brief-manifest docs/briefs/canaan.accept.json5`: accepted, all seventeen
+  checks pass, on the tree committed as `182ec89`. Bands: 8 files over 50 seeds, 10 assertions held
+  (the first brief's six files among them, and the Tabernacle's two); captures 10 of 10; app scripts 2
+  of 2 (67 steps); the campaign's battle resolved three ways; campaign bands 5 held; brief: 18 minimums
+  in 2 briefs, 0 not reached.
+- `il_cli campaign bands --jobs 8 --content-root games/canaan` (release), twenty seeds of forty turns:
+  Israel takes a province by turn 10 in 19 of 20 (asked 16); neither power destroyed before turn 20 in
+  20 (asked 18); the powers at war by turn 40 in 19 (asked 15); nobody has won before turn 40 in 19
+  (asked 18); no order refused in 20 of 20. A seed averages 11.3 captures; at turn 40 Israel holds 8.3
+  provinces, Hazor 6.7, the cities none; one seed of twenty is won by turn 40.
+- `il_cli guard` (`cargo run --release -q -p il_cli -- guard`): the first run failed two steps (clippy,
+  tests: the two things `eb18bc4` mends); the second, on `eb18bc4`, passed: 9 steps in 3,289 s, the hash
+  goldens unchanged. Its bench step passed with 39 "slower than the baseline" warnings, the whole tick
+  75 to 100% slower: the machine was also running other work, and the guard says timings mean something
+  only on the machine the baseline was recorded on. No commit of this branch touches `il_sim_battle`.
+- CI on the branch `game/canaan-campaign`: run 50600763714 on `eb18bc4`: success in every job (guard
+  headless on Linux, guard graphics on Linux with the software adapter, guard on Windows, the comparison
+  of the Windows and Linux hash logs).
+- The nightly workflow dispatched on the branch: run 50600767343 on `eb18bc4`: success in every job
+  (scenario bands on Windows, acceptance on Windows and on Linux).
+
+The commit after `eb18bc4` changes only this report; its push starts one more CI run, whose id this file
+cannot hold.
+
+Not done here: the box of T5-072 in `docs/09-tasks-phase-3-5.md` is not ticked: its Done when also asks
+for what is the owner's to make (the exported session). And the limit of `battle_morale` written above
+stands: in the campaign as it plays, the Tabernacle's morale is mostly spent before the lines meet.
+
+## Friction (the campaign)
 
 - **`new campaign` refused the game** because its only map had no reinforcement edges; the message
   said so, and the answer was four new maps, which the brief wanted anyway.
