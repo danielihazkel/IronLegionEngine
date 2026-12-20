@@ -217,23 +217,20 @@ fn a_campaign_map_without_the_campaigns_rules_is_refused() {
 fn games_without_a_campaign_load_and_hash_as_they_did() {
     // games/canaan was the second of these until it gained its campaign
     // (T5-072).
-    for (roots, hash) in [(
-        vec![
-            "tests/mods/sdk_example/rome",
-            "tests/mods/sdk_example/mymod",
-        ],
-        0x76eb_0e51_62a0_2364_u64,
-    )] {
-        let regs = load(&roots).unwrap_or_else(|d| panic!("{roots:?}: {d}"));
-        assert!(regs.rules.campaign.is_none(), "{roots:?}");
-        assert!(regs.rules.diplomacy.is_none(), "{roots:?}");
-        assert!(regs.rules.weather.is_none(), "{roots:?}");
-        assert!(regs.technologies.is_empty() && regs.buildings.is_empty());
-        assert!(regs.campaign_maps.is_empty() && regs.music_sets.is_empty());
-        assert_eq!(
-            regs.content_registry_hash, hash,
-            "{roots:?}: {:016x}",
-            regs.content_registry_hash
-        );
-    }
+    let roots = vec![
+        "tests/mods/sdk_example/rome",
+        "tests/mods/sdk_example/mymod",
+    ];
+    let hash = 0x76eb_0e51_62a0_2364_u64;
+    let regs = load(&roots).unwrap_or_else(|d| panic!("{roots:?}: {d}"));
+    assert!(regs.rules.campaign.is_none(), "{roots:?}");
+    assert!(regs.rules.diplomacy.is_none(), "{roots:?}");
+    assert!(regs.rules.weather.is_none(), "{roots:?}");
+    assert!(regs.technologies.is_empty() && regs.buildings.is_empty());
+    assert!(regs.campaign_maps.is_empty() && regs.music_sets.is_empty());
+    assert_eq!(
+        regs.content_registry_hash, hash,
+        "{roots:?}: {:016x}",
+        regs.content_registry_hash
+    );
 }
