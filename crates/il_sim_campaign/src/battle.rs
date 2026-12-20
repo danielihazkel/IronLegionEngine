@@ -274,13 +274,27 @@ impl CampaignWorld {
         }
     }
 
+    /// SIM-CAMP-022: the `battle_morale` of the buildings standing in the
+    /// provinces a faction holds, summed and rounded to the nearest whole. A
+    /// captured building works for its new holder.
+    pub fn building_morale_mod(&self, faction: FactionId) -> i16 {
+        let sum: i128 = self
+            .provinces()
+            .iter()
+            .filter(|p| p.owner == faction)
+            .map(|p| self.building_sum(p.id, BuildingEffectKind::BattleMorale))
+            .sum();
+        crate::economy::whole(sum).clamp(-1000, 1000) as i16
+    }
+
     /// What a faction's regiments carry into a battle on top of their
-    /// own morale: the debt's cost and its technologies' `morale`
-    /// (SIM-CAMP-021, 040).
+    /// own morale: the debt's cost, its technologies' `morale` and its
+    /// buildings' `battle_morale` (SIM-CAMP-021, 040, 022).
     pub fn morale_mod(&self, faction: FactionId) -> i16 {
         let learnt = crate::economy::whole(self.tech_sum(faction, il_data::FactionStat::Morale));
         self.debt_morale_mod(faction)
             .saturating_add(learnt.clamp(-1000, 1000) as i16)
+            .saturating_add(self.building_morale_mod(faction))
     }
 
     fn army_regiments(&self, army: &Army) -> Vec<RegimentSetup> {
@@ -709,6 +723,63 @@ mod tests {
             .collect();
         assert_eq!(own, [(Some(0), debt), (Some(2), debt)]);
         assert!(setup.sides[1].regiments.iter().all(|r| r.morale_mod == 0));
+    }
+
+    /// T5-072 (SIM-CAMP-022): a holy place. The `battle_morale` of a
+    /// building rides into battle with every regiment of the faction that
+    /// holds its province, an army's and a garrison's, beside the debt's
+    /// term; when the province falls it is the new holder's.
+    #[test]
+    fn a_holy_place_gives_morale_to_the_regiments_of_whoever_holds_its_province() {
+        use crate::economy::tests::{flagship, id, province};
+        let mut w = flagship();
+        let (rome, greece) = (FactionId(0), FactionId(1));
+        let latium = province(&w, "latium");
+        assert_eq!(w.provinces[usize::from(latium.0)].owner, rome);
+        assert_eq!((w.morale_mod(rome), w.morale_mod(greece)), (0, 0));
+
+        let shrine = w
+            .regs
+            .buildings
+            .lookup(&id("ck:shrine"))
+            .expect("the shrine");
+        w.provinces[usize::from(latium.0)].buildings.push(shrine);
+        assert_eq!(w.building_morale_mod(rome), 8);
+        assert_eq!((w.morale_mod(rome), w.morale_mod(greece)), (8, 0));
+
+        // Every regiment of the holder: each of its armies, wherever it
+        // stands, and the garrison of each of its towns.
+        let armies: Vec<crate::Army> = w.armies().filter(|a| a.faction == rome).cloned().collect();
+        assert!(!armies.is_empty());
+        for army in &armies {
+            let regiments = w.army_regiments(army);
+            assert!(!regiments.is_empty() && regiments.iter().all(|r| r.morale_mod == 8));
+        }
+        let garrison = w.garrison_setup(latium);
+        assert!(!garrison.is_empty() && garrison.iter().all(|r| r.morale_mod == 8));
+        let other = w
+            .armies()
+            .find(|a| a.faction == greece)
+            .expect("a Greek army")
+            .clone();
+        assert!(w.army_regiments(&other).iter().all(|r| r.morale_mod == 0));
+
+        // Beside the debt (SIM-CAMP-021), not in its place.
+        w.factions[usize::from(rome.0)].treasury = -1;
+        assert_eq!(w.morale_mod(rome), 8 - w.rules().debt_morale);
+        w.factions[usize::from(rome.0)].treasury = 0;
+
+        // Two of them add up.
+        w.provinces[usize::from(latium.0)].buildings.push(shrine);
+        assert_eq!(w.morale_mod(rome), 16);
+        w.provinces[usize::from(latium.0)].buildings.pop();
+
+        // The province falls: the building stands for its new holder.
+        let mut events = Vec::new();
+        w.capture(latium, greece, &mut events);
+        assert_eq!((w.morale_mod(rome), w.morale_mod(greece)), (0, 8));
+        assert!(w.garrison_setup(latium).iter().all(|r| r.morale_mod == 8));
+        assert!(w.army_regiments(&other).iter().all(|r| r.morale_mod == 8));
     }
 
     #[test]

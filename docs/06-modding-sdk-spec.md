@@ -785,7 +785,7 @@ Schema: [`schemas/building.schema.json`](schemas/building.schema.json). Satisfie
 | `level` | i | 1 | Its place in the chain, 1 to 3. Level `n` needs a settlement of tier at least `n` and replaces the chain's level `n − 1`, which must stand there |
 | `cost`, `build_turns`, `maintenance` | i | required | Gold when ordered, turns to build, gold a turn while it stands |
 | `prerequisites` | [id] | `[]` | Buildings that must stand in the settlement and technologies the faction must know |
-| `effects` | [object] | `[]` | `{ kind, value }`: `recruit_tier` (units of `tier` up to the value may be recruited here; the greatest counts), `recruit_slots` (more recruitments at once), `tax_mult`, `production` (multiplied into the province's tax and goods), `growth`, `public_order`, `garrison` (regiments), `research` (points a turn) |
+| `effects` | [object] | `[]` | `{ kind, value }`: `recruit_tier` (units of `tier` up to the value may be recruited here; the greatest counts), `recruit_slots` (more recruitments at once), `tax_mult`, `production` (multiplied into the province's tax and goods), `growth`, `public_order`, `garrison` (regiments), `research` (points a turn), `battle_morale` (morale points every regiment of the faction that holds the province starts its battles with; a captured one works for its new holder) |
 | `cultures` | [string] | `[]` | Cultures that may build it; empty = all |
 
 ### 4.7 Maps — `content/maps/`
@@ -870,7 +870,7 @@ A scenario file (`tests/scenarios/*.json5`, `il_cli run`, `il_cli autoresolve`, 
 |---|---|---|---|
 | `map_id` | id | required | Map Content ID |
 | `seed` | i | required | RNG seed |
-| `weather`, `time_of_day` | enum, i | `clear`, 12 | Inert until Phase 5 |
+| `weather`, `time_of_day` | enum, i | `clear`, 12 | `weather` (`clear`, `rain`, `fog`) sets the battle's sight, ranged scatter and fatigue from `rules/weather.json5` (SIM-WTH-001..003, T5-030); a campaign battle takes its season's. `time_of_day` is carried and read by nothing yet |
 | `time_limit_ticks` | i | 48000 | Battle timer (SIM-FLOW-012) |
 | `reveal_deployment` | bool | false | Full visibility during the deployment (SIM-VIS-006) |
 | `victory.timeout_winner` | i | | The side that wins on the timer; without it the rules policy decides (SIM-FLOW-013) |

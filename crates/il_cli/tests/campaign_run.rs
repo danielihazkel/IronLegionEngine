@@ -206,16 +206,17 @@ fn a_map_the_content_has_not_is_named_with_what_it_has() {
             .contains("rome:mediterranean"),
         "{d}"
     );
-    // A game with no campaign says so.
+    // A game with no campaign says so (the SDK's example game of battles;
+    // games/canaan was that game until it gained a campaign, T5-072).
     let e = envelope(
         &[
             "campaign",
             "run",
-            "canaan:land",
+            "rome:land",
             "--turns",
             "2",
             "--content-root",
-            "games/canaan",
+            "tests/mods/sdk_example/rome",
         ],
         2,
     );

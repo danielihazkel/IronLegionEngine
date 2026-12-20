@@ -104,7 +104,7 @@ IronLegionEngine/
 
 ```mermaid
 flowchart TD
-    %% Solid edges exist at the end of Phase 1 (T1-083); dotted edges are crates and edges planned for later phases.
+    %% Solid edges are Cargo dependencies at the end of Phase 5 (T5-071). Dotted: `il_net`, a crate of Phase 8; `game/rules`, a placeholder until Phase 7 (T-12); a game's content, loaded at runtime.
     core[il_core]
     data[il_data] --> core
     simb[il_sim_battle] --> core
@@ -122,14 +122,14 @@ flowchart TD
     app -->|scenario loading| cli
     cli[il_cli] --> simb
     cli --> data
-    assets[il_assets] -.-> data
+    assets[il_assets] --> data
     cli --> assets
     mapedit[il_mapedit] --> simb
     mapedit --> data
     cli --> mapedit
     app --> assets
     benches[benches/] --> simb
-    benches -.->|dev: bench setups| cli
+    benches -->|bench setups| cli
     tests[tests/] --> cli
     tests --> simb
     tests --> data
@@ -137,25 +137,32 @@ flowchart TD
     ai[il_ai] --> core
     ai --> data
     simb --> ai
-    simc[il_sim_campaign] -.-> data
-    simc -.-> ai
-    simc -.->|BattleSetup / BattleResult types| simb
-    save[il_save] -.-> simb
-    save -.-> simc
-    audio[il_audio] -.-> core
+    simc[il_sim_campaign] --> core
+    simc --> data
+    simc --> ai
+    simc -->|BattleSetup / BattleResult types| simb
+    save[il_save] --> core
+    save --> data
+    save --> simb
+    save --> simc
+    audio[il_audio] --> core
+    audio --> data
+    audio -->|Events| simb
     net[il_net] -.-> simb
     editor[il_editor] --> ui
     editor --> render
     editor --> core
     editor --> data
     editor -->|NavGrid, LoadedMap| simb
-    app -.-> save
-    app -.-> audio
+    app --> save
+    app --> audio
     app -.-> net
     app --> editor
-    app -.-> simc
-    cli -.-> simc
-    cli -.-> save
+    app --> simc
+    cli --> simc
+    cli --> save
+    render -->|read-only CampaignView| simc
+    ui -->|read-only CampaignView, emits Commands| simc
     game_rules[game/rules] -.-> simb
     game_rules -.-> simc
 ```
@@ -419,7 +426,7 @@ Determinism rules for parallelism inside the sim (REQ-SIM-007, 008):
 | T-9 | Placeholder stages ran an empty system so the profiler showed every row (Stages 9, 10 and 15 got their systems in T2-020..022, Stage 11 in T2-031, Stages 13 and 14 in T2-040/041, Stages 8, 12 and 16 in T2-050..070, Stage 1 in T2-080) | Closed (T2-080) | il_sim_battle | Every stage holds real systems. |
 | T-10 | At 20k soldiers `Collision` (12.1 ms) and `SoldierSteering` (7.8 ms) sat over their Phase 3 budgets of 8 ms, and `Targeting` (3.0 ms at 20k with no enemy in sight) pays its per-soldier pass whether or not anyone fights (TDD budget table; T1-083, re-measured in T2-111) | Closed (T3-022, T3-023) | il_sim_battle | T3-022 brought Collision to 3.0 to 3.5 ms and SoldierSteering to 4.7 to 5.8 ms at 20k with every hash log unchanged (scratch buffers and a body table reused across ticks, a squared pre-check before the square root, an idle-pass exit, and the pair set narrowed to `2 r_max + 1 m` under a displacement guard that widens it when it cannot prove completeness; TDD §6.2). T3-023 made `melee_recount` walk the gated regiments' lists only and zero only the soldiers counted last tick (TDD §8.1); Stage 9 at 20k with no enemy in sight fell from 3.3 ms to the figure in the note under the TDD budget table. |
 | T-11 | Lint opt-outs: `il_render` (`unsafe_code = "deny"` for the wgpu surface, `float_arithmetic = "allow"`), `il_ui`, `il_audio`, `il_editor` (which also re-allows the filesystem in its own `clippy.toml`: it writes maps) and `il_app` (`float_arithmetic = "allow"`), `il_cli::genmap` (`float_arithmetic` allowed inside the module: terrain generation; `il_cli::gensound`'s opt-out went with its float DSP in T4-042 and `il_cli::genart`'s with its float rasteriser in T4-041, the sounds and the sprites being made by `il_assets` in integers); `il_cli::bench::StageTimer` allows `Instant::now`; `il_cli` carries its own `[lints]` table (`unsafe_code = "deny"`) for the one `#[allow(unsafe_code)]` Win32 call of `bench --memory` (T3-025) | Debt | presentation crates | Each carries its reason in the manifest or attribute; the render-side float allowance is by design (no sim arithmetic there). The unused `tracing` declaration in `il_sim_battle` was dropped in T3-001. |
-| T-12 | `game/rules` is an empty placeholder crate, so its §5.2 edges cannot be enforced yet (`il_sim_campaign` gained the campaign world's skeleton and its `il_core` / `il_data` / `il_sim_battle` edges in T5-020; `il_ai` gained its code and its `il_core` / `il_data` edges in T2-080; `il_save` gained the container, the replay and battle-save bodies and its `il_core` / `il_data` / `il_sim_battle` edges in T2-101; `il_audio` gained the router and the kira engine and its three edges in T2-100) | Debt | workspace | Filled by their phases; `dep_rules.rs` already lists them so the rules apply the moment they gain dependencies. |
+| T-12 | `game/rules` is an empty placeholder crate, so its two §5.2 edges cannot be enforced yet. Closed for every other crate the row once named: `il_sim_campaign` is whole since Phase 5 (T5-020 to T5-031) with its `il_core` / `il_data` / `il_ai` / `il_sim_battle` edges, `il_save` holds the campaign save beside the replay and the battle save (T2-101, T5-040), `il_ai` has its code since T2-080 and `il_audio` since T2-100; §5.2 draws them solid since T5-071 | Debt | workspace | `game/rules` is filled in Phase 7 with the event and mission traits (REQ-MOD-012); `dep_rules.rs` already lists it, so the rules apply the moment it gains a dependency. |
 | T-13 | Hot reload reads manifests at startup only (`ReloadEvent::ManifestIgnored`) and debounces by poll count (`QUIET_POLLS` = 6) rather than time | Debt | il_data | Acceptable for a dev feature; a manifest change needs a restart. |
 | T-14 | `TransferControl` from a player who does not own `from` is rejected as `WrongPhase` rather than a dedicated reason (noted in T2-050) | Debt | il_sim_battle | Give it a `NotOwner`-style reason when the multiplayer drop-to-AI path (Phase 8) needs to tell the two apart. |
 | T-15 | Two engine armies of 50 regiments never meet on the 1,600 m `rome:wide_field` (T3-024): each plan strikes the enemy line's edge away from the enemy cavalry (SIM-AI-011, T3-010), so with the cavalry on opposite wings the two lines slide to opposite ends of the field; with both cavalry wings on the same end the lines converge but never dress, because the plan's line width (`0.6 ×` the enemy frontage, about 300 m) gives 16 regiments of 200 no room to stand in their own formations and the forward lag never falls under `2 × line_tolerance`. On the 800 m test field the room caps the width and the double line folds it, which hid both. | Debt | il_sim_battle (`ai::army`) | The 20k fight bench uses a scripted attacker against the engine (the perf_10k shape). Candidates for a later AI task: size the line from the own regiments' formation widths (or set their ranks to fit the slots) and take the strike side from the enemy centroid when the lines are narrower than the field; both are rule changes to SIM-AI-011 and go through the bands. |

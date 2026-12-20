@@ -40,8 +40,10 @@
   sprite_set: "canaan:sprites_tribal_spearman",
   sounds: {},
 
+  // The campaign: a tribal levy feeds itself, so the host that crossed the
+  // Jordan can be kept on the little that Gilgal brings in.
   cost: 250,
-  upkeep: 40,
+  upkeep: 14,
   recruit_turns: 1,
   regiment_size: 160,
   tier: 1,

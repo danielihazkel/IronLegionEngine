@@ -14,7 +14,10 @@
     "canaan:hazor_guard",
     "canaan:jabin",
   ],
-  ai_profile: "canaan:hazor_ai",
+  ai_profile: "canaan:canaan_campaign_ai",
+  // On the campaign map (SIM-CAMP-031, 050): guarded. Hazor is rich, keeps
+  // its walls manned and is slow to leave them.
+  diplomacy_personality: { aggression: 0.35, loyalty: 0.6, greed: 0.8, expansionism: 0.3 },
   sound_set: "canaan:battle",
   tech_tree: "canaan:canaan_tree",
 }

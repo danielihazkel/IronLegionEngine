@@ -1,0 +1,17 @@
+// The cities of the land: every walled city west of the Jordan has its own
+// king, and none of them is a power. This is the faction the campaign's
+// start names as `rebels` (Simulation Spec SIM-CAMP-005): it holds every
+// province neither Israel nor Hazor starts with, nobody plays it, the
+// engine included, it never marches and it signs nothing. Its garrisons
+// are its militia (its cheapest unit), led by a city's captain.
+{
+  id: "canaan:cities",
+  name_key: "canaan.factions.cities.name",
+  culture: "canaanite",
+  colour_primary: "#f0c828",
+  colour_secondary: "#f3ecd8",
+  units: ["canaan:city_militia", "canaan:city_captain"],
+  ai_profile: "canaan:hazor_ai",
+  sound_set: "canaan:battle",
+  tech_tree: "canaan:cities_tree",
+}

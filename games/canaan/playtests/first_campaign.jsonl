@@ -1,0 +1,14 @@
+{"id": 1, "request": "load", "campaign": "canaan:land", "faction": "canaan:israel", "seed": 1}
+{"id": 2, "request": "observe", "as": "canaan:israel"}
+{"id": 3, "request": "command", "faction": "canaan:israel", "kind": {"MoveArmy": {"army": 0, "to": "jericho"}}}
+{"id": 4, "request": "end_turn"}
+{"id": 5, "request": "observe", "as": "canaan:israel"}
+{"id": 6, "request": "snapshot", "name": "before_jericho"}
+{"id": 7, "request": "resolve", "mode": "Statistical"}
+{"id": 8, "request": "end_turn"}
+{"id": 9, "request": "observe", "as": "canaan:israel"}
+{"id": 10, "request": "restore", "name": "before_jericho"}
+{"id": 11, "request": "resolve", "mode": "Simulated"}
+{"id": 12, "request": "end_turn"}
+{"id": 13, "request": "observe", "as": "canaan:israel"}
+{"id": 14, "request": "quit"}

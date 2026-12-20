@@ -1,0 +1,30 @@
+// canaan:hill_country as a map script (Agent Interface Spec §8.4): the
+// battle map of the campaign's `hills` provinces. From the repository's
+// root:
+//
+//   il_cli map apply games/canaan/maps_src/hill_country.json5 --out games/canaan --content-root games/canaan
+{
+  map: { new: { id: "canaan:hill_country", size: [800, 640], height_cell: 4, base_zone: "canaan:open" } },
+  header: [
+    "Made by `il_cli map apply maps_src/hill_country.json5`; change the",
+    "script and apply it again rather than editing this file.",
+    "800 x 640 m, the hill country of Ai, Gibeon and Hebron: the defender's",
+    "hill in the north with the town's road over it, a lower one before",
+    "it, an oak wood on the western slope and a saddle between.",
+  ],
+  ops: [
+    { op: "hill", at: [400, 320], radius: 5000, height: 6, falloff: "constant" },
+    { op: "noise", seed: 47, amplitude: 2.5, scale: 180 },
+    // The hill the defender stands on, and a lower one the attacker climbs first.
+    { op: "hill", at: [430, 520], radius: 260, height: 22 },
+    { op: "hill", at: [250, 230], radius: 190, height: 12 },
+    { op: "ridge", points: [[620, 200], [700, 330], [800, 380]], radius: 110, height: 10 },
+    // Oaks on the western slope.
+    { op: "zone_paint", zone: "canaan:forest", radius: 40, from: [90, 300], to: [170, 400], steps: 8, dt: 0.05 },
+    // The road over the saddle.
+    { op: "road", zone: "canaan:road", width: 8, points: [[440, 0], [470, 200], [440, 400], [430, 640]] },
+    { op: "deployment", side: 0, points: [[80, 30], [720, 30], [720, 150], [80, 150]] },
+    { op: "deployment", side: 1, points: [[80, 490], [720, 490], [720, 610], [80, 610]] },
+    { op: "meta", name_key: "canaan.maps.hill_country.name", tags: ["hills"], weather: ["clear", "rain", "fog"] },
+  ],
+}

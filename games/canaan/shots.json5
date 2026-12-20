@@ -27,5 +27,13 @@
     { name: "the_waters_of_merom", scenario: "scenarios/waters_of_merom.json5", tick: 1, camera: { fit: "map" } },
     // The player's battle as the player sees it, the panels drawn.
     { name: "stand_in_the_marsh", scenario: "scenarios/stand_in_the_marsh.json5", tick: 1, camera: { fit: "armies", margin_m: 40 }, ui: true },
+    // The campaign's four (the campaign brief, "What to show"). The first
+    // turn as Israel sees it: Gilgal and the two cities it borders lit.
+    { name: "the_land_as_israel_sees_it", campaign: "canaan:land", turn: 0, faction: "canaan:israel", camera: { fit: "map" } },
+    // The first turn as Hazor sees it: the four northern provinces.
+    { name: "the_land_as_hazor_sees_it", campaign: "canaan:land", turn: 0, faction: "canaan:canaan", camera: { fit: "map" } },
+    // The land at turn 20 and at turn 40, the engine as every power.
+    { name: "the_land_at_turn_20", campaign: "canaan:land", turn: 20, faction: "canaan:israel", camera: { fit: "map" } },
+    { name: "the_land_at_turn_40", campaign: "canaan:land", turn: 40, faction: "canaan:israel", camera: { fit: "map" } },
   ],
 }

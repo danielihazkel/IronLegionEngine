@@ -1,0 +1,63 @@
+// Israel's six (schema docs/schemas/technology.schema.json; Modding SDK
+// §4.5): `tree` is the faction's `tech_tree`; a cost is in research points
+// (one a turn, more with the assembly). Two for the host, two for the
+// land, two for the people.
+[
+  {
+    id: "canaan:israel_covenant",
+    name_key: "canaan.technologies.israel_covenant.name",
+    description_key: "canaan.technologies.israel_covenant.description",
+    tree: "canaan:israel_tree",
+    category: "military",
+    cost_turns: 6,
+    effects: [{ kind: "modifier", stat: "morale", value: 3 }],
+  },
+  {
+    id: "canaan:israel_spies",
+    name_key: "canaan.technologies.israel_spies.name",
+    description_key: "canaan.technologies.israel_spies.description",
+    tree: "canaan:israel_tree",
+    category: "military",
+    prerequisites: ["canaan:israel_covenant"],
+    cost_turns: 8,
+    effects: [{ kind: "modifier", stat: "movement", value: 1.15 }],
+  },
+  {
+    id: "canaan:israel_allotment",
+    name_key: "canaan.technologies.israel_allotment.name",
+    description_key: "canaan.technologies.israel_allotment.description",
+    tree: "canaan:israel_tree",
+    category: "economic",
+    cost_turns: 6,
+    effects: [{ kind: "modifier", stat: "tax_mult", value: 1.1 }],
+  },
+  {
+    id: "canaan:israel_settlement",
+    name_key: "canaan.technologies.israel_settlement.name",
+    description_key: "canaan.technologies.israel_settlement.description",
+    tree: "canaan:israel_tree",
+    category: "economic",
+    prerequisites: ["canaan:israel_allotment"],
+    cost_turns: 10,
+    effects: [{ kind: "modifier", stat: "growth", value: 0.005 }],
+  },
+  {
+    id: "canaan:israel_judges",
+    name_key: "canaan.technologies.israel_judges.name",
+    description_key: "canaan.technologies.israel_judges.description",
+    tree: "canaan:israel_tree",
+    category: "political",
+    cost_turns: 6,
+    effects: [{ kind: "modifier", stat: "public_order", value: 5 }],
+  },
+  {
+    id: "canaan:israel_veterans",
+    name_key: "canaan.technologies.israel_veterans.name",
+    description_key: "canaan.technologies.israel_veterans.description",
+    tree: "canaan:israel_tree",
+    category: "political",
+    prerequisites: ["canaan:israel_judges"],
+    cost_turns: 12,
+    effects: [{ kind: "modifier", stat: "recruit_experience", value: 1 }],
+  },
+]

@@ -80,7 +80,7 @@
                 "morale",
                 "recruit_experience"
               ],
-              "description": "tax_mult, production, movement and upkeep are multiplied in; growth (a fraction a turn), public_order (points), research (points a turn), morale (added to morale_base in battle) and recruit_experience (the level a new regiment starts at) are added."
+              "description": "tax_mult, production, movement and upkeep are multiplied in; growth (a fraction a turn), public_order (points), research (points a turn), morale (added to morale_base in battle: the morale a regiment starts with, which it recovers to its ceiling anyway while no enemy is near) and recruit_experience (the level a new regiment starts at) are added."
             },
             "value": {
               "type": "number",

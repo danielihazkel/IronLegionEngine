@@ -52,8 +52,10 @@
   sprite_set: "canaan:sprites_slinger",
   sounds: {},
 
-  cost: 200,
-  upkeep: 30,
+  // The campaign: dearer to raise than the spearmen, so that a town Israel
+  // holds is garrisoned by spearmen (the cheapest unit, SIM-CAMP-015).
+  cost: 260,
+  upkeep: 10,
   recruit_turns: 1,
   regiment_size: 80,
   tier: 1,

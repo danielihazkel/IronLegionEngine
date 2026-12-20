@@ -5,18 +5,36 @@
 // minimums as the game grows; a brief's own minimums may ask for more,
 // never for less.
 {
-  // The brief's own minimums (docs/briefs/canaan.accept.json5): two factions,
-  // six unit types and a general's guard a side, the shofar blast with the
-  // `fear` effect, one map, the five outcome bands, four captures. The
-  // scaffold does not meet them yet; the game grows up to them.
+  // The campaign: the maps the five campaign checks play, the engine alone
+  // for `campaign_turns` turns (50 when left out), and the band files of
+  // campaign_bands/.
+  campaigns: ["canaan:land"],
+  // The second brief, taken up (docs/briefs/canaan-campaign.md): every
+  // acceptance holds the game to its minimums too. The first brief's
+  // (docs/briefs/canaan.accept.json5) is given with --brief-manifest, as
+  // the guard and the nightly give it.
+  briefs: ["../../docs/briefs/canaan-campaign.accept.json5"],
+  // What the game has, which is what both briefs ask for or more. The
+  // first brief: two factions, eight unit types, the shofar blast with the
+  // `fear` effect, one map, two scenarios, five outcome bands, four
+  // captures. The campaign's: three factions, twelve unit types, four
+  // battle maps, ten captures, twelve provinces, twelve technologies,
+  // seven buildings, six music tracks, a campaign band file, and a
+  // building with the effect `battle_morale`.
   minimums: {
-    factions: 2,
-    units: 8,
+    factions: 3,
+    units: 12,
     abilities: 1,
-    maps: 1,
+    maps: 5,
     scenarios: 2,
-    bands: 5,
-    shots: 4,
+    bands: 7,
+    shots: 10,
+    provinces: 15,
+    technologies: 12,
+    buildings: 11,
+    music_tracks: 6,
+    campaign_bands: 1,
     ability_effects: ["fear"],
+    building_effects: ["battle_morale"],
   },
 }

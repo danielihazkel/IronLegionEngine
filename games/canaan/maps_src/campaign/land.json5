@@ -1,0 +1,144 @@
+// canaan:land as a campaign map script (Agent Interface Spec §8.8; schema
+// docs/schemas/campaign-map-script.schema.json): the land west of the
+// Jordan after the crossing, from the Negev to Hazor and from the river to
+// the sea. From the repository's root:
+//
+//   il_cli campaign map apply games/canaan/maps_src/campaign/land.json5 --out games/canaan --content-root games/canaan
+//
+// makes content/campaign/land.json5: each province is the land nearest
+// its site, and two provinces that share a border are neighbours. `il_cli
+// campaign map plot` draws it, `il_cli campaign map check` says what is
+// wrong with it. x is east and y is north: a larger y is further up the
+// picture. The land is drawn taller than it is wide, a little wider than
+// the true one so that the valley, the hills and the plain each have room.
+{
+  map: { id: "canaan:land", size: [640, 1000] },
+  header: [
+    "Made by `il_cli campaign map apply maps_src/campaign/land.json5`; change",
+    "the script and apply it again rather than editing this file.",
+    "The land of Canaan after the crossing of the Jordan (the Book of",
+    "Joshua): fifteen provinces on four kinds of ground. Israel is camped at",
+    "Gilgal; Hazor's league holds the north; every other city has its own king.",
+  ],
+  // One land. The west side is the coast of the Great Sea, running north
+  // and a little east, with Carmel's cape; the east side is the Jordan and
+  // the Salt Sea, the south the Negev.
+  land: [
+    [
+      [70, 40], [560, 40],
+      [575, 240], [590, 420], [570, 640], [585, 800], [600, 960],
+      [300, 960],
+      [270, 860], [215, 770], [175, 740], [190, 640], [150, 500], [110, 330], [85, 180],
+    ],
+  ],
+  goods: [
+    { kind: "grain", name_key: "canaan.goods.grain" },
+    { kind: "oil", name_key: "canaan.goods.oil" },
+    { kind: "wine", name_key: "canaan.goods.wine" },
+    { kind: "dates", name_key: "canaan.goods.dates" },
+    { kind: "flocks", name_key: "canaan.goods.flocks" },
+    { kind: "purple", name_key: "canaan.goods.purple" },
+    { kind: "bronze", name_key: "canaan.goods.bronze" },
+  ],
+  // A province's terrain is the tag of the battle map its battles are
+  // fought on (maps_src/): `valley` the plain of the Jordan, `hills` the
+  // hill country, `plain` the coast and Jezreel, `marsh` the waters of
+  // Merom. Gilgal is a camp (tier 1, no garrison); every other place is a
+  // city (tier 2, two regiments) with or without walls; Jerusalem, Megiddo
+  // and Hazor, the head of all those kingdoms, are great cities (tier 3,
+  // four regiments) behind a citadel. The engine has no walls: a walled
+  // city is one with a strong garrison (buildings/walls.json5).
+  provinces: [
+    // The valley of the Jordan.
+    { id: "gilgal", at: [535, 330], terrain: "valley", settlement: { tier: 1, buildings: ["canaan:tabernacle"] }, population: 6000, resources: [{ kind: "flocks", value: 40 }] },
+    { id: "jericho", at: [500, 430], terrain: "valley", settlement: { tier: 2, buildings: ["canaan:walls_2"] }, population: 9000, resources: [{ kind: "dates", value: 50 }] },
+    { id: "beth_shean", at: [520, 670], terrain: "valley", settlement: { tier: 2, buildings: ["canaan:walls_1"] }, population: 10000, resources: [{ kind: "grain", value: 30 }] },
+    // The hill country.
+    { id: "ai", at: [420, 470], terrain: "hills", settlement: { tier: 2 }, population: 6000, resources: [{ kind: "flocks", value: 20 }] },
+    { id: "gibeon", at: [340, 400], terrain: "hills", settlement: { tier: 2, buildings: ["canaan:walls_1"] }, population: 11000, resources: [{ kind: "wine", value: 30 }] },
+    { id: "jerusalem", at: [380, 300], terrain: "hills", settlement: { tier: 3, buildings: ["canaan:walls_3"] }, population: 14000, resources: [{ kind: "oil", value: 30 }] },
+    { id: "hebron", at: [330, 150], terrain: "hills", settlement: { tier: 2, buildings: ["canaan:walls_1"] }, population: 9000, resources: [{ kind: "wine", value: 30 }, { kind: "flocks", value: 20 }] },
+    { id: "shechem", at: [380, 590], terrain: "hills", settlement: { tier: 2 }, population: 9000, resources: [{ kind: "oil", value: 40 }] },
+    // The plain by the sea, and Jezreel.
+    { id: "lachish", at: [190, 170], terrain: "plain", settlement: { tier: 2, buildings: ["canaan:walls_2"] }, population: 11000, resources: [{ kind: "grain", value: 40 }] },
+    { id: "gezer", at: [215, 370], terrain: "plain", settlement: { tier: 2, buildings: ["canaan:walls_1"] }, population: 10000, resources: [{ kind: "grain", value: 40 }] },
+    { id: "megiddo", at: [320, 720], terrain: "plain", settlement: { tier: 3, buildings: ["canaan:walls_3"] }, population: 16000, resources: [{ kind: "grain", value: 50 }] },
+    // The north: Hazor's league.
+    { id: "achshaph", at: [345, 870], terrain: "plain", settlement: { tier: 2, buildings: ["canaan:walls_2"] }, population: 14000, resources: [{ kind: "purple", value: 70 }] },
+    { id: "kinnereth", at: [530, 800], terrain: "valley", settlement: { tier: 2, buildings: ["canaan:walls_1"] }, population: 12000, resources: [{ kind: "grain", value: 40 }] },
+    { id: "merom", at: [450, 880], terrain: "marsh", settlement: { tier: 2, buildings: ["canaan:walls_1"] }, population: 11000, resources: [{ kind: "oil", value: 40 }] },
+    { id: "hazor", at: [545, 915], terrain: "hills", settlement: { tier: 3, buildings: ["canaan:walls_3", "canaan:market_1"] }, population: 30000, resources: [{ kind: "bronze", value: 80 }] },
+  ],
+  // Neighbours come from the borders; an edge here changes one.
+  edges: [
+    // The way of the patriarchs along the ridge, and the way of the sea.
+    { between: ["hebron", "jerusalem"], road: true },
+    { between: ["jerusalem", "gibeon"], road: true },
+    { between: ["lachish", "gezer"], road: true },
+    { between: ["megiddo", "achshaph"], road: true },
+    { between: ["megiddo", "beth_shean"], road: true },
+    { between: ["kinnereth", "hazor"], road: true },
+    { between: ["merom", "hazor"], road: true },
+    // Up from the valley into the hills, and up the ascent of Beth-horon.
+    { between: ["jericho", "ai"], kind: "mountain_pass" },
+    { between: ["gilgal", "jerusalem"], kind: "mountain_pass" },
+    { between: ["gezer", "gibeon"], kind: "mountain_pass" },
+    // The Salt Sea and the wilderness of Judah lie between the camp and
+    // Hebron: nobody marches that way.
+    { between: ["gilgal", "hebron"], kind: "none" },
+  ],
+  start: {
+    // Years before the common era, as the flagship counts them.
+    year: -1400,
+    // The cities of the land: every province no power is given.
+    rebels: "canaan:cities",
+    factions: [
+      {
+        // One province, a camp, little gold, and the host that crossed.
+        faction: "canaan:israel",
+        provinces: ["gilgal"],
+        treasury: 400,
+        armies: [
+          {
+            province: "gilgal",
+            general: "canaan:joshua",
+            general_rank: 4,
+            general_name_key: "canaan.generals.joshua",
+            regiments: [
+              { unit_type: "canaan:joshua_guard" },
+              { unit_type: "canaan:tribal_spearman" },
+              { unit_type: "canaan:tribal_spearman" },
+              { unit_type: "canaan:tribal_spearman" },
+              { unit_type: "canaan:tribal_spearman" },
+              { unit_type: "canaan:slinger" },
+              { unit_type: "canaan:slinger" },
+              { unit_type: "canaan:priest" },
+            ],
+          },
+        ],
+      },
+      {
+        // Four rich walled provinces, a full treasury, and the king's army
+        // at home.
+        faction: "canaan:canaan",
+        provinces: ["hazor", "merom", "kinnereth", "achshaph"],
+        treasury: 4000,
+        armies: [
+          {
+            province: "hazor",
+            general: "canaan:jabin",
+            general_rank: 1,
+            general_name_key: "canaan.generals.jabin",
+            regiments: [
+              { unit_type: "canaan:hazor_guard" },
+              { unit_type: "canaan:city_spearman" },
+              { unit_type: "canaan:city_spearman" },
+              { unit_type: "canaan:archer" },
+              { unit_type: "canaan:chariot" },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+}

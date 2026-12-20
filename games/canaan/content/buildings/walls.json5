@@ -1,0 +1,43 @@
+// The Canaanites' chain, three levels (Modding SDK §4.6): the walls. The
+// engine has no walls on a battlefield: a walled city is one with a strong
+// garrison, and each level adds regiments to it (SIM-CAMP-015). Hazor and
+// the cities of the land start with theirs (the campaign map's start).
+// They stand for whoever holds the city: Israel, which cannot build them,
+// has the garrison and the recruit tier of the walls it takes.
+[
+  {
+    id: "canaan:walls_1",
+    name_key: "canaan.buildings.walls_1.name",
+    description_key: "canaan.buildings.walls_1.description",
+    chain: "walls",
+    cost: 400,
+    build_turns: 2,
+    maintenance: 10,
+    cultures: ["canaanite"],
+    effects: [{ kind: "garrison", value: 2 }],
+  },
+  {
+    id: "canaan:walls_2",
+    name_key: "canaan.buildings.walls_2.name",
+    description_key: "canaan.buildings.walls_2.description",
+    chain: "walls",
+    level: 2,
+    cost: 900,
+    build_turns: 3,
+    maintenance: 25,
+    cultures: ["canaanite"],
+    effects: [{ kind: "garrison", value: 4 }, { kind: "recruit_tier", value: 2 }],
+  },
+  {
+    id: "canaan:walls_3",
+    name_key: "canaan.buildings.walls_3.name",
+    description_key: "canaan.buildings.walls_3.description",
+    chain: "walls",
+    level: 3,
+    cost: 1800,
+    build_turns: 4,
+    maintenance: 50,
+    cultures: ["canaanite"],
+    effects: [{ kind: "garrison", value: 6 }, { kind: "recruit_tier", value: 3 }, { kind: "public_order", value: 5 }],
+  },
+]

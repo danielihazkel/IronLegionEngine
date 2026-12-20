@@ -9,15 +9,25 @@
 //! none is of a kind the reducer could not classify: an entry it does not
 //! know is `other`, and `other` counts against the proof. The same holds
 //! for every attempt kept beside it, which was started the same way.
+//!
+//! T5-072: the campaign proof is held the same way, to its own sentence:
+//! `docs/evidence/phase5/canaan-campaign/`. An agent gave that game a
+//! campaign from one sentence and nothing else.
 
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
 const SENTENCE: &str = "build the game in docs/briefs/canaan.md";
+/// The campaign proof's (T5-072).
+const CAMPAIGN_SENTENCE: &str = "build the campaign in docs/briefs/canaan-campaign.md";
 
 fn evidence() -> PathBuf {
     il_tests::workspace_root().join("docs/evidence/phase4/canaan")
+}
+
+fn campaign_evidence() -> PathBuf {
+    il_tests::workspace_root().join("docs/evidence/phase5/canaan-campaign")
 }
 
 /// The export's header and its messages.
@@ -32,7 +42,7 @@ fn export(path: &Path) -> (Value, Vec<Value>) {
     (header, lines.collect())
 }
 
-fn held_to_one_sentence(path: &Path) {
+fn held_to_one_sentence(path: &Path, sentence: &str) {
     let at = path.display();
     let (header, messages) = export(path);
     assert_eq!(
@@ -53,7 +63,7 @@ fn held_to_one_sentence(path: &Path) {
         "{at}: the first message is not a person's"
     );
     assert_eq!(
-        first["text"], SENTENCE,
+        first["text"], sentence,
         "{at}: the first message is not the sentence"
     );
 
@@ -80,7 +90,36 @@ fn held_to_one_sentence(path: &Path) {
 
 #[test]
 fn the_proof_session_holds_one_sentence_from_a_person() {
-    held_to_one_sentence(&evidence().join("session.jsonl"));
+    held_to_one_sentence(&evidence().join("session.jsonl"), SENTENCE);
+}
+
+/// T5-072: the campaign proof's session. Its sentence names the campaign's
+/// brief, which is in the repository, and the page beside the export says
+/// how it was run.
+#[test]
+fn the_campaign_proof_session_holds_one_sentence_from_a_person() {
+    let folder = campaign_evidence();
+    held_to_one_sentence(&folder.join("session.jsonl"), CAMPAIGN_SENTENCE);
+    let brief = CAMPAIGN_SENTENCE
+        .rsplit(' ')
+        .next()
+        .expect("the sentence ends in the brief's path");
+    assert!(
+        il_tests::workspace_root().join(brief).is_file(),
+        "{brief}: the sentence names no file"
+    );
+    let page = std::fs::read_to_string(folder.join("README.md")).expect("the proof's page");
+    assert!(page.contains(CAMPAIGN_SENTENCE), "the page gives the line");
+    // An attempt kept beside it was started the same way.
+    let attempts = folder.join("attempts");
+    if attempts.is_dir() {
+        for entry in std::fs::read_dir(&attempts).expect("readable") {
+            let kept = entry.expect("readable entry").path();
+            if kept.is_dir() {
+                held_to_one_sentence(&kept.join("session.jsonl"), CAMPAIGN_SENTENCE);
+            }
+        }
+    }
 }
 
 #[test]
@@ -97,7 +136,7 @@ fn every_kept_attempt_was_started_the_same_way() {
         .collect();
     folders.sort();
     for folder in folders {
-        held_to_one_sentence(&folder.join("session.jsonl"));
+        held_to_one_sentence(&folder.join("session.jsonl"), SENTENCE);
         assert!(
             folder.join("README.md").is_file(),
             "{}: a kept attempt says why it was not the proof",

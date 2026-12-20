@@ -1237,8 +1237,10 @@ fn the_committed_records_are_what_the_recipes_make() {
         assert_eq!(record.files, made, "{game}: run `il_cli assets gen {game}`");
         let maps = il_cli::made::read(&dir, il_cli::made::MAPS_RECORD);
         assert_eq!(maps.by, "il_cli map apply", "{game}");
-        // The flagship has two maps from scripts since T5-011.
-        let scripted = if game == "game" { 2 } else { 1 };
+        // The flagship has two maps from scripts since T5-011; the proof
+        // game five since its campaign (T5-072): the Waters of Merom and a
+        // map for each terrain of its land.
+        let scripted = if game == "game" { 2 } else { 5 };
         assert_eq!(
             maps.files.len(),
             scripted * 2,

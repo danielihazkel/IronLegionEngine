@@ -1,0 +1,106 @@
+// The campaign map (Agent Interface Spec §8.9): the camp at Gilgal and the
+// roads from it. Twenty-two seconds in the mode of the menus at a walking
+// pace: the lyre walks, the pipe sings over it, a frame drum keeps the
+// step. `il_cli assets gen` renders it to assets/music/the_camp.wav.
+{
+  name: "the_camp",
+  seed: 42,
+  bpm: 88,
+  steps_per_beat: 4,
+  root: 50,
+  scale: [0, 1, 4, 5, 7, 8, 10],
+  peak: 700,
+  instruments: {
+    drone: {
+      gain: 260,
+      release_ms: 1400,
+      layers: [
+        { wave: "sine", ratio_pct: 50, level: [[0, 0], [1400, 1000]] },
+        { wave: "sine", ratio_pct: 100, level: [[0, 0], [1400, 400]] },
+      ],
+    },
+    lyre: {
+      gain: 820,
+      release_ms: 700,
+      layers: [
+        { wave: "saw", level: [[0, 0], [4, 1000], [150, 420], [700, 140], [1600, 0]],
+          filter: { kind: "lowpass", cutoff_hz: [[0, 4000], [300, 1600], [1300, 700]] } },
+        { wave: "triangle", ratio_pct: 200, level: [[0, 0], [4, 300], [250, 70], [800, 0]] },
+      ],
+    },
+    pipe: {
+      gain: 560,
+      release_ms: 220,
+      layers: [
+        { wave: "sine", level: [[0, 0], [90, 1000], [500, 800]] },
+        { wave: "sine", ratio_pct: 101, level: [[0, 0], [120, 600], [500, 500]] },
+        { wave: "noise", level: [[0, 80], [90, 25]],
+          filter: { kind: "highpass", cutoff_hz: 3200 } },
+      ],
+    },
+    // The tof's low stroke and its rim.
+    dum: {
+      gain: 700,
+      release_ms: 40,
+      layers: [
+        { wave: "sine", freq_hz: [[0, 130], [70, 72], [300, 60]],
+          level: [[0, 0], [3, 1000], [90, 480], [380, 0]] },
+        { wave: "noise", level: [[0, 500], [30, 140], [130, 0]],
+          filter: { kind: "lowpass", cutoff_hz: 900 } },
+      ],
+    },
+    tek: {
+      gain: 380,
+      release_ms: 20,
+      layers: [
+        { wave: "triangle", freq_hz: [[0, 430], [40, 380]], level: [[0, 0], [2, 700], [70, 0]] },
+        { wave: "noise", level: [[0, 600], [20, 160], [80, 0]],
+          filter: { kind: "highpass", cutoff_hz: 2400 } },
+      ],
+    },
+  },
+  patterns: {
+    a: {
+      beats: 8,
+      notes: {
+        drone: [[0, 0, 32]],
+        lyre: [
+          [0, 0, 2], [2, 4, 2, 700], [4, 7, 2, 800], [6, 4, 2, 700], [8, 0, 2], [10, 4, 2, 700],
+          [12, 8, 2, 800], [14, 4, 2, 700], [16, 0, 2], [18, 3, 2, 700], [20, 7, 2, 800],
+          [22, 3, 2, 700], [24, 0, 2], [26, 2, 2, 700], [28, 4, 2, 800], [30, 2, 2, 700],
+        ],
+        dum: [[0, 0, 2, 900], [16, 0, 2, 900]],
+        tek: [[8, 0, 1, 600], [12, 0, 1, 450], [24, 0, 1, 600], [28, 0, 1, 450]],
+      },
+    },
+    b: {
+      beats: 8,
+      notes: {
+        drone: [[0, 0, 32]],
+        lyre: [
+          [0, 0, 2], [2, 4, 2, 700], [4, 7, 2, 800], [6, 4, 2, 700], [8, 0, 2], [10, 4, 2, 700],
+          [12, 8, 2, 800], [14, 4, 2, 700], [16, 0, 2], [18, 3, 2, 700], [20, 7, 2, 800],
+          [22, 3, 2, 700], [24, 0, 2], [26, 2, 2, 700], [28, 4, 2, 800], [30, 2, 2, 700],
+        ],
+        pipe: [[0, 7, 6], [6, 8, 2], [8, 9, 4], [12, 8, 4], [16, 7, 4], [20, 5, 4], [24, 4, 8]],
+        dum: [[0, 0, 2, 900], [16, 0, 2, 900]],
+        tek: [[8, 0, 1, 600], [12, 0, 1, 450], [24, 0, 1, 600], [28, 0, 1, 450]],
+      },
+    },
+    c: {
+      beats: 8,
+      notes: {
+        drone: [[0, 0, 32]],
+        lyre: [
+          [0, 0, 2], [2, 4, 2, 700], [4, 7, 2, 800], [6, 4, 2, 700], [8, 0, 2], [10, 4, 2, 700],
+          [12, 8, 2, 800], [14, 4, 2, 700], [16, 0, 2], [18, 3, 2, 700], [20, 7, 2, 800],
+          [22, 3, 2, 700], [24, 0, 2], [26, 2, 2, 700], [28, 4, 2, 800], [30, 2, 2, 700],
+        ],
+        pipe: [[0, 11, 4], [4, 9, 4], [8, 8, 4], [12, 7, 4], [16, 5, 6], [22, 4, 2], [24, 7, 8]],
+        dum: [[0, 0, 2, 900], [16, 0, 2, 900]],
+        tek: [[8, 0, 1, 600], [12, 0, 1, 450], [24, 0, 1, 600], [28, 0, 1, 450]],
+      },
+    },
+  },
+  order: ["a", "b", "a", "c"],
+}

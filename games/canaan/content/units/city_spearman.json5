@@ -50,7 +50,9 @@
   sprite_set: "canaan:sprites_city_spearman",
   sounds: {},
 
-  cost: 450,
+  // The campaign: Hazor's cheapest unit, so its garrisons are spearmen
+  // (SIM-CAMP-015).
+  cost: 330,
   upkeep: 65,
   recruit_turns: 1,
   regiment_size: 100,

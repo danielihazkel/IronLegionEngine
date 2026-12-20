@@ -42,7 +42,7 @@ const NOT_FILE_REACHABLE: &[(&str, &str)] = &[
     ),
     (
         "campaign.missing_rules",
-        "needs a game without the campaign's rules files, and every folder here loads after the flagship, which has them; tests/tests/campaign_kinds.rs raises it over games/canaan",
+        "needs a game without the campaign's rules files, and every folder here loads after the flagship, which has them; tests/tests/campaign_kinds.rs raises it over a copy of games/canaan without them",
     ),
     (
         "schema.unreadable",

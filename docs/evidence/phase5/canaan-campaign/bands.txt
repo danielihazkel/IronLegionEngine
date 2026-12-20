@@ -1,0 +1,22 @@
+scenario                           assertion                                   held need         result
+chariots_break_spearmen_in_the_open.json5 the chariots win                          50/50  >= 0.80      pass
+                                     50 seeds, mean end tick 4000, mean survivors side 0: 21.0/181, side 1: 29.3/45
+chariots_fail_in_the_marsh.json5   the chariots win                           0/50  0.00..0.20   pass
+                                     50 seeds, mean end tick 4000, mean survivors side 0: 176.9/181, side 1: 21.0/45
+slingers_outrange_javelins.json5   the city spearmen are hurt before they can throw  50/50  >= 0.90      pass
+slingers_outrange_javelins.json5   no slinger has fallen: no javelin has answered  50/50  >= 1.00      pass
+                                     50 seeds, mean end tick 2400, mean survivors side 0: 81.0/81, side 1: 67.5/101
+spearmen_alone_lose.json5          Israel's spearmen win                      5/50  0.00..0.48   pass
+                                     50 seeds, mean end tick 3574, mean survivors side 0: 6.6/121, side 1: 64.4/101
+spearmen_win_with_the_shofar.json5 Israel's spearmen win with the priests blowing  41/50  >= 0.52      pass
+                                     50 seeds, mean end tick 3681, mean survivors side 0: 73.8/141, side 1: 14.1/101
+the_battle_is_a_contest.json5      Israel wins                               26/50  >= 0.20      pass
+the_battle_is_a_contest.json5      Canaan wins                               22/50  >= 0.20      pass
+                                     50 seeds, mean end tick 7406, mean survivors side 0: 147.9/701, side 1: 74.6/659, 12 rejected commands
+                                     first rejected, side 0: tick 4483, Move: Routing(RegimentId(2)) (the AI's own order; seed 1009, 6 of 50 seeds)
+                                     first rejected, side 1: tick 3292, Move: Routing(RegimentId(11)) (the AI's own order; seed 1002, 6 of 50 seeds)
+with_the_tabernacle.json5          Israel wins with the Tabernacle           47/50  >= 0.52      pass
+                                     50 seeds, mean end tick 6000, mean survivors side 0: 21.0/181, side 1: 25.4/196
+without_the_tabernacle.json5       Israel wins without the Tabernacle         2/50  0.00..0.48   pass
+                                     50 seeds, mean end tick 6000, mean survivors side 0: 21.0/181, side 1: 92.9/196
+bands: 10 pass, 0 FAIL, 0 skip, 12 rejected commands

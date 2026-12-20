@@ -1,7 +1,15 @@
 {
   "by": "il_cli map apply",
   "files": {
+    "assets/maps/coastal_plain.hgt": "maps_src/coastal_plain.json5",
+    "assets/maps/hill_country.hgt": "maps_src/hill_country.json5",
+    "assets/maps/jordan_valley.hgt": "maps_src/jordan_valley.json5",
+    "assets/maps/merom_marsh.hgt": "maps_src/merom_marsh.json5",
     "assets/maps/waters_of_merom.hgt": "maps_src/waters_of_merom.json5",
+    "content/maps/coastal_plain.json5": "maps_src/coastal_plain.json5",
+    "content/maps/hill_country.json5": "maps_src/hill_country.json5",
+    "content/maps/jordan_valley.json5": "maps_src/jordan_valley.json5",
+    "content/maps/merom_marsh.json5": "maps_src/merom_marsh.json5",
     "content/maps/waters_of_merom.json5": "maps_src/waters_of_merom.json5"
   }
 }

@@ -1,0 +1,7 @@
+// From the flagship's game/content/rules/weather.json5, as `il_cli new game` found it: yours to change.
+// Weather tunables (Simulation Spec §11a and §15.1, SIM-WTH-001..003).
+{
+  clear: { los_mult: 1, accuracy_penalty: 1, fatigue_mult: 1, tint: { color: "#ffffff", strength: 0 } },
+  rain: { los_mult: 0.8, accuracy_penalty: 1.3, fatigue_mult: 1.2, tint: { color: "#465064", strength: 0.25 } },
+  fog: { los_mult: 0.5, accuracy_penalty: 1.15, fatigue_mult: 1, tint: { color: "#c8c8c8", strength: 0.35 } },
+}

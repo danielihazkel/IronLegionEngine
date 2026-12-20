@@ -114,6 +114,7 @@ cargo run -q -p il_cli -- sweep games/demo/campaign_bands/first_years.json5 --se
 - What moves a campaign most: the powers' starting treasuries and armies, the rebel garrison's strength, `tax_rate` and upkeep, `army_strength_target`, and `diplomacy.json5`'s thresholds for war and peace.
 - **An engine power keeps no army above its income.** While its upkeep exceeds its income it raises taxes, then disbands a regiment a turn, whatever its treasury holds. A start of one poor province and a large army loses that army before it marches: lower the units' upkeep or raise the province's income until the table's `regiments` column holds.
 - **When no war comes, read the attitudes before changing a weight.** `observe` lists, for each relation of your faction, the attitude and the terms that move it this turn (`terms_ab`, `terms_ba`). The rebels are no power: a war with them is nobody's common enemy and moves no attitude.
+- **Morale from debt, a technology or a building is starting morale only**: regiments recover it before lines that open far apart meet.
 - **`victory_province_share`** decides how soon somebody wins: on a small map, half the provinces is a few turns' work.
 
 ## 7. Looking

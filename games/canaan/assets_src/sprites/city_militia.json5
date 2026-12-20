@@ -1,0 +1,30 @@
+// The militiaman of a city of the land: no armour, a tunic of the side's
+// colour, a leather cap, a round wicker shield and a spear. Plainer than a
+// city spearman of Hazor, who is all bronze.
+{
+  id: "canaan:sprites_city_militia",
+  kind: "figure",
+  palette: {
+    skin: "#b07f52",
+    leather: "#7a5632",
+    wicker: "#e6d8a8",
+    flint: "#8a8f96",
+    ash: "#6a4a2a",
+  },
+  figure: {
+    height_cm: 168,
+    build: "medium",
+    body: { skin: "skin" },
+    clothing: { tunic: "team" },
+    helmet: { shape: "cap", colour: "leather" },
+    shield: { shape: "round", colour: "wicker", rim: "leather", boss: "team" },
+    weapon: { kind: "spear", length_cm: 200, colour: "flint", shaft: "ash" },
+  },
+  anims: {
+    idle: { frames: 1, fps: 1 },
+    walk: { frames: 4, fps: 8 },
+    attack: { frames: 3, fps: 10 },
+    die: { frames: 3, fps: 8 },
+  },
+  icon: { size: 48 },
+}

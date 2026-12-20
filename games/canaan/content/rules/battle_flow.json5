@@ -10,5 +10,5 @@
   timeout_winner: "defender",  // or "most_soldiers" (SIM-FLOW-013)
   exp_per_kill: 0.01,          // SIM-FLOW-018
   exp_survive: 1,
-  loot_per_enemy_killed: 10,
+  loot_per_enemy_killed: 2,    // the flagship's is 10: in the campaign the sack of one city paid Israel's host for years
 }

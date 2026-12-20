@@ -1,0 +1,114 @@
+// A battle in the fight (Agent Interface Spec §8.9): the people shout and
+// the horns sound. Twenty seconds in the mode and at the tempo of
+// before_the_host, so that one passes into the other: the drum drives, the
+// lyre hammers on the root, and the shofar calls its fifth over them.
+// `il_cli assets gen` renders it to assets/music/the_shout.wav.
+{
+  name: "the_shout",
+  seed: 44,
+  bpm: 96,
+  steps_per_beat: 4,
+  root: 52,
+  scale: [0, 1, 3, 5, 7, 8, 10],
+  peak: 720,
+  instruments: {
+    drone: {
+      gain: 300,
+      release_ms: 1500,
+      layers: [
+        { wave: "sine", ratio_pct: 50, level: [[0, 0], [1500, 1000]] },
+        { wave: "triangle", ratio_pct: 75, level: [[0, 0], [1500, 420]],
+          filter: { kind: "lowpass", cutoff_hz: 520 } },
+        { wave: "sine", ratio_pct: 100, level: [[0, 0], [1500, 380]] },
+      ],
+    },
+    lyre: {
+      gain: 800,
+      release_ms: 700,
+      layers: [
+        { wave: "saw", level: [[0, 0], [4, 1000], [150, 420], [700, 140], [1600, 0]],
+          filter: { kind: "lowpass", cutoff_hz: [[0, 4200], [300, 1700], [1300, 700]] } },
+        { wave: "triangle", ratio_pct: 200, level: [[0, 0], [4, 300], [250, 70], [800, 0]] },
+      ],
+    },
+    // The shofar: a ram's horn, reedy, that swells and breaks upward.
+    shofar: {
+      gain: 560,
+      release_ms: 260,
+      layers: [
+        { wave: "saw", level: [[0, 0], [70, 1000], [400, 780]],
+          filter: { kind: "lowpass", cutoff_hz: [[0, 700], [120, 1800], [600, 1300]] } },
+        { wave: "square", ratio_pct: 50, level: [[0, 0], [90, 240]],
+          filter: { kind: "lowpass", cutoff_hz: 500 } },
+      ],
+    },
+    dum: {
+      gain: 1000,
+      release_ms: 40,
+      layers: [
+        { wave: "sine", freq_hz: [[0, 130], [70, 72], [300, 60]],
+          level: [[0, 0], [3, 1000], [90, 480], [380, 0]] },
+        { wave: "noise", level: [[0, 500], [30, 140], [130, 0]],
+          filter: { kind: "lowpass", cutoff_hz: 900 } },
+      ],
+    },
+    tek: {
+      gain: 500,
+      release_ms: 20,
+      layers: [
+        { wave: "triangle", freq_hz: [[0, 430], [40, 380]], level: [[0, 0], [2, 700], [70, 0]] },
+        { wave: "noise", level: [[0, 600], [20, 160], [80, 0]],
+          filter: { kind: "highpass", cutoff_hz: 2400 } },
+      ],
+    },
+  },
+  patterns: {
+    a: {
+      beats: 8,
+      notes: {
+        drone: [[0, 0, 32]],
+        lyre: [
+          [0, 0, 2], [2, 0, 2, 700], [4, 4, 2, 850], [6, 0, 2, 700], [8, 3, 2, 850], [10, 0, 2, 700],
+          [12, 1, 2, 850], [14, 0, 2, 700], [16, 0, 2], [18, 0, 2, 700], [20, 4, 2, 850],
+          [22, 0, 2, 700], [24, 5, 2, 850], [26, 4, 2, 700], [28, 3, 2, 850], [30, 1, 2, 700],
+        ],
+        dum: [[0, 0, 2, 1000], [6, 0, 1, 500], [8, 0, 2, 900], [16, 0, 2, 1000], [22, 0, 1, 500], [24, 0, 2, 900]],
+        tek: [[4, 0, 1, 600], [12, 0, 1, 700], [14, 0, 1, 450], [20, 0, 1, 600], [28, 0, 1, 700], [30, 0, 1, 450]],
+      },
+    },
+    b: {
+      beats: 8,
+      notes: {
+        drone: [[0, 0, 32]],
+        lyre: [
+          [0, 0, 2], [2, 0, 2, 700], [4, 4, 2, 850], [6, 0, 2, 700], [8, 3, 2, 850], [10, 0, 2, 700],
+          [12, 1, 2, 850], [14, 0, 2, 700], [16, 0, 2], [18, 0, 2, 700], [20, 4, 2, 850],
+          [22, 0, 2, 700], [24, 5, 2, 850], [26, 4, 2, 700], [28, 3, 2, 850], [30, 1, 2, 700],
+        ],
+        // Tekiah: a long blast that rises a fifth.
+        shofar: [[0, 0, 4], [4, 4, 10], [16, 0, 4], [20, 4, 6], [26, 7, 6]],
+        dum: [[0, 0, 2, 1000], [6, 0, 1, 500], [8, 0, 2, 900], [16, 0, 2, 1000], [22, 0, 1, 500], [24, 0, 2, 900]],
+        tek: [[4, 0, 1, 600], [12, 0, 1, 700], [14, 0, 1, 450], [20, 0, 1, 600], [28, 0, 1, 700], [30, 0, 1, 450]],
+      },
+    },
+    c: {
+      beats: 8,
+      notes: {
+        drone: [[0, 0, 32]],
+        lyre: [
+          [0, 0, 2], [2, 0, 2, 700], [4, 4, 2, 850], [6, 0, 2, 700], [8, 3, 2, 850], [10, 0, 2, 700],
+          [12, 1, 2, 850], [14, 0, 2, 700], [16, 0, 2], [18, 0, 2, 700], [20, 4, 2, 850],
+          [22, 0, 2, 700], [24, 5, 2, 850], [26, 4, 2, 700], [28, 3, 2, 850], [30, 1, 2, 700],
+        ],
+        // Teruah: nine short blasts.
+        shofar: [
+          [0, 4, 2, 800], [3, 4, 2, 800], [6, 4, 2, 800], [10, 4, 2, 800], [13, 4, 2, 800],
+          [16, 4, 2, 800], [20, 4, 2, 800], [23, 4, 2, 800], [26, 7, 6],
+        ],
+        dum: [[0, 0, 2, 1000], [6, 0, 1, 500], [8, 0, 2, 900], [16, 0, 2, 1000], [22, 0, 1, 500], [24, 0, 2, 900]],
+        tek: [[4, 0, 1, 600], [12, 0, 1, 700], [14, 0, 1, 450], [20, 0, 1, 600], [28, 0, 1, 700], [30, 0, 1, 450]],
+      },
+    },
+  },
+  order: ["a", "b", "a", "c"],
+}

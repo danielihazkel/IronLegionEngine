@@ -1,0 +1,8 @@
+campaign                           assertion                                   held need         result
+the_conquest.json5                 Israel takes a province by turn 10        19/20  >= 0.80      pass
+the_conquest.json5                 neither power destroyed before turn 20    20/20  >= 0.90      pass
+the_conquest.json5                 the powers at war by turn 40              19/20  >= 0.75      pass
+the_conquest.json5                 nobody has won before turn 40             19/20  >= 0.90      pass
+the_conquest.json5                 no order of the engine's is refused       20/20  >= 1.00      pass
+                                     20 seeds to turn 40: wars 1.9, captures 11.3, rebellions 0.0, destroyed 0.0, won 1/20; provinces canaan:israel 8.3, canaan:canaan 6.7, canaan:cities 0.0
+campaign bands: 5 pass, 0 FAIL, 0 skip
