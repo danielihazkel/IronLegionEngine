@@ -150,10 +150,22 @@ jobs:
           cargo run --release -p il_cli -- new game nightly --out "$game"
           cargo run --release -p il_cli -- accept "$game" --adapter software
 
-      # The agent guide's examples, to the full acceptance its push-time
-      # test leaves out (T4-060): docs/11-agent-guide.md's `sh` lines in
-      # order, in an empty folder.
-      - name: Run the agent guide's examples in full
+      # The same scaffold with the campaign `new campaign` adds (T5-074):
+      # accepted in full with no edit, the five campaign checks among them.
+      - name: Give the scaffold a campaign and accept it
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          game="$RUNNER_TEMP/nightly_campaign"
+          rm -rf "$game"
+          cargo run --release -p il_cli -- new game nightly --out "$game"
+          cargo run --release -p il_cli -- new campaign "$game"
+          cargo run --release -p il_cli -- accept "$game" --adapter software
+
+      # The guides' examples, to the full acceptance their push-time tests
+      # leave out (T4-060, T5-074): the `sh` lines of docs/11-agent-guide.md
+      # and of docs/12-campaign-guide.md in order, each in an empty folder.
+      - name: Run the guides' examples in full
         if: ${{ !cancelled() }}
         run: cargo test --release -p il_cli --test guide -- --ignored
 
@@ -174,6 +186,8 @@ jobs:
             if [ -f "docs/briefs/$id.accept.json5" ]; then
               brief=(--brief-manifest "docs/briefs/$id.accept.json5")
             fi
+            # A further brief the game has taken up is named by its own
+            # manifest (`briefs`), and acceptance holds it to that itself.
             cargo run --release -p il_cli -- accept "$game" --adapter software "${brief[@]}" || failed=1
           done
           exit $failed

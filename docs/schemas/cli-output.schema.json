@@ -81,6 +81,7 @@
     { "if": { "properties": { "command": { "const": "assets lint" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_lint" }] } } } },
     { "if": { "properties": { "command": { "const": "assets sheet" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assets_sheet" }] } } } },
     { "if": { "properties": { "command": { "const": "new game" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/new_game" }] } } } },
+    { "if": { "properties": { "command": { "const": "new campaign" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/new_campaign" }] } } } },
     { "if": { "properties": { "command": { "const": "accept" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/accept" }] } } } },
     { "if": { "properties": { "command": { "const": "guard" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/guard" }] } } } },
     { "if": { "properties": { "command": { "const": "script" } } }, "then": { "properties": { "data": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/script" }] } } } }
@@ -284,6 +285,35 @@
         "tick": { "type": ["integer", "null"], "minimum": 0, "description": "The battle's tick when the run ended; null outside a battle." },
         "state_hash": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hash" }], "description": "The battle's state hash at that tick, or the campaign's at its turn; null outside both. Without a window the same script ends on the same hash every time." },
         "frames": { "type": "integer", "minimum": 0, "description": "Frames the application made." }
+      }
+    },
+    "new_campaign": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["game", "campaign", "factions", "rebels", "map_built", "written", "changed", "todo"],
+      "description": "Result of `new campaign` (T5-074): the campaign added to a game that had none, the files written, the game's own files changed, and what was left for a hand. Exit code 1 with the map script's diagnostics when the map could not be built from the game as the command left it.",
+      "properties": {
+        "game": { "$ref": "#/$defs/path", "description": "The game folder." },
+        "campaign": { "type": "string", "description": "The Content ID of the campaign map: what `accept.json5` names under `campaigns`." },
+        "factions": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "string" }, "description": "The two powers, the first the one the capture and the application script play." },
+        "rebels": { "type": "string", "description": "The faction written for the provinces no power starts with." },
+        "map_built": { "type": "boolean", "description": "Whether the campaign map was built from its script. False when a change left for a hand keeps the content from loading; the diagnostics say why and the text names the command to run after." },
+        "written": { "$ref": "#/$defs/new_campaign_files", "description": "The new files, in the order written: the templates, the two files of each power, what is taken from the flagship, then what the asset pipeline and the map script made." },
+        "changed": { "$ref": "#/$defs/new_campaign_files", "description": "The game's own files that were changed: each power's faction file (its `ai_profile`), the locale, `accept.json5`, `shots.json5`." },
+        "todo": { "type": "array", "items": { "type": "string" }, "description": "One line for each change that could not be made because the file has another shape than a scaffold's: the file, why, and what to write by hand. Empty for a scaffold." }
+      }
+    },
+    "new_campaign_files": {
+      "type": "array",
+      "description": "Files with their sizes.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "bytes"],
+        "properties": {
+          "path": { "$ref": "#/$defs/path", "description": "The file." },
+          "bytes": { "type": "integer", "minimum": 0, "description": "The file's size." }
+        }
       }
     },
     "new_game": {

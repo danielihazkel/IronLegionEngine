@@ -588,6 +588,9 @@ fn a_command_that_names_nothing_is_a_fault() {
 /// criterion): under this many words, code included.
 const GUIDE: &str = "11-agent-guide.md";
 const GUIDE_WORDS: usize = 3000;
+/// The campaign guide (T5-074): the second path, shorter than the first.
+const CAMPAIGN_GUIDE: &str = "12-campaign-guide.md";
+const CAMPAIGN_GUIDE_WORDS: usize = 2500;
 
 #[test]
 fn the_guide_fits_in_one_read() {
@@ -599,6 +602,15 @@ fn the_guide_fits_in_one_read() {
     );
     // A guide cut down to nothing would fit too.
     assert!(words > 1200, "docs/{GUIDE} is only {words} words");
+    let campaign = il_cli::guide::words(&read(&docs_dir().join(CAMPAIGN_GUIDE)));
+    assert!(
+        campaign < CAMPAIGN_GUIDE_WORDS,
+        "docs/{CAMPAIGN_GUIDE} is {campaign} words; the limit is {CAMPAIGN_GUIDE_WORDS}"
+    );
+    assert!(
+        campaign > 1000,
+        "docs/{CAMPAIGN_GUIDE} is only {campaign} words"
+    );
 }
 
 #[test]
@@ -611,6 +623,12 @@ fn the_map_and_the_root_page_send_an_agent_to_the_guide() {
             .any(|l| l.starts_with("| 11 |") && l.contains("(11-agent-guide.md)")),
         "docs/README.md: the document map has no row 11 for the guide"
     );
+    assert!(
+        readme
+            .lines()
+            .any(|l| l.starts_with("| 12 |") && l.contains("(12-campaign-guide.md)")),
+        "docs/README.md: the document map has no row 12 for the campaign guide"
+    );
     let order = readme
         .split("## Reading order")
         .nth(1)
@@ -620,6 +638,15 @@ fn the_map_and_the_root_page_send_an_agent_to_the_guide() {
         .find(|l| l.starts_with("0."))
         .expect("the reading order starts at 0");
     assert!(
+        first.contains("(12-campaign-guide.md)"),
+        "docs/README.md: the reading order's first line does not name the campaign guide: {first}"
+    );
+    // The first guide sends on to the second.
+    assert!(
+        read(&docs_dir().join(GUIDE)).contains("docs/12-campaign-guide.md"),
+        "docs/{GUIDE} does not point at docs/{CAMPAIGN_GUIDE}"
+    );
+    assert!(
         first.contains("(11-agent-guide.md)") && first.contains("start here"),
         "docs/README.md: the reading order's first line does not start an agent at the guide: {first}"
     );
@@ -627,6 +654,10 @@ fn the_map_and_the_root_page_send_an_agent_to_the_guide() {
         assert!(
             read(&root.join(page)).contains("docs/11-agent-guide.md"),
             "{page} does not point at docs/11-agent-guide.md"
+        );
+        assert!(
+            read(&root.join(page)).contains("docs/12-campaign-guide.md"),
+            "{page} does not point at docs/12-campaign-guide.md"
         );
     }
 }
@@ -727,17 +758,26 @@ fn the_guide_cites_sections_of_how_to_run_that_exist() {
     assert!(cited.len() >= 20, "only {} citations", cited.len());
 }
 
-/// The four recurring jobs the kit has a skill for (Agent Interface Spec
-/// §11), and the limit that keeps each under a page.
-const SKILLS: [&str; 4] = ["new-game", "playtest", "make-assets", "engine-change"];
+/// The recurring jobs the kit has a skill for (Agent Interface Spec §11):
+/// four of the game's, and since T5-074 the campaign's. Each has the guide
+/// it points into; the limit keeps each under a page.
+const SKILLS: [(&str, &str); 5] = [
+    ("new-game", GUIDE),
+    ("playtest", GUIDE),
+    ("make-assets", GUIDE),
+    ("engine-change", GUIDE),
+    ("campaign", CAMPAIGN_GUIDE),
+];
 const SKILL_WORDS: usize = 350;
 
 /// The document a `§` on this line belongs to: the last one named before
-/// it, the guide when none is.
-fn cited_document(before: &str) -> &'static str {
-    let mut best = (0, GUIDE);
+/// it, the skill's own guide when none is (`the guide's §3`).
+fn cited_document(before: &str, guide: &'static str) -> &'static str {
+    let mut best = (0, guide);
     for (name, file) in [
-        ("guide", GUIDE),
+        ("guide", guide),
+        ("docs/11", GUIDE),
+        ("docs/12", CAMPAIGN_GUIDE),
         ("docs/08", "08-how-to-run.md"),
         ("docs/10", "10-agent-interface-spec.md"),
         ("docs/04-tdd.md", "04-tdd.md"),
@@ -755,13 +795,14 @@ fn cited_document(before: &str) -> &'static str {
 #[test]
 fn each_skill_is_a_short_pointer_into_the_guide() {
     let root = docs_dir().join("..");
-    let guide = read(&docs_dir().join(GUIDE));
-    let guide_lines: Vec<String> = il_cli::guide::command_lines(&guide)
-        .expect("the guide scans")
-        .into_iter()
-        .map(|l| l.text)
-        .collect();
-    // The kit is these four and nothing else.
+    let lines_of = |guide: &str| -> Vec<String> {
+        il_cli::guide::command_lines(&read(&docs_dir().join(guide)))
+            .expect("the guide scans")
+            .into_iter()
+            .map(|l| l.text)
+            .collect()
+    };
+    // The kit is these five and nothing else.
     let mut there: Vec<String> = std::fs::read_dir(root.join(".claude/skills"))
         .expect(".claude/skills exists")
         .map(|e| {
@@ -772,12 +813,13 @@ fn each_skill_is_a_short_pointer_into_the_guide() {
         })
         .collect();
     there.sort();
-    let mut wanted: Vec<String> = SKILLS.iter().map(|s| (*s).to_string()).collect();
+    let mut wanted: Vec<String> = SKILLS.iter().map(|(s, _)| (*s).to_string()).collect();
     wanted.sort();
     assert_eq!(there, wanted, ".claude/skills/");
 
     let mut faults = Vec::new();
-    for name in SKILLS {
+    for (name, guide) in SKILLS {
+        let guide_lines = lines_of(guide);
         let rel = format!(".claude/skills/{name}/SKILL.md");
         let text = read(&root.join(&rel));
         let mut fault = |what: String| faults.push(format!("{rel}: {what}"));
@@ -815,8 +857,8 @@ fn each_skill_is_a_short_pointer_into_the_guide() {
                 "{words} words; a skill is under a page ({SKILL_WORDS})"
             ));
         }
-        if !body.contains("docs/11-agent-guide.md") {
-            fault("does not point at docs/11-agent-guide.md".to_string());
+        if !body.contains(&format!("docs/{guide}")) {
+            fault(format!("does not point at docs/{guide}"));
         }
         // Every section it cites exists in the document it names.
         for (i, line) in body.lines().enumerate() {
@@ -826,7 +868,7 @@ fn each_skill_is_a_short_pointer_into_the_guide() {
                     .take_while(|c| c.is_ascii_alphanumeric() || *c == '.')
                     .collect();
                 let number = number.trim_end_matches('.').to_string();
-                let file = cited_document(&line[..at]);
+                let file = cited_document(&line[..at], guide);
                 let cited = read(&docs_dir().join(file));
                 let has = cited.lines().filter(|l| l.starts_with('#')).any(|l| {
                     let title = l.trim_start_matches('#').trim_start();
@@ -848,7 +890,7 @@ fn each_skill_is_a_short_pointer_into_the_guide() {
                 for line in lines {
                     if !guide_lines.contains(&line.text) {
                         fault(format!(
-                            "`{}` is no line of the guide: a skill states nothing the guide does not",
+                            "`{}` is no line of docs/{guide}: a skill states nothing its guide does not",
                             line.text
                         ));
                     }
@@ -920,6 +962,77 @@ fn the_brief_is_one_page_and_names_what_a_brief_names() {
         })
         .count();
     assert!(bands >= 4, "{bands} numbered outcomes");
+}
+
+/// The campaign's brief (T5-075): one page too, and it names what the
+/// owner decided the campaign proof asks for (2026-12-19): the two powers
+/// and the cities, the start at Gilgal, the holy place as the one engine
+/// change, the story's shape as campaign bands over 20 seeds.
+#[test]
+fn the_campaign_brief_is_one_page_and_names_what_was_decided() {
+    let brief = read(&docs_dir().join("briefs/canaan-campaign.md"));
+    let words = il_cli::guide::words(&brief);
+    assert!(
+        words <= BRIEF_WORDS,
+        "docs/briefs/canaan-campaign.md is {words} words; a brief is one page ({BRIEF_WORDS})"
+    );
+    assert!(
+        words > 250,
+        "docs/briefs/canaan-campaign.md is only {words} words"
+    );
+    let lower = brief.to_lowercase();
+    let missing: Vec<&str> = [
+        // The setting and where the work goes.
+        "joshua",
+        "games/canaan",
+        "game/canaan-campaign",
+        "t5-072",
+        "docs/12-campaign-guide.md",
+        "canaan-campaign.accept.json5",
+        // The land.
+        "campaign map",
+        "twelve to sixteen provinces",
+        "four terrains",
+        "battle map",
+        "seasons",
+        // The powers and their start.
+        "israel",
+        "gilgal alone",
+        "hazor's league",
+        "the cities of the land",
+        "six technologies",
+        "three levels",
+        // The one engine change.
+        "holy place",
+        "`battle_morale`",
+        "tabernacle",
+        "whoever holds",
+        "engine test",
+        // What must hold, hear and show.
+        "campaign bands",
+        "20 seeds",
+        "six states",
+        "four campaign captures",
+        "from the menu",
+    ]
+    .into_iter()
+    .filter(|item| !lower.contains(item))
+    .collect();
+    assert!(
+        missing.is_empty(),
+        "docs/briefs/canaan-campaign.md does not name: {missing:?}"
+    );
+    // The five statements of the story's shape, a numbered list.
+    let bands = brief
+        .lines()
+        .filter(|l| {
+            l.split_once(". ")
+                .is_some_and(|(n, _)| n.parse::<u8>().is_ok())
+        })
+        .count();
+    assert_eq!(bands, 5, "numbered statements");
+    // The sentence the proof is started with names this page.
+    assert!(docs_dir().join("briefs/canaan-campaign.md").is_file());
 }
 
 /// The guide's finish line asks for a green CI run on the pushed branch and

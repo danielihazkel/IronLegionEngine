@@ -210,3 +210,30 @@ fn thirty_powers_play_a_hundred_turns_the_same_twice_and_across_a_restore() {
     assert_eq!(measured.turn_ms.as_ref().unwrap().ms.len(), 10);
     assert!(measured.asserts[0].passed);
 }
+
+/// T5-073: what `il_cli accept` holds a game's campaign to is the same
+/// run. The check plays the campaign twice from its start and once through
+/// a restore at the midpoint, ends on the hash of `il_cli campaign run`,
+/// and says so of a campaign too short to have a midpoint.
+#[test]
+fn the_acceptance_check_is_the_same_run_and_names_its_midpoint() {
+    let regs = il_cli::load_registries(&il_tests::game_root()).expect("the flagship loads");
+    let map = il_data::ContentId::new(MAP).unwrap();
+    let file = Path::new("game/accept.json5");
+    let held = il_cli::checks::campaign_determinism(file, &map, 1, TURNS, &regs)
+        .expect("the flagship's campaign reproduces itself");
+    assert_eq!((held.turns, held.snapshot_at), (TURNS, TURNS / 2));
+    let (report, _) = play(&options());
+    assert_eq!(Some(held.hash), report.hashes.last().map(|(_, hash)| *hash));
+
+    // The engine's own orders, counted as the runner counts them.
+    let mut world = il_cli::checks::campaign_start(&map, 1, &regs).unwrap();
+    let played = il_cli::checks::campaign_turns(&mut world, TURNS).unwrap();
+    assert_eq!(played.hashes.len(), TURNS as usize);
+    assert_eq!(played.hashes.last(), Some(&held.hash));
+    assert_eq!(played.refused.len(), report.ai_rejected.len());
+
+    let short = il_cli::checks::campaign_determinism(file, &map, 1, 1, &regs).unwrap_err();
+    let said = format!("{short:#}");
+    assert!(said.contains("no midpoint"), "{said}");
+}

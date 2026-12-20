@@ -1,0 +1,75 @@
+// Broken on purpose (tests/games/campaigns/no_battle): the two powers hold
+// the whole land between them, each army behind its own provinces, so at
+// the start no army stands next to a province that is defended and not its
+// faction's. Only the campaign_battle check of `il_cli accept` may fail.
+// bk:land as a campaign map script (Agent Interface Spec §8.8; schema
+// docs/schemas/campaign-map-script.schema.json): the land's outline and a
+// site for each province. `il_cli campaign map apply
+// maps_src/campaign/land.json5 --out . --content-root .` (from the game's
+// folder) makes content/campaign/land.json5: each province is the land
+// nearest its site, and two provinces that share a border are neighbours.
+// `il_cli campaign map plot` draws it, `il_cli campaign map check` prints
+// what is wrong with it. A map unit is about a kilometre; north is up.
+{
+  map: { id: "bk:land", size: [900, 600] },
+  // One island, wider than tall, with a bay in the south.
+  land: [
+    [
+      [60, 80], [300, 50], [420, 110], [520, 110], [640, 50], [840, 90],
+      [860, 300], [820, 520], [600, 560], [320, 540], [90, 520], [40, 300],
+    ],
+  ],
+  goods: [
+    { kind: "grain", name_key: "bk.goods.grain" },
+    { kind: "timber", name_key: "bk.goods.timber" },
+  ],
+  // A province's terrain is a tag of one of the game's battle maps
+  // (`meta.tags` in maps_src/): that map is where its battles are fought.
+  provinces: [
+    { id: "westhold", at: [170, 400], terrain: "hills", settlement: { tier: 2 }, population: 12000, resources: [{ kind: "grain", value: 30 }] },
+    { id: "oakham", at: [180, 180], terrain: "forest", settlement: { tier: 1 }, population: 5000, resources: [{ kind: "timber", value: 30 }] },
+    { id: "stonebridge", at: [450, 400], terrain: "hills", settlement: { tier: 1 }, population: 6000 },
+    { id: "millbrook", at: [450, 220], terrain: "forest", settlement: { tier: 1 }, population: 6000, resources: [{ kind: "grain", value: 20 }] },
+    { id: "greenfold", at: [730, 420], terrain: "hills", settlement: { tier: 1 }, population: 5000, resources: [{ kind: "timber", value: 20 }] },
+    { id: "easthold", at: [720, 190], terrain: "forest", settlement: { tier: 2 }, population: 12000, resources: [{ kind: "grain", value: 30 }] },
+  ],
+  // Neighbours come from the borders; an edge here changes one: a road
+  // (cheaper to march), a river crossing or a mountain pass (dearer), or
+  // `kind: "none"` to shut a border.
+  edges: [
+    { between: ["westhold", "stonebridge"], road: true },
+    { between: ["stonebridge", "greenfold"], road: true },
+    { between: ["oakham", "millbrook"], kind: "river_crossing" },
+  ],
+  start: {
+    year: 1,
+    // The faction that holds every province no power starts with.
+    rebels: "bk:free_towns",
+    factions: [
+      {
+        faction: "bk:north",
+        provinces: ["westhold", "oakham", "stonebridge"],
+        treasury: 1500,
+        armies: [
+          {
+            province: "westhold",
+            general: "bk:north_captain",
+            regiments: [{ unit_type: "bk:north_spearman" }, { unit_type: "bk:north_spearman" }, { unit_type: "bk:north_archer" }],
+          },
+        ],
+      },
+      {
+        faction: "bk:south",
+        provinces: ["easthold", "millbrook", "greenfold"],
+        treasury: 1500,
+        armies: [
+          {
+            province: "easthold",
+            general: "bk:south_captain",
+            regiments: [{ unit_type: "bk:south_spearman" }, { unit_type: "bk:south_spearman" }, { unit_type: "bk:south_archer" }],
+          },
+        ],
+      },
+    ],
+  },
+}

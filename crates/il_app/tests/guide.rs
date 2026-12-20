@@ -7,6 +7,10 @@
 //! - the guide's `il_app` examples run, without a window on the software
 //!   adapter, on a scaffolded game in an empty folder.
 //!
+//! The campaign guide (T5-074, `docs/12-campaign-guide.md`) is held the
+//! same way: its `il_app` lines parse, and run on a scaffolded game that
+//! `new campaign` gave a campaign.
+//!
 //! A machine with no software adapter fails the last: WARP ships with
 //! Windows, lavapipe is `mesa-vulkan-drivers` on Linux.
 
@@ -32,6 +36,7 @@ fn documents() -> Vec<(String, String)> {
             "docs/11-agent-guide.md".to_string(),
             read("docs/11-agent-guide.md"),
         ),
+        (CAMPAIGN_GUIDE.to_string(), read(CAMPAIGN_GUIDE)),
         (
             "templates/game/CLAUDE.md".to_string(),
             read("templates/game/CLAUDE.md")
@@ -54,6 +59,9 @@ fn documents() -> Vec<(String, String)> {
     }
     docs
 }
+
+/// The campaign guide: the path of a game's campaign (T5-074).
+const CAMPAIGN_GUIDE: &str = "docs/12-campaign-guide.md";
 
 fn app_lines(text: &str, of: &str) -> Vec<Line> {
     command_lines(text)
@@ -186,4 +194,81 @@ fn the_guides_il_app_lines_run() {
     ] {
         assert!(dir.join(made).is_file(), "the guide's lines left no {made}");
     }
+}
+
+/// T5-074: the campaign guide's `il_app` lines run on a scaffolded game
+/// with the campaign `new campaign` adds: the map drawn as a power sees
+/// it, and the campaign played through the application by its script, a
+/// battle settled and the next turn reached.
+#[test]
+fn the_campaign_guides_il_app_lines_run() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("campaign_guide");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("scratch folder");
+    let game = dir.join("games/demo");
+    let mut text = Vec::new();
+    il_cli::newgame::new_game(
+        &il_cli::newgame::NewGameOptions {
+            id: "demo".to_string(),
+            namespace: None,
+            out: Some(game.clone()),
+        },
+        &mut text,
+    )
+    .expect("the scaffold is written");
+    let made = il_cli::newcampaign::new_campaign(
+        &il_cli::newcampaign::NewCampaignOptions {
+            game,
+            factions: Vec::new(),
+        },
+        &mut text,
+    )
+    .expect("the campaign is written");
+    assert!(made.diagnostics.is_empty(), "{:?}", made.data);
+
+    let guide = read(CAMPAIGN_GUIDE);
+    let mut ran = 0;
+    for line in app_lines(&guide, CAMPAIGN_GUIDE)
+        .iter()
+        .filter(|l| l.runs())
+    {
+        assert!(
+            line.args.iter().any(|a| a == "--offscreen") || line.args[0] == "shot",
+            "{CAMPAIGN_GUIDE}:{}: `{}` would open a window",
+            line.at,
+            line.text
+        );
+        let out = Command::new(env!("CARGO_BIN_EXE_il_app"))
+            .current_dir(&dir)
+            .args(&line.args)
+            .output()
+            .expect("il_app runs");
+        assert!(
+            out.status.success(),
+            "{CAMPAIGN_GUIDE}:{}: `{}` exits {:?}\n{}\n{}",
+            line.at,
+            line.text,
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        ran += 1;
+    }
+    assert_eq!(ran, 2, "the campaign guide's il_app lines");
+    for made in [
+        "target/shots/land/land_turn0.png",
+        "target/shots/land/land_turn0.json",
+        "target/app_script/campaign/choice.tree.json",
+        "target/app_script/campaign/outcome.png",
+        "target/app_script/campaign/next_turn.tree.json",
+    ] {
+        assert!(dir.join(made).is_file(), "the guide's lines left no {made}");
+    }
+    // The capture's sidecar has a row a province, the power's own lit.
+    let sidecar = std::fs::read_to_string(dir.join("target/shots/land/land_turn0.json")).unwrap();
+    let sidecar: serde_json::Value = serde_json::from_str(&sidecar).unwrap();
+    assert_eq!(
+        sidecar["campaign"]["provinces"].as_array().map(Vec::len),
+        Some(6)
+    );
 }

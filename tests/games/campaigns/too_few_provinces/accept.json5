@@ -1,0 +1,13 @@
+// Broken on purpose (tests/games/campaigns/too_few_provinces): the map has
+// six provinces and this manifest asks for twelve. Only the minimums
+// check of `il_cli accept` may fail.
+{
+  // The campaign (`il_cli new campaign`): the maps the five campaign checks
+  // play, the engine alone for `campaign_turns` turns (50 when left out),
+  // and the band files of campaign_bands/.
+  campaigns: ["bk:land"],
+  minimums: {
+    factions: 2, units: 6, maps: 1, scenarios: 1, bands: 1, shots: 2,
+    provinces: 12, technologies: 4, buildings: 4, music_tracks: 1, campaign_bands: 1,
+  },
+}

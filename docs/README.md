@@ -20,13 +20,14 @@ Design documents for the Iron Legion Engine, a Rust 2D strategy engine for turn-
 | 09 | [Task List, Phases 3–5](09-tasks-phase-3-5.md) | Phase 3 (scaling), Phase 4 (agent interface) and Phase 5 (campaign layer, MVP) tasks with done-criteria, sizes, dependencies, the Phase 2 carry-over, and per-phase exit checklists. | active |
 | 10 | [Agent Interface Spec](10-agent-interface-spec.md) | What an AI agent building a game touches: the decisions of the agent-first revision, the review of what is built, the game folder, the command surface and output contract, the play protocol, captures, the asset pipeline, the guard and acceptance commands, the proof game. | v0.1 draft |
 | 11 | [Agent Guide](11-agent-guide.md) | The path from a brief to an accepted game, with the exact command at each step: the loop, reading a diagnostic, playtesting, tuning, looking, acceptance, changing the engine, finishing. It points into 08 and 10 for detail and is held to the command line by tests (T4-060). | v1.0 |
+| 12 | [Campaign Guide](12-campaign-guide.md) | The path from a game that fights battles to a game with a campaign: `new campaign`, the map from its script, what a campaign needs of the content, playing it by lines, campaign bands, the five campaign checks of acceptance. It follows the Agent Guide and is held to the command line by the same tests (T5-074). | v1.0 |
 | — | [schemas/](schemas/) | JSON Schema drafts for content files referenced by the TDD and Modding SDK. | draft |
 
 The original LaTeX PRD (`../iron_legion_engine_prd.tex`) is v0.1 and is kept for history only.
 
 ## Reading order
 
-0. Building a game: start here: the [Agent Guide](11-agent-guide.md), then what it points at as the work needs it ([How to run](08-how-to-run.md) §5, [Agent Interface Spec](10-agent-interface-spec.md) §4 to §10, Modding SDK §2 to §4, the schemas).
+0. Building a game: start here: the [Agent Guide](11-agent-guide.md), for a campaign the [Campaign Guide](12-campaign-guide.md) after it, then what they point at as the work needs it ([How to run](08-how-to-run.md) §5, [Agent Interface Spec](10-agent-interface-spec.md) §4 to §10, Modding SDK §2 to §4, the schemas).
 1. New to the project: [How to run](08-how-to-run.md) → Glossary → PRD §1–3 → SAD §1–6.
 2. Implementing a battle system: PRD section for the area → Simulation Spec section → TDD section.
 3. Writing content or a mod: Modding SDK → schemas.

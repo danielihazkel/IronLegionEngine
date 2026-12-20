@@ -1,5 +1,6 @@
 {
   "brief": null,
+  "briefs": [],
   "checks": [
     {
       "counts": {
@@ -121,6 +122,51 @@
       "note": null,
       "status": "pass",
       "summary": "1 of 1 script passed, 12 steps run"
+    },
+    {
+      "counts": {},
+      "diagnostics": [],
+      "evidence": null,
+      "id": "campaign_map",
+      "note": "the game's accept.json5 names no campaign (`campaigns`)",
+      "status": "skipped",
+      "summary": "the game's accept.json5 names no campaign (`campaigns`)"
+    },
+    {
+      "counts": {},
+      "diagnostics": [],
+      "evidence": null,
+      "id": "campaign_determinism",
+      "note": "the game's accept.json5 names no campaign (`campaigns`)",
+      "status": "skipped",
+      "summary": "the game's accept.json5 names no campaign (`campaigns`)"
+    },
+    {
+      "counts": {},
+      "diagnostics": [],
+      "evidence": null,
+      "id": "campaign_ai",
+      "note": "the game's accept.json5 names no campaign (`campaigns`)",
+      "status": "skipped",
+      "summary": "the game's accept.json5 names no campaign (`campaigns`)"
+    },
+    {
+      "counts": {},
+      "diagnostics": [],
+      "evidence": null,
+      "id": "campaign_battle",
+      "note": "the game's accept.json5 names no campaign (`campaigns`)",
+      "status": "skipped",
+      "summary": "the game's accept.json5 names no campaign (`campaigns`)"
+    },
+    {
+      "counts": {},
+      "diagnostics": [],
+      "evidence": null,
+      "id": "campaign_bands",
+      "note": "the game's accept.json5 names no campaign (`campaigns`)",
+      "status": "skipped",
+      "summary": "the game's accept.json5 names no campaign (`campaigns`)"
     },
     {
       "counts": {

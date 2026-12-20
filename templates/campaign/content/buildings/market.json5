@@ -1,0 +1,25 @@
+// The markets: a chain of two levels that raises what a province's taxes
+// and its goods bring.
+[
+  {
+    id: "{{ns}}:market_1",
+    name_key: "{{ns}}.buildings.market_1.name",
+    description_key: "{{ns}}.buildings.market_1.description",
+    chain: "market",
+    cost: 500,
+    build_turns: 2,
+    maintenance: 0,
+    effects: [{ kind: "tax_mult", value: 1.1 }],
+  },
+  {
+    id: "{{ns}}:market_2",
+    name_key: "{{ns}}.buildings.market_2.name",
+    description_key: "{{ns}}.buildings.market_2.description",
+    chain: "market",
+    level: 2,
+    cost: 1000,
+    build_turns: 3,
+    maintenance: 10,
+    effects: [{ kind: "tax_mult", value: 1.2 }, { kind: "production", value: 1.25 }],
+  },
+]

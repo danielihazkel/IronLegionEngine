@@ -30,6 +30,8 @@ The scaffold is a small complete game: it validates, fights, draws and passes ac
 
 The scaffold's two factions and its map are placeholders to replace; `new game demo --bare` starts without them. `assets gen` and `map apply` record what they made (`assets_src/made.json`, `maps_src/made.json`): when you remove or rename a recipe or a map script, run the tool with `--prune` and it deletes what the old one had made, and nothing else. A unit, a faction or a scenario you remove is a file you delete yourself.
 
+**A campaign** is a second path, taken once the battles stand: `il_cli new campaign games/demo`, then `docs/12-campaign-guide.md`.
+
 **Content** is JSON5 under `content/` (SDK §4). Ask the engine instead of guessing:
 
 ```sh
@@ -202,9 +204,7 @@ The push starts CI: the guard on Windows and on Linux. The nightly accepts every
 | `il_cli assets gen games/demo --only clash`, `il_cli assets lint games/demo`, `il_cli assets sheet games/demo --unit demo:north_archer --out target/sheets` | recipes to files; the lints; contact sheets | 5i |
 | `il_cli assets import horn.wav --game games/demo --sound horn`, `il_cli assets pack games/demo` | files made elsewhere into `assets_src/`, then into sheets | 5i |
 | `il_cli map apply games/demo/maps_src/first_field.json5 --out games/demo --content-root games/demo` | a map from its script; also `map check`, `map plot` | 5h |
-| `il_cli campaign map apply games/demo/maps_src/campaign/land.json5 --out games/demo --content-root games/demo`, `il_cli campaign map check demo:land --content-root games/demo`, `il_cli campaign map plot demo:land --out target/plot/land.png --content-root games/demo` | a campaign map from a script of its land and a site a province; what is wrong with it; its picture | 5n |
-| `il_cli campaign run demo:land --turns 4 --content-root games/demo` | a campaign's hashes, the engine playing every faction | 5o |
-| `il_cli campaign bands --content-root games/demo` | what must hold over a campaign's seeds (`campaign_bands/*.json5`); `sweep` takes such a file | 5q |
+| `il_cli new campaign games/demo` | a campaign for a game that has none; its map, play, bands and checks are `docs/12-campaign-guide.md` | 5r |
 | `il_cli run games/demo/scenarios/first_battle.json5 --content-root games/demo --ticks 100` | a battle's hashes | 5 |
 | `il_cli autoresolve games/demo/scenarios/first_battle.json5 --content-root games/demo`, `il_cli replay target/demo.ilrp --verify` | a battle to its result; a replay checked | 5 |
 | `il_cli play --content-root games/demo` | a battle by lines on standard input | 5c |

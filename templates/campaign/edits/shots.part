@@ -1,0 +1,3 @@
+    // The campaign map as {{a}} sees it when the campaign opens: its own
+    // province and the neighbours lit, the rest dimmed.
+    { name: "campaign", campaign: "{{ns}}:land", turn: 0, faction: "{{a}}", camera: { fit: "map" } },

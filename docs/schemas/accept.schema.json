@@ -13,6 +13,13 @@
       "items": { "$ref": "#/$defs/path" },
       "description": "Extra mod roots loaded after the game folder for every check."
     },
+    "briefs": {
+      "type": "array",
+      "default": [],
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/path" },
+      "description": "The minimums files of the further briefs the game has taken up (a second brief, for its campaign: `../../docs/briefs/<game>-<name>.accept.json5`). The game is held to each as if `--brief-manifest` named it. A game's first brief, `docs/briefs/<game>.accept.json5`, needs no entry: the guard and the nightly pass it. A brief's own file holds only `minimums`."
+    },
     "scenarios": {
       "type": "array",
       "default": ["scenarios"],
@@ -42,6 +49,26 @@
       "default": "app_scripts",
       "description": "The folder of application scripts (app-script.schema.json): every .json5 file directly in it is played by the application with no window, from the main menu. The default folder may be absent; a folder written here must exist."
     },
+    "campaigns": {
+      "type": "array",
+      "default": [],
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$" },
+      "description": "The campaign maps the campaign checks play, by Content ID (T5-073). Absent or empty is a game with no campaign: its five campaign rows (`campaign_map`, `campaign_determinism`, `campaign_ai`, `campaign_battle`, `campaign_bands`) are skipped and the game is accepted without them. `il_cli new campaign` writes the entry."
+    },
+    "campaign_bands": {
+      "type": "array",
+      "default": ["campaign_bands"],
+      "items": { "$ref": "#/$defs/path" },
+      "description": "Folders of campaign band files (campaign-bands.schema.json), or single files: what must hold over a campaign's seeds with the engine as every faction. Each file names its campaign, its seeds and its turns. The default folder may be absent; a path written here must exist."
+    },
+    "campaign_turns": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 1000,
+      "default": 50,
+      "description": "The turns the engine plays each campaign alone in `campaign_determinism` (twice from the start and once through a restore at the midpoint) and in `campaign_ai` (no order of its own refused). --quick plays 6."
+    },
     "minimums": {
       "type": "object",
       "additionalProperties": false,
@@ -54,12 +81,23 @@
         "maps": { "type": "integer", "minimum": 0, "description": "Battle maps." },
         "scenarios": { "type": "integer", "minimum": 0, "description": "Scenario files outside the band folders." },
         "bands": { "type": "integer", "minimum": 0, "description": "Band files." },
-        "shots": { "type": "integer", "minimum": 0, "description": "Entries in the capture list." },
+        "shots": { "type": "integer", "minimum": 0, "description": "Entries in the capture list, campaign shots among them." },
+        "provinces": { "type": "integer", "minimum": 0, "description": "Provinces, over all the game's campaign maps." },
+        "technologies": { "type": "integer", "minimum": 0, "description": "Technologies, over all trees." },
+        "buildings": { "type": "integer", "minimum": 0, "description": "Buildings: each level of a chain is one." },
+        "music_tracks": { "type": "integer", "minimum": 0, "description": "Distinct tracks the game's music sets name." },
+        "campaign_bands": { "type": "integer", "minimum": 0, "description": "Campaign band files." },
         "ability_effects": {
           "type": "array",
           "uniqueItems": true,
           "items": { "type": "string", "pattern": "^[a-z_]+$" },
           "description": "Effect kinds (Modding SDK §4.4) that at least one of the game's abilities must use, each of them given to at least one of its unit types."
+        },
+        "building_effects": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z_]+$" },
+          "description": "Building effect kinds (Modding SDK §4.6) that at least one of the game's buildings must have. A brief asks this way for an effect the engine has yet to gain: no content can name the kind until the engine knows it."
         }
       }
     }

@@ -8,5 +8,12 @@
   bands: ["../tests/scenarios/bands"],
   band_seeds: 50,
   shots: "shots.json5",
-  minimums: { factions: 3, units: 8, maps: 3, scenarios: 7, bands: 11, shots: 3 },
+  // The campaign (T5-073): played by the engine alone for `campaign_turns`
+  // turns, a battle of it resolved each way, its bands under campaign_bands/.
+  campaigns: ["rome:mediterranean"],
+  campaign_turns: 50,
+  minimums: {
+    factions: 3, units: 8, maps: 3, scenarios: 7, bands: 11, shots: 3,
+    provinces: 20, technologies: 21, buildings: 10, music_tracks: 6, campaign_bands: 1,
+  },
 }

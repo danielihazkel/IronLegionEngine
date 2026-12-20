@@ -66,6 +66,9 @@ pub struct Opened {
     pub script: Option<PathBuf>,
     /// The script's operations applied.
     pub operations: usize,
+    /// Built campaign maps left out of the content the script was applied
+    /// on ([`crate::made::load_for_maps`]).
+    pub set_aside: Vec<String>,
 }
 
 fn script_fault(e: ScriptError, file: &Path) -> anyhow::Error {
@@ -79,8 +82,18 @@ fn script_fault(e: ScriptError, file: &Path) -> anyhow::Error {
 /// The map of `source`: a script applied, or a map of the loaded content
 /// opened as the editor opens it.
 pub fn open(source: &Source) -> anyhow::Result<Opened> {
-    let regs = crate::load_registries_with_mods(&source.content_root, &source.mods)?;
-    open_with(source, regs)
+    // A script does not need the game's built campaign maps to load.
+    let (regs, set_aside) = if source.script_path().is_some() {
+        crate::made::load_for_maps(&source.content_root, &source.mods)?
+    } else {
+        (
+            crate::load_registries_with_mods(&source.content_root, &source.mods)?,
+            Vec::new(),
+        )
+    };
+    let mut opened = open_with(source, regs)?;
+    opened.set_aside = set_aside;
+    Ok(opened)
 }
 
 fn open_with(source: &Source, regs: Arc<Registries>) -> anyhow::Result<Opened> {
@@ -95,6 +108,7 @@ fn open_with(source: &Source, regs: Arc<Registries>) -> anyhow::Result<Opened> {
             session,
             operations: parsed.ops.len(),
             script: Some(path),
+            set_aside: Vec::new(),
         });
     }
     let id = ContentId::new(&source.what).map_err(|e| bad_argument(e.to_string()))?;
@@ -109,6 +123,7 @@ fn open_with(source: &Source, regs: Arc<Registries>) -> anyhow::Result<Opened> {
         session,
         script: None,
         operations: 0,
+        set_aside: Vec::new(),
     })
 }
 
@@ -271,6 +286,13 @@ pub fn apply_with(
     .map_err(|e| {
         CliError::new(ExitClass::Stopped, codes::UNREADABLE, e.to_string()).file(&opts.out)
     })?;
+    for built in &opened.set_aside {
+        writeln!(
+            out,
+            "{}",
+            crate::made::stale_campaign_line(&opts.source.content_root, built)
+        )?;
+    }
     crate::made::print(
         &opts.out,
         crate::made::MAPS_RECORD,

@@ -1,0 +1,26 @@
+// The farms (schema docs/schemas/building.schema.json; Modding SDK §4.6):
+// a chain of two levels, each needing a settlement of its tier and the
+// level below. They raise the population's growth a turn.
+[
+  {
+    id: "{{ns}}:farm_1",
+    name_key: "{{ns}}.buildings.farm_1.name",
+    description_key: "{{ns}}.buildings.farm_1.description",
+    chain: "farm",
+    cost: 300,
+    build_turns: 2,
+    maintenance: 0,
+    effects: [{ kind: "growth", value: 0.005 }],
+  },
+  {
+    id: "{{ns}}:farm_2",
+    name_key: "{{ns}}.buildings.farm_2.name",
+    description_key: "{{ns}}.buildings.farm_2.description",
+    chain: "farm",
+    level: 2,
+    cost: 700,
+    build_turns: 3,
+    maintenance: 10,
+    effects: [{ kind: "growth", value: 0.01 }],
+  },
+]

@@ -744,9 +744,15 @@ fn every_subcommand_speaks_the_envelope() {
                 assert!(problems.is_empty(), "{problems:?}");
                 let rows = d["checks"].as_array().unwrap();
                 let ids: Vec<&str> = rows.iter().map(|r| r["id"].as_str().unwrap()).collect();
-                assert_eq!(ids, il_cli::accept::CHECKS[..10]);
+                assert_eq!(ids, il_cli::accept::CHECKS[..15]);
                 for row in rows {
-                    let want = if row["id"] == "captures" || row["id"] == "app_scripts" {
+                    // The checks that draw were left out, and the game has
+                    // no campaign.
+                    let id = row["id"].as_str().unwrap();
+                    let want = if id == "captures"
+                        || id == "app_scripts"
+                        || il_cli::accept::CAMPAIGN_CHECKS.contains(&id)
+                    {
                         "skipped"
                     } else {
                         "pass"

@@ -987,6 +987,13 @@ pub struct HeldGame {
     /// The brief's minimums, `docs/briefs/<id>.accept.json5`, where a brief
     /// shipped them (Agent Interface Spec §4).
     pub brief: Option<PathBuf>,
+    /// The game's further briefs that it has not taken up (T5-075):
+    /// `docs/briefs/<id>-*.accept.json5` in name order, less those its own
+    /// `accept.json5` names under `briefs`. A brief stands in the
+    /// repository before the work it asks for is done, so the guard says
+    /// that such a file waits and does not hold the game to it; a brief
+    /// the game names, acceptance holds it to by itself.
+    pub pending_briefs: Vec<PathBuf>,
 }
 
 /// The games of the repository: the flagship, then every folder of `games/`
@@ -997,6 +1004,7 @@ pub fn held_games(root: &Path) -> Vec<HeldGame> {
         name: "game".to_string(),
         dir: root.join("game"),
         brief: None,
+        pending_briefs: Vec::new(),
     }];
     let mut ids: Vec<String> = std::fs::read_dir(root.join("games"))
         .into_iter()
@@ -1007,11 +1015,41 @@ pub fn held_games(root: &Path) -> Vec<HeldGame> {
         .collect();
     ids.sort();
     for id in ids {
-        let brief = root.join("docs/briefs").join(format!("{id}.accept.json5"));
+        let briefs = root.join("docs/briefs");
+        let brief = briefs.join(format!("{id}.accept.json5"));
+        let prefix = format!("{id}-");
+        let dir = root.join("games").join(&id);
+        // A manifest that does not load names nothing: acceptance itself
+        // reports it.
+        let taken: Vec<PathBuf> = crate::accept::load_manifest(&dir.join("accept.json5"))
+            .map(|m| crate::accept::taken_up(&dir, &m))
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|p| p.canonicalize().ok())
+            .collect();
+        let mut pending_briefs: Vec<PathBuf> = std::fs::read_dir(&briefs)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                // `<id>-<name>.accept.json5`, unless that whole name is
+                // a game of its own (its first brief, not this one's).
+                p.is_file()
+                    && !p.canonicalize().is_ok_and(|c| taken.contains(&c))
+                    && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
+                        n.starts_with(&prefix)
+                            && n.strip_suffix(".accept.json5")
+                                .is_some_and(|stem| !root.join("games").join(stem).is_dir())
+                    })
+            })
+            .collect();
+        pending_briefs.sort();
         games.push(HeldGame {
             name: format!("games/{id}"),
-            dir: root.join("games").join(&id),
+            dir,
             brief: brief.is_file().then_some(brief),
+            pending_briefs,
         });
     }
     games
@@ -1057,10 +1095,28 @@ fn step_accept_quick(opts: &GuardOptions) -> Done {
                 .join(", ")
         ),
     };
-    if found.is_empty() {
-        Done::pass(format!("{named} passes"))
+    // A brief nobody has taken up yet is said, never failed for.
+    let pending: Vec<String> = games
+        .iter()
+        .flat_map(|g| {
+            g.pending_briefs.iter().map(|b| {
+                format!(
+                    "{} ({})",
+                    b.file_name().unwrap_or_default().to_string_lossy(),
+                    g.name
+                )
+            })
+        })
+        .collect();
+    let waits = if pending.is_empty() {
+        String::new()
     } else {
-        Done::fail(format!("{named} fails"), found)
+        format!("; a brief not taken up: {}", pending.join(", "))
+    };
+    if found.is_empty() {
+        Done::pass(format!("{named} passes{waits}"))
+    } else {
+        Done::fail(format!("{named} fails{waits}"), found)
     }
 }
 

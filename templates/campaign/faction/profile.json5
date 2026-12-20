@@ -1,0 +1,17 @@
+// {{f}} on the campaign map (Simulation Spec SIM-CAMP-050, 051; schema
+// docs/schemas/ai-profile.schema.json): the battle numbers are the default
+// profile's, the `campaign` block is the faction's character there, and
+// the campaign action set is how the engine plays it.
+{
+  $from: "{{f_profile}}",
+  id: "{{ns}}:{{f_item}}_campaign_ai",
+  action_sets: [{{f_action_sets}}],
+  campaign: {
+    // The field army it recruits toward, as a multiple of the strongest
+    // defence it sees next to its land.
+    army_strength_target: 2,
+    composition: [
+{{f_composition}}    ],
+    min_garrison: 1,
+  },
+}

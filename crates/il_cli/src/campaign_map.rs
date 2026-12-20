@@ -48,6 +48,9 @@ pub struct Opened {
     pub text: Option<String>,
     pub found: Vec<DiagnosticOut>,
     pub regs: Arc<Registries>,
+    /// Built campaign maps left out of the content the script was built
+    /// on ([`crate::made::load_for_maps`]).
+    pub set_aside: Vec<String>,
 }
 
 impl Opened {
@@ -88,7 +91,16 @@ impl Opened {
 /// The campaign map of `source`: a script built, or a map of the loaded
 /// content.
 pub fn open(source: &Source) -> anyhow::Result<Opened> {
-    let regs = crate::load_registries_with_mods(&source.content_root, &source.mods)?;
+    // A script does not need the built maps to load, the one it makes
+    // least of all.
+    let (regs, set_aside) = if source.script_path().is_some() {
+        crate::made::load_for_maps(&source.content_root, &source.mods)?
+    } else {
+        (
+            crate::load_registries_with_mods(&source.content_root, &source.mods)?,
+            Vec::new(),
+        )
+    };
     let Some(path) = source.script_path() else {
         let id = ContentId::new(&source.what).map_err(|e| bad_argument(e.to_string()))?;
         let Some(handle) = regs.campaign_maps.lookup(&id) else {
@@ -108,6 +120,7 @@ pub fn open(source: &Source) -> anyhow::Result<Opened> {
             text: None,
             found,
             regs,
+            set_aside,
         });
     };
     let text = std::fs::read_to_string(&path)
@@ -174,6 +187,7 @@ pub fn open(source: &Source) -> anyhow::Result<Opened> {
         text: built.text.filter(|_| !errors),
         found,
         regs,
+        set_aside,
     })
 }
 
@@ -268,6 +282,17 @@ pub fn apply(opts: &ApplyOptions, out: &mut dyn Write) -> anyhow::Result<Outcome
     }
     std::fs::write(&file, text).map_err(|e| unreadable(e, &file))?;
     writeln!(out, "wrote {} ({} bytes)", display_path(&file), text.len())?;
+    // A built map that no longer loaded and is not the one just written.
+    let written = crate::made::under(&opts.source.content_root, &file);
+    for built in &opened.set_aside {
+        if written.as_ref() != Some(built) {
+            writeln!(
+                out,
+                "{}",
+                crate::made::stale_campaign_line(&opts.source.content_root, built)
+            )?;
+        }
+    }
     // The record: what this script made, when the script is the folder's own.
     let own = opened
         .script

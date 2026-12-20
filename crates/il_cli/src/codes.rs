@@ -61,6 +61,21 @@ il_data::codes! {
     BRIEF_UNMET = "check.brief_unmet", "A game's manifest that asks for less than its brief",
         "`--brief-manifest` names the minimums a brief sets. The game's own `accept.json5` must ask for at least as much of each, so that passing its own minimums means reaching the brief's, and for the thing the message names it asks for less or for nothing.",
         "Raise that minimum in the game's `accept.json5` to the brief's, then build what it asks for.";
+    CAMPAIGN_MAP_STALE = "check.campaign_map_stale", "A campaign map that is not what its script makes",
+        "The game keeps a campaign map script under `maps_src/campaign/` and the map it made under `content/campaign/`. Acceptance builds the script again, and the map file in the game is not those bytes: the script was edited and never applied, or the map file was edited by hand, or it was never written.",
+        "Run `il_cli campaign map apply <game>/maps_src/campaign/<name>.json5 --out <game>` and commit the map it writes. Change the script, never the map file: the next apply would overwrite a hand edit.";
+    CAMPAIGN_NOT_DETERMINISTIC = "check.campaign_not_deterministic", "A campaign that does not reproduce itself",
+        "The campaign was played three times with the engine as every faction: twice from its start, and once from a snapshot taken at the midpoint and restored into a fresh world. The state hash after the turn the message names differed between two of them.",
+        "This is a fault of the engine, not of data files: report the campaign map and the turn. `il_cli campaign run <map> --turns N` prints a hash a turn, and `--snapshot-at T` with `--restore-from F` repeats the restore.";
+    CAMPAIGN_ORDER_REFUSED = "check.campaign_order_refused", "An order of the engine's own that the campaign refused",
+        "With the engine playing every faction, the campaign's rules refused an order the engine's campaign AI gave, in the turn and for the reason the message names. The AI decides only among what it believes the rules take, so a refusal means the content leads it astray (a unit it may recruit by its profile but not by the rules, a building it cannot afford the way it counts) or the engine has a fault.",
+        "Run `il_cli campaign run <map> --turns N`: each refusal is a line on standard error with its turn, faction and reason, and `il_cli explain <reason>` says what the reason means. Then look at that faction's AI profile and at what the reason names.";
+    CAMPAIGN_NO_BATTLE = "check.campaign_no_battle", "A campaign in which no power can reach a battle",
+        "Acceptance plays one power of the campaign itself to see a battle resolved each way. At the start no army of a power can march into a province that something defends and that its faction does not hold: every power is alone on its land, has no army, or borders only another power, whose land an army may not enter in peace.",
+        "Give a power a starting army in a province that borders a province held by the rebels (the `start` block of the campaign map script: a province no power is given is theirs), and apply the script again.";
+    CAMPAIGN_BATTLE_UNRESOLVED = "check.campaign_battle_unresolved", "A campaign battle that one way of resolving did not carry through",
+        "Acceptance marched a power's army into a defended province and, from a snapshot of the moment the battle waits, resolved it three ways: by the formula, by a battle simulated with the engine on both sides, and by a battle fought inside a play session. For the way the message names, the march was refused, the battle never came to wait, it did not end, its result was not applied, or the turn after it did not play.",
+        "The message carries the play protocol's own error. Repeat it by hand in `il_cli play`: `load { campaign, faction }`, the `MoveArmy` the detail file names, `end_turn`, then `resolve { mode }` (docs/08 §5p). A battle that does not end within the tick cap usually means two sides that cannot reach each other on the battle map.";
 
     // -------------------------------------------------------------- scenario
     SCENARIO_TIRED_ON_ARRIVAL = "scenario.tired_on_arrival", "A regiment that reaches the enemy already tired",
